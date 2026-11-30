@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/djm56/cairn-memory/internal/auth"
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/auth"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // The pages of DESIGN §5.5: the reads of the web UI, each called in process through

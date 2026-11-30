@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // startInput is the JSON form of the structured fields of task_start (CONTRACT §2): the

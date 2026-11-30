@@ -10,7 +10,7 @@ import (
 
 	"github.com/mattn/go-isatty"
 
-	"github.com/djm56/cairn-memory/internal/server"
+	"github.com/djm56/cairnbook/internal/server"
 )
 
 // restoreInput is where the confirmation is typed: stdin. A test sets it to a reader it controls.

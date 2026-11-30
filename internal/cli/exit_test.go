@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/djm56/cairn-memory/internal/api"
-	"github.com/djm56/cairn-memory/internal/client"
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/api"
+	"github.com/djm56/cairnbook/internal/client"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // TestExitCodesOfTheTable checks the codes the table names: success, failure and usage are 0, 1 and 2, and

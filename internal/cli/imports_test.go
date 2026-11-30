@@ -30,7 +30,7 @@ func TestCLIDoesNotImportTheStore(t *testing.T) {
 // itself, and a package below it, are the store; a package whose name only begins with the same
 // letters is not.
 func TestImportsStoreRecognisesTheStoreOnly(t *testing.T) {
-	const mod = "github.com/djm56/cairn-memory/internal/"
+	const mod = "github.com/djm56/cairnbook/internal/"
 	for imp, want := range map[string]bool{
 		mod + "store":      true,
 		mod + "store/sub":  true,

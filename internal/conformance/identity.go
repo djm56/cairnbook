@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // call is one Service method invoked with plausible arguments, so the only

@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/djm56/cairn-memory/internal/auth"
-	"github.com/djm56/cairn-memory/internal/server"
+	"github.com/djm56/cairnbook/internal/auth"
+	"github.com/djm56/cairnbook/internal/server"
 )
 
 // TestM1FlowOverARealListener is the M2 exit check for the M1 flow (docs/PLAN.md §3, M2): cairnbook

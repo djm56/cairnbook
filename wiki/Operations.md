@@ -1,6 +1,6 @@
 # Operations
 
-_Status as of 2026-11-06: M5 (Plugin) is current. M4's exit check passed by operator ruling; sections 4 and 5 of the [hand-check guide](https://github.com/djm56/cairn-memory/blob/main/docs/M4-HAND-CHECK.md) are not run. Checked against the code at 8b651da._
+_Status as of 2026-11-06: M5 (Plugin) is current. M4's exit check passed by operator ruling; sections 4 and 5 of the [hand-check guide](https://github.com/djm56/cairnbook/blob/main/docs/M4-HAND-CHECK.md) are not run. Checked against the code at 8b651da._
 
 This page is for whoever runs a server: keys and roles, backup, restore, logs, certificates and the common tasks. The steps for setting a server up are in [Install-Server](Install-Server). The upgrade and its rollback are in [Upgrade](Upgrade).
 
@@ -51,7 +51,7 @@ The web UI is at `/ui/` on the server's address, or the proxy's address for setu
 - **Sign-in** takes an operator key or a viewer key, pasted once. An agent key is refused, with its own message.
 - **A session** lasts at most 12 hours from sign-in, and ends after 2 hours without a request. Sign out with `/ui/signout`.
 - **The cookie** is `cairnbook_ui`. Over TLS, or with `--behind-proxy`, it is `__Secure-cairnbook_ui`, which a browser keeps only for an `https` page.
-- **Sign-in has no rate limit in the server.** The proxy or the firewall must rate-limit `POST /ui/signin` per client address. [DEPLOY.md](https://github.com/djm56/cairn-memory/blob/main/docs/DEPLOY.md) explains why.
+- **Sign-in has no rate limit in the server.** The proxy or the firewall must rate-limit `POST /ui/signin` per client address. [DEPLOY.md](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md) explains why.
 
 The decisions are made in the UI, not in the CLI or through MCP:
 
@@ -86,11 +86,11 @@ What `backup` does, and what you must check:
 - **Nothing deletes old copies.** Prune them yourself, and keep enough to cover the window you need.
 - **Check that a copy restores.** Restore one to a scratch path on another host, not over the live database. A backup you have never restored is not yet a backup.
 
-[DEPLOY.md, Backup](https://github.com/djm56/cairn-memory/blob/main/docs/DEPLOY.md#backup) has the cron line and the cautions about the backup folder. Keep the folder owned by `cairnbook` and not writable by other users.
+[DEPLOY.md, Backup](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#backup) has the cron line and the cautions about the backup folder. Keep the folder owned by `cairnbook` and not writable by other users.
 
 ## Restore
 
-`cairnbook restore` replaces the database, and never deletes anything. The steps are in [Upgrade](Upgrade), where it is the rollback, and in full in [DEPLOY.md, Restore](https://github.com/djm56/cairn-memory/blob/main/docs/DEPLOY.md#restore). The points that matter most:
+`cairnbook restore` replaces the database, and never deletes anything. The steps are in [Upgrade](Upgrade), where it is the rollback, and in full in [DEPLOY.md, Restore](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#restore). The points that matter most:
 
 1. **Stop the server first.** `systemctl stop cairnbook`. The restore can check for a running server only in some cases.
 2. **Run it from an interactive shell** as the `cairnbook` user. Standard input must be a terminal, and you type the database path to confirm.
@@ -113,7 +113,7 @@ sudo journalctl -u cairnbook -f
 | `no active API key: every call will be refused with 401 until a key exists` | A loopback server started with no key |
 | `msg=stopped` | The server stopped cleanly |
 
-The server logs the method, the route and the cause of each internal failure. It never logs a header, a body or a key. A proxy's access log should not log the `Authorization` header either: [DEPLOY.md](https://github.com/djm56/cairn-memory/blob/main/docs/DEPLOY.md) gives the proxy configurations.
+The server logs the method, the route and the cause of each internal failure. It never logs a header, a body or a key. A proxy's access log should not log the `Authorization` header either: [DEPLOY.md](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md) gives the proxy configurations.
 
 ## Certificates (setup a)
 
@@ -123,7 +123,7 @@ The server reads its certificate once, at start. When the certificate renews, re
 sudo systemctl restart cairnbook
 ```
 
-[DEPLOY.md, Setup (a)](https://github.com/djm56/cairn-memory/blob/main/docs/DEPLOY.md#setup-a-tls-by-files) has a `certbot` deploy hook that copies the new pair and restarts the service. A restart drops calls in flight for a moment. Clients retry.
+[DEPLOY.md, Setup (a)](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#setup-a-tls-by-files) has a `certbot` deploy hook that copies the new pair and restarts the service. A restart drops calls in flight for a moment. Clients retry.
 
 A proxy in front (setup b) handles its own certificate. The server does not need a restart for that.
 
@@ -143,7 +143,7 @@ A proxy in front (setup b) handles its own certificate. The server does not need
 | Make a key for a client | `key add`, above |
 | Revoke a key | `key revoke`, above |
 | Back up now | `backup`, above |
-| Restore a backup | [Upgrade](Upgrade) for the rollback, and [DEPLOY.md, Restore](https://github.com/djm56/cairn-memory/blob/main/docs/DEPLOY.md#restore) |
+| Restore a backup | [Upgrade](Upgrade) for the rollback, and [DEPLOY.md, Restore](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#restore) |
 | Upgrade the binary | [Upgrade](Upgrade) |
 | Pick up a renewed certificate | `sudo systemctl restart cairnbook` |
 | Clear out old backups | By hand, after you have checked the newest one restores. Nothing does it for you |

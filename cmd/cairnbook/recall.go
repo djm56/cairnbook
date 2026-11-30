@@ -4,7 +4,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/djm56/cairn-memory/internal/cli"
+	"github.com/djm56/cairnbook/internal/cli"
 )
 
 // runRecall is the sub-command `cairnbook recall`, what applies to a goal: the directives of the project and

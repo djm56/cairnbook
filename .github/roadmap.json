@@ -3,62 +3,62 @@
     {
       "key": "phase-0",
       "title": "Phase 0 — Skeleton",
-      "description": "Exit: `make test` passes in CI on an empty suite; `bin/cairnbook version` prints a version from `git describe`.\n\nPlan: https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#phase-0--skeleton"
+      "description": "Exit: `make test` passes in CI on an empty suite; `bin/cairnbook version` prints a version from `git describe`.\n\nPlan: https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#phase-0--skeleton"
     },
     {
       "key": "phase-1",
       "title": "Phase 1 — Contract",
-      "description": "Exit: `CONTRACT.md` covers every tool in DESIGN.md §4. The conformance suite compiles and reports every case as failing against the stub. Review of the contract by the operator before phase 2 starts.\n\nPlan: https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#phase-1--contract"
+      "description": "Exit: `CONTRACT.md` covers every tool in DESIGN.md §4. The conformance suite compiles and reports every case as failing against the stub. Review of the contract by the operator before phase 2 starts.\n\nPlan: https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#phase-1--contract"
     },
     {
       "key": "phase-2",
       "title": "Phase 2 — Core and local store",
-      "description": "Exit: The conformance suite passes against the local `Service`. Two processes writing the same database at once allocate distinct task ids (a test). `go test -race` is clean.\n\nPlan: https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#phase-2--core-and-local-store"
+      "description": "Exit: The conformance suite passes against the local `Service`. Two processes writing the same database at once allocate distinct task ids (a test). `go test -race` is clean.\n\nPlan: https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#phase-2--core-and-local-store"
     },
     {
       "key": "M1",
       "title": "M1 Server-mode MCP",
-      "description": "Exit: An MCP stdio test drives a small task flow through `cairnbook mcp` → `internal/client` → `internal/api` → `core` against the in-process server; `cairnbook export task` prints the result. The live run against `cairnbook serve` on another machine is M2's exit check (#19), since M1 builds no network listener in the shipped binary and no `cairnbook serve` (D19).\n\nPlan: https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table"
+      "description": "Exit: An MCP stdio test drives a small task flow through `cairnbook mcp` → `internal/client` → `internal/api` → `core` against the in-process server; `cairnbook export task` prints the result. The live run against `cairnbook serve` on another machine is M2's exit check (#19), since M1 builds no network listener in the shipped binary and no `cairnbook serve` (D19).\n\nPlan: https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table"
     },
     {
       "key": "M2",
       "title": "M2 Server",
-      "description": "Exit: Conformance suite passes over HTTP; agent key refused on operator routes; viewer key refused on every write (tests); M1 flow works with `server` set; the live Claude Code run of a small task against `cairnbook serve` on another machine (#19), and `cairnbook export task` prints it.\n\nPlan: https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table"
+      "description": "Exit: Conformance suite passes over HTTP; agent key refused on operator routes; viewer key refused on every write (tests); M1 flow works with `server` set; the live Claude Code run of a small task against `cairnbook serve` on another machine (#19), and `cairnbook export task` prints it.\n\nPlan: https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table"
     },
     {
       "key": "M3",
       "title": "M3 Web UI + dashboard",
-      "description": "Exit: The operator sees a proposed finding, accepts it, ratifies a directive, and `task_current` returns it next session; a viewer key sees every page and gets 403 on every action.\n\nPlan: https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table"
+      "description": "Exit: The operator sees a proposed finding, accepts it, ratifies a directive, and `task_current` returns it next session; a viewer key sees every page and gets 403 on every action.\n\nPlan: https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table"
     },
     {
       "key": "M4",
       "title": "M4 Hooks + CLI",
-      "description": "Exit: On Claude Code a task started before `/compact` continues correctly after it with no user prompt; an agent with only bash completes and closes a task through the CLI.\n\nPlan: https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table"
+      "description": "Exit: On Claude Code a task started before `/compact` continues correctly after it with no user prompt; an agent with only bash completes and closes a task through the CLI.\n\nPlan: https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table"
     },
     {
       "key": "M5",
       "title": "M5 Plugin",
-      "description": "Exit: A new developer on a clean machine installs and records a task in 10 minutes from the guide, with no other instruction file.\n\nPlan: https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table"
+      "description": "Exit: A new developer on a clean machine installs and records a task in 10 minutes from the guide, with no other instruction file.\n\nPlan: https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table"
     },
     {
       "key": "M6",
       "title": "M6 Import",
-      "description": "Exit: Dry run on a copy maps every mission, step, event, finding, directive, criterion, lesson, mistake and deliverable, or names each skip; counts match; history visible on the dashboard.\n\nPlan: https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table"
+      "description": "Exit: Dry run on a copy maps every mission, step, event, finding, directive, criterion, lesson, mistake and deliverable, or names each skip; counts match; history visible on the dashboard.\n\nPlan: https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table"
     },
     {
       "key": "M7",
       "title": "M7 Pilot",
-      "description": "Exit: Two weeks of real tasks; every finding decided within 48 hours; five directives ratified; a teammate can answer 'what is running' from the dashboard alone.\n\nPlan: https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table"
+      "description": "Exit: Two weeks of real tasks; every finding decided within 48 hours; five directives ratified; a teammate can answer 'what is running' from the dashboard alone.\n\nPlan: https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table"
     },
     {
       "key": "M8",
       "title": "M8 Roll-out",
-      "description": "Exit: No harness writes to bishop-memory; backups verified by a restore to a scratch server.\n\nPlan: https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table"
+      "description": "Exit: No harness writes to bishop-memory; backups verified by a restore to a scratch server.\n\nPlan: https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table"
     },
     {
       "key": "Later",
       "title": "Later",
-      "description": "Exit: Opened only after M8.\n\nPlan: https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table"
+      "description": "Exit: Opened only after M8.\n\nPlan: https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table"
     }
   ],
   "issues": [
@@ -69,7 +69,7 @@
       "title": "Phase 0 — Skeleton",
       "milestone": "Phase 0 — Skeleton",
       "labels": ["type:epic", "phase:0", "area:core"],
-      "body": "**Status.** Delivered through PR #1.\n\n**Work.** Go module `github.com/djm56/cairn-memory`, Go 1.25. `cmd/cairnbook` with the sub-command frame and `cairnbook version`. Makefile (`build`, `test`, `vet`, `fmt`, `run`). CI on pull requests: `go vet`, `go test -race`, `gofmt` check. MIT licence (as bishop-memory). `CONTRIBUTING.md` with the rules in §6. `.gitignore` for `bin/`, `dist/`, `*.db`.\n\n**Exit check.** `make test` passes in CI on an empty suite; `bin/cairnbook version` prints a version from `git describe`.\n\n## Child issues\n\n<!-- children-start -->\n_No child issues yet._\n<!-- children-end -->\n\n<!-- children: -->\n\n**Source.** [docs/PLAN.md §3](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#phase-0--skeleton)\n\n<!-- cairn-roadmap: p0-epic -->"
+      "body": "**Status.** Delivered through PR #1.\n\n**Work.** Go module `github.com/djm56/cairnbook`, Go 1.25. `cmd/cairnbook` with the sub-command frame and `cairnbook version`. Makefile (`build`, `test`, `vet`, `fmt`, `run`). CI on pull requests: `go vet`, `go test -race`, `gofmt` check. MIT licence (as bishop-memory). `CONTRIBUTING.md` with the rules in §6. `.gitignore` for `bin/`, `dist/`, `*.db`.\n\n**Exit check.** `make test` passes in CI on an empty suite; `bin/cairnbook version` prints a version from `git describe`.\n\n## Child issues\n\n<!-- children-start -->\n_No child issues yet._\n<!-- children-end -->\n\n<!-- children: -->\n\n**Source.** [docs/PLAN.md §3](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#phase-0--skeleton)\n\n<!-- cairn-roadmap: p0-epic -->"
     },
     {
       "key": "p1-epic",
@@ -78,7 +78,7 @@
       "title": "Phase 1 — Contract",
       "milestone": "Phase 1 — Contract",
       "labels": ["type:epic", "phase:1", "area:core", "needs-operator"],
-      "body": "**Status.** Done. The exit check passed with the operator's approval of CONTRACT.md §9 items 1–11 on 2026-10-28; item 12 is deferred to phase 8 (#41).\n\n**Work.** `internal/core`: the `Service` interface, the request and result types for every tool in DESIGN.md §4, and the error kinds (not found, refused by policy, invalid, operator only). `docs/CONTRACT.md`: each tool's inputs, outputs, errors and an example. `internal/conformance`: a test suite that takes any `Service` and checks the behaviour, including: a whole task (start with a brief and plan, step through it, log events, record a review, add a learning, be refused at close with the missing items listed, close); inserting a step between two others without renumbering; refusing every write without a project; refusing every operator-only change through the agent interface; events are append-only and timestamps are the server's; `task_current` returns the one active task, and nothing when none is. The suite cannot pass yet; it runs against a stub that fails every call.\n\n**Exit check.** `CONTRACT.md` covers every tool in DESIGN.md §4. The conformance suite compiles and reports every case as failing against the stub. Review of the contract by the operator before phase 2 starts.\n\n## Child issues\n\n<!-- children-start -->\n_No child issues yet._\n<!-- children-end -->\n\n<!-- children: -->\n\n**Source.** [docs/PLAN.md §3](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#phase-1--contract)\n\n<!-- cairn-roadmap: p1-epic -->"
+      "body": "**Status.** Done. The exit check passed with the operator's approval of CONTRACT.md §9 items 1–11 on 2026-10-28; item 12 is deferred to phase 8 (#41).\n\n**Work.** `internal/core`: the `Service` interface, the request and result types for every tool in DESIGN.md §4, and the error kinds (not found, refused by policy, invalid, operator only). `docs/CONTRACT.md`: each tool's inputs, outputs, errors and an example. `internal/conformance`: a test suite that takes any `Service` and checks the behaviour, including: a whole task (start with a brief and plan, step through it, log events, record a review, add a learning, be refused at close with the missing items listed, close); inserting a step between two others without renumbering; refusing every write without a project; refusing every operator-only change through the agent interface; events are append-only and timestamps are the server's; `task_current` returns the one active task, and nothing when none is. The suite cannot pass yet; it runs against a stub that fails every call.\n\n**Exit check.** `CONTRACT.md` covers every tool in DESIGN.md §4. The conformance suite compiles and reports every case as failing against the stub. Review of the contract by the operator before phase 2 starts.\n\n## Child issues\n\n<!-- children-start -->\n_No child issues yet._\n<!-- children-end -->\n\n<!-- children: -->\n\n**Source.** [docs/PLAN.md §3](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#phase-1--contract)\n\n<!-- cairn-roadmap: p1-epic -->"
     },
     {
       "key": "p2-epic",
@@ -87,7 +87,7 @@
       "title": "Phase 2 — Core and local store",
       "milestone": "Phase 2 — Core and local store",
       "labels": ["type:epic", "phase:2", "area:store"],
-      "body": "**Status.** Done. The exit check passed: the conformance suite passes against the local `Service`, and two processes writing the same database at once allocate distinct task ids.\n\n**Work.** `internal/store`: schema v1 (DESIGN.md §3) as numbered migrations, WAL mode, busy timeout, FTS5 index and its triggers. Typed query functions for every table. `internal/core`: the `Service` implementation over the store, holding every rule: status transitions, the close policy, step positions, task-id allocation in one transaction, operator-only changes. `internal/identity`: project resolution from `CAIRNBOOK_PROJECT` and `.cairnbook.toml` (DESIGN.md §2.1).\n\n**Exit check.** The conformance suite passes against the local `Service`. Two processes writing the same database at once allocate distinct task ids (a test). `go test -race` is clean.\n\n**Guided by.** bishop-memory, for reference: `internal/store/sqlite.go` and `migrate.go`, the FTS setup from `db/schema.sql`, and the allocator's daily sequence from `internal/api/allocate.go`.\n\n## Child issues\n\n<!-- children-start -->\n- [ ] p2-store-schema\n- [ ] p2-typed-queries\n- [ ] p2-core-service\n- [ ] p2-identity\n- [ ] p2-concurrent-allocation-test\n- [ ] p2-mutation-harness\n<!-- children-end -->\n\n<!-- children: p2-store-schema,p2-typed-queries,p2-core-service,p2-identity,p2-concurrent-allocation-test,p2-mutation-harness -->\n\n**Source.** [docs/PLAN.md §3](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#phase-2--core-and-local-store)\n\n<!-- cairn-roadmap: p2-epic -->"
+      "body": "**Status.** Done. The exit check passed: the conformance suite passes against the local `Service`, and two processes writing the same database at once allocate distinct task ids.\n\n**Work.** `internal/store`: schema v1 (DESIGN.md §3) as numbered migrations, WAL mode, busy timeout, FTS5 index and its triggers. Typed query functions for every table. `internal/core`: the `Service` implementation over the store, holding every rule: status transitions, the close policy, step positions, task-id allocation in one transaction, operator-only changes. `internal/identity`: project resolution from `CAIRNBOOK_PROJECT` and `.cairnbook.toml` (DESIGN.md §2.1).\n\n**Exit check.** The conformance suite passes against the local `Service`. Two processes writing the same database at once allocate distinct task ids (a test). `go test -race` is clean.\n\n**Guided by.** bishop-memory, for reference: `internal/store/sqlite.go` and `migrate.go`, the FTS setup from `db/schema.sql`, and the allocator's daily sequence from `internal/api/allocate.go`.\n\n## Child issues\n\n<!-- children-start -->\n- [ ] p2-store-schema\n- [ ] p2-typed-queries\n- [ ] p2-core-service\n- [ ] p2-identity\n- [ ] p2-concurrent-allocation-test\n- [ ] p2-mutation-harness\n<!-- children-end -->\n\n<!-- children: p2-store-schema,p2-typed-queries,p2-core-service,p2-identity,p2-concurrent-allocation-test,p2-mutation-harness -->\n\n**Source.** [docs/PLAN.md §3](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#phase-2--core-and-local-store)\n\n<!-- cairn-roadmap: p2-epic -->"
     },
     {
       "key": "p2-store-schema",
@@ -96,7 +96,7 @@
       "title": "Phase 2: store schema, migrations, WAL and FTS",
       "milestone": "Phase 2 — Core and local store",
       "labels": ["type:task", "phase:2", "area:store"],
-      "body": "**Work.** `internal/store`: schema v1 (DESIGN.md §3) as numbered migrations, WAL mode, busy timeout, FTS5 index and its triggers.\n\n**Guided by.** bishop-memory, for reference: `internal/store/sqlite.go`, `migrate.go`, and the FTS setup from `db/schema.sql`.\n\n**Exit.** Part of the phase 2 exit check; see the epic.\n\nSource: [docs/PLAN.md §3, phase 2](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#phase-2--core-and-local-store)\n\n<!-- cairn-roadmap: p2-store-schema -->"
+      "body": "**Work.** `internal/store`: schema v1 (DESIGN.md §3) as numbered migrations, WAL mode, busy timeout, FTS5 index and its triggers.\n\n**Guided by.** bishop-memory, for reference: `internal/store/sqlite.go`, `migrate.go`, and the FTS setup from `db/schema.sql`.\n\n**Exit.** Part of the phase 2 exit check; see the epic.\n\nSource: [docs/PLAN.md §3, phase 2](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#phase-2--core-and-local-store)\n\n<!-- cairn-roadmap: p2-store-schema -->"
     },
     {
       "key": "p2-typed-queries",
@@ -105,7 +105,7 @@
       "title": "Phase 2: typed query functions for every table",
       "milestone": "Phase 2 — Core and local store",
       "labels": ["type:task", "phase:2", "area:store"],
-      "body": "**Work.** Typed query functions for every table.\n\n**Exit.** Part of the phase 2 exit check; see the epic.\n\nSource: [docs/PLAN.md §3, phase 2](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#phase-2--core-and-local-store)\n\n<!-- cairn-roadmap: p2-typed-queries -->"
+      "body": "**Work.** Typed query functions for every table.\n\n**Exit.** Part of the phase 2 exit check; see the epic.\n\nSource: [docs/PLAN.md §3, phase 2](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#phase-2--core-and-local-store)\n\n<!-- cairn-roadmap: p2-typed-queries -->"
     },
     {
       "key": "p2-core-service",
@@ -114,7 +114,7 @@
       "title": "Phase 2: core Service implementation over the store",
       "milestone": "Phase 2 — Core and local store",
       "labels": ["type:task", "phase:2", "area:core"],
-      "body": "**Work.** `internal/core`: the `Service` implementation over the store, holding every rule: status transitions, the close policy, step positions, task-id allocation in one transaction, operator-only changes.\n\n**Exit.** The conformance suite passes against the local `Service`. Part of the phase 2 exit check; see the epic.\n\nSource: [docs/PLAN.md §3, phase 2](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#phase-2--core-and-local-store)\n\n<!-- cairn-roadmap: p2-core-service -->"
+      "body": "**Work.** `internal/core`: the `Service` implementation over the store, holding every rule: status transitions, the close policy, step positions, task-id allocation in one transaction, operator-only changes.\n\n**Exit.** The conformance suite passes against the local `Service`. Part of the phase 2 exit check; see the epic.\n\nSource: [docs/PLAN.md §3, phase 2](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#phase-2--core-and-local-store)\n\n<!-- cairn-roadmap: p2-core-service -->"
     },
     {
       "key": "p2-identity",
@@ -123,7 +123,7 @@
       "title": "Phase 2: project identity resolution",
       "milestone": "Phase 2 — Core and local store",
       "labels": ["type:task", "phase:2", "area:core"],
-      "body": "**Work.** `internal/identity`: project resolution from `CAIRNBOOK_PROJECT` and `.cairnbook.toml` (DESIGN.md §2.1).\n\n**Exit.** Part of the phase 2 exit check; see the epic.\n\nSource: [docs/PLAN.md §3, phase 2](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#phase-2--core-and-local-store)\n\n<!-- cairn-roadmap: p2-identity -->"
+      "body": "**Work.** `internal/identity`: project resolution from `CAIRNBOOK_PROJECT` and `.cairnbook.toml` (DESIGN.md §2.1).\n\n**Exit.** Part of the phase 2 exit check; see the epic.\n\nSource: [docs/PLAN.md §3, phase 2](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#phase-2--core-and-local-store)\n\n<!-- cairn-roadmap: p2-identity -->"
     },
     {
       "key": "p2-concurrent-allocation-test",
@@ -132,7 +132,7 @@
       "title": "Phase 2: concurrent task-id allocation test",
       "milestone": "Phase 2 — Core and local store",
       "labels": ["type:task", "phase:2", "area:store"],
-      "body": "**Work.** Test that task ids stay distinct under concurrent writes. Guided by bishop-memory, for reference: the allocator's daily sequence in `internal/api/allocate.go` (PLAN §3, phase 2).\n\n**Exit.** Two processes writing the same database at once allocate distinct task ids (a test). Part of the phase 2 exit check; see the epic.\n\nSource: [docs/PLAN.md §3, phase 2](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#phase-2--core-and-local-store)\n\n<!-- cairn-roadmap: p2-concurrent-allocation-test -->"
+      "body": "**Work.** Test that task ids stay distinct under concurrent writes. Guided by bishop-memory, for reference: the allocator's daily sequence in `internal/api/allocate.go` (PLAN §3, phase 2).\n\n**Exit.** Two processes writing the same database at once allocate distinct task ids (a test). Part of the phase 2 exit check; see the epic.\n\nSource: [docs/PLAN.md §3, phase 2](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#phase-2--core-and-local-store)\n\n<!-- cairn-roadmap: p2-concurrent-allocation-test -->"
     },
     {
       "key": "p2-mutation-harness",
@@ -141,7 +141,7 @@
       "title": "Phase 2: mutation testing on core and store",
       "milestone": "Phase 2 — Core and local store",
       "labels": ["type:task", "phase:2", "area:core"],
-      "body": "**Work.** Mutation testing on `core` and `store`, from phase 2. The approach is the operator's choice, guided by bishop-memory's harness (`scripts/mutate.py`, `check_mutants.py`; PLAN §1.1 and §6).\n\n**Exit.** Part of the phase 2 exit check; see the epic.\n\nSource: [docs/PLAN.md §1.1](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#11-what-is-guided-by-bishop-memory-and-what-is-not) and [§6](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#6-engineering-rules).\n\n<!-- cairn-roadmap: p2-mutation-harness -->"
+      "body": "**Work.** Mutation testing on `core` and `store`, from phase 2. The approach is the operator's choice, guided by bishop-memory's harness (`scripts/mutate.py`, `check_mutants.py`; PLAN §1.1 and §6).\n\n**Exit.** Part of the phase 2 exit check; see the epic.\n\nSource: [docs/PLAN.md §1.1](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#11-what-is-guided-by-bishop-memory-and-what-is-not) and [§6](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#6-engineering-rules).\n\n<!-- cairn-roadmap: p2-mutation-harness -->"
     },
     {
       "key": "p3-epic",
@@ -151,7 +151,7 @@
       "title": "M1 Server-mode MCP",
       "milestone": "M1 Server-mode MCP",
       "labels": ["type:epic", "m1", "area:mcp"],
-      "body": "**Status.** Done. The exit check (the MCP stdio flow test) passes in CI and was recorded as passed on 2026-11-03: it drives a small task flow through `cairnbook mcp` → `internal/client` → `internal/api` → `core` against the in-process server, and `cairnbook export task` prints the result.\n\n**Work.** `internal/mcp` over `internal/client`; `internal/api` handlers over `core`, with no network listener in the shipped binary (D19; tests use an `httptest` server bound to loopback for the test's lifetime); `cairnbook mcp` refuses to start without a server; 13 tools plus recall and search; `cairnbook init` writes `project` and `server`; `cairnbook status`, `doctor`, `export task`, and `cairnbook hook session-start`; compact, paged output; MCP stdio test. The directive cap and `review_by` land in M2.\n\n**Exit check.** An MCP stdio test drives a small task flow through `cairnbook mcp` → `internal/client` → `internal/api` → `core` against the in-process server; `cairnbook export task` prints the result. The live run against `cairnbook serve` is M2's exit check (#19).\n\n**Guided by.** bishop-memory, for reference: the result and error helpers in `cmd/mcpd/main.go` (HTTP-status mapping, malformed-body guard), and the tool-description style.\n\n## Child issues\n\n<!-- children-start -->\n_No child issues yet._\n<!-- children-end -->\n\n<!-- children: p3-mcp-tools,p3-mcp-local-command,p3-cli-commands,p3-mcpd-helpers-port,p3-stdio-flow-test,m1-requires-server,m1-consolidate-tools,m1-review-event,m1-init-idempotent,m1-error-text-audit,m1-serve-decision -->\n\n**Source.** [docs/PLAN.md §3](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p3-epic -->"
+      "body": "**Status.** Done. The exit check (the MCP stdio flow test) passes in CI and was recorded as passed on 2026-11-03: it drives a small task flow through `cairnbook mcp` → `internal/client` → `internal/api` → `core` against the in-process server, and `cairnbook export task` prints the result.\n\n**Work.** `internal/mcp` over `internal/client`; `internal/api` handlers over `core`, with no network listener in the shipped binary (D19; tests use an `httptest` server bound to loopback for the test's lifetime); `cairnbook mcp` refuses to start without a server; 13 tools plus recall and search; `cairnbook init` writes `project` and `server`; `cairnbook status`, `doctor`, `export task`, and `cairnbook hook session-start`; compact, paged output; MCP stdio test. The directive cap and `review_by` land in M2.\n\n**Exit check.** An MCP stdio test drives a small task flow through `cairnbook mcp` → `internal/client` → `internal/api` → `core` against the in-process server; `cairnbook export task` prints the result. The live run against `cairnbook serve` is M2's exit check (#19).\n\n**Guided by.** bishop-memory, for reference: the result and error helpers in `cmd/mcpd/main.go` (HTTP-status mapping, malformed-body guard), and the tool-description style.\n\n## Child issues\n\n<!-- children-start -->\n_No child issues yet._\n<!-- children-end -->\n\n<!-- children: p3-mcp-tools,p3-mcp-local-command,p3-cli-commands,p3-mcpd-helpers-port,p3-stdio-flow-test,m1-requires-server,m1-consolidate-tools,m1-review-event,m1-init-idempotent,m1-error-text-audit,m1-serve-decision -->\n\n**Source.** [docs/PLAN.md §3](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p3-epic -->"
     },
     {
       "key": "p3-mcp-tools",
@@ -161,7 +161,7 @@
       "title": "MCP tools over internal/client",
       "milestone": "M1 Server-mode MCP",
       "labels": ["type:task", "m1", "area:mcp"],
-      "body": "**Work.** `internal/mcp`: the M1 tool surface, 13 tools plus recall and search, each calling `Service` through `internal/client`, with compact output and paging.\n\n**Exit.** Part of M1's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M1](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p3-mcp-tools -->"
+      "body": "**Work.** `internal/mcp`: the M1 tool surface, 13 tools plus recall and search, each calling `Service` through `internal/client`, with compact output and paging.\n\n**Exit.** Part of M1's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M1](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p3-mcp-tools -->"
     },
     {
       "key": "p3-mcp-local-command",
@@ -171,7 +171,7 @@
       "title": "cairnbook mcp as the server-only adapter",
       "milestone": "M1 Server-mode MCP",
       "labels": ["type:task", "m1", "area:mcp"],
-      "body": "**Work.** `cairnbook mcp` is the MCP stdio adapter over `internal/client`, the only client path (D11). The refusal to start without a `server`, and the removal of the local-database path, are in the separate M1 issue on that rule.\n\n**Exit.** Part of M1's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M1](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p3-mcp-local-command -->"
+      "body": "**Work.** `cairnbook mcp` is the MCP stdio adapter over `internal/client`, the only client path (D11). The refusal to start without a `server`, and the removal of the local-database path, are in the separate M1 issue on that rule.\n\n**Exit.** Part of M1's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M1](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p3-mcp-local-command -->"
     },
     {
       "key": "p3-cli-commands",
@@ -181,7 +181,7 @@
       "title": "cairnbook init, status, doctor, export task and hook session-start",
       "milestone": "M1 Server-mode MCP",
       "labels": ["type:task", "m1", "area:core"],
-      "body": "**Work.** `cairnbook init` (writes `project` and `server`), `cairnbook status`, `cairnbook doctor`, `cairnbook export task`, and `cairnbook hook session-start`. `cairnbook export project` is in the Scope of v1 and is placed in M4 Hooks + CLI (D22).\n\n**Exit.** `cairnbook export task` prints the task as Markdown. Part of M1's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M1](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p3-cli-commands -->"
+      "body": "**Work.** `cairnbook init` (writes `project` and `server`), `cairnbook status`, `cairnbook doctor`, `cairnbook export task`, and `cairnbook hook session-start`. `cairnbook export project` is in the Scope of v1 and is placed in M4 Hooks + CLI (D22).\n\n**Exit.** `cairnbook export task` prints the task as Markdown. Part of M1's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M1](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p3-cli-commands -->"
     },
     {
       "key": "p3-mcpd-helpers-port",
@@ -191,7 +191,7 @@
       "title": "Result and error helpers, guided by bishop-memory",
       "milestone": "M1 Server-mode MCP",
       "labels": ["type:task", "m1", "area:mcp"],
-      "body": "**Work.** Guided by bishop-memory, for reference: the result and error helpers in `cmd/mcpd/main.go` (HTTP-status mapping, malformed-body guard), and the tool-description style.\n\n**Exit.** Part of M1's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M1](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p3-mcpd-helpers-port -->"
+      "body": "**Work.** Guided by bishop-memory, for reference: the result and error helpers in `cmd/mcpd/main.go` (HTTP-status mapping, malformed-body guard), and the tool-description style.\n\n**Exit.** Part of M1's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M1](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p3-mcpd-helpers-port -->"
     },
     {
       "key": "p3-stdio-flow-test",
@@ -201,7 +201,7 @@
       "title": "MCP-level test of the task flow over stdio",
       "milestone": "M1 Server-mode MCP",
       "labels": ["type:task", "m1", "area:mcp"],
-      "body": "**Exit.** An MCP stdio test drives a small task flow through `cairnbook mcp`, `internal/client`, `internal/api` and `core` against the in-process server. Part of M1's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M1](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p3-stdio-flow-test -->"
+      "body": "**Exit.** An MCP stdio test drives a small task flow through `cairnbook mcp`, `internal/client`, `internal/api` and `core` against the in-process server. Part of M1's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M1](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p3-stdio-flow-test -->"
     },
     {
       "key": "p3-live-flow-check",
@@ -211,7 +211,7 @@
       "title": "Live Claude Code run of a small task against cairnbook serve",
       "milestone": "M2 Server",
       "labels": ["type:task", "m2", "area:mcp"],
-      "body": "**Exit.** A Claude Code project with a hand-written `.mcp.json` completes a small task against `cairnbook serve` on another machine, and `cairnbook export task` prints it. Part of M2's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M2](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p3-live-flow-check -->"
+      "body": "**Exit.** A Claude Code project with a hand-written `.mcp.json` completes a small task against `cairnbook serve` on another machine, and `cairnbook export task` prints it. Part of M2's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M2](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p3-live-flow-check -->"
     },
     {
       "key": "m1-requires-server",
@@ -221,7 +221,7 @@
       "title": "cairnbook mcp requires server; remove the local-database path from the adapter (D11)",
       "milestone": "M1 Server-mode MCP",
       "labels": ["type:task", "m1", "area:mcp"],
-      "body": "**Work.** `cairnbook mcp` refuses to start without `server` in `.cairnbook.toml` or `CAIRNBOOK_SERVER`. The local-database path is removed from the adapter, so no client opens a database (D11).\n\n**Exit.** Part of M1's exit check: an MCP stdio test drives a small task flow through `cairnbook mcp` → `internal/client` → `internal/api` → `core` against an in-process server, and `cairnbook export task` prints it.\n\nSource: [docs/PLAN.md §3, M1](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m1-requires-server -->"
+      "body": "**Work.** `cairnbook mcp` refuses to start without `server` in `.cairnbook.toml` or `CAIRNBOOK_SERVER`. The local-database path is removed from the adapter, so no client opens a database (D11).\n\n**Exit.** Part of M1's exit check: an MCP stdio test drives a small task flow through `cairnbook mcp` → `internal/client` → `internal/api` → `core` against an in-process server, and `cairnbook export task` prints it.\n\nSource: [docs/PLAN.md §3, M1](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m1-requires-server -->"
     },
     {
       "key": "m1-consolidate-tools",
@@ -231,7 +231,7 @@
       "title": "Consolidate to 13 tools plus recall and search: fold event_list into task_get section=events; drop note_put, note_get, review_record from the MCP surface",
       "milestone": "M1 Server-mode MCP",
       "labels": ["type:task", "m1", "area:mcp"],
-      "body": "**Work.** Consolidate the MCP surface to 13 tools plus recall and search. Fold `event_list` into `task_get` with `section: events`. Drop `note_put`, `note_get` and `review_record` from the MCP surface.\n\nThe four names that leave the surface: `event_list`, `note_put`, `note_get`, `review_record`.\n\nCONTRACT, `internal/core` and `internal/conformance` change together, in one pull request. The CONTRACT Plan v1 note and the conformance cases move with the code.\n\n**Exit.** Part of M1's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M1](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m1-consolidate-tools -->"
+      "body": "**Work.** Consolidate the MCP surface to 13 tools plus recall and search. Fold `event_list` into `task_get` with `section: events`. Drop `note_put`, `note_get` and `review_record` from the MCP surface.\n\nThe four names that leave the surface: `event_list`, `note_put`, `note_get`, `review_record`.\n\nCONTRACT, `internal/core` and `internal/conformance` change together, in one pull request. The CONTRACT Plan v1 note and the conformance cases move with the code.\n\n**Exit.** Part of M1's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M1](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m1-consolidate-tools -->"
     },
     {
       "key": "m1-review-event",
@@ -241,7 +241,7 @@
       "title": "`review` event kind carries `verdict`, `critical`, `warnings` in `data`",
       "milestone": "M1 Server-mode MCP",
       "labels": ["type:task", "m1", "area:core"],
-      "body": "**Work.** The `review` event kind carries `verdict`, `critical` and `warnings` in its `data` field. This is how a review is recorded on the agent surface once `review_record` is dropped (DESIGN §3.3).\n\n**Exit.** Part of M1's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M1](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m1-review-event -->"
+      "body": "**Work.** The `review` event kind carries `verdict`, `critical` and `warnings` in its `data` field. This is how a review is recorded on the agent surface once `review_record` is dropped (DESIGN §3.3).\n\n**Exit.** Part of M1's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M1](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m1-review-event -->"
     },
     {
       "key": "m1-init-idempotent",
@@ -251,7 +251,7 @@
       "title": "`cairnbook init` is idempotent and never prints a destructive command in any error",
       "milestone": "M1 Server-mode MCP",
       "labels": ["type:task", "m1", "area:core"],
-      "body": "**Work.** Running `cairnbook init` twice changes nothing the second time. No error from `cairnbook init`, or from any other command, prints a destructive command.\n\n**Exit.** Part of M1's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M1](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m1-init-idempotent -->"
+      "body": "**Work.** Running `cairnbook init` twice changes nothing the second time. No error from `cairnbook init`, or from any other command, prints a destructive command.\n\n**Exit.** Part of M1's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M1](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m1-init-idempotent -->"
     },
     {
       "key": "m1-error-text-audit",
@@ -261,7 +261,7 @@
       "title": "Error-text audit: every refusal names only a safe next step (test that greps for `--force`, `rm`, `reset`)",
       "milestone": "M1 Server-mode MCP",
       "labels": ["type:task", "m1", "area:core"],
-      "body": "**Work.** A test greps every error string for `--force`, `rm` and `reset`, and fails on a match. Every refusal names only a safe next step. `cairnbook init` is a safe next step and may be named in an error string.\n\n**Exit.** Part of M1's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M1](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m1-error-text-audit -->"
+      "body": "**Work.** A test greps every error string for `--force`, `rm` and `reset`, and fails on a match. Every refusal names only a safe next step. `cairnbook init` is a safe next step and may be named in an error string.\n\n**Exit.** Part of M1's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M1](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m1-error-text-audit -->"
     },
     {
       "key": "m1-serve-decision",
@@ -271,7 +271,7 @@
       "title": "Decide whether M1 moves internal/client and a serve skeleton in, or tests against an in-process test server",
       "milestone": "M1 Server-mode MCP",
       "labels": ["type:decision", "m1", "area:mcp"],
-      "body": "**Question.** M1's exit check runs against `cairnbook serve`, which M2 builds. Does M1 move `internal/client` and a serve skeleton into M1, or does it test against an in-process test server?\n\n**Answer (2026-10-30, option B: test against an in-process test server, D19).** M1 tests against an in-process `httptest` server. M1 adds no network listener to the shipped binary and no `cairnbook serve`; its tests bind an `httptest` server to loopback (D19). The live run against `cairnbook serve` on another machine is M2's exit check (#19).\n\n**Source.** [docs/PLAN.md §10](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#10-open-questions).\n\n<!-- cairn-roadmap: m1-serve-decision -->"
+      "body": "**Question.** M1's exit check runs against `cairnbook serve`, which M2 builds. Does M1 move `internal/client` and a serve skeleton into M1, or does it test against an in-process test server?\n\n**Answer (2026-10-30, option B: test against an in-process test server, D19).** M1 tests against an in-process `httptest` server. M1 adds no network listener to the shipped binary and no `cairnbook serve`; its tests bind an `httptest` server to loopback (D19). The live run against `cairnbook serve` on another machine is M2's exit check (#19).\n\n**Source.** [docs/PLAN.md §10](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#10-open-questions).\n\n<!-- cairn-roadmap: m1-serve-decision -->"
     },
     {
       "key": "m1-export-project-decision",
@@ -281,7 +281,7 @@
       "title": "Decision: place `cairnbook export project` in a milestone (placed in M4, D22)",
       "milestone": "M4 Hooks + CLI",
       "labels": ["type:decision", "m4", "area:core"],
-      "body": "**Question.** `cairnbook export project` is in Scope of v1 (PLAN §3) but no milestone places it. Should it go in a milestone, and if so which one?\n\n**Decision.** Operator decision, 2026-11-03 (issue #72): `cairnbook export project` is placed in M4 Hooks + CLI (D22).\n\n**Source.** [docs/PLAN.md §3, Scope of v1](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#scope-of-v1) and [docs/DESIGN.md §5.2](https://github.com/djm56/cairn-memory/blob/main/docs/DESIGN.md#52-commands).\n\n<!-- cairn-roadmap: m1-export-project-decision -->"
+      "body": "**Question.** `cairnbook export project` is in Scope of v1 (PLAN §3) but no milestone places it. Should it go in a milestone, and if so which one?\n\n**Decision.** Operator decision, 2026-11-03 (issue #72): `cairnbook export project` is placed in M4 Hooks + CLI (D22).\n\n**Source.** [docs/PLAN.md §3, Scope of v1](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#scope-of-v1) and [docs/DESIGN.md §5.2](https://github.com/djm56/cairnbook/blob/main/docs/DESIGN.md#52-commands).\n\n<!-- cairn-roadmap: m1-export-project-decision -->"
     },
     {
       "key": "m1-internal-api-tracking",
@@ -291,7 +291,7 @@
       "title": "Tracking: internal/api, the HTTP handlers over core",
       "milestone": "M1 Server-mode MCP",
       "labels": ["type:task", "m1", "area:server"],
-      "body": "**Work.** `internal/api`: the HTTP handlers over `core`, in the form DESIGN §5.4 sets out. M1 builds them as handlers only. The shipped binary has no network listener (D19); the listener is `cairnbook serve`, which is M2. This issue tracks the package after M1. Its open follow-ups are:\n\n- the wire-form decisions, #109 (M2);\n- the M1 header caller and its tripwire, #110 (M2);\n- the failure hook that `cairnbook serve` must pass, #112 (M2).\n\n**Exit.** Closed when `cairnbook serve` mounts these handlers in M2 and the follow-ups above are closed.\n\nSource: [docs/PLAN.md §3, M1](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m1-internal-api-tracking -->"
+      "body": "**Work.** `internal/api`: the HTTP handlers over `core`, in the form DESIGN §5.4 sets out. M1 builds them as handlers only. The shipped binary has no network listener (D19); the listener is `cairnbook serve`, which is M2. This issue tracks the package after M1. Its open follow-ups are:\n\n- the wire-form decisions, #109 (M2);\n- the M1 header caller and its tripwire, #110 (M2);\n- the failure hook that `cairnbook serve` must pass, #112 (M2).\n\n**Exit.** Closed when `cairnbook serve` mounts these handlers in M2 and the follow-ups above are closed.\n\nSource: [docs/PLAN.md §3, M1](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m1-internal-api-tracking -->"
     },
     {
       "key": "m1-internal-client-tracking",
@@ -301,7 +301,7 @@
       "title": "Tracking: internal/client, the HTTP client that the CLI and cairnbook mcp reach the server through",
       "milestone": "M1 Server-mode MCP",
       "labels": ["type:task", "m1", "area:server"],
-      "body": "**Work.** `internal/client`: a `Service` implemented over HTTP. It is how `cairnbook mcp` and the CLI commands reach the server. M1 tests it against an in-process `httptest` server bound to loopback (D19). M2 runs it against `cairnbook serve`, and the live Claude Code run is M2's exit check (#19). This issue tracks the package after M1. Its open follow-ups are:\n\n- the wire-form decisions that the client encodes, #109 (M2);\n- the live run against `cairnbook serve`, #19 (M2).\n\n**Exit.** Closed when M2 runs the client against `cairnbook serve` and the follow-ups above are closed.\n\nSource: [docs/PLAN.md §3, M1](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m1-internal-client-tracking -->"
+      "body": "**Work.** `internal/client`: a `Service` implemented over HTTP. It is how `cairnbook mcp` and the CLI commands reach the server. M1 tests it against an in-process `httptest` server bound to loopback (D19). M2 runs it against `cairnbook serve`, and the live Claude Code run is M2's exit check (#19). This issue tracks the package after M1. Its open follow-ups are:\n\n- the wire-form decisions that the client encodes, #109 (M2);\n- the live run against `cairnbook serve`, #19 (M2).\n\n**Exit.** Closed when M2 runs the client against `cairnbook serve` and the follow-ups above are closed.\n\nSource: [docs/PLAN.md §3, M1](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m1-internal-client-tracking -->"
     },
     {
       "key": "p4-epic",
@@ -311,7 +311,7 @@
       "title": "M5 Plugin",
       "milestone": "M5 Plugin",
       "labels": ["type:epic", "m5", "area:plugin"],
-      "body": "**Work.** `plugins/claude-code/` as in DESIGN.md §6.1. `.claude-plugin/marketplace.json` at the repository root (local marketplace first). The `cairnbook` skill: the task loop, what each hook will remind, how to answer a close refusal, how to insert a step between two. `cairnbook-launch`: finds `cairnbook` on PATH, then in `~/.local/bin`; otherwise exits non-zero and prints the install command. `claude plugin validate` in CI. An internal install guide with confirmed tool names. Confirm in a live session, and record in the guide: the exact tool names (`mcp__plugin_cairnbook_cairnbook__*` is inferred from the docs, not stated), that `CLAUDE_PROJECT_DIR` reaches `cairnbook mcp`, and the SessionStart output.\n\n**Exit check.** A new developer on a clean machine installs and records a task in 10 minutes from the guide, with no other instruction file.\n\n## Child issues\n\n<!-- children-start -->\n_No child issues yet._\n<!-- children-end -->\n\n<!-- children: p4-plugin-layout,p4-cairnbook-skill,p4-cairnbook-launch,p4-plugin-validate-ci,p4-install-guide,p4-live-confirmation -->\n\n**Source.** [docs/PLAN.md §3](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p4-epic -->"
+      "body": "**Work.** `plugins/claude-code/` as in DESIGN.md §6.1. `.claude-plugin/marketplace.json` at the repository root (local marketplace first). The `cairnbook` skill: the task loop, what each hook will remind, how to answer a close refusal, how to insert a step between two. `cairnbook-launch`: finds `cairnbook` on PATH, then in `~/.local/bin`; otherwise exits non-zero and prints the install command. `claude plugin validate` in CI. An internal install guide with confirmed tool names. Confirm in a live session, and record in the guide: the exact tool names (`mcp__plugin_cairnbook_cairnbook__*` is inferred from the docs, not stated), that `CLAUDE_PROJECT_DIR` reaches `cairnbook mcp`, and the SessionStart output.\n\n**Exit check.** A new developer on a clean machine installs and records a task in 10 minutes from the guide, with no other instruction file.\n\n## Child issues\n\n<!-- children-start -->\n_No child issues yet._\n<!-- children-end -->\n\n<!-- children: p4-plugin-layout,p4-cairnbook-skill,p4-cairnbook-launch,p4-plugin-validate-ci,p4-install-guide,p4-live-confirmation -->\n\n**Source.** [docs/PLAN.md §3](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p4-epic -->"
     },
     {
       "key": "p4-plugin-layout",
@@ -321,7 +321,7 @@
       "title": "plugins/claude-code layout and local marketplace",
       "milestone": "M5 Plugin",
       "labels": ["type:task", "m5", "area:plugin"],
-      "body": "**Work.** `plugins/claude-code/` as in DESIGN.md §6.1. `.claude-plugin/marketplace.json` at the repository root (local marketplace first).\n\n**Exit.** Part of M5's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M5](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p4-plugin-layout -->"
+      "body": "**Work.** `plugins/claude-code/` as in DESIGN.md §6.1. `.claude-plugin/marketplace.json` at the repository root (local marketplace first).\n\n**Exit.** Part of M5's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M5](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p4-plugin-layout -->"
     },
     {
       "key": "p4-cairnbook-skill",
@@ -331,7 +331,7 @@
       "title": "Skill text: task loop, what each hook will remind, how to answer a close refusal, how to insert a step between two",
       "milestone": "M5 Plugin",
       "labels": ["type:task", "m5", "area:plugin"],
-      "body": "**Work.** Skill text: the task loop, what each hook will remind, how to answer a close refusal, and how to insert a step between two.\n\n**Exit.** Part of M5's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M5](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p4-cairnbook-skill -->"
+      "body": "**Work.** Skill text: the task loop, what each hook will remind, how to answer a close refusal, and how to insert a step between two.\n\n**Exit.** Part of M5's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M5](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p4-cairnbook-skill -->"
     },
     {
       "key": "p4-cairnbook-launch",
@@ -341,7 +341,7 @@
       "title": "cairnbook-launch binary finder",
       "milestone": "M5 Plugin",
       "labels": ["type:task", "m5", "area:plugin"],
-      "body": "**Work.** `cairnbook-launch`: finds `cairnbook` on PATH, then in `~/.local/bin`; otherwise exits non-zero and prints the install command.\n\n**Exit.** Part of M5's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M5](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p4-cairnbook-launch -->"
+      "body": "**Work.** `cairnbook-launch`: finds `cairnbook` on PATH, then in `~/.local/bin`; otherwise exits non-zero and prints the install command.\n\n**Exit.** Part of M5's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M5](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p4-cairnbook-launch -->"
     },
     {
       "key": "p4-plugin-validate-ci",
@@ -351,7 +351,7 @@
       "title": "claude plugin validate in CI",
       "milestone": "M5 Plugin",
       "labels": ["type:task", "m5", "area:github"],
-      "body": "**Work.** `claude plugin validate` in CI.\n\n**Exit.** Part of M5's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M5](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p4-plugin-validate-ci -->"
+      "body": "**Work.** `claude plugin validate` in CI.\n\n**Exit.** Part of M5's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M5](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p4-plugin-validate-ci -->"
     },
     {
       "key": "p4-install-guide",
@@ -361,7 +361,7 @@
       "title": "Internal install guide with confirmed tool names and CLAUDE_PROJECT_DIR behaviour",
       "milestone": "M5 Plugin",
       "labels": ["type:task", "m5", "area:docs"],
-      "body": "**Work.** An internal install guide, with the confirmed tool names and the `CLAUDE_PROJECT_DIR` behaviour.\n\n**Exit.** Part of M5's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M5](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p4-install-guide -->"
+      "body": "**Work.** An internal install guide, with the confirmed tool names and the `CLAUDE_PROJECT_DIR` behaviour.\n\n**Exit.** Part of M5's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M5](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p4-install-guide -->"
     },
     {
       "key": "p4-live-confirmation",
@@ -371,7 +371,7 @@
       "title": "Confirm tool names and hook behaviour in a live session",
       "milestone": "M5 Plugin",
       "labels": ["type:task", "m5", "area:plugin"],
-      "body": "**Work.** Confirm in a live session, and record in the guide: the exact tool names (`mcp__plugin_cairnbook_cairnbook__*` is inferred from the docs, not stated), that `CLAUDE_PROJECT_DIR` reaches `cairnbook mcp`, and the SessionStart output.\n\n**Exit.** Part of M5's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M5](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p4-live-confirmation -->"
+      "body": "**Work.** Confirm in a live session, and record in the guide: the exact tool names (`mcp__plugin_cairnbook_cairnbook__*` is inferred from the docs, not stated), that `CLAUDE_PROJECT_DIR` reaches `cairnbook mcp`, and the SessionStart output.\n\n**Exit.** Part of M5's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M5](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p4-live-confirmation -->"
     },
     {
       "key": "p5-epic",
@@ -381,7 +381,7 @@
       "title": "M2 Server",
       "milestone": "M2 Server",
       "labels": ["type:epic", "m2", "area:server"],
-      "body": "**Status.** Done. The exit check passed on 2026-11-02: a Claude Code session on a second machine ran a small task through `cairnbook mcp` against `cairnbook serve`, behind a TLS proxy, and `cairnbook export task` printed it (#19). One finding from the run review is an operator credential action, handled outside this repository.\n\n**Work.** `cairnbook serve`: the network listener over the `internal/api` handlers built in M1, TLS by files or behind a proxy, loopback default, body caps, `/healthz`. Keys with `agent`, `operator` and `viewer` scopes (D13). `cairnbook key add/list/revoke`. `cairnbook backup <path>` using SQLite online backup. A systemd unit in `docs/`. The directive cap (12 per call, ranked, D16) and `review_by` on directives.\n\n**Exit check.** Conformance suite passes over HTTP; agent key refused on operator routes; viewer key refused on every write (tests); M1 flow works with `server` set; the live Claude Code run of a small task against `cairnbook serve` on another machine (#19), and `cairnbook export task` prints it.\n\n**Guided by.** bishop-memory, for reference: `internal/auth/keys.go`, `internal/middleware`, `internal/config`, the TLS and key handling in `cmd/memoryd`, and the network tests (`internal/api/network_test.go`).\n\n## Child issues\n\n<!-- children-start -->\n_No child issues yet._\n<!-- children-end -->\n\n<!-- children: m2-viewer-scope,m2-backup-restore,m2-deploy-docs,m2-directive-cap,m2-review-by,m2-tls-decision,p3-live-flow-check -->\n\n**Source.** [docs/PLAN.md §3](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p5-epic -->"
+      "body": "**Status.** Done. The exit check passed on 2026-11-02: a Claude Code session on a second machine ran a small task through `cairnbook mcp` against `cairnbook serve`, behind a TLS proxy, and `cairnbook export task` printed it (#19). One finding from the run review is an operator credential action, handled outside this repository.\n\n**Work.** `cairnbook serve`: the network listener over the `internal/api` handlers built in M1, TLS by files or behind a proxy, loopback default, body caps, `/healthz`. Keys with `agent`, `operator` and `viewer` scopes (D13). `cairnbook key add/list/revoke`. `cairnbook backup <path>` using SQLite online backup. A systemd unit in `docs/`. The directive cap (12 per call, ranked, D16) and `review_by` on directives.\n\n**Exit check.** Conformance suite passes over HTTP; agent key refused on operator routes; viewer key refused on every write (tests); M1 flow works with `server` set; the live Claude Code run of a small task against `cairnbook serve` on another machine (#19), and `cairnbook export task` prints it.\n\n**Guided by.** bishop-memory, for reference: `internal/auth/keys.go`, `internal/middleware`, `internal/config`, the TLS and key handling in `cmd/memoryd`, and the network tests (`internal/api/network_test.go`).\n\n## Child issues\n\n<!-- children-start -->\n_No child issues yet._\n<!-- children-end -->\n\n<!-- children: m2-viewer-scope,m2-backup-restore,m2-deploy-docs,m2-directive-cap,m2-review-by,m2-tls-decision,p3-live-flow-check -->\n\n**Source.** [docs/PLAN.md §3](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p5-epic -->"
     },
     {
       "key": "m2-viewer-scope",
@@ -391,7 +391,7 @@
       "title": "`viewer` scope: read-only on all routes; 403 on every write (test)",
       "milestone": "M2 Server",
       "labels": ["type:task", "m2", "area:server"],
-      "body": "**Work.** The `viewer` key scope is read-only on every route, and a write returns 403.\n\n**Exit.** Test: a viewer key is refused on every write. Part of M2's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M2](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m2-viewer-scope -->"
+      "body": "**Work.** The `viewer` key scope is read-only on every route, and a write returns 403.\n\n**Exit.** Test: a viewer key is refused on every write. Part of M2's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M2](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m2-viewer-scope -->"
     },
     {
       "key": "m2-backup-restore",
@@ -401,7 +401,7 @@
       "title": "`cairnbook backup <path>` using SQLite online backup; `cairnbook restore` behind an interactive confirmation",
       "milestone": "M2 Server",
       "labels": ["type:task", "m2", "area:server"],
-      "body": "**Work.** `cairnbook backup <path>` writes a SQLite online backup to a path. `cairnbook restore` restores a backup, behind an interactive confirmation.\n\n**Exit.** Part of M2's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M2](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m2-backup-restore -->"
+      "body": "**Work.** `cairnbook backup <path>` writes a SQLite online backup to a path. `cairnbook restore` restores a backup, behind an interactive confirmation.\n\n**Exit.** Part of M2's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M2](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m2-backup-restore -->"
     },
     {
       "key": "m2-deploy-docs",
@@ -411,7 +411,7 @@
       "title": "systemd unit and proxy notes in `docs/DEPLOY.md`",
       "milestone": "M2 Server",
       "labels": ["type:task", "m2", "area:docs"],
-      "body": "**Work.** A systemd unit, and notes on the proxy in front of the server, in `docs/DEPLOY.md`.\n\n**Exit.** Part of M2's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M2](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m2-deploy-docs -->"
+      "body": "**Work.** A systemd unit, and notes on the proxy in front of the server, in `docs/DEPLOY.md`.\n\n**Exit.** Part of M2's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M2](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m2-deploy-docs -->"
     },
     {
       "key": "m2-directive-cap",
@@ -421,7 +421,7 @@
       "title": "Directive cap and ranking in `core` (D16): 12 per call, agent > project > global, newest first",
       "milestone": "M2 Server",
       "labels": ["type:task", "m2", "area:core"],
-      "body": "**Work.** Directives returned per call are capped at 12, ranked agent, then project, then global, and then newest first (D16). The cap applies to `task_current`, `directive_list` and `recall`.\n\n**Exit.** Part of M2's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M2](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m2-directive-cap -->"
+      "body": "**Work.** Directives returned per call are capped at 12, ranked agent, then project, then global, and then newest first (D16). The cap applies to `task_current`, `directive_list` and `recall`.\n\n**Exit.** Part of M2's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M2](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m2-directive-cap -->"
     },
     {
       "key": "m2-review-by",
@@ -431,7 +431,7 @@
       "title": "`review_by` on directives; default 90 days from ratification; expired directives excluded from the capped set and flagged on the UI",
       "milestone": "M2 Server",
       "labels": ["type:task", "m2", "area:core"],
-      "body": "**Work.** Each directive has a `review_by` date, 90 days from ratification by default. An expired directive is left out of the capped set, and the UI flags it (D16).\n\n**Exit.** Part of M2's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M2](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m2-review-by -->"
+      "body": "**Work.** Each directive has a `review_by` date, 90 days from ratification by default. An expired directive is left out of the capped set, and the UI flags it (D16).\n\n**Exit.** Part of M2's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M2](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m2-review-by -->"
     },
     {
       "key": "m2-tls-decision",
@@ -441,7 +441,7 @@
       "title": "Decide whether the proxy in front of the server terminates TLS, or cairnbook serve carries certificates",
       "milestone": "M2 Server",
       "labels": ["type:decision", "needs-operator", "m2", "area:server"],
-      "body": "**Question.** Does the proxy in front of the server terminate TLS, or does `cairnbook serve` carry certificates?\n\n**Source.** [docs/PLAN.md §10](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#10-open-questions).\n\n<!-- cairn-roadmap: m2-tls-decision -->"
+      "body": "**Question.** Does the proxy in front of the server terminate TLS, or does `cairnbook serve` carry certificates?\n\n**Source.** [docs/PLAN.md §10](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#10-open-questions).\n\n<!-- cairn-roadmap: m2-tls-decision -->"
     },
     {
       "key": "p6-epic",
@@ -451,7 +451,7 @@
       "title": "M3 Web UI + dashboard",
       "milestone": "M3 Web UI + dashboard",
       "labels": ["type:epic", "m3", "area:ui"],
-      "body": "**Status.** Done. The web UI exit-check test (TestM3ExitCheck) passes in CI and was recorded as passed on 2026-11-03: the operator signs in, sees a proposed finding, accepts it, ratifies a directive, and `task_current` returns it next session; a viewer key sees every page and gets 403 on every action.\n\n**Work.** Pages embedded in the binary, served by `cairnbook serve`: **Tasks**: a list across projects; one task's page with its brief, steps, journal, reviews and close record. **Learnings**: proposed findings with accept, reject and supersede, each with a note. **Directives**: ratify, scope, `review_by`, retire. **Projects**: settings, including the close policy and parallel tasks. **Dashboard**: running now, waiting on you, quality (30 days), improving (by month), and the active directive count and oldest age.\n\n**Exit check.** The operator sees a proposed finding, accepts it, ratifies a directive, and `task_current` returns it next session; a viewer key sees every page and gets 403 on every action.\n\n**Guided by.** bishop-memory, for reference: the mission HUD (Tasks page) and the triage review page (Learnings page).\n\n## Child issues\n\n<!-- children-start -->\n_No child issues yet._\n<!-- children-end -->\n\n<!-- children: m3-dashboard,m3-directive-page,m3-viewer-mode,m3-viewer-decision -->\n\n**Source.** [docs/PLAN.md §3](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p6-epic -->"
+      "body": "**Status.** Done. The web UI exit-check test (TestM3ExitCheck) passes in CI and was recorded as passed on 2026-11-03: the operator signs in, sees a proposed finding, accepts it, ratifies a directive, and `task_current` returns it next session; a viewer key sees every page and gets 403 on every action.\n\n**Work.** Pages embedded in the binary, served by `cairnbook serve`: **Tasks**: a list across projects; one task's page with its brief, steps, journal, reviews and close record. **Learnings**: proposed findings with accept, reject and supersede, each with a note. **Directives**: ratify, scope, `review_by`, retire. **Projects**: settings, including the close policy and parallel tasks. **Dashboard**: running now, waiting on you, quality (30 days), improving (by month), and the active directive count and oldest age.\n\n**Exit check.** The operator sees a proposed finding, accepts it, ratifies a directive, and `task_current` returns it next session; a viewer key sees every page and gets 403 on every action.\n\n**Guided by.** bishop-memory, for reference: the mission HUD (Tasks page) and the triage review page (Learnings page).\n\n## Child issues\n\n<!-- children-start -->\n_No child issues yet._\n<!-- children-end -->\n\n<!-- children: m3-dashboard,m3-directive-page,m3-viewer-mode,m3-viewer-decision -->\n\n**Source.** [docs/PLAN.md §3](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p6-epic -->"
     },
     {
       "key": "m3-dashboard",
@@ -461,7 +461,7 @@
       "title": "Dashboard page: running now, waiting on you, quality (30 days), improving (by month)",
       "milestone": "M3 Web UI + dashboard",
       "labels": ["type:task", "m3", "area:ui"],
-      "body": "**Work.** The dashboard page: running now, waiting on you, quality over 30 days, and improving by month.\n\n**Exit.** Part of M3's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M3](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m3-dashboard -->"
+      "body": "**Work.** The dashboard page: running now, waiting on you, quality over 30 days, and improving by month.\n\n**Exit.** Part of M3's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M3](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m3-dashboard -->"
     },
     {
       "key": "m3-directive-page",
@@ -471,7 +471,7 @@
       "title": "Directive page shows active count, oldest review_by, and a reaffirm action",
       "milestone": "M3 Web UI + dashboard",
       "labels": ["type:task", "m3", "area:ui"],
-      "body": "**Work.** The directive page shows the active count, the oldest `review_by`, and a reaffirm action.\n\n**Exit.** Part of M3's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M3](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m3-directive-page -->"
+      "body": "**Work.** The directive page shows the active count, the oldest `review_by`, and a reaffirm action.\n\n**Exit.** Part of M3's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M3](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m3-directive-page -->"
     },
     {
       "key": "m3-viewer-mode",
@@ -481,7 +481,7 @@
       "title": "Viewer mode: every action hidden or disabled with a viewer key",
       "milestone": "M3 Web UI + dashboard",
       "labels": ["type:task", "m3", "area:ui"],
-      "body": "**Work.** With a viewer key, every action in the UI is hidden or disabled.\n\n**Exit.** Part of M3's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M3](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m3-viewer-mode -->"
+      "body": "**Work.** With a viewer key, every action in the UI is hidden or disabled.\n\n**Exit.** Part of M3's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M3](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m3-viewer-mode -->"
     },
     {
       "key": "m3-viewer-decision",
@@ -491,7 +491,7 @@
       "title": "Decide whether viewers see proposed learnings, or only ratified directives",
       "milestone": "M3 Web UI + dashboard",
       "labels": ["type:decision", "needs-operator", "m3", "area:ui"],
-      "body": "**Question.** Do viewers see proposed learnings, or only ratified directives?\n\n**Source.** [docs/PLAN.md §10](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#10-open-questions).\n\n<!-- cairn-roadmap: m3-viewer-decision -->"
+      "body": "**Question.** Do viewers see proposed learnings, or only ratified directives?\n\n**Source.** [docs/PLAN.md §10](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#10-open-questions).\n\n<!-- cairn-roadmap: m3-viewer-decision -->"
     },
     {
       "key": "m4-hook-pre-compact",
@@ -501,7 +501,7 @@
       "title": "`cairnbook hook pre-compact`: prints active task, current step, next action, directive count",
       "milestone": "M4 Hooks + CLI",
       "labels": ["type:task", "m4", "area:core"],
-      "body": "**Work.** `cairnbook hook pre-compact` prints the active task, the current step, the next action and the directive count (D15).\n\n**Exit.** Part of M4's exit check; see the milestone table.\n\nSource: [docs/PLAN.md §3, M4](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m4-hook-pre-compact -->"
+      "body": "**Work.** `cairnbook hook pre-compact` prints the active task, the current step, the next action and the directive count (D15).\n\n**Exit.** Part of M4's exit check; see the milestone table.\n\nSource: [docs/PLAN.md §3, M4](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m4-hook-pre-compact -->"
     },
     {
       "key": "m4-hook-stop",
@@ -511,7 +511,7 @@
       "title": "`cairnbook hook stop`: prints a one-line warning when a step is active without a summary",
       "milestone": "M4 Hooks + CLI",
       "labels": ["type:task", "m4", "area:core"],
-      "body": "**Work.** `cairnbook hook stop` prints a one-line warning when a step is active without a summary (D15).\n\n**Exit.** Part of M4's exit check; see the milestone table.\n\nSource: [docs/PLAN.md §3, M4](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m4-hook-stop -->"
+      "body": "**Work.** `cairnbook hook stop` prints a one-line warning when a step is active without a summary (D15).\n\n**Exit.** Part of M4's exit check; see the milestone table.\n\nSource: [docs/PLAN.md §3, M4](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m4-hook-stop -->"
     },
     {
       "key": "m4-enable",
@@ -521,7 +521,7 @@
       "title": "`cairnbook enable --agent claude-code` writes `hooks.json` entries; `--agent opencode` and `--agent pi` write embedded files marked experimental",
       "milestone": "M4 Hooks + CLI",
       "labels": ["type:task", "m4", "area:plugin"],
-      "body": "**Work.** `cairnbook enable --agent claude-code` writes the `hooks.json` entries. `--agent opencode` and `--agent pi` write embedded files, marked experimental.\n\n**Exit.** Part of M4's exit check; see the milestone table.\n\nSource: [docs/PLAN.md §3, M4](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m4-enable -->"
+      "body": "**Work.** `cairnbook enable --agent claude-code` writes the `hooks.json` entries. `--agent opencode` and `--agent pi` write embedded files, marked experimental.\n\n**Exit.** Part of M4's exit check; see the milestone table.\n\nSource: [docs/PLAN.md §3, M4](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m4-enable -->"
     },
     {
       "key": "m4-doctor-agent",
@@ -531,7 +531,7 @@
       "title": "`cairnbook doctor --agent` reports which hooks are installed and fires a dry run of each",
       "milestone": "M4 Hooks + CLI",
       "labels": ["type:task", "m4", "area:core"],
-      "body": "**Work.** `cairnbook doctor --agent` reports which hooks are installed, and fires a dry run of each.\n\n**Exit.** Part of M4's exit check; see the milestone table.\n\nSource: [docs/PLAN.md §3, M4](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m4-doctor-agent -->"
+      "body": "**Work.** `cairnbook doctor --agent` reports which hooks are installed, and fires a dry run of each.\n\n**Exit.** Part of M4's exit check; see the milestone table.\n\nSource: [docs/PLAN.md §3, M4](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m4-doctor-agent -->"
     },
     {
       "key": "m4-internal-cli",
@@ -541,7 +541,7 @@
       "title": "`internal/cli`: `task`, `step`, `event`, `learning`, `directive`, `recall`, `search`, `prime`, all with `--json`",
       "milestone": "M4 Hooks + CLI",
       "labels": ["type:task", "m4", "area:core"],
-      "body": "**Work.** `internal/cli`: the `task`, `step`, `event`, `learning`, `directive`, `recall`, `search` and `prime` sub-commands, all with `--json`. The CLI calls `internal/client`, never the store.\n\n**Exit.** Part of M4's exit check; see the milestone table.\n\nSource: [docs/PLAN.md §3, M4](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m4-internal-cli -->"
+      "body": "**Work.** `internal/cli`: the `task`, `step`, `event`, `learning`, `directive`, `recall`, `search` and `prime` sub-commands, all with `--json`. The CLI calls `internal/client`, never the store.\n\n**Exit.** Part of M4's exit check; see the milestone table.\n\nSource: [docs/PLAN.md §3, M4](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m4-internal-cli -->"
     },
     {
       "key": "m4-conformance-cli",
@@ -551,7 +551,7 @@
       "title": "Conformance suite runs through the CLI binary",
       "milestone": "M4 Hooks + CLI",
       "labels": ["type:task", "m4", "area:core"],
-      "body": "**Work.** The conformance suite runs through the CLI binary.\n\n**Exit.** Part of M4's exit check; see the milestone table.\n\nSource: [docs/PLAN.md §3, M4](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m4-conformance-cli -->"
+      "body": "**Work.** The conformance suite runs through the CLI binary.\n\n**Exit.** Part of M4's exit check; see the milestone table.\n\nSource: [docs/PLAN.md §3, M4](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m4-conformance-cli -->"
     },
     {
       "key": "p7-epic",
@@ -561,7 +561,7 @@
       "title": "M6 Import",
       "milestone": "M6 Import",
       "labels": ["type:epic", "m6", "area:migration"],
-      "body": "**Work.** `cairnbook import bishop-memory --db <path> [--dry-run]`. Reads the bishop-memory SQLite file directly; never reads harness Markdown. The mapping is in PLAN §5.1, with the reviewer verdicts carried as `review` events. Idempotent: running it twice changes nothing the second time. Reports counts for each table, read and written, and every row it could not map.\n\n**Exit check.** A dry run against a copy of the live bishop-memory database maps every mission, step, event, finding, directive, criterion, lesson, mistake, deliverable and grade, or names each one it skipped and why. Counts are checked against the source. The operator reviews the result in the web UI.\n\n## Child issues\n\n<!-- children-start -->\n_No child issues yet._\n<!-- children-end -->\n\n<!-- children: m6-mapping,m6-counts -->\n\n**Source.** [docs/PLAN.md §3](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p7-epic -->"
+      "body": "**Work.** `cairnbook import bishop-memory --db <path> [--dry-run]`. Reads the bishop-memory SQLite file directly; never reads harness Markdown. The mapping is in PLAN §5.1, with the reviewer verdicts carried as `review` events. Idempotent: running it twice changes nothing the second time. Reports counts for each table, read and written, and every row it could not map.\n\n**Exit check.** A dry run against a copy of the live bishop-memory database maps every mission, step, event, finding, directive, criterion, lesson, mistake, deliverable and grade, or names each one it skipped and why. Counts are checked against the source. The operator reviews the result in the web UI.\n\n## Child issues\n\n<!-- children-start -->\n_No child issues yet._\n<!-- children-end -->\n\n<!-- children: m6-mapping,m6-counts -->\n\n**Source.** [docs/PLAN.md §3](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p7-epic -->"
     },
     {
       "key": "m6-mapping",
@@ -571,7 +571,7 @@
       "title": "Mapping update: reviewer verdicts to `review` events; `patterns` and `service_records` to learnings kinds",
       "milestone": "M6 Import",
       "labels": ["type:task", "m6", "area:migration"],
-      "body": "**Work.** The import mapping: reviewer verdicts become `review` events, and `patterns` and `service_records` map to learnings kinds (PLAN §5.1).\n\n**Exit.** Part of M6's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M6](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m6-mapping -->"
+      "body": "**Work.** The import mapping: reviewer verdicts become `review` events, and `patterns` and `service_records` map to learnings kinds (PLAN §5.1).\n\n**Exit.** Part of M6's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M6](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m6-mapping -->"
     },
     {
       "key": "m6-counts",
@@ -581,7 +581,7 @@
       "title": "Counts report compared to source in the exit check",
       "milestone": "M6 Import",
       "labels": ["type:task", "m6", "area:migration"],
-      "body": "**Work.** A counts report, compared to the source, as the M6 exit check requires.\n\n**Exit.** Part of M6's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M6](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m6-counts -->"
+      "body": "**Work.** A counts report, compared to the source, as the M6 exit check requires.\n\n**Exit.** Part of M6's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M6](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m6-counts -->"
     },
     {
       "key": "m7-pilot-decision",
@@ -591,7 +591,7 @@
       "title": "Choose the pilot project and two developers",
       "milestone": "M7 Pilot",
       "labels": ["type:decision", "needs-operator", "m7", "area:docs"],
-      "body": "**Question.** Which project is the pilot, and which two developers take part (M7)?\n\n**Source.** [docs/PLAN.md §10](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#10-open-questions).\n\n<!-- cairn-roadmap: m7-pilot-decision -->"
+      "body": "**Question.** Which project is the pilot, and which two developers take part (M7)?\n\n**Source.** [docs/PLAN.md §10](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#10-open-questions).\n\n<!-- cairn-roadmap: m7-pilot-decision -->"
     },
     {
       "key": "m7-second-operator",
@@ -601,7 +601,7 @@
       "title": "Choose a second operator so daily review does not depend on one person",
       "milestone": "M7 Pilot",
       "labels": ["type:decision", "needs-operator", "m7", "area:docs"],
-      "body": "**Question.** Who is the second operator, so that daily review of findings does not depend on one person (M7)?\n\n**Source.** [docs/PLAN.md §10](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#10-open-questions).\n\n<!-- cairn-roadmap: m7-second-operator -->"
+      "body": "**Question.** Who is the second operator, so that daily review of findings does not depend on one person (M7)?\n\n**Source.** [docs/PLAN.md §10](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#10-open-questions).\n\n<!-- cairn-roadmap: m7-second-operator -->"
     },
     {
       "key": "m7-review-slot",
@@ -611,7 +611,7 @@
       "title": "Daily findings review slot in the calendar; weekly dashboard look with a teammate",
       "milestone": "M7 Pilot",
       "labels": ["type:task", "m7", "area:docs"],
-      "body": "**Work.** A daily findings review slot in the calendar, and a weekly look at the dashboard with a teammate.\n\n**Exit.** Part of M7's exit check; see the milestone table.\n\nSource: [docs/PLAN.md §3, M7](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m7-review-slot -->"
+      "body": "**Work.** A daily findings review slot in the calendar, and a weekly look at the dashboard with a teammate.\n\n**Exit.** Part of M7's exit check; see the milestone table.\n\nSource: [docs/PLAN.md §3, M7](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m7-review-slot -->"
     },
     {
       "key": "m7-retro",
@@ -621,7 +621,7 @@
       "title": "Pilot retrospective issue: what the dashboard could not answer",
       "milestone": "M7 Pilot",
       "labels": ["type:task", "m7", "area:docs"],
-      "body": "**Work.** A retrospective on the pilot: what the dashboard could not answer.\n\n**Exit.** Part of M7's exit check; see the milestone table.\n\nSource: [docs/PLAN.md §3, M7](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m7-retro -->"
+      "body": "**Work.** A retrospective on the pilot: what the dashboard could not answer.\n\n**Exit.** Part of M7's exit check; see the milestone table.\n\nSource: [docs/PLAN.md §3, M7](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m7-retro -->"
     },
     {
       "key": "m8-cairnbook-toml",
@@ -631,7 +631,7 @@
       "title": "`.cairnbook.toml` added to every active project",
       "milestone": "M8 Roll-out",
       "labels": ["type:task", "m8", "area:docs"],
-      "body": "**Work.** A `.cairnbook.toml` in every active project.\n\n**Exit.** Part of M8's exit check; see the milestone table.\n\nSource: [docs/PLAN.md §3, M8](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m8-cairnbook-toml -->"
+      "body": "**Work.** A `.cairnbook.toml` in every active project.\n\n**Exit.** Part of M8's exit check; see the milestone table.\n\nSource: [docs/PLAN.md §3, M8](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m8-cairnbook-toml -->"
     },
     {
       "key": "m8-keys",
@@ -641,7 +641,7 @@
       "title": "Keys issued per role; `cairnbook key list` reviewed monthly",
       "milestone": "M8 Roll-out",
       "labels": ["type:task", "m8", "area:server"],
-      "body": "**Work.** Operator keys to the people who rule on findings, viewer keys to the people who only read, and a monthly review of `cairnbook key list`.\n\n**Exit.** Part of M8's exit check; see the milestone table.\n\nSource: [docs/PLAN.md §3, M8](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m8-keys -->"
+      "body": "**Work.** Operator keys to the people who rule on findings, viewer keys to the people who only read, and a monthly review of `cairnbook key list`.\n\n**Exit.** Part of M8's exit check; see the milestone table.\n\nSource: [docs/PLAN.md §3, M8](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m8-keys -->"
     },
     {
       "key": "m8-bishop-memory",
@@ -651,7 +651,7 @@
       "title": "bishop-memory set read-only, then archived; nightly jobs off",
       "milestone": "M8 Roll-out",
       "labels": ["type:task", "m8", "area:migration"],
-      "body": "**Work.** bishop-memory is set read-only, then archived, and its nightly jobs are switched off.\n\n**Exit.** Part of M8's exit check; see the milestone table.\n\nSource: [docs/PLAN.md §3, M8](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m8-bishop-memory -->"
+      "body": "**Work.** bishop-memory is set read-only, then archived, and its nightly jobs are switched off.\n\n**Exit.** Part of M8's exit check; see the milestone table.\n\nSource: [docs/PLAN.md §3, M8](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m8-bishop-memory -->"
     },
     {
       "key": "p8-epic",
@@ -661,7 +661,7 @@
       "title": "Later: scheduled review loop",
       "milestone": "Later",
       "labels": ["type:epic", "later", "area:review"],
-      "body": "**Work.** Build triage and grading fresh (DESIGN.md §7), guided by bishop-memory: categories, classification, groups, recommendations, directive proposals, grades, runs; the MCP review profile; the agent definitions and skills, rewritten without Bishop names; an engine-neutral runner (`cairnbook review run classify|process|grade`) that starts the chosen client headless. A scheduling guide for launchd and systemd.\n\n**Exit check.** A scheduled run classifies new findings and grades closed tasks, and the operator accepts the recommendations on the review page. Then the bishop-memory nightly runs are switched off (PLAN §5.3).\n\n**Guided by.** bishop-memory, for reference: the triage and grade routes in `internal/api/triage.go` and `grades.go`, `internal/store/triage_runs.go` and `mission_grades.go`, `scripts/triage-run.sh`, the three agents and two skills under `.claude/`, and their tests.\n\n## Child issues\n\n<!-- children-start -->\n_No child issues yet._\n<!-- children-end -->\n\n<!-- children: -->\n\n**Source.** [docs/PLAN.md §3](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p8-epic -->"
+      "body": "**Work.** Build triage and grading fresh (DESIGN.md §7), guided by bishop-memory: categories, classification, groups, recommendations, directive proposals, grades, runs; the MCP review profile; the agent definitions and skills, rewritten without Bishop names; an engine-neutral runner (`cairnbook review run classify|process|grade`) that starts the chosen client headless. A scheduling guide for launchd and systemd.\n\n**Exit check.** A scheduled run classifies new findings and grades closed tasks, and the operator accepts the recommendations on the review page. Then the bishop-memory nightly runs are switched off (PLAN §5.3).\n\n**Guided by.** bishop-memory, for reference: the triage and grade routes in `internal/api/triage.go` and `grades.go`, `internal/store/triage_runs.go` and `mission_grades.go`, `scripts/triage-run.sh`, the three agents and two skills under `.claude/`, and their tests.\n\n## Child issues\n\n<!-- children-start -->\n_No child issues yet._\n<!-- children-end -->\n\n<!-- children: -->\n\n**Source.** [docs/PLAN.md §3](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p8-epic -->"
     },
     {
       "key": "p9-epic",
@@ -671,7 +671,7 @@
       "title": "Later: per-harness plugins",
       "milestone": "Later",
       "labels": ["type:epic", "later", "area:clients"],
-      "body": "**Work.** OpenCode: a generated `opencode.json` entry and instruction file; check the timeout and the tool prefix live. pi: `.pi/mcp.json` with `\"exposure\": \"direct\"`; check that the tools are visible to the model. A short page per client.\n\n**Exit check.** Each client completes the M1 flow in a live session.\n\n## Child issues\n\n<!-- children-start -->\n_No child issues yet._\n<!-- children-end -->\n\n<!-- children: -->\n\n**Source.** [docs/PLAN.md §3](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p9-epic -->"
+      "body": "**Work.** OpenCode: a generated `opencode.json` entry and instruction file; check the timeout and the tool prefix live. pi: `.pi/mcp.json` with `\"exposure\": \"direct\"`; check that the tools are visible to the model. A short page per client.\n\n**Exit check.** Each client completes the M1 flow in a live session.\n\n## Child issues\n\n<!-- children-start -->\n_No child issues yet._\n<!-- children-end -->\n\n<!-- children: -->\n\n**Source.** [docs/PLAN.md §3](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p9-epic -->"
     },
     {
       "key": "p10-epic",
@@ -681,7 +681,7 @@
       "title": "Later: public releases",
       "milestone": "Later",
       "labels": ["type:epic", "later", "area:release"],
-      "body": "**Work.** Release archives for linux and darwin, amd64 and arm64, built by CI on a tag (`CGO_ENABLED=0`, as bishop-memory's `make dist`). A Homebrew tap. A plugin release tagged `cairnbook--v<version>`, which is the tag form plugin dependencies resolve against. A public marketplace only after a review of the plugin's hook text *(decision D9)*.\n\n**Exit check.** A clean machine installs `cairnbook` from a release, installs the plugin, and completes the M5 flow.\n\n## Child issues\n\n<!-- children-start -->\n_No child issues yet._\n<!-- children-end -->\n\n<!-- children: -->\n\n**Source.** [docs/PLAN.md §3](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p10-epic -->"
+      "body": "**Work.** Release archives for linux and darwin, amd64 and arm64, built by CI on a tag (`CGO_ENABLED=0`, as bishop-memory's `make dist`). A Homebrew tap. A plugin release tagged `cairnbook--v<version>`, which is the tag form plugin dependencies resolve against. A public marketplace only after a review of the plugin's hook text *(decision D9)*.\n\n**Exit check.** A clean machine installs `cairnbook` from a release, installs the plugin, and completes the M5 flow.\n\n## Child issues\n\n<!-- children-start -->\n_No child issues yet._\n<!-- children-end -->\n\n<!-- children: -->\n\n**Source.** [docs/PLAN.md §3](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p10-epic -->"
     },
     {
       "key": "later-rename",
@@ -691,7 +691,7 @@
       "title": "Rename the repository and module path to `cairnbook` (D38); redirects from `cairn-memory`",
       "milestone": "Later",
       "labels": ["type:decision", "needs-operator", "later", "area:github"],
-      "body": "**Decided 2026-11-27 (D38).** The tool is named Cairnbook. The binary, MCP server, plugin and marketplace are renamed. What is left is the repository and the Go module path, which move from `cairn-memory` to `cairnbook` when the operator renames the repository; GitHub redirects the old URLs.\n\n**Source.** [docs/PLAN.md §8](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#8-decisions) and [§10](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#10-open-questions).\n\n<!-- cairn-roadmap: later-rename -->"
+      "body": "**Done 2026-11-30 (D38).** The tool is named Cairnbook. The binary, MCP server, plugin and marketplace were renamed on 2026-11-27. The repository is `djm56/cairnbook` and the Go module `github.com/djm56/cairnbook` since 2026-11-30; GitHub redirects the old URLs.\n\n**Source.** [docs/PLAN.md §8](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#8-decisions) and [§10](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#10-open-questions).\n\n<!-- cairn-roadmap: later-rename -->"
     },
     {
       "key": "later-name",
@@ -701,7 +701,7 @@
       "title": "Decide whether the tool keeps one name or takes a second one (answered by D38: one name, Cairnbook)",
       "milestone": "Later",
       "labels": ["type:decision", "needs-operator", "later", "area:docs"],
-      "body": "**Answered 2026-11-27 (D38).** The tool has one name, Cairnbook.\n\n**Source.** [docs/PLAN.md §10](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#10-open-questions).\n\n<!-- cairn-roadmap: later-name -->"
+      "body": "**Answered 2026-11-27 (D38).** The tool has one name, Cairnbook.\n\n**Source.** [docs/PLAN.md §10](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#10-open-questions).\n\n<!-- cairn-roadmap: later-name -->"
     }
   ]
 }

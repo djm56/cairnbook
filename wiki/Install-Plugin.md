@@ -8,7 +8,7 @@ The plugin is the recommended route for Claude Code. It brings the MCP server an
 
 ## 1. What the machine needs
 
-- **Go 1.26.** The version is the one in [go.mod](https://github.com/djm56/cairn-memory/blob/main/go.mod), which declares `go 1.26.0` and `toolchain go1.26.10`. There are no release archives yet, so `cairnbook` is built from source. No C toolchain is needed.
+- **Go 1.26.** The version is the one in [go.mod](https://github.com/djm56/cairnbook/blob/main/go.mod), which declares `go 1.26.0` and `toolchain go1.26.10`. There are no release archives yet, so `cairnbook` is built from source. No C toolchain is needed.
 - **git.** To clone the repository. `make build` reads the version from git.
 - **Claude Code.** The one-line install in section 5a needs 2.1.275 or later, the version the [Claude Code plugin docs](https://code.claude.com/docs/en/discover-plugins) give for `/plugin install` with `--marketplace`. The live check ran 2.1.311. Check your version with `claude --version`. CI validates the plugin with Claude Code 2.1.326; that is a check on the repository, and you do not need that version.
 - **A server the machine can reach.** Either one you run on this machine (section 3 starts it on loopback), or a shared server whose operator gives you its URL and an agent key.
@@ -17,18 +17,18 @@ The plugin is the recommended route for Claude Code. It brings the MCP server an
 
 ## 2. Install `cairnbook`
 
-Run this block in the folder where you keep your code. The first line creates a `cairn-memory` folder there, and the `cd` line enters it. Because that `cd` is relative, it works only straight after the clone, from the folder the clone was made in. The commands follow [QUICK-INSTALL](https://github.com/djm56/cairn-memory/blob/main/docs/QUICK-INSTALL.md), section 1.
+Run this block in the folder where you keep your code. The first line creates a `cairnbook` folder there, and the `cd` line enters it. Because that `cd` is relative, it works only straight after the clone, from the folder the clone was made in. The commands follow [QUICK-INSTALL](https://github.com/djm56/cairnbook/blob/main/docs/QUICK-INSTALL.md), section 1.
 
 ```bash
-git clone https://github.com/djm56/cairn-memory.git
-cd cairn-memory
+git clone https://github.com/djm56/cairnbook.git
+cd cairnbook
 git switch main && git pull --ff-only
 make build && bin/cairnbook version
 mkdir -p ~/.local/bin && install -m 0755 bin/cairnbook ~/.local/bin/cairnbook
 command -v cairnbook
 ```
 
-If you already have a checkout, skip the `git clone` and `cd cairn-memory` lines. Run `cd <path-to-your-checkout>` in their place, with the path to the checkout's top folder, from any directory. Then run the rest of the block.
+If you already have a checkout, skip the `git clone` and `cd cairnbook` lines. Run `cd <path-to-your-checkout>` in their place, with the path to the checkout's top folder, from any directory. Then run the rest of the block.
 
 If you switch branches after building, run `make build` and the install line again. The binary is from the branch it was built on.
 
@@ -97,7 +97,7 @@ Use 5a to install the plugin. Use 5b only to develop the plugin, from a checkout
 Start Claude Code in the project folder with `claude`, then type these two lines in the session:
 
 ```text
-/plugin marketplace add djm56/cairn-memory
+/plugin marketplace add djm56/cairnbook
 /plugin install cairnbook@cairnbook
 ```
 
@@ -106,13 +106,13 @@ The install line opens the plugin's details. Choose a scope: user scope applies 
 With Claude Code 2.1.275 or later, the version the [Claude Code plugin docs](https://code.claude.com/docs/en/discover-plugins) give for `--marketplace`, one line adds the marketplace and opens the plugin's details:
 
 ```text
-/plugin install cairnbook --marketplace djm56/cairn-memory
+/plugin install cairnbook --marketplace djm56/cairnbook
 ```
 
 From a shell instead, run these two commands. The shell install uses user scope unless you pass `--scope project` or `--scope local`:
 
 ```bash
-claude plugin marketplace add djm56/cairn-memory
+claude plugin marketplace add djm56/cairnbook
 claude plugin install cairnbook@cairnbook
 ```
 
@@ -121,11 +121,11 @@ claude plugin install cairnbook@cairnbook
 Use this route to develop the plugin. It loads the plugin from your checkout, so your edits to the plugin take effect. Give the path to your checkout. It can be absolute, or relative and starting with `./` or `../`:
 
 ```text
-/plugin marketplace add /absolute/path/to/cairn-memory
+/plugin marketplace add /absolute/path/to/cairnbook
 /plugin install cairnbook@cairnbook
 ```
 
-From a shell, the same two commands are `claude plugin marketplace add /absolute/path/to/cairn-memory` and `claude plugin install cairnbook@cairnbook`.
+From a shell, the same two commands are `claude plugin marketplace add /absolute/path/to/cairnbook` and `claude plugin install cairnbook@cairnbook`.
 
 Claude Code reads the plugin's files from the checkout, so an edit there takes effect at the next session start, or after `/reload-plugins` in a session. The checkout must hold the plugin: `plugins/claude-code` on the branch you have checked out.
 

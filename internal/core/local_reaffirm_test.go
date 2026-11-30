@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/djm56/cairn-memory/internal/core"
-	"github.com/djm56/cairn-memory/internal/store"
+	"github.com/djm56/cairnbook/internal/core"
+	"github.com/djm56/cairnbook/internal/store"
 )
 
 // reaffirmHistory returns the number of directive_reaffirmations rows of the directive with code,

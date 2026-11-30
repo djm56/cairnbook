@@ -13,9 +13,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/djm56/cairn-memory/internal/api"
-	"github.com/djm56/cairn-memory/internal/core"
-	"github.com/djm56/cairn-memory/internal/identity"
+	"github.com/djm56/cairnbook/internal/api"
+	"github.com/djm56/cairnbook/internal/core"
+	"github.com/djm56/cairnbook/internal/identity"
 )
 
 // Session is what a command runs with: the service it calls and the caller's context,

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/djm56/cairn-memory/internal/auth"
-	"github.com/djm56/cairn-memory/internal/store"
+	"github.com/djm56/cairnbook/internal/auth"
+	"github.com/djm56/cairnbook/internal/store"
 )
 
 // KeyInfo is one API key as cairnbook key list prints it. It carries no hash and no

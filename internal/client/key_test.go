@@ -9,9 +9,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/djm56/cairn-memory/internal/api"
-	"github.com/djm56/cairn-memory/internal/auth"
-	"github.com/djm56/cairn-memory/internal/client"
+	"github.com/djm56/cairnbook/internal/api"
+	"github.com/djm56/cairnbook/internal/auth"
+	"github.com/djm56/cairnbook/internal/client"
 )
 
 // keyEnv points the key lookup at a fresh home directory, with CAIRNBOOK_API_KEY set to env

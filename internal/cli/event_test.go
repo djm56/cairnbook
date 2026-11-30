@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/djm56/cairn-memory/internal/core"
-	"github.com/djm56/cairn-memory/internal/identity"
+	"github.com/djm56/cairnbook/internal/core"
+	"github.com/djm56/cairnbook/internal/identity"
 )
 
 // TestEventLogHuman checks the human output of event log: the entry's time, kind and text, and

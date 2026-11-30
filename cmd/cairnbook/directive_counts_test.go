@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // countsTask is a TaskCurrent with an active task, so the hook and status print their

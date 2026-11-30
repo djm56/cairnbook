@@ -5,7 +5,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // Directive is the sub-command `cairnbook directive`: the binding rules that apply to a project, for a

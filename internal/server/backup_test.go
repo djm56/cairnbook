@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/djm56/cairn-memory/internal/store"
+	"github.com/djm56/cairnbook/internal/store"
 )
 
 // createDB makes the database at path with the store, and closes it. It holds no rows.

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // TestPrimeIsInTheHelp checks that help lists prime with its one-line summary, and that prime -h prints

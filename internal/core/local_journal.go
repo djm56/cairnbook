@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/djm56/cairn-memory/internal/store"
+	"github.com/djm56/cairnbook/internal/store"
 )
 
 // CheckEventData checks the data of an event_log call of kind, as EventLog

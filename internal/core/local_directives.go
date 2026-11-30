@@ -6,7 +6,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/djm56/cairn-memory/internal/store"
+	"github.com/djm56/cairnbook/internal/store"
 )
 
 // DirectiveCap is the most directives one call returns: task_current, directive_list

@@ -28,9 +28,9 @@ import (
 // (TestReachGuardCanFail).
 
 const (
-	storePath    = "github.com/djm56/cairn-memory/internal/store"
-	serverPath   = "github.com/djm56/cairn-memory/internal/server"
-	corePath     = "github.com/djm56/cairn-memory/internal/core"
+	storePath    = "github.com/djm56/cairnbook/internal/store"
+	serverPath   = "github.com/djm56/cairnbook/internal/server"
+	corePath     = "github.com/djm56/cairnbook/internal/core"
 	netPath      = "net"
 	netHTTPPath  = "net/http"
 	tlsPath      = "crypto/tls"

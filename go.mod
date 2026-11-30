@@ -1,4 +1,4 @@
-module github.com/djm56/cairn-memory
+module github.com/djm56/cairnbook
 
 go 1.26.0
 

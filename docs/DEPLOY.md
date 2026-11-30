@@ -3,12 +3,12 @@
 This is how to run `cairnbook serve` on a server that other machines reach. It covers
 the two TLS setups of [DESIGN.md §5.3](DESIGN.md#53-the-server) (decision D20), the
 systemd unit, keys, backup and restore, and upgrades. The wiki's
-[Install-Server](https://github.com/djm56/cairn-memory/wiki/Install-Server) page
+[Install-Server](https://github.com/djm56/cairnbook/wiki/Install-Server) page
 walks through the same install in order, and
-[Upgrade](https://github.com/djm56/cairn-memory/wiki/Upgrade) gives the upgrade
+[Upgrade](https://github.com/djm56/cairnbook/wiki/Upgrade) gives the upgrade
 steps in more detail. The client side is in the wiki's
-[Install-Local](https://github.com/djm56/cairn-memory/wiki/Install-Local) and
-[Quick-Start](https://github.com/djm56/cairn-memory/wiki/Quick-Start) pages, and in
+[Install-Local](https://github.com/djm56/cairnbook/wiki/Install-Local) and
+[Quick-Start](https://github.com/djm56/cairnbook/wiki/Quick-Start) pages, and in
 [M2-LIVE-RUN.md](M2-LIVE-RUN.md). The wiki is canonical for the procedures.
 
 Every command below runs on the server, as root or with `sudo`, unless it says
@@ -408,7 +408,7 @@ The unit is installed in the numbered orders above. It is
 ```ini
 [Unit]
 Description=Cairnbook memory server
-Documentation=https://github.com/djm56/cairn-memory/blob/main/docs/DEPLOY.md
+Documentation=https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md
 After=network-online.target
 Wants=network-online.target
 
@@ -603,7 +603,7 @@ Upgrade the server before its clients ([DESIGN.md §5.4](DESIGN.md#54-the-http-w
 Migrations are one-way: a new binary changes the schema when it starts, and an old binary
 cannot read it back. So keep the old binary, and take the backup after the server has
 stopped and before the new binary starts, so that no write is missed. Both are needed to
-go back. The order below is the one [the wiki's Upgrade page](https://github.com/djm56/cairn-memory/wiki/Upgrade)
+go back. The order below is the one [the wiki's Upgrade page](https://github.com/djm56/cairnbook/wiki/Upgrade)
 gives. It stops first, then backs up, and the backup must exist before anything is installed.
 
 ```bash

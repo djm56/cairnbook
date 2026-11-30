@@ -1,8 +1,8 @@
 package cli
 
 import (
-	"github.com/djm56/cairn-memory/internal/api"
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/api"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // Exit codes of the verbs that take --json: task, step, event, learning, directive, recall, search and

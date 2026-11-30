@@ -1,18 +1,18 @@
 # Quick-Start
 
-_Status as of 2026-11-06: M5 (Plugin) is current. M4's exit check passed by operator ruling; sections 4 and 5 of the [hand-check guide](https://github.com/djm56/cairn-memory/blob/main/docs/M4-HAND-CHECK.md) are not run. Checked against the code at 8b651da. Live progress is on the [milestones](https://github.com/djm56/cairn-memory/milestones)._
+_Status as of 2026-11-06: M5 (Plugin) is current. M4's exit check passed by operator ruling; sections 4 and 5 of the [hand-check guide](https://github.com/djm56/cairnbook/blob/main/docs/M4-HAND-CHECK.md) are not run. Checked against the code at 8b651da. Live progress is on the [milestones](https://github.com/djm56/cairnbook/milestones)._
 
 This is the shortest correct path on one machine. It builds `cairnbook`, runs a server on loopback, makes a key, points a project at the server, connects Claude Code and runs the operator check. Each step ends with **You should see**. If a line differs, stop and check [Troubleshooting](Troubleshooting) before you go on.
 
-For each step in more detail, see [Install-Local](Install-Local). For a server that other machines reach, see [Install-Server](Install-Server). For a copy-paste runbook to install or update a test server, see [QUICK-INSTALL](https://github.com/djm56/cairn-memory/blob/main/docs/QUICK-INSTALL.md) and [QUICK-UPDATE](https://github.com/djm56/cairn-memory/blob/main/docs/QUICK-UPDATE.md).
+For each step in more detail, see [Install-Local](Install-Local). For a server that other machines reach, see [Install-Server](Install-Server). For a copy-paste runbook to install or update a test server, see [QUICK-INSTALL](https://github.com/djm56/cairnbook/blob/main/docs/QUICK-INSTALL.md) and [QUICK-UPDATE](https://github.com/djm56/cairnbook/blob/main/docs/QUICK-UPDATE.md).
 
 You need Go 1.26 or later (the version `go.mod` declares), git, and a shell. There is no C toolchain to install. The commands below are for bash or zsh on macOS or Linux.
 
 ## 1. Build the binary
 
 ```bash
-git clone https://github.com/djm56/cairn-memory.git
-cd cairn-memory
+git clone https://github.com/djm56/cairnbook.git
+cd cairnbook
 make build
 bin/cairnbook version
 ```
@@ -65,7 +65,7 @@ ls -l ~/.config/cairnbook/client.env
 
 ## 5. Point a project at the server
 
-Go to the folder of the project you want Cairnbook to record. Use a project folder, not the `cairn-memory` clone.
+Go to the folder of the project you want Cairnbook to record. Use a project folder, not the `cairnbook` clone.
 
 ```bash
 cd ~/path/to/your/project
@@ -108,7 +108,7 @@ Run the check from the project folder, with the key read from the file in step 4
 ```bash
 cd ~/path/to/your/project
 CAIRNBOOK_API_KEY="$(sed -n 's/^CAIRNBOOK_API_KEY=//p' ~/.config/cairnbook/client.env)" \
-  ~/path/to/cairn-memory/scripts/smoke-check.sh --server http://127.0.0.1:8788
+  ~/path/to/cairnbook/scripts/smoke-check.sh --server http://127.0.0.1:8788
 echo $?
 ```
 

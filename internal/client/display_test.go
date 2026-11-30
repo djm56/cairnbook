@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // TestDisplayURLRemovesCredentials checks the rule that a server URL reaches a message

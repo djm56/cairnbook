@@ -3,7 +3,7 @@ package main
 import (
 	"io"
 
-	"github.com/djm56/cairn-memory/internal/cli"
+	"github.com/djm56/cairnbook/internal/cli"
 )
 
 // runPrime is the sub-command `cairnbook prime`: the session-start view for an agent with only a shell and

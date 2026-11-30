@@ -1,6 +1,6 @@
 {
   "name": "cairnbook",
-  "description": "The Cairnbook plugin for Claude Code, from the cairn-memory repository.",
+  "description": "The Cairnbook plugin for Claude Code, from the cairnbook repository.",
   "owner": {
     "name": "Donovan Maidens"
   },

@@ -1,23 +1,23 @@
 # Getting started (contributors)
 
-_Status as of 2026-11-06: M5 (Plugin) is current. The exit checks for M1 (the MCP stdio flow test), M2 (the live run, #19) and M3 (the web UI exit-check test) have passed. M4 (hooks and CLI) passed its /compact hand check by operator ruling, recorded 2026-11-06; sections 4 and 5 of the [hand-check guide](https://github.com/djm56/cairn-memory/blob/main/docs/M4-HAND-CHECK.md) have not been run, and #206 is open. Phases 0 to 2 are done. Live progress is on the [milestones](https://github.com/djm56/cairn-memory/milestones) and the [Cairn Memory Roadmap board](https://github.com/djm56/cairn-memory/projects)._
+_Status as of 2026-11-06: M5 (Plugin) is current. The exit checks for M1 (the MCP stdio flow test), M2 (the live run, #19) and M3 (the web UI exit-check test) have passed. M4 (hooks and CLI) passed its /compact hand check by operator ruling, recorded 2026-11-06; sections 4 and 5 of the [hand-check guide](https://github.com/djm56/cairnbook/blob/main/docs/M4-HAND-CHECK.md) have not been run, and #206 is open. Phases 0 to 2 are done. Live progress is on the [milestones](https://github.com/djm56/cairnbook/milestones) and the [Cairnbook Roadmap board](https://github.com/djm56/cairnbook/projects)._
 
-This page is for people who change the code. If you want to use Cairnbook, start with [Quick-Start](Quick-Start). For what Cairnbook is, read [Home](Home) and [DESIGN.md](https://github.com/djm56/cairn-memory/blob/main/docs/DESIGN.md).
+This page is for people who change the code. If you want to use Cairnbook, start with [Quick-Start](Quick-Start). For what Cairnbook is, read [Home](Home) and [DESIGN.md](https://github.com/djm56/cairnbook/blob/main/docs/DESIGN.md).
 
 ## What you need
 
-- **Go 1.26 or later.** [go.mod](https://github.com/djm56/cairn-memory/blob/main/go.mod) declares `go 1.26.0`, and CI reads its Go version from that file.
+- **Go 1.26 or later.** [go.mod](https://github.com/djm56/cairnbook/blob/main/go.mod) declares `go 1.26.0`, and CI reads its Go version from that file.
 - **Git**, for the clone, and for the version stamp that `make build` takes from `git describe`.
 - **No C toolchain.** SQLite comes from `modernc.org/sqlite`, which is pure Go.
 
 ## Get the code
 
 ```bash
-git clone https://github.com/djm56/cairn-memory.git
-cd cairn-memory
+git clone https://github.com/djm56/cairnbook.git
+cd cairnbook
 ```
 
-The clone gives you `main`. For a change, branch from `main`, as [How-We-Work](How-We-Work) describes. Which changes have landed is on the [milestones](https://github.com/djm56/cairn-memory/milestones) and the [board](https://github.com/djm56/cairn-memory/projects).
+The clone gives you `main`. For a change, branch from `main`, as [How-We-Work](How-We-Work) describes. Which changes have landed is on the [milestones](https://github.com/djm56/cairnbook/milestones) and the [board](https://github.com/djm56/cairnbook/projects).
 
 ## Build and check
 
@@ -59,7 +59,7 @@ The packages, and what each one holds, are in [Architecture](Architecture#layers
 
 ## Before you open a pull request
 
-- Read [CONTRIBUTING.md](https://github.com/djm56/cairn-memory/blob/main/CONTRIBUTING.md). It has the workflow, the engineering rules and the rules for keeping docs current.
+- Read [CONTRIBUTING.md](https://github.com/djm56/cairnbook/blob/main/CONTRIBUTING.md). It has the workflow, the engineering rules and the rules for keeping docs current.
 - Keep `DESIGN.md`, `CONTRACT.md`, `internal/core` and `internal/conformance` in step, in one pull request, when a contract changes.
 - Add a `CHANGELOG.md` entry under Unreleased, unless the pull request carries the `skip-changelog` label.
 - Edit the wiki in `wiki/`, not on the GitHub wiki. A change to user-facing behaviour updates the matching page.

@@ -6,7 +6,7 @@ import (
 	"io"
 	"strconv"
 
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // Step is the sub-command `cairnbook step`: the steps of a task, for a person or an agent with only a

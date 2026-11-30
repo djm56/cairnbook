@@ -7,7 +7,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // Event is the sub-command `cairnbook event`: the journal of a task, for a person or an agent with

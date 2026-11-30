@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // fakeWrites is a core.Service whose write calls answer what a test sets, and which records the

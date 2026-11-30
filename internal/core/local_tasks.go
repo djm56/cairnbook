@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/djm56/cairn-memory/internal/store"
+	"github.com/djm56/cairnbook/internal/store"
 )
 
 // taskMoves lists the status changes task_update may make (CONTRACT §1.5).

@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/djm56/cairn-memory/internal/api"
-	"github.com/djm56/cairn-memory/internal/auth"
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/api"
+	"github.com/djm56/cairnbook/internal/auth"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // operatorRouteList is every call only an operator key may make (CONTRACT §8): the routes the

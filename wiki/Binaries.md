@@ -1,10 +1,10 @@
 # Binaries
 
-_Status as of 2026-11-06: M5 (Plugin) is current. M4's exit check passed by operator ruling; sections 4 and 5 of the [hand-check guide](https://github.com/djm56/cairn-memory/blob/main/docs/M4-HAND-CHECK.md) are not run. Checked against the Makefile and the code at 8b651da._
+_Status as of 2026-11-06: M5 (Plugin) is current. M4's exit check passed by operator ruling; sections 4 and 5 of the [hand-check guide](https://github.com/djm56/cairnbook/blob/main/docs/M4-HAND-CHECK.md) are not run. Checked against the Makefile and the code at 8b651da._
 
 There is one binary, `cairnbook`. It is the MCP server, the server, the hook helper and the command-line tool. This page covers how to build it, what the version string means, which systems it is built for, and where to put it. The Makefile has 12 targets. This page lists all 12.
 
-Cairnbook ships no release archives yet. Until it does, you build from source. The release work is Later in the plan ([PLAN.md §3](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md#3-milestones)).
+Cairnbook ships no release archives yet. Until it does, you build from source. The release work is Later in the plan ([PLAN.md §3](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#3-milestones)).
 
 ## The Makefile targets
 
@@ -60,7 +60,7 @@ The repository has **no tags yet**, so today every `make build` prints a short c
 | Client | The client's own operating system and CPU | A Linux binary does not run on macOS, and the other way round |
 | Cross-compile check | Windows, macOS, FreeBSD and OpenBSD | `make cross` only compiles and vets. Windows is not a supported target |
 
-The SQLite driver is pure Go, so no C compiler is needed on any of them. The server's check that a database file is in use is built for `darwin`, `linux`, `freebsd` and `openbsd`. On other Unix systems the check reports that it cannot be done, and `restore` is weaker there. [DEPLOY.md](https://github.com/djm56/cairn-memory/blob/main/docs/DEPLOY.md) covers the server's requirements.
+The SQLite driver is pure Go, so no C compiler is needed on any of them. The server's check that a database file is in use is built for `darwin`, `linux`, `freebsd` and `openbsd`. On other Unix systems the check reports that it cannot be done, and `restore` is weaker there. [DEPLOY.md](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md) covers the server's requirements.
 
 To check the server's CPU before you build for it, run `uname -m` on the server. `x86_64` means the default `amd64` build. `aarch64` means `LINUX_ARCH=arm64`.
 

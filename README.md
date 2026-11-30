@@ -12,8 +12,8 @@ so what came before supports what comes after.
 <!-- cairn-milestone: M5 -->
 
 > **Status as of 2026-11-06:** M5 (Plugin) is current, and the exit checks for M1 (the MCP stdio flow test), M2 (the live run, #19) and M3 (the web UI exit-check test) have passed. M4's exit check passed by operator ruling on 2026-11-06: the `/compact` hand check, section 3 of [docs/M4-HAND-CHECK.md](docs/M4-HAND-CHECK.md), was run and passed. Sections 4 and 5 of that guide (OpenCode and pi) are not run, and #206 is open. Phases 0 to 2 are done, and their exit checks passed. Live progress is on the
-> [milestones](https://github.com/djm56/cairn-memory/milestones)
-> and the [Cairn Memory Roadmap board](https://github.com/djm56/cairn-memory/projects).
+> [milestones](https://github.com/djm56/cairnbook/milestones)
+> and the [Cairnbook Roadmap board](https://github.com/djm56/cairnbook/projects).
 >
 > Read [docs/DESIGN.md](docs/DESIGN.md) for what Cairnbook is, and
 > [docs/PLAN.md](docs/PLAN.md) for the build order. Cairnbook replaces
@@ -22,7 +22,7 @@ so what came before supports what comes after.
 
 At-a-glance progress (offline): [PROGRESS.md](PROGRESS.md). Quick install and update for a test server: [QUICK-INSTALL](docs/QUICK-INSTALL.md) and [QUICK-UPDATE](docs/QUICK-UPDATE.md).
 
-[![CI](https://github.com/djm56/cairn-memory/actions/workflows/ci.yml/badge.svg)](https://github.com/djm56/cairn-memory/actions/workflows/ci.yml)
+[![CI](https://github.com/djm56/cairnbook/actions/workflows/ci.yml/badge.svg)](https://github.com/djm56/cairnbook/actions/workflows/ci.yml)
 
 ## What it does
 
@@ -45,12 +45,12 @@ truth, and the operator decides: agents only propose.
 ## Quick start
 
 Each step, with what you should see, is on the wiki's
-[Quick-Start](https://github.com/djm56/cairn-memory/wiki/Quick-Start) page. In brief, on one
+[Quick-Start](https://github.com/djm56/cairnbook/wiki/Quick-Start) page. In brief, on one
 machine, with Go 1.26 or later:
 
 ```bash
-git clone https://github.com/djm56/cairn-memory.git
-cd cairn-memory
+git clone https://github.com/djm56/cairnbook.git
+cd cairnbook
 make build
 mkdir -p ~/.local/bin
 install -m 0755 bin/cairnbook ~/.local/bin/cairnbook
@@ -78,12 +78,12 @@ project = "acme-api"
 server = "https://cairnbook.lan:8788"
 ```
 
-For Claude Code, the plugin is the recommended route. It brings the MCP server and the hooks from one install, so the `enable` and `claude mcp add` lines above are not needed. Claude Code 2.1.275 or later (the version the [Claude Code plugin docs](https://code.claude.com/docs/en/discover-plugins) give for `--marketplace`) installs it from GitHub in one line: `/plugin install cairnbook --marketplace djm56/cairn-memory`. [Install-Plugin](https://github.com/djm56/cairn-memory/wiki/Install-Plugin) has the steps, and a route from a local checkout for developing the plugin. Use the plugin or the lines above, not both.
+For Claude Code, the plugin is the recommended route. It brings the MCP server and the hooks from one install, so the `enable` and `claude mcp add` lines above are not needed. Claude Code 2.1.275 or later (the version the [Claude Code plugin docs](https://code.claude.com/docs/en/discover-plugins) give for `--marketplace`) installs it from GitHub in one line: `/plugin install cairnbook --marketplace djm56/cairnbook`. [Install-Plugin](https://github.com/djm56/cairnbook/wiki/Install-Plugin) has the steps, and a route from a local checkout for developing the plugin. Use the plugin or the lines above, not both.
 The tool was named Cairn until 2026-11-27, when it became Cairnbook (decision D38). The
-repository and the Go module still carry the name `cairn-memory`; they move to `cairnbook`
-when the repository is renamed. An install made under the old name keeps working, and so does an API key issued under it
+repository and the Go module were renamed to `cairnbook` on 2026-11-30, and GitHub redirects
+the old `cairn-memory` URLs. An install made under the old name keeps working, and so does an API key issued under it
 (prefix `cairn_`); new keys start with `cairnbook_`. See
-[Upgrade](https://github.com/djm56/cairn-memory/wiki/Upgrade#from-cairn-to-cairnbook).
+[Upgrade](https://github.com/djm56/cairnbook/wiki/Upgrade#from-cairn-to-cairnbook).
 
 ## Where to read next
 
@@ -92,17 +92,17 @@ docs are canonical for the design.
 
 | Page | Read it for |
 |---|---|
-| [Quick-Start](https://github.com/djm56/cairn-memory/wiki/Quick-Start) | One machine, from a clone to a working client, step by step |
-| [Install-Plugin](https://github.com/djm56/cairn-memory/wiki/Install-Plugin) | The Claude Code plugin: install it, check it, and record a first task |
-| [Install-Local](https://github.com/djm56/cairn-memory/wiki/Install-Local) | A developer machine: the files, the PATH, the key and the hooks |
-| [Install-Server](https://github.com/djm56/cairn-memory/wiki/Install-Server) | A server that other machines reach, under systemd, with TLS or behind a proxy |
-| [Upgrade](https://github.com/djm56/cairn-memory/wiki/Upgrade) | Upgrading a server or a local install, the backup before it, and the rollback |
-| [Binaries](https://github.com/djm56/cairn-memory/wiki/Binaries) | Where the builds come from, and what the version strings mean |
-| [MCP-Tools](https://github.com/djm56/cairn-memory/wiki/MCP-Tools) | The 15 MCP tools: what each takes, returns and refuses |
-| [CLI-Reference](https://github.com/djm56/cairn-memory/wiki/CLI-Reference) | Every verb, its flags, its environment variables and its exit codes |
-| [Checks](https://github.com/djm56/cairn-memory/wiki/Checks) | `cairnbook doctor` and the operator check, `scripts/smoke-check.sh` |
-| [Operations](https://github.com/djm56/cairn-memory/wiki/Operations) | Keys and roles, backups, logs and certificates for a running server |
-| [Troubleshooting](https://github.com/djm56/cairn-memory/wiki/Troubleshooting) | The messages you are likely to see, why, and what to do |
+| [Quick-Start](https://github.com/djm56/cairnbook/wiki/Quick-Start) | One machine, from a clone to a working client, step by step |
+| [Install-Plugin](https://github.com/djm56/cairnbook/wiki/Install-Plugin) | The Claude Code plugin: install it, check it, and record a first task |
+| [Install-Local](https://github.com/djm56/cairnbook/wiki/Install-Local) | A developer machine: the files, the PATH, the key and the hooks |
+| [Install-Server](https://github.com/djm56/cairnbook/wiki/Install-Server) | A server that other machines reach, under systemd, with TLS or behind a proxy |
+| [Upgrade](https://github.com/djm56/cairnbook/wiki/Upgrade) | Upgrading a server or a local install, the backup before it, and the rollback |
+| [Binaries](https://github.com/djm56/cairnbook/wiki/Binaries) | Where the builds come from, and what the version strings mean |
+| [MCP-Tools](https://github.com/djm56/cairnbook/wiki/MCP-Tools) | The 15 MCP tools: what each takes, returns and refuses |
+| [CLI-Reference](https://github.com/djm56/cairnbook/wiki/CLI-Reference) | Every verb, its flags, its environment variables and its exit codes |
+| [Checks](https://github.com/djm56/cairnbook/wiki/Checks) | `cairnbook doctor` and the operator check, `scripts/smoke-check.sh` |
+| [Operations](https://github.com/djm56/cairnbook/wiki/Operations) | Keys and roles, backups, logs and certificates for a running server |
+| [Troubleshooting](https://github.com/djm56/cairnbook/wiki/Troubleshooting) | The messages you are likely to see, why, and what to do |
 
 ## Using the CLI
 
@@ -110,7 +110,7 @@ The CLI is for an agent with only a shell, or a harness without MCP. Each verb c
 the server over HTTP with the key from `CAIRNBOOK_API_KEY` or `~/.config/cairnbook/client.env`,
 and needs `server` in `.cairnbook.toml` or `CAIRNBOOK_SERVER`, as `cairnbook mcp` does. The verbs
 that take `--json` write, on one line, the object the MCP tool returns. The full list of
-verbs is in [CLI-Reference](https://github.com/djm56/cairn-memory/wiki/CLI-Reference).
+verbs is in [CLI-Reference](https://github.com/djm56/cairnbook/wiki/CLI-Reference).
 `cairnbook export project` prints every task of the project as Markdown on stdout; redirect it to a file to keep it.
 
 `--agent` names the calling agent. The write verbs, `task current`, `recall`, `prime`,
@@ -142,11 +142,11 @@ design.
 **OpenCode and pi (EXPERIMENTAL).** `cairnbook enable --agent opencode` and `--agent pi` register
 the MCP server in the client's own config and write the task-loop instructions into the
 project. Neither client has hooks, and neither path has been confirmed by a real run of the
-client. The steps are in [Connecting-Agents](https://github.com/djm56/cairn-memory/wiki/Connecting-Agents).
+client. The steps are in [Connecting-Agents](https://github.com/djm56/cairnbook/wiki/Connecting-Agents).
 
 **Exit codes.** A failed call of the verbs that take `--json` exits with the code of its error
 kind, so a script can tell a refusal from a missing row. The table is in
-[CLI-Reference](https://github.com/djm56/cairn-memory/wiki/CLI-Reference#exit-codes).
+[CLI-Reference](https://github.com/djm56/cairnbook/wiki/CLI-Reference#exit-codes).
 
 ## Running the server
 
@@ -157,7 +157,7 @@ SQLite file named by `--db`, which is created if it does not exist. It listens o
 TLS. It also needs at least one active API key. A loopback server with no key starts, and refuses
 every call until one exists. `GET /healthz` answers a liveness check without a key. The bind rules
 are in [DESIGN.md §5.3](docs/DESIGN.md#53-the-server). The setup for a server that other machines
-reach is in [Install-Server](https://github.com/djm56/cairn-memory/wiki/Install-Server) and
+reach is in [Install-Server](https://github.com/djm56/cairnbook/wiki/Install-Server) and
 [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ### Making keys
@@ -177,7 +177,7 @@ is not reused. `key list` and `key revoke` need a database that exists.
 `key add`, `key list` and `key revoke` open the database with the same migrator as `serve`. A
 newer binary therefore upgrades an older database when you run any of them, even `key list`,
 which only reads. Run key commands with the new binary once you are ready to upgrade, and take the
-backup first ([Upgrade](https://github.com/djm56/cairn-memory/wiki/Upgrade)).
+backup first ([Upgrade](https://github.com/djm56/cairnbook/wiki/Upgrade)).
 
 ### Backup and restore
 
@@ -212,14 +212,14 @@ yourself, and start the server again: nothing is deleted. A restore into a path 
 while a `-wal` or `-shm` is beside it; move those out by hand, then run the restore again.
 
 The rules and the order of the steps are in [DESIGN.md §5.2](docs/DESIGN.md#52-commands). This section is
-the one copy of the restore-failure steps, which DEPLOY.md, DESIGN.md and [Operations](https://github.com/djm56/cairn-memory/wiki/Operations)
+the one copy of the restore-failure steps, which DEPLOY.md, DESIGN.md and [Operations](https://github.com/djm56/cairnbook/wiki/Operations)
 refer to.
 
 ## Setting up a client
 
 A client sends its key with every call. Give it in the environment, or in a file only you can read.
-[Quick-Start](https://github.com/djm56/cairn-memory/wiki/Quick-Start) step 4 and
-[Install-Local](https://github.com/djm56/cairn-memory/wiki/Install-Local) give the commands. `CAIRNBOOK_API_KEY`
+[Quick-Start](https://github.com/djm56/cairnbook/wiki/Quick-Start) step 4 and
+[Install-Local](https://github.com/djm56/cairnbook/wiki/Install-Local) give the commands. `CAIRNBOOK_API_KEY`
 is read first. A `client.env` that any other user can read or write is refused, and the client says
 `chmod 600`. The client does not follow a redirect, so the key is never sent to a second address.
 `cairnbook doctor` reports where the key was found, and whether the server accepted it. It warns when a key
@@ -239,7 +239,7 @@ is in [docs/M3-UI-CHECK.md](docs/M3-UI-CHECK.md).
 
 | Document | What it covers |
 |---|---|
-| [The wiki](https://github.com/djm56/cairn-memory/wiki) | The procedures: install, upgrade, operate, and the reference pages. Published from `wiki/` |
+| [The wiki](https://github.com/djm56/cairnbook/wiki) | The procedures: install, upgrade, operate, and the reference pages. Published from `wiki/` |
 | [docs/DESIGN.md](docs/DESIGN.md) | Concepts, data model, the MCP tools, architecture, clients, security |
 | [docs/DEPLOY.md](docs/DEPLOY.md) | Running `cairnbook serve` for other machines: TLS, a proxy, the systemd unit, keys, backup, upgrade |
 | [docs/M2-LIVE-RUN.md](docs/M2-LIVE-RUN.md) | The M2 live run on a second machine: the checklist and what to report back |
@@ -251,10 +251,10 @@ is in [docs/M3-UI-CHECK.md](docs/M3-UI-CHECK.md).
 
 ## Project management
 
-- [Wiki](https://github.com/djm56/cairn-memory/wiki): summaries and how the work is run.
-- [Milestones](https://github.com/djm56/cairn-memory/milestones): one per milestone, M1 to M8 and Later.
-- [Issues](https://github.com/djm56/cairn-memory/issues): the work, from forms.
-- [Projects](https://github.com/djm56/cairn-memory/projects): the board that tracks each issue.
+- [Wiki](https://github.com/djm56/cairnbook/wiki): summaries and how the work is run.
+- [Milestones](https://github.com/djm56/cairnbook/milestones): one per milestone, M1 to M8 and Later.
+- [Issues](https://github.com/djm56/cairnbook/issues): the work, from forms.
+- [Projects](https://github.com/djm56/cairnbook/projects): the board that tracks each issue.
 - [CHANGELOG.md](CHANGELOG.md): what each pull request changed.
 
 ## Licence

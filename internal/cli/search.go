@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // Search is `cairnbook search`: a full-text search of the rows a project keeps, for a person or an agent

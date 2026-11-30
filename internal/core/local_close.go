@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/djm56/cairn-memory/internal/store"
+	"github.com/djm56/cairnbook/internal/store"
 )
 
 // validCriterionResult reports whether r is one of the four criterion results.

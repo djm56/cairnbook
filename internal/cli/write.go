@@ -9,8 +9,8 @@ import (
 	"io"
 	"strings"
 
-	"github.com/djm56/cairn-memory/internal/core"
-	"github.com/djm56/cairn-memory/internal/identity"
+	"github.com/djm56/cairnbook/internal/core"
+	"github.com/djm56/cairnbook/internal/identity"
 )
 
 // maxInputBytes caps what a text flag or --json-input reads from standard input. It is the

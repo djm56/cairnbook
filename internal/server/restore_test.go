@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/djm56/cairn-memory/internal/store"
+	"github.com/djm56/cairnbook/internal/store"
 )
 
 // restoreNow is the clock the restore tests give Restore, so the pre-restore name is known.

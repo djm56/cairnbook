@@ -321,7 +321,7 @@ type marketplace struct {
 	} `json:"plugins"`
 }
 
-// TestMarketplaceListsThePlugin checks the root marketplace: named cairn-memory, with an owner, and one plugin whose name is
+// TestMarketplaceListsThePlugin checks the root marketplace: named cairnbook, with an owner, and one plugin whose name is
 // the manifest's name and whose source is the plugin directory, which holds a manifest.
 func TestMarketplaceListsThePlugin(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join(repoRoot, ".claude-plugin", "marketplace.json"))
@@ -333,7 +333,7 @@ func TestMarketplaceListsThePlugin(t *testing.T) {
 		t.Fatalf("marketplace.json is not JSON: %v", err)
 	}
 	if mp.Name != "cairnbook" || mp.Owner.Name == "" {
-		t.Errorf("marketplace is %q with owner %q, want cairn-memory with an owner", mp.Name, mp.Owner.Name)
+		t.Errorf("marketplace is %q with owner %q, want cairnbook with an owner", mp.Name, mp.Owner.Name)
 	}
 	if len(mp.Plugins) != 1 {
 		t.Fatalf("marketplace lists %d plugins, want one", len(mp.Plugins))

@@ -1,6 +1,6 @@
 # CLI reference
 
-_Status as of 2026-11-06: M5 (Plugin) is current. M4's exit check passed by operator ruling; sections 4 and 5 of the [hand-check guide](https://github.com/djm56/cairn-memory/blob/main/docs/M4-HAND-CHECK.md) are not run. Checked against the code at 8b651da, and against the help text the binary prints._
+_Status as of 2026-11-06: M5 (Plugin) is current. M4's exit check passed by operator ruling; sections 4 and 5 of the [hand-check guide](https://github.com/djm56/cairnbook/blob/main/docs/M4-HAND-CHECK.md) are not run. Checked against the code at 8b651da, and against the help text the binary prints._
 
 The verbs of the `cairnbook` binary, one line each, as `cairnbook help` lists them. The sections below give each verb's synopsis, its flags, its environment and its exit codes. The flags are the ones `cairnbook <verb> --help` prints. Where the help is silent, this page says so.
 
@@ -415,4 +415,4 @@ Replaces the database at `<file>` with the backup, after you confirm.
 - **Stop the server first.** The restore checks for a running server when it can read the database. It cannot always do so, so stop `cairnbook serve` yourself.
 - **Stray files refuse.** A `-wal` or `-shm` beside a path with no database refuses the restore, and nothing changes.
 
-[Upgrade](Upgrade) has the rollback that uses it. [DEPLOY.md, Restore](https://github.com/djm56/cairn-memory/blob/main/docs/DEPLOY.md#restore) has the full steps.
+[Upgrade](Upgrade) has the rollback that uses it. [DEPLOY.md, Restore](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#restore) has the full steps.

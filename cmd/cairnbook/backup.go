@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/djm56/cairn-memory/internal/server"
+	"github.com/djm56/cairnbook/internal/server"
 )
 
 // backupUsage is the help for cairnbook backup. It goes to stdout when asked for, and to stderr after

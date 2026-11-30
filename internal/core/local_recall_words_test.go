@@ -3,7 +3,7 @@ package core_test
 import (
 	"testing"
 
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // TestRecallRanksBestMatchFirst checks that recall puts the lesson with more of

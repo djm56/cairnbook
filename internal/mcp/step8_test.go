@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/djm56/cairn-memory/internal/core"
-	cairnbookmcp "github.com/djm56/cairn-memory/internal/mcp"
+	"github.com/djm56/cairnbook/internal/core"
+	cairnbookmcp "github.com/djm56/cairnbook/internal/mcp"
 )
 
 // panicking is a Service whose TaskCurrent panics. Every other call is unimplemented.

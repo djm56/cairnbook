@@ -1,8 +1,8 @@
 # Install a server
 
-_Status as of 2026-11-06: M5 (Plugin) is current. M2's live run (#19) passed on 2026-11-02 on Ubuntu 24.04 with the systemd unit. M4's exit check passed by operator ruling; sections 4 and 5 of the [hand-check guide](https://github.com/djm56/cairn-memory/blob/main/docs/M4-HAND-CHECK.md) are not run. Checked against the code at 8b651da._
+_Status as of 2026-11-06: M5 (Plugin) is current. M2's live run (#19) passed on 2026-11-02 on Ubuntu 24.04 with the systemd unit. M4's exit check passed by operator ruling; sections 4 and 5 of the [hand-check guide](https://github.com/djm56/cairnbook/blob/main/docs/M4-HAND-CHECK.md) are not run. Checked against the code at 8b651da._
 
-This page sets up `cairnbook serve` on a Linux server that other machines reach, as a systemd service. It is followable from top to bottom. Where a file's full text is long, such as the systemd unit or a proxy configuration, the page links to its section in [DEPLOY.md](https://github.com/djm56/cairn-memory/blob/main/docs/DEPLOY.md) and says what to do with it. The commands on this page are the ones DEPLOY.md gives, in the same order.
+This page sets up `cairnbook serve` on a Linux server that other machines reach, as a systemd service. It is followable from top to bottom. Where a file's full text is long, such as the systemd unit or a proxy configuration, the page links to its section in [DEPLOY.md](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md) and says what to do with it. The commands on this page are the ones DEPLOY.md gives, in the same order.
 
 If you only want Cairnbook on one developer machine, read [Install-Local](Install-Local) instead.
 
@@ -28,7 +28,7 @@ If you only want Cairnbook on one developer machine, read [Install-Local](Instal
 - **Setup (a): TLS by files.** `cairnbook serve` listens on a non-loopback address, and reads a certificate and a private key. Use it when nothing sits in front of the server.
 - **Setup (b): behind a proxy.** `cairnbook serve` stays on `127.0.0.1:8788`, and a proxy such as Caddy, nginx or Apache terminates TLS and forwards to it. Use it when a proxy is already there. The default unit is set up for this.
 
-Each setup has its own order of steps, because the server refuses to start in some states. [DEPLOY.md, Why the order matters](https://github.com/djm56/cairn-memory/blob/main/docs/DEPLOY.md#why-the-order-matters) lists those refusals.
+Each setup has its own order of steps, because the server refuses to start in some states. [DEPLOY.md, Why the order matters](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#why-the-order-matters) lists those refusals.
 
 **Ports.** The server listens on `127.0.0.1:8788` unless `--addr` says otherwise. Port 8788 is the default, not a requirement. Any port above 1023 works, because the unit cannot bind a port below 1024.
 
@@ -41,7 +41,7 @@ Both setups need the binary at `/usr/local/bin/cairnbook` before anything else, 
 On a checkout of the repository on the server, with Go 1.26 or later:
 
 ```bash
-cd cairn-memory
+cd cairnbook
 make build
 sudo install -m 0755 bin/cairnbook /usr/local/bin/cairnbook
 ```
@@ -92,7 +92,7 @@ sudo install -d -m 0700 -o cairnbook -g cairnbook /var/backups/cairnbook
 
 `key add` creates the database **file**, not the directory, so the directory must exist first.
 
-The backup folder is made here, on a fresh install, so the first backup and the first upgrade have somewhere to write. Its mode is 0700 and it is owned by `cairnbook`, the same as [DEPLOY.md, Backup](https://github.com/djm56/cairn-memory/blob/main/docs/DEPLOY.md#backup) gives. [Upgrade](Upgrade) relies on it.
+The backup folder is made here, on a fresh install, so the first backup and the first upgrade have somewhere to write. Its mode is 0700 and it is owned by `cairnbook`, the same as [DEPLOY.md, Backup](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#backup) gives. [Upgrade](Upgrade) relies on it.
 
 ## Part 3a: Setup (a), TLS by files
 
@@ -118,11 +118,11 @@ sudo install -m 0640 -o root -g cairnbook fullchain.pem /etc/cairnbook/tls/cert.
 sudo install -m 0640 -o root -g cairnbook privkey.pem /etc/cairnbook/tls/key.pem
 ```
 
-The server reads the certificate once, at start. When a certificate renews, the server must restart before it serves the new one. [DEPLOY.md, Certificate renewal](https://github.com/djm56/cairn-memory/blob/main/docs/DEPLOY.md#setup-a-tls-by-files) has a renewal hook for `certbot`.
+The server reads the certificate once, at start. When a certificate renews, the server must restart before it serves the new one. [DEPLOY.md, Certificate renewal](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#setup-a-tls-by-files) has a renewal hook for `certbot`.
 
 ### Step 3: The unit, with the setup (a) override
 
-Install the unit file. Its full text is in [docs/deploy/cairnbook.service](https://github.com/djm56/cairn-memory/blob/main/docs/deploy/cairnbook.service), and [DEPLOY.md, The systemd unit](https://github.com/djm56/cairn-memory/blob/main/docs/DEPLOY.md#the-systemd-unit) shows it. The server may have no checkout, so copy the file to the server first, from the checkout on your machine:
+Install the unit file. Its full text is in [docs/deploy/cairnbook.service](https://github.com/djm56/cairnbook/blob/main/docs/deploy/cairnbook.service), and [DEPLOY.md, The systemd unit](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#the-systemd-unit) shows it. The server may have no checkout, so copy the file to the server first, from the checkout on your machine:
 
 ```bash
 scp docs/deploy/cairnbook.service <user>@<host>:
@@ -189,7 +189,7 @@ sudo -u cairnbook /usr/local/bin/cairnbook key add --db /var/lib/cairnbook/cairn
 
 ### Step 3: The proxy
 
-Configure the proxy to terminate TLS and forward to `http://127.0.0.1:8788`, then reload it. [DEPLOY.md, Setup (b)](https://github.com/djm56/cairn-memory/blob/main/docs/DEPLOY.md#setup-b-behind-a-reverse-proxy) has working Caddy, nginx and Apache configurations. Each one:
+Configure the proxy to terminate TLS and forward to `http://127.0.0.1:8788`, then reload it. [DEPLOY.md, Setup (b)](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#setup-b-behind-a-reverse-proxy) has working Caddy, nginx and Apache configurations. Each one:
 
 - keeps the `Host` header unchanged. The web UI refuses a form whose `Origin` does not match `Host`, so a rewritten `Host` makes every sign-in fail with "The form could not be verified."
 - caps the request body at 1 MiB.
@@ -211,7 +211,7 @@ ExecStart=
 ExecStart=/usr/local/bin/cairnbook serve --db /var/lib/cairnbook/cairnbook.db --addr 127.0.0.1:8788 --behind-proxy
 ```
 
-The same override ships as [docs/deploy/cairnbook-behind-proxy.conf](https://github.com/djm56/cairn-memory/blob/main/docs/deploy/cairnbook-behind-proxy.conf), a systemd drop-in. Use the file for this setup only. The flag makes the session cookie `Secure`, so the browser keeps it only on an `https` page. To use the file instead of the inline override, copy it to the server from your checkout, then install it as a drop-in:
+The same override ships as [docs/deploy/cairnbook-behind-proxy.conf](https://github.com/djm56/cairnbook/blob/main/docs/deploy/cairnbook-behind-proxy.conf), a systemd drop-in. Use the file for this setup only. The flag makes the session cookie `Secure`, so the browser keeps it only on an `https` page. To use the file instead of the inline override, copy it to the server from your checkout, then install it as a drop-in:
 
 ```bash
 scp docs/deploy/cairnbook-behind-proxy.conf <user>@<host>:
@@ -230,7 +230,7 @@ sudo systemctl restart cairnbook
 
 ### A proxy on another host
 
-When the proxy is not on this server, the server must listen on a non-loopback address with `--behind-proxy`. That needs a key before it starts, so the order changes: make the state directory, then the key, then install the unit and the override with `--addr <address>:8788` (the LAN address the proxy reaches), then `daemon-reload` and `restart`. The override and the order are in [DEPLOY.md, Setup (b)](https://github.com/djm56/cairn-memory/blob/main/docs/DEPLOY.md#setup-b-behind-a-reverse-proxy). The server then warns on each start that its port must be reachable only from the proxy, so firewall the port to the proxy's address.
+When the proxy is not on this server, the server must listen on a non-loopback address with `--behind-proxy`. That needs a key before it starts, so the order changes: make the state directory, then the key, then install the unit and the override with `--addr <address>:8788` (the LAN address the proxy reaches), then `daemon-reload` and `restart`. The override and the order are in [DEPLOY.md, Setup (b)](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#setup-b-behind-a-reverse-proxy). The server then warns on each start that its port must be reachable only from the proxy, so firewall the port to the proxy's address.
 
 ### Step 5: The firewall
 
@@ -247,7 +247,7 @@ The server checks its settings in a fixed order, and refuses to start when they 
 | `--tls-cert` without `--tls-key`, or the reverse | Start (usage error, exit 2) | `--tls-cert and --tls-key go together: give both, or neither` |
 | A loopback address and no key | Starts, with a warning | `no active API key: every call will be refused with 401 until a key exists` |
 
-The bind rules, and the reasoning, are in [DEPLOY.md, Why the order matters](https://github.com/djm56/cairn-memory/blob/main/docs/DEPLOY.md#why-the-order-matters).
+The bind rules, and the reasoning, are in [DEPLOY.md, Why the order matters](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#why-the-order-matters).
 
 ## Part 5: Verify
 
@@ -284,7 +284,7 @@ Run these after the server starts.
 ## Part 6: After the install
 
 - **Agent keys.** Make one key per client, with `--scope agent`. [Operations](Operations) covers keys, roles and rotation.
-- **Backups.** Schedule `cairnbook backup` and check that a copy restores. The folder `/var/backups/cairnbook` was made in Part 2. DEPLOY.md has the cron line and the cautions: [Backup](https://github.com/djm56/cairn-memory/blob/main/docs/DEPLOY.md#backup) and [Restore](https://github.com/djm56/cairn-memory/blob/main/docs/DEPLOY.md#restore). [Operations](Operations) summarises them.
+- **Backups.** Schedule `cairnbook backup` and check that a copy restores. The folder `/var/backups/cairnbook` was made in Part 2. DEPLOY.md has the cron line and the cautions: [Backup](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#backup) and [Restore](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#restore). [Operations](Operations) summarises them.
 - **Upgrades.** Read [Upgrade](Upgrade) before you replace the binary. A newer build changes the database when it starts, and the older build cannot open that database again.
 - **Logs.** `journalctl -u cairnbook`. The server never logs a header, a body or a key.
 

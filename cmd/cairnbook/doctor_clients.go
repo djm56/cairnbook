@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/djm56/cairn-memory/internal/identity"
+	"github.com/djm56/cairnbook/internal/identity"
 )
 
 // experimentalChecks is the section doctor --agent opencode or pi adds, EXPERIMENTAL: whether the registration and the

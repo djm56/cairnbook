@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/djm56/cairn-memory/internal/store"
+	"github.com/djm56/cairnbook/internal/store"
 )
 
 // Local is the Service over the local SQLite store (DESIGN.md §5.3). It holds

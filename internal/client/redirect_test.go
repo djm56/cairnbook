@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/djm56/cairn-memory/internal/client"
+	"github.com/djm56/cairnbook/internal/client"
 )
 
 // testTimeout bounds one call in these tests, so a stuck server ends the test rather than

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/djm56/cairn-memory/internal/auth"
+	"github.com/djm56/cairnbook/internal/auth"
 )
 
 // The security headers of DESIGN §5.5, as every answer under /ui/ carries them.

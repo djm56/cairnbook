@@ -3,8 +3,8 @@ package cli
 import (
 	"errors"
 
-	"github.com/djm56/cairn-memory/internal/client"
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/client"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // Reason is the text of err for a person: the message of a core.Error, without its

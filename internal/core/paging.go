@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/djm56/cairn-memory/internal/store"
+	"github.com/djm56/cairnbook/internal/store"
 )
 
 // pageSize returns the page size a paged call uses. Zero means def, the call's

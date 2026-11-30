@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/djm56/cairn-memory/internal/auth"
+	"github.com/djm56/cairnbook/internal/auth"
 )
 
 // dbFiles returns the database and the -wal and -shm files beside it that exist now.

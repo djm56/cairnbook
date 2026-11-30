@@ -5,7 +5,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // directiveCapCases hold the M2 directive rules (CONTRACT §5, §8, decision D16):

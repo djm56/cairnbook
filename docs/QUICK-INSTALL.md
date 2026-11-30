@@ -4,7 +4,7 @@ _Status as of 2026-11-11, checked against main at time of writing. Not run end t
 
 This is the fast path, for copying and pasting. Use it only on a Mac with no Cairnbook install. If `~/.config/cairnbook/client.env` or `~/cairnbook-data/cairnbook.db` already exists, use [QUICK-UPDATE.md](QUICK-UPDATE.md) instead.
 
-Replace these placeholders before you paste: `<repo>` is your cairn-memory checkout, `<project>` is the project folder, and `<name>` is the project name (lowercase letters, digits and single hyphens, at most 64 characters).
+Replace these placeholders before you paste: `<repo>` is your cairnbook checkout, `<project>` is the project folder, and `<name>` is the project name (lowercase letters, digits and single hyphens, at most 64 characters).
 
 The wiki is the full reference and owns the procedure: [Install-Local](../wiki/Install-Local.md), [Install-Server](../wiki/Install-Server.md) (Linux systemd, TLS and proxies), [Quick-Start](../wiki/Quick-Start.md), [Connecting-Agents](../wiki/Connecting-Agents.md) and [Checks](../wiki/Checks.md). To update later, see [QUICK-UPDATE.md](QUICK-UPDATE.md).
 

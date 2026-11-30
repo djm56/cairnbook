@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/djm56/cairn-memory/internal/api"
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/api"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // wirePaths are the 23 paths of DESIGN.md §5.4 and §5.5, written out as literals. They

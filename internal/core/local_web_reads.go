@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/djm56/cairn-memory/internal/store"
+	"github.com/djm56/cairnbook/internal/store"
 )
 
 // dashboardRunningLimit is how many running tasks the dashboard lists (CONTRACT §8.1).

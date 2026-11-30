@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/djm56/cairn-memory/internal/auth"
-	"github.com/djm56/cairn-memory/internal/server"
+	"github.com/djm56/cairnbook/internal/auth"
+	"github.com/djm56/cairnbook/internal/server"
 )
 
 // failWriter is a writer that refuses every write, as a closed pipe or a full disk does.

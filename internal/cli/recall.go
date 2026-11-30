@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/djm56/cairn-memory/internal/core"
-	"github.com/djm56/cairn-memory/internal/identity"
+	"github.com/djm56/cairnbook/internal/core"
+	"github.com/djm56/cairnbook/internal/identity"
 )
 
 // Recall is `cairnbook recall`: what a caller should know before a goal, for a person or an agent with
