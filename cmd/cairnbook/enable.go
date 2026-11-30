@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/djm56/cairn-memory/internal/cli"
-	"github.com/djm56/cairn-memory/internal/identity"
+	"github.com/djm56/cairnbook/internal/cli"
+	"github.com/djm56/cairnbook/internal/identity"
 )
 
 // settingsDir and settingsName are where enable writes a Claude Code project's hooks: the local settings file

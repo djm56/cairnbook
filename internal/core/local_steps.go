@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/djm56/cairn-memory/internal/store"
+	"github.com/djm56/cairnbook/internal/store"
 )
 
 // recordedRefusal is the step_plan refusal for pending steps that have events or

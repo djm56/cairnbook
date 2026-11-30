@@ -9,9 +9,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/djm56/cairn-memory/internal/client"
-	"github.com/djm56/cairn-memory/internal/core"
-	"github.com/djm56/cairn-memory/internal/identity"
+	"github.com/djm56/cairnbook/internal/client"
+	"github.com/djm56/cairnbook/internal/core"
+	"github.com/djm56/cairnbook/internal/identity"
 )
 
 // doctorTimeout bounds the one reachability call of cairnbook doctor, so a server that

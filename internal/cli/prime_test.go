@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/djm56/cairn-memory/internal/core"
-	"github.com/djm56/cairn-memory/internal/identity"
+	"github.com/djm56/cairnbook/internal/core"
+	"github.com/djm56/cairnbook/internal/identity"
 )
 
 // primeRun runs Prime with svc behind it, as the project acme-api, and returns its exit code, stdout,

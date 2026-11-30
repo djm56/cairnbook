@@ -5,8 +5,8 @@
 **Status as of 2026-11-06: M5 (Plugin) is current, and the exit checks for M1 (the MCP stdio flow test), M2 (the live run, #19) and M3 (the web UI exit-check test) have passed. M4's exit check passed by operator ruling on 2026-11-06: the /compact hand check, section 3 of [M4-HAND-CHECK.md](M4-HAND-CHECK.md), was run and passed. Sections 4 and 5 of that guide (OpenCode and pi) are not run, and #206 is open. Phases 0 to 2 are done, and
 their exit checks passed. Plan v1 replaces phases 3 to 10 with the milestones in
 §3. Live progress is on the
-[milestones](https://github.com/djm56/cairn-memory/milestones) and the
-[Cairn Memory Roadmap board](https://github.com/djm56/cairn-memory/projects).
+[milestones](https://github.com/djm56/cairnbook/milestones) and the
+[Cairnbook Roadmap board](https://github.com/djm56/cairnbook/projects).
 The rule for this line is in §9.**
 
 What Cairnbook is and how it works is in [DESIGN.md](DESIGN.md).
@@ -81,7 +81,7 @@ is under the heading Milestone table, below Phase 2.
 
 ### Phase 0 — Skeleton
 
-**Work.** Go module `github.com/djm56/cairn-memory`, Go 1.25. `cmd/cairnbook` with
+**Work.** Go module `github.com/djm56/cairnbook`, Go 1.25. `cmd/cairnbook` with
 the sub-command frame and `cairnbook version`. Makefile (`build`, `test`, `vet`,
 `fmt`, `run`). CI on pull requests: `go vet`, `go test -race`, `gofmt` check.
 MIT licence (as bishop-memory). `CONTRIBUTING.md` with the rules in §6.
@@ -515,6 +515,10 @@ that is not a numbered decision here, and the table says what.
   picture stays: a cairn is stones stacked on stones, so what came before
   supports what comes after. *Replaces the names in D18, and answers #98 and
   #99. Why: another project already uses the name cairn-memory.*
+- **D38, done 2026-11-30.** The repository is `djm56/cairnbook`, the Go module
+  is `github.com/djm56/cairnbook`, and the board is the Cairnbook Roadmap.
+  GitHub redirects the old `cairn-memory` URLs. The `cairn-roadmap` and
+  `cairn-milestone` markers keep their names.
 
 ## 9. Project management
 
@@ -546,9 +550,9 @@ that is not a numbered decision here, and the table says what.
   status lines and the marker change together, and only when a milestone's exit
   check passes, so they cannot go stale between exits. They never carry pull
   request numbers or merge state. Live progress (pull requests, issues, merges)
-  is on the [milestones](https://github.com/djm56/cairn-memory/milestones) and
-  the [Cairn Memory Roadmap
-  board](https://github.com/djm56/cairn-memory/projects).
+  is on the [milestones](https://github.com/djm56/cairnbook/milestones) and
+  the [Cairnbook Roadmap
+  board](https://github.com/djm56/cairnbook/projects).
 - **Progress mirror.** [PROGRESS.md](../PROGRESS.md) at the repository root is
   the offline mirror of live progress. GitHub stays the place for live progress:
   the milestones, the issues and the board. A pull request that closes an issue,

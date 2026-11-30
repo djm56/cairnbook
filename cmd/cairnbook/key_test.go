@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/djm56/cairn-memory/internal/auth"
-	"github.com/djm56/cairn-memory/internal/server"
+	"github.com/djm56/cairnbook/internal/auth"
+	"github.com/djm56/cairnbook/internal/server"
 )
 
 // syncWriter is a log sink. The server writes to it from its own goroutine, and the test reads

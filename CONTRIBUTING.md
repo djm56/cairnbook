@@ -144,7 +144,7 @@ the reason. Adopted decisions are listed in PLAN.md §8.
 - **Operator smoke check.** [scripts/smoke-check.sh](scripts/smoke-check.sh) is a read-only check
   of an install, run by an operator against a binary and, with `--server`, a server. It is not a CI
   step. Its checks, and what it changes (one `last_used_at` on the key it uses), are on the
-  [Checks](https://github.com/djm56/cairn-memory/wiki/Checks) wiki page. Its tests are in
+  [Checks](https://github.com/djm56/cairnbook/wiki/Checks) wiki page. Its tests are in
   `internal/smokecheck`, and run under `make test`.
 - **Contract changes.** DESIGN.md, CONTRACT.md, `internal/core` and
   `internal/conformance` change together. See

@@ -11,8 +11,8 @@ import (
 
 	"time"
 
-	"github.com/djm56/cairn-memory/internal/auth"
-	"github.com/djm56/cairn-memory/internal/store"
+	"github.com/djm56/cairnbook/internal/auth"
+	"github.com/djm56/cairnbook/internal/store"
 )
 
 // TestRevokeKeyRefusesAKeyPastedAsAName checks that a key given where a name belongs is refused

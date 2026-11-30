@@ -8,9 +8,9 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/djm56/cairn-memory/internal/client"
-	"github.com/djm56/cairn-memory/internal/identity"
-	"github.com/djm56/cairn-memory/internal/mcp"
+	"github.com/djm56/cairnbook/internal/client"
+	"github.com/djm56/cairnbook/internal/identity"
+	"github.com/djm56/cairnbook/internal/mcp"
 )
 
 // runMCP is the sub-command `cairnbook mcp`: the MCP tools over stdio (DESIGN.md §5.2).

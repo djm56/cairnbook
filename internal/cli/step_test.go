@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/djm56/cairn-memory/internal/core"
-	"github.com/djm56/cairn-memory/internal/identity"
+	"github.com/djm56/cairnbook/internal/core"
+	"github.com/djm56/cairnbook/internal/identity"
 )
 
 // TestStepUpdateByID checks that step update takes the step by its id, with --step-id in place of

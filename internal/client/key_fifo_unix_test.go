@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/djm56/cairn-memory/internal/client"
+	"github.com/djm56/cairnbook/internal/client"
 )
 
 // TestANamedPipeAsTheKeyFileIsRefusedWithoutBlocking checks that a client.env that is a named

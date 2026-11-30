@@ -2,7 +2,7 @@
 
 _Status as of 2026-11-11, checked against main at time of writing. Not run end to end when this was written._
 
-This is the fast path for an install made with [QUICK-INSTALL.md](QUICK-INSTALL.md). Replace `<repo>` (your cairn-memory checkout) and `<project>` (the project folder) before you paste. The wiki is the full reference: [Upgrade](../wiki/Upgrade.md) explains each step and the schema rules. Upgrade the server before its clients.
+This is the fast path for an install made with [QUICK-INSTALL.md](QUICK-INSTALL.md). Replace `<repo>` (your cairnbook checkout) and `<project>` (the project folder) before you paste. The wiki is the full reference: [Upgrade](../wiki/Upgrade.md) explains each step and the schema rules. Upgrade the server before its clients.
 
 **Warning.** Do not run any `cairnbook key` command with the new binary until you are ready to upgrade. `key list` also opens the database and migrates it. The first `cairnbook serve` on the new build migrates it too.
 

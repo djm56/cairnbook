@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/djm56/cairn-memory/internal/store"
+	"github.com/djm56/cairnbook/internal/store"
 )
 
 // makeServerDB makes a database at path with one key, as cairnbook key add would, and closes it.

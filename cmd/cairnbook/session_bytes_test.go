@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // sessionBlockCase is one input of the session-start block, with the exact bytes the block printed

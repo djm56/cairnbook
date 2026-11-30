@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/djm56/cairn-memory/internal/store"
+	"github.com/djm56/cairnbook/internal/store"
 )
 
 // rawProbeBuilt says the lock probe of inuse_unix.go is built here, so a raw restore with no holder

@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/djm56/cairn-memory/internal/store"
+	"github.com/djm56/cairnbook/internal/store"
 )
 
 // listDir returns the names of the entries in dir, sorted. It is the directory listing the restore

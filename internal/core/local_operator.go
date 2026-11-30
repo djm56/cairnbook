@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/djm56/cairn-memory/internal/store"
+	"github.com/djm56/cairnbook/internal/store"
 )
 
 // operatorFor returns the caller of an operator call (CONTRACT §8). The role is

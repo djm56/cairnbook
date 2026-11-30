@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/djm56/cairn-memory/internal/auth"
-	"github.com/djm56/cairn-memory/internal/store"
+	"github.com/djm56/cairnbook/internal/auth"
+	"github.com/djm56/cairnbook/internal/store"
 )
 
 // noRedirect returns a client that reports a redirect as the answer, so a test sees the 303

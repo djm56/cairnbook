@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // TestTaskCurrentCapsADirectiveText checks that the title and the rule of a directive are cut to one line

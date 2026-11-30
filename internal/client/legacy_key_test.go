@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/djm56/cairn-memory/internal/client"
+	"github.com/djm56/cairnbook/internal/client"
 )
 
 // writeLegacyKeyFile writes the key file at its path from before the rename to Cairnbook,

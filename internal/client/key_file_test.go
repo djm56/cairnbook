@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/djm56/cairn-memory/internal/client"
+	"github.com/djm56/cairnbook/internal/client"
 )
 
 // TestASymlinkIsJudgedByItsTarget checks that a client.env that is a link is read and refused

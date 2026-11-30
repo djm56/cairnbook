@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // TestEveryCaseFailsAgainstStub is phase 1's exit check: the suite compiles

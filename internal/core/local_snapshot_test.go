@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // seamDeadline bounds each write the seam makes. On a store with one connection, the read

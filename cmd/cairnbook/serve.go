@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/djm56/cairn-memory/internal/server"
+	"github.com/djm56/cairnbook/internal/server"
 )
 
 // defaultServeAddr is what cairnbook serve listens on when --addr is not given: loopback, on

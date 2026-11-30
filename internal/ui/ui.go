@@ -14,8 +14,8 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/djm56/cairn-memory/internal/auth"
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/auth"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // Config is what the UI is built over.

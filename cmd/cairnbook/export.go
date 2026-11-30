@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // runExport is the sub-command `cairnbook export`: `task` (DESIGN.md §5.2) and `project`, which is placed

@@ -1,6 +1,6 @@
 # Install locally
 
-_Status as of 2026-11-24: M5 (Plugin) is current and not yet passed. The plugin is merged to `main` (PR #229, merge commit d3ff98f, 2026-11-21) but not released. M4's exit check passed by operator ruling; sections 4 and 5 of the [hand-check guide](https://github.com/djm56/cairn-memory/blob/main/docs/M4-HAND-CHECK.md) are not run. Code facts on this page were checked against the code at 8b651da on 2026-11-06, except the plugin sentence at line 170, which reflects main as of 2026-11-24 (d3ff98f)._
+_Status as of 2026-11-24: M5 (Plugin) is current and not yet passed. The plugin is merged to `main` (PR #229, merge commit d3ff98f, 2026-11-21) but not released. M4's exit check passed by operator ruling; sections 4 and 5 of the [hand-check guide](https://github.com/djm56/cairnbook/blob/main/docs/M4-HAND-CHECK.md) are not run. Code facts on this page were checked against the code at 8b651da on 2026-11-06, except the plugin sentence at line 170, which reflects main as of 2026-11-24 (d3ff98f)._
 
 This page is the detailed version of [Quick-Start](Quick-Start), for a developer machine. It covers what you need, what each step does, the files `cairnbook` reads and writes, and the environment variables it reads. Use it when you want to know why a step works, or when the Quick-Start does not match what you see.
 
@@ -8,7 +8,7 @@ Every command runs in a shell. Commands are for bash or zsh on macOS or Linux. W
 
 ## What you need
 
-- **Go 1.26 or later.** [go.mod](https://github.com/djm56/cairn-memory/blob/main/go.mod) declares `go 1.26.0` and `toolchain go1.26.10`. The Go version is the one in `go.mod`, not the newest Go you have.
+- **Go 1.26 or later.** [go.mod](https://github.com/djm56/cairnbook/blob/main/go.mod) declares `go 1.26.0` and `toolchain go1.26.10`. The Go version is the one in `go.mod`, not the newest Go you have.
 - **git.** `make build` reads the version from `git describe`. Without git, the build still works but prints `cairnbook dev`.
 - **No C toolchain.** The SQLite driver is pure Go (`modernc.org/sqlite`), so `CGO_ENABLED=0` works.
 - **A server to talk to.** Either one you run on this machine, which the first half of this page sets up, or a shared server whose operator gives you a key.
@@ -18,8 +18,8 @@ A `cairnbook` binary never opens a database. Every `cairnbook` command, and `cai
 ## 1. Get the source and build
 
 ```bash
-git clone https://github.com/djm56/cairn-memory.git
-cd cairn-memory
+git clone https://github.com/djm56/cairnbook.git
+cd cairnbook
 make build
 bin/cairnbook version
 ```
@@ -86,7 +86,7 @@ The path is always `~/.config/cairnbook/client.env`. `XDG_CONFIG_HOME` is not re
 
 ## 5. Write the project file
 
-Run this in the project folder, not in the `cairn-memory` clone:
+Run this in the project folder, not in the `cairnbook` clone:
 
 ```bash
 cd ~/path/to/your/project

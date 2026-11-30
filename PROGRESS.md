@@ -1,10 +1,10 @@
 # Cairnbook progress
 
-Offline mirror. GitHub milestones, issues and the Cairn Memory Roadmap board are the source of truth; if this file and GitHub disagree, GitHub wins and this file is fixed.
+Offline mirror. GitHub milestones, issues and the Cairnbook Roadmap board are the source of truth; if this file and GitHub disagree, GitHub wins and this file is fixed.
 
-Last synced: 2026-11-28, from main at db2c096, the merge commit of PR #246 (rename-followups into main, merged 2026-11-28). Since the previous sync, PR #246 closed #242 to #245 and #247. Decisions D34 to D38 are on main. Decision comments are posted on #193, #206, #20 and #23. This file is updated on branch findings-followups for the pull request that adds the typographic-quote scan.
+Last synced: 2026-11-30, from main at aea189c, the merge commit of PR #249 (findings-followups into main, merged 2026-11-30; it closed no issue). Decisions D34 to D38 are on main. Decision comments are posted on #193, #206, #20 and #23. The repository was renamed to `djm56/cairnbook` and the board to Cairnbook Roadmap on 2026-11-30. This file is updated on branch repo-rename-cairnbook for the pull request that moves the Go module and the links to `cairnbook`; on merge it closes #98 and #99.
 
-Live progress: [milestones](https://github.com/djm56/cairn-memory/milestones) and the [Cairn Memory Roadmap board](https://github.com/djm56/cairn-memory/projects). Issue counts come from the issue list, not the milestone API, which counts merged pull requests.
+Live progress: [milestones](https://github.com/djm56/cairnbook/milestones) and the [Cairnbook Roadmap board](https://github.com/djm56/cairnbook/projects). Issue counts come from the issue list, not the milestone API, which counts merged pull requests.
 
 Install and update a test server: [docs/QUICK-INSTALL.md](docs/QUICK-INSTALL.md) and [docs/QUICK-UPDATE.md](docs/QUICK-UPDATE.md).
 
@@ -27,7 +27,7 @@ Install and update a test server: [docs/QUICK-INSTALL.md](docs/QUICK-INSTALL.md)
 
 **Now**
 
-- Rename (D38, decided 2026-11-27, issue #98): the tool is Cairnbook. Merged to `main` in PR #240 (2026-11-27); the old-key fallback (`cairn_` keys) and the doc corrections from its review followed in PR #241; the review follow-ups #242 to #245 and #247 were closed by PR #246 (merged 2026-11-28). The repository and the Go module keep `cairn-memory` until the operator renames the repository; then #98 and #99 close.
+- Rename (D38, decided 2026-11-27, issue #98): the tool is Cairnbook. Merged to `main` in PR #240 (2026-11-27); the old-key fallback (`cairn_` keys) and the doc corrections from its review followed in PR #241; the review follow-ups #242 to #245 and #247 were closed by PR #246 (merged 2026-11-28). The repository was renamed to `djm56/cairnbook` on 2026-11-30, and the pull request from branch repo-rename-cairnbook moves the Go module and the links; it closes #98 and #99 on merge.
 - Rename follow-up #247 (rename follow-up nits: enable matcher report, init rename quoting, test assertions) was closed by PR #246. It has no milestone, so it is not in the Later count.
 - Rename follow-up #248 (rename follow-up nits: init path display, dangling `.cairnbook.toml` symlink, symlink test skips) is open with no milestone, so it is not in the Later count.
 - M5 Plugin: merged to main (PR #229, 2026-11-21). The operator runs the exit check from `wiki/Install-Plugin.md` section 7a on a clean machine. Epic #20 stays open until it passes. #235 (install guide fixes) was closed by PR #238 (`m5-guide-post-merge`, merged 2026-11-27).
@@ -130,7 +130,7 @@ Left before the exit check passes:
 - **Goal:** Scheduled review loop, per-harness plugins, public releases, Postgres store, documentation ingestion (PLAN §3).
 - **Status:** Later. 22 issues open, 0 closed. Not scheduled.
 - **Exit check:** "Opened only after M8." (PLAN §3)
-- **Next action:** None until M8 closes. #98 and #99 are answered by D38 (2026-11-27): the operator renames the repository, then closes them.
+- **Next action:** None until M8 closes. #98 and #99 are answered by D38 (2026-11-27), and close when the module rename pull request merges.
 
 **Detail**
 
@@ -249,7 +249,7 @@ This is a snapshot; re-run the gates for current state.
 
 ## Known doc drift
 
-Doc drift found on 2026-11-11 is tracked in #224 (Doc drift sweep 2026-11-11). Other open doc issues carry the `area:docs` label: https://github.com/djm56/cairn-memory/issues?q=is%3Aissue+label%3Aarea%3Adocs. The tracker hygiene items (labels, milestones and board membership) are tracked in GitHub too.
+Doc drift found on 2026-11-11 is tracked in #224 (Doc drift sweep 2026-11-11). Other open doc issues carry the `area:docs` label: https://github.com/djm56/cairnbook/issues?q=is%3Aissue+label%3Aarea%3Adocs. The tracker hygiene items (labels, milestones and board membership) are tracked in GitHub too.
 
 ## Keeping this file current
 

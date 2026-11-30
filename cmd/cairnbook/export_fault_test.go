@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/djm56/cairn-memory/internal/api"
-	"github.com/djm56/cairn-memory/internal/core"
-	"github.com/djm56/cairn-memory/internal/store"
+	"github.com/djm56/cairnbook/internal/api"
+	"github.com/djm56/cairnbook/internal/core"
+	"github.com/djm56/cairnbook/internal/store"
 )
 
 // errDiskFull is the error failingWriter returns. A test looks for its text on stderr.

@@ -3,7 +3,7 @@ package core
 import (
 	"context"
 
-	"github.com/djm56/cairn-memory/internal/store"
+	"github.com/djm56/cairnbook/internal/store"
 )
 
 // validLearningKind reports whether k is one of the three learning kinds.

@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/djm56/cairn-memory/internal/cli"
-	"github.com/djm56/cairn-memory/internal/client"
-	"github.com/djm56/cairn-memory/internal/core"
-	"github.com/djm56/cairn-memory/internal/identity"
+	"github.com/djm56/cairnbook/internal/cli"
+	"github.com/djm56/cairnbook/internal/client"
+	"github.com/djm56/cairnbook/internal/core"
+	"github.com/djm56/cairnbook/internal/identity"
 )
 
 // workDir returns the directory a command runs from: the project it acts for is

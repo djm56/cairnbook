@@ -6,7 +6,7 @@
 
 [Unit]
 Description=Cairnbook memory server
-Documentation=https://github.com/djm56/cairn-memory/blob/main/docs/DEPLOY.md
+Documentation=https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md
 After=network-online.target
 Wants=network-online.target
 

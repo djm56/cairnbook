@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/djm56/cairn-memory/internal/conformance"
-	"github.com/djm56/cairn-memory/internal/core"
-	"github.com/djm56/cairn-memory/internal/store"
+	"github.com/djm56/cairnbook/internal/conformance"
+	"github.com/djm56/cairnbook/internal/core"
+	"github.com/djm56/cairnbook/internal/store"
 )
 
 // deferred lists the conformance cases that core.Local does not yet pass. It is

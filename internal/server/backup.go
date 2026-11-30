@@ -10,8 +10,8 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/djm56/cairn-memory/internal/hardlink"
-	"github.com/djm56/cairn-memory/internal/store"
+	"github.com/djm56/cairnbook/internal/hardlink"
+	"github.com/djm56/cairnbook/internal/store"
 )
 
 // copyName is the name of the copy inside the staging directory.

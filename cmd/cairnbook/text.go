@@ -1,6 +1,6 @@
 package main
 
-import "github.com/djm56/cairn-memory/internal/cli"
+import "github.com/djm56/cairnbook/internal/cli"
 
 // The text rules live in internal/cli, where the CLI sub-commands use them too. These
 // names keep the hook, status and export code as it was: each is a call of the shared rule.

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // switcherService is a core whose project list is names, in order. It answers a read of the size

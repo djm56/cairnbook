@@ -1,6 +1,6 @@
 # Cairnbook
 
-_Status as of 2026-11-06: M5 (Plugin) is current. The exit checks for M1 (the MCP stdio flow test), M2 (the live run, #19) and M3 (the web UI exit-check test) have passed. M4 (hooks and CLI) passed its /compact hand check by operator ruling, recorded 2026-11-06; sections 4 and 5 of the [hand-check guide](https://github.com/djm56/cairn-memory/blob/main/docs/M4-HAND-CHECK.md) have not been run, and #206 is open. Phases 0 to 2 are done. Live progress is on the [milestones](https://github.com/djm56/cairn-memory/milestones) and the [Cairn Memory Roadmap board](https://github.com/djm56/cairn-memory/projects)._
+_Status as of 2026-11-06: M5 (Plugin) is current. The exit checks for M1 (the MCP stdio flow test), M2 (the live run, #19) and M3 (the web UI exit-check test) have passed. M4 (hooks and CLI) passed its /compact hand check by operator ruling, recorded 2026-11-06; sections 4 and 5 of the [hand-check guide](https://github.com/djm56/cairnbook/blob/main/docs/M4-HAND-CHECK.md) have not been run, and #206 is open. Phases 0 to 2 are done. Live progress is on the [milestones](https://github.com/djm56/cairnbook/milestones) and the [Cairnbook Roadmap board](https://github.com/djm56/cairnbook/projects)._
 
 Cairnbook is an operating record for coding agents. An agent records the task it is on, the steps it takes, what happened and what it learned. The next agent reads that back before it starts. An operator turns the best lessons into rules that every agent follows.
 
@@ -44,7 +44,7 @@ Pick the goal you have.
 | How issues, pull requests and the wiki are run | [How-We-Work](How-We-Work) |
 | The terms Cairnbook uses | [Glossary](Glossary) |
 
-The design and the contract are in the repository. This wiki summarises them, and says where each rule comes from. Where a page and a document differ, the document is the authority: [DESIGN.md](https://github.com/djm56/cairn-memory/blob/main/docs/DESIGN.md) says what Cairnbook is, [CONTRACT.md](https://github.com/djm56/cairn-memory/blob/main/docs/CONTRACT.md) says what each tool does, and [PLAN.md](https://github.com/djm56/cairn-memory/blob/main/docs/PLAN.md) gives the milestones and their exit checks. The rules for contributors are in [CONTRIBUTING.md](https://github.com/djm56/cairn-memory/blob/main/CONTRIBUTING.md).
+The design and the contract are in the repository. This wiki summarises them, and says where each rule comes from. Where a page and a document differ, the document is the authority: [DESIGN.md](https://github.com/djm56/cairnbook/blob/main/docs/DESIGN.md) says what Cairnbook is, [CONTRACT.md](https://github.com/djm56/cairnbook/blob/main/docs/CONTRACT.md) says what each tool does, and [PLAN.md](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md) gives the milestones and their exit checks. The rules for contributors are in [CONTRIBUTING.md](https://github.com/djm56/cairnbook/blob/main/CONTRIBUTING.md).
 
 ## Status
 

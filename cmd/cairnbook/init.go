@@ -15,10 +15,10 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/djm56/cairn-memory/internal/client"
-	"github.com/djm56/cairn-memory/internal/core"
-	"github.com/djm56/cairn-memory/internal/hardlink"
-	"github.com/djm56/cairn-memory/internal/identity"
+	"github.com/djm56/cairnbook/internal/client"
+	"github.com/djm56/cairnbook/internal/core"
+	"github.com/djm56/cairnbook/internal/hardlink"
+	"github.com/djm56/cairnbook/internal/identity"
 )
 
 // projectFile is what cairnbook init writes: the two keys of .cairnbook.toml that a project

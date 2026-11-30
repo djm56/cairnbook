@@ -1,10 +1,10 @@
 # Upgrade
 
-_Status as of 2026-11-27: M5 (Plugin) is current; the tool is renamed to Cairnbook (D38). M4's exit check passed by operator ruling; sections 4 and 5 of the [hand-check guide](https://github.com/djm56/cairn-memory/blob/main/docs/M4-HAND-CHECK.md) are not run. Checked against the code at f43ee09, which has the rename and the old-prefix key fallback (keys that start `cairn_`)._
+_Status as of 2026-11-27: M5 (Plugin) is current; the tool is renamed to Cairnbook (D38). M4's exit check passed by operator ruling; sections 4 and 5 of the [hand-check guide](https://github.com/djm56/cairnbook/blob/main/docs/M4-HAND-CHECK.md) are not run. Checked against the code at f43ee09, which has the rename and the old-prefix key fallback (keys that start `cairn_`)._
 
 This page upgrades a server that is already running, and a local install. The database schema is the part that needs care. A newer build changes the database when it starts, and an older build refuses to open a database that a newer one has changed. So the rollback path is the pre-upgrade backup, not the old binary alone.
 
-Upgrade the server before its clients. [DESIGN.md §5.4](https://github.com/djm56/cairn-memory/blob/main/docs/DESIGN.md#54-the-http-wire-form) gives that rule. The code does not enforce it.
+Upgrade the server before its clients. [DESIGN.md §5.4](https://github.com/djm56/cairnbook/blob/main/docs/DESIGN.md#54-the-http-wire-form) gives that rule. The code does not enforce it.
 
 ## Quick version: a server under systemd
 
@@ -36,7 +36,7 @@ curl -sS https://<host>:8788/healthz
 
 **You should see** the new `cairnbook <hash>` from `version`, a `listening` line in the journal with `tls=` or `behind_proxy=` as before, and `{"status":"ok"}` from `healthz`. For setup (b), use the proxy's address in place of `https://<host>:8788`.
 
-The first line of the block makes `/var/backups/cairnbook`, owned by `cairnbook`, mode 0700. It is the same command as [Operations, Backup](Operations#backup) and [DEPLOY.md, Backup](https://github.com/djm56/cairn-memory/blob/main/docs/DEPLOY.md#backup). It runs without `sudo` because the block runs as root. Install-Server, Part 2, makes the folder on a fresh install. Running the line again does not touch the files in it.
+The first line of the block makes `/var/backups/cairnbook`, owned by `cairnbook`, mode 0700. It is the same command as [Operations, Backup](Operations#backup) and [DEPLOY.md, Backup](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#backup). It runs without `sudo` because the block runs as root. Install-Server, Part 2, makes the folder on a fresh install. Running the line again does not touch the files in it.
 
 ## Detailed version
 
@@ -54,7 +54,7 @@ STAMP=$(date -u +%Y%m%dT%H%M%SZ)
 
 The first version line is what runs now. The second is the new build. A binary built with a plain `go build` prints `cairnbook dev`. The version strings are in [Binaries](Binaries).
 
-Read the release notes for the new build in the [CHANGELOG](https://github.com/djm56/cairn-memory/blob/main/CHANGELOG.md) before you go on. A build can change the schema, the wire form or the commands.
+Read the release notes for the new build in the [CHANGELOG](https://github.com/djm56/cairnbook/blob/main/CHANGELOG.md) before you go on. A build can change the schema, the wire form or the commands.
 
 ### 2. Make the backup folder and stop the server
 
@@ -151,7 +151,7 @@ journalctl -u cairnbook -n 20
 
 `restore` moves the upgraded database aside to `/var/lib/cairnbook/cairnbook.db.pre-restore-<UTC time>`. It never deletes anything. Anything written after the upgrade is in that file, not in the restored one. Keep it until you have checked the restored server, and delete it yourself.
 
-[DEPLOY.md, Restore](https://github.com/djm56/cairn-memory/blob/main/docs/DEPLOY.md#restore) gives the full rules, including what to do when a restore stops partway.
+[DEPLOY.md, Restore](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#restore) gives the full rules, including what to do when a restore stops partway.
 
 ## Can a newer schema run on an older binary?
 
@@ -169,7 +169,7 @@ A local install has no server and no database, so there is no migration to think
 
 ```bash
 STAMP=$(date -u +%Y%m%dT%H%M%SZ)
-cd cairn-memory
+cd cairnbook
 git pull
 make build
 if [ -f ~/.local/bin/cairnbook ]; then cp -p ~/.local/bin/cairnbook ~/.local/bin/cairnbook.prev-$STAMP; fi
@@ -205,7 +205,7 @@ On 2026-11-27 the tool was renamed from Cairn to Cairnbook (decision D38). The o
 **On each machine:**
 
 ```bash
-cd cairn-memory
+cd cairnbook
 git pull
 make build
 install -m 0755 bin/cairnbook ~/.local/bin/cairnbook

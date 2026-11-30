@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/djm56/cairn-memory/internal/docscheck"
+	"github.com/djm56/cairnbook/internal/docscheck"
 )
 
 // cliReferencePage is the wiki page that lists the CLI verbs, relative to this package.

@@ -5,7 +5,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // NoRoleNote is the sentence status prints under its directive count, and the session-start block

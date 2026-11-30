@@ -4,7 +4,7 @@ import (
 	"context"
 	"slices"
 
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // viewer returns a viewer's context: no project and no agent, the viewer role. The web UI

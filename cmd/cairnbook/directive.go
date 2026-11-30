@@ -3,7 +3,7 @@ package main
 import (
 	"io"
 
-	"github.com/djm56/cairn-memory/internal/cli"
+	"github.com/djm56/cairnbook/internal/cli"
 )
 
 // runDirective is the sub-command `cairnbook directive`, the binding rules that apply to a project: list

@@ -4,7 +4,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/djm56/cairn-memory/internal/cli"
+	"github.com/djm56/cairnbook/internal/cli"
 )
 
 // runLearning is the sub-command `cairnbook learning`, the proposals of a project: add and list (issue

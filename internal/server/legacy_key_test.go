@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/djm56/cairn-memory/internal/auth"
-	"github.com/djm56/cairn-memory/internal/store"
+	"github.com/djm56/cairnbook/internal/auth"
+	"github.com/djm56/cairnbook/internal/store"
 )
 
 // addLegacyKey stores an active key named name with scope, in the form a key had before the rename to

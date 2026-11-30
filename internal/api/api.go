@@ -17,7 +17,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // Prefix is the path every call lives under. A breaking change to the wire

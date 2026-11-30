@@ -5,8 +5,8 @@
   "author": {
     "name": "Donovan Maidens"
   },
-  "homepage": "https://github.com/djm56/cairn-memory",
-  "repository": "https://github.com/djm56/cairn-memory",
+  "homepage": "https://github.com/djm56/cairnbook",
+  "repository": "https://github.com/djm56/cairnbook",
   "license": "MIT",
   "keywords": ["memory", "tasks", "mcp", "hooks"]
 }

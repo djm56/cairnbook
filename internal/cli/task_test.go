@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/djm56/cairn-memory/internal/client"
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/client"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // fakeTasks is a core.Service whose task reads answer what a test sets. It records the

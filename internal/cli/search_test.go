@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // fakeSearch is a core.Service whose search answers what a test sets. It records the request of each

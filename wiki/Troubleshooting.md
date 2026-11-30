@@ -1,6 +1,6 @@
 # Troubleshooting
 
-_Status as of 2026-11-06: M5 (Plugin) is current. M4's exit check passed by operator ruling; sections 4 and 5 of the [hand-check guide](https://github.com/djm56/cairn-memory/blob/main/docs/M4-HAND-CHECK.md) are not run. Checked against the code at 8b651da. Messages are quoted as the code prints them._
+_Status as of 2026-11-06: M5 (Plugin) is current. M4's exit check passed by operator ruling; sections 4 and 5 of the [hand-check guide](https://github.com/djm56/cairnbook/blob/main/docs/M4-HAND-CHECK.md) are not run. Checked against the code at 8b651da. Messages are quoted as the code prints them._
 
 Each table gives what you see, why it happens, and what to do. Find the message you have. The exit codes are in [CLI-Reference](CLI-Reference#exit-codes), and the checks that find many of these problems are in [Checks](Checks).
 
@@ -21,7 +21,7 @@ If a symptom is not here, run `cairnbook doctor` in the project folder. Its five
 | A write fails with `read_only` (exit 1, kind `internal`) | The key is a viewer key. Viewers can read and change nothing | Use an agent key for the client. [Operations](Operations) |
 | `no_route` (exit 7) | The URL does not reach the Cairnbook server's API. Often a wrong path, or a site that is not a Cairnbook server | Check the URL is the server's base address, with no path. `curl <url>/healthz` should answer `{"status":"ok"}` |
 | Calls fail, and the URL redirects, for example from `http://` to `https://` | The client does not follow redirects, so the key is never sent to a second address | Use the final address in `.cairnbook.toml` or `CAIRNBOOK_SERVER` |
-| `cairnbook doctor` warns about plain `http` | The server URL is `http://` and the host is not loopback, so the key travels in the clear | Use `https://`, or a tunnel to a loopback address. [DEPLOY.md, A server with no public DNS name](https://github.com/djm56/cairn-memory/blob/main/docs/DEPLOY.md#a-server-with-no-public-dns-name) |
+| `cairnbook doctor` warns about plain `http` | The server URL is `http://` and the host is not loopback, so the key travels in the clear | Use `https://`, or a tunnel to a loopback address. [DEPLOY.md, A server with no public DNS name](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#a-server-with-no-public-dns-name) |
 | `cairnbook enable` says `needs --agent <name>` (exit 2) | `enable` takes an agent name | `cairnbook enable --agent claude-code`, or `opencode` or `pi` (both EXPERIMENTAL) |
 | `enable` refuses a settings file, saying it is not plain JSON | The file has comments or a syntax error. `enable` leaves it alone | Fix the file by hand, then run `enable` again |
 | `enable --agent opencode` refuses, because `opencode.jsonc` exists | A file of that name is in the project, and `enable` will not write `opencode.json` beside it | Remove or rename `opencode.jsonc` yourself, if it is not yours to keep |

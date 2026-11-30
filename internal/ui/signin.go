@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/djm56/cairn-memory/internal/auth"
+	"github.com/djm56/cairnbook/internal/auth"
 )
 
 // The sign-in messages. They are fixed text: none repeats what was typed, and none names

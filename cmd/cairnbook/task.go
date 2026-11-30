@@ -5,7 +5,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/djm56/cairn-memory/internal/cli"
+	"github.com/djm56/cairnbook/internal/cli"
 )
 
 // runTask is the sub-command `cairnbook task`, the reads and writes of a task (issue #87; the verbs

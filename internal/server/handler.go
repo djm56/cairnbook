@@ -7,11 +7,11 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/djm56/cairn-memory/internal/api"
-	"github.com/djm56/cairn-memory/internal/auth"
-	"github.com/djm56/cairn-memory/internal/core"
-	"github.com/djm56/cairn-memory/internal/store"
-	"github.com/djm56/cairn-memory/internal/ui"
+	"github.com/djm56/cairnbook/internal/api"
+	"github.com/djm56/cairnbook/internal/auth"
+	"github.com/djm56/cairnbook/internal/core"
+	"github.com/djm56/cairnbook/internal/store"
+	"github.com/djm56/cairnbook/internal/ui"
 )
 
 // The limits and timeouts of the listener (DESIGN §5.3, D20). They are fixed rather than

@@ -1,6 +1,6 @@
 # Checks
 
-_Status as of 2026-11-06: M5 (Plugin) is current. M4's exit check passed by operator ruling; sections 4 and 5 of the [hand-check guide](https://github.com/djm56/cairn-memory/blob/main/docs/M4-HAND-CHECK.md) are not run. Checked against the code at 8b651da, and against the output of each script as it was run for this page._
+_Status as of 2026-11-06: M5 (Plugin) is current. M4's exit check passed by operator ruling; sections 4 and 5 of the [hand-check guide](https://github.com/djm56/cairnbook/blob/main/docs/M4-HAND-CHECK.md) are not run. Checked against the code at 8b651da, and against the output of each script as it was run for this page._
 
 This page lists the checks you can run yourself, what each one proves, what it changes, and when to run it. The checks for an install come first. The checks for the repository, and the CI workflows that run them, come after.
 
@@ -191,8 +191,8 @@ The guides under `docs/` are human checks for each milestone. Their status, as r
 
 | Guide | Status | What still holds |
 |---|---|---|
-| [M2-LIVE-RUN.md](https://github.com/djm56/cairn-memory/blob/main/docs/M2-LIVE-RUN.md) | Exit check passed on 2026-11-02 (#19) | Its steps match the code. Its `systemd-analyze security` score was recorded by the run and was not re-checked for this page |
-| [M3-UI-CHECK.md](https://github.com/djm56/cairn-memory/blob/main/docs/M3-UI-CHECK.md) | An optional hand test. The automated M3 exit test is `TestM3ExitCheck` | The headers, the cookie, sign-in with operator and viewer keys, the refusals and the upgrade section. Issue #169 is partly open: its rollback section still has gaps |
-| [M4-HAND-CHECK.md](https://github.com/djm56/cairn-memory/blob/main/docs/M4-HAND-CHECK.md) | Section 3, the `/compact` check, was run on 2026-11-06 and passed by operator ruling. Sections 4 and 5, for opencode and pi, are not run | Its setup steps and the close steps, as checked against the code. Section 3.1 says the dry run lists the three hook event names and that the `compact` matcher is checked after the install, which is what the dry run does |
+| [M2-LIVE-RUN.md](https://github.com/djm56/cairnbook/blob/main/docs/M2-LIVE-RUN.md) | Exit check passed on 2026-11-02 (#19) | Its steps match the code. Its `systemd-analyze security` score was recorded by the run and was not re-checked for this page |
+| [M3-UI-CHECK.md](https://github.com/djm56/cairnbook/blob/main/docs/M3-UI-CHECK.md) | An optional hand test. The automated M3 exit test is `TestM3ExitCheck` | The headers, the cookie, sign-in with operator and viewer keys, the refusals and the upgrade section. Issue #169 is partly open: its rollback section still has gaps |
+| [M4-HAND-CHECK.md](https://github.com/djm56/cairnbook/blob/main/docs/M4-HAND-CHECK.md) | Section 3, the `/compact` check, was run on 2026-11-06 and passed by operator ruling. Sections 4 and 5, for opencode and pi, are not run | Its setup steps and the close steps, as checked against the code. Section 3.1 says the dry run lists the three hook event names and that the `compact` matcher is checked after the install, which is what the dry run does |
 
 The M4 guide's own record is the authority for its status. This page repeats it.

@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/djm56/cairn-memory/internal/auth"
+	"github.com/djm56/cairnbook/internal/auth"
 )
 
 // TestNewDatabaseAndItsFilesAreOwnerOnly checks that a database the server makes, and the

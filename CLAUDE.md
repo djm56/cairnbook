@@ -41,7 +41,7 @@ recall, behind MCP tools, in one Go binary (`cairnbook`) over SQLite.
 ## Progress tracking (GitHub first, PROGRESS.md mirror)
 
 - GitHub milestones, issues and the
-  [Cairn Memory Roadmap board](https://github.com/djm56/cairn-memory/projects)
+  [Cairnbook Roadmap board](https://github.com/djm56/cairnbook/projects)
   are the source of truth for progress.
 - [PROGRESS.md](PROGRESS.md) is the offline mirror. A pull request that closes
   an issue, passes an exit check, records a decision or opens a milestone
@@ -74,6 +74,6 @@ mission words are not used in Cairnbook: it says task, project and agent.
 
 ## Conventions
 
-- Module `github.com/djm56/cairn-memory`, Go 1.26 (go.mod pins it for CI).
+- Module `github.com/djm56/cairnbook`, Go 1.26 (go.mod pins it for CI).
 - Standard library first. A new dependency needs a reason in the PR.
 - Docs are written in plain, short English and carry a dated status line.

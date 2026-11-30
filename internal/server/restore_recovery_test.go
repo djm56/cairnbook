@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/djm56/cairn-memory/internal/store"
+	"github.com/djm56/cairnbook/internal/store"
 )
 
 // printedCommand returns the shell command a restore error tells the operator to run. The text

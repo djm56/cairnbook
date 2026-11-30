@@ -5,7 +5,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // Learning is the sub-command `cairnbook learning`: the proposals a project keeps, for a person or an

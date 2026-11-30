@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // file is a .cairnbook.toml (or any file) to write, at a path relative to the test root.

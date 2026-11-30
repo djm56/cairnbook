@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // TestUsageNamesFlagCountsOnlyTheValuesTheCallSet checks the rule that decides whether a usage error (exit 2)

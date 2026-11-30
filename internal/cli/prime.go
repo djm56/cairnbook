@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/djm56/cairn-memory/internal/core"
-	"github.com/djm56/cairn-memory/internal/identity"
+	"github.com/djm56/cairnbook/internal/core"
+	"github.com/djm56/cairnbook/internal/identity"
 )
 
 // primeResult is the --json object of prime. Current is the answer of task current, which prime reads

@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/djm56/cairn-memory/internal/store"
+	"github.com/djm56/cairnbook/internal/store"
 )
 
 // dbFileMode is the mode of a database file the server creates (DESIGN §5.3). The file

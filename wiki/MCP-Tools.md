@@ -1,6 +1,6 @@
 # MCP tools
 
-_Status as of 2026-11-06: M5 (Plugin) is current. M4's exit check passed by operator ruling; sections 4 and 5 of the [hand-check guide](https://github.com/djm56/cairn-memory/blob/main/docs/M4-HAND-CHECK.md) are not run. Checked against the code at 8b651da: the tool names and the parameter lists come from `internal/mcp/tools.go`, and the results from `internal/core`._
+_Status as of 2026-11-06: M5 (Plugin) is current. M4's exit check passed by operator ruling; sections 4 and 5 of the [hand-check guide](https://github.com/djm56/cairnbook/blob/main/docs/M4-HAND-CHECK.md) are not run. Checked against the code at 8b651da: the tool names and the parameter lists come from `internal/mcp/tools.go`, and the results from `internal/core`._
 
 The fifteen tools that `cairnbook mcp` serves to an agent. Eight write and seven read. The table below lists them, one line each. Each tool has its own section after the table, with its parameters, its result, its limits and an example call. [Connecting-Agents](Connecting-Agents) shows how to register `cairnbook mcp` with a client.
 

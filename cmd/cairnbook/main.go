@@ -8,7 +8,7 @@ import (
 	"os"
 	"sort"
 
-	"github.com/djm56/cairn-memory/internal/cli"
+	"github.com/djm56/cairnbook/internal/cli"
 )
 
 // version is set at build time with -ldflags "-X main.version=..." from

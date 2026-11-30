@@ -6,8 +6,8 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/djm56/cairn-memory/internal/client"
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/client"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // TestReasonCapsOnlyServerText checks the split of #113. A message the server wrote is

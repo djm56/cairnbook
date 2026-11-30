@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // longTask is a Service whose TaskGet returns one task with a goal of the given text, so

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // roleSvc is a core.Service whose TaskCurrent records the caller of each call, so a test can see

@@ -4,7 +4,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/djm56/cairn-memory/internal/auth"
+	"github.com/djm56/cairnbook/internal/auth"
 )
 
 // cookieBase is the cookie's name without its prefix. Over TLS, or behind a proxy that

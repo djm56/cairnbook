@@ -17,7 +17,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // T is the part of *testing.T the cases use. It is an interface so that the

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/djm56/cairn-memory/internal/store"
+	"github.com/djm56/cairnbook/internal/store"
 )
 
 // preRestoreStamp is the UTC time in a pre-restore name: 20261031T101112Z. It has no colon, so

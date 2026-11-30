@@ -2,8 +2,8 @@
 
 **Status as of 2026-11-06: M5 (Plugin) is current, and the exit checks for M1 (the MCP stdio flow test), M2 (the live run, #19) and M3 (the web UI exit-check test) have passed. M4's exit check passed by operator ruling on 2026-11-06: the /compact hand check, section 3 of `docs/M4-HAND-CHECK.md`, was run and passed. Sections 4 and 5 of that guide (OpenCode and pi) are not run, and #206 is open. Phases 0 to 2 are done, and
 their exit checks passed. Live progress is on the
-[milestones](https://github.com/djm56/cairn-memory/milestones) and the
-[Cairn Memory Roadmap board](https://github.com/djm56/cairn-memory/projects).**
+[milestones](https://github.com/djm56/cairnbook/milestones) and the
+[Cairnbook Roadmap board](https://github.com/djm56/cairnbook/projects).**
 
 The build order is in [PLAN.md](PLAN.md). The decisions in
 PLAN.md §8 were adopted on 2026-10-27; this document marks each place that

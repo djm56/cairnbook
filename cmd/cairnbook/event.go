@@ -4,7 +4,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/djm56/cairn-memory/internal/cli"
+	"github.com/djm56/cairnbook/internal/cli"
 )
 
 // runEvent is the sub-command `cairnbook event`, the journal of a task: log (issue #87; the verb is in

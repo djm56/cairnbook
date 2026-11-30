@@ -12,11 +12,11 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/djm56/cairn-memory/internal/api"
-	"github.com/djm56/cairn-memory/internal/client"
-	"github.com/djm56/cairn-memory/internal/core"
-	cairnbookmcp "github.com/djm56/cairn-memory/internal/mcp"
-	"github.com/djm56/cairn-memory/internal/store"
+	"github.com/djm56/cairnbook/internal/api"
+	"github.com/djm56/cairnbook/internal/client"
+	"github.com/djm56/cairnbook/internal/core"
+	cairnbookmcp "github.com/djm56/cairnbook/internal/mcp"
+	"github.com/djm56/cairnbook/internal/store"
 )
 
 // clientName is the name the test MCP client gives itself at initialisation.

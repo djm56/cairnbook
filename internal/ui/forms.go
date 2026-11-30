@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/djm56/cairn-memory/internal/auth"
+	"github.com/djm56/cairnbook/internal/auth"
 )
 
 // The messages a form answer shows. They are fixed text: none carries a stored value, a

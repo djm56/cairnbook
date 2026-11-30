@@ -7,8 +7,8 @@ import (
 	"runtime/debug"
 	"time"
 
-	"github.com/djm56/cairn-memory/internal/cli"
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/cli"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // hookTimeout bounds the one call a hook makes. A hook that waits on a server that does not answer holds

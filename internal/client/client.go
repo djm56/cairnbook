@@ -17,8 +17,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/djm56/cairn-memory/internal/api"
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/api"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // DefaultTimeout bounds one call when New is given no HTTP client. The default

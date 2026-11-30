@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // agentProject makes a project with a project file, and runs the commands from it. useDir points HOME at a fresh

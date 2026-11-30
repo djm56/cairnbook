@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/djm56/cairn-memory/internal/core"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // TestUnknownDeferredNamesFail checks the rule RunWith applies to its map: a

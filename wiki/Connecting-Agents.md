@@ -1,6 +1,6 @@
 # Connecting agents
 
-_Status as of 2026-11-24: M5 (Plugin) is current. The Claude Code plugin is merged to `main` (PR #229, 2026-11-21); [Install-Plugin](Install-Plugin) covers it. As of 2026-11-06, M4's exit check passed by operator ruling; sections 4 and 5 of the [hand-check guide](https://github.com/djm56/cairn-memory/blob/main/docs/M4-HAND-CHECK.md) are not run. #206 closed with PR #229 on 2026-11-21. Checked against the code at 8b651da. The Claude Code commands were checked against the `claude` CLI, version 2.1.311, and not run end to end._
+_Status as of 2026-11-24: M5 (Plugin) is current. The Claude Code plugin is merged to `main` (PR #229, 2026-11-21); [Install-Plugin](Install-Plugin) covers it. As of 2026-11-06, M4's exit check passed by operator ruling; sections 4 and 5 of the [hand-check guide](https://github.com/djm56/cairnbook/blob/main/docs/M4-HAND-CHECK.md) are not run. #206 closed with PR #229 on 2026-11-21. Checked against the code at 8b651da. The Claude Code commands were checked against the `claude` CLI, version 2.1.311, and not run end to end._
 
 An agent reaches Cairnbook in one of two ways. Clients that speak MCP connect to `cairnbook mcp`, which talks to the server. Agents with only a shell use the `cairnbook` command-line verbs. Each client below says which it uses.
 
