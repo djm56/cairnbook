@@ -517,18 +517,40 @@ func TestLoadTLSRefusesAMissingFile(t *testing.T) {
 }
 
 // TestRunPrintsTheNoKeyLineOnLoopback starts a loopback server with no key. It prints one
-// line that says every call is refused until a key exists, then stops at the deadline.
-// It binds 127.0.0.1 only.
+// line that says every call is refused until a key exists, and the test then stops it.
+// It binds 127.0.0.1 only. The test waits for the line, not for a deadline: the store and
+// the migrations run before the line is printed, and a fixed clock fails on a slow machine.
 func TestRunPrintsTheNoKeyLineOnLoopback(t *testing.T) {
 	var out syncBuffer
-	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	err := Run(ctx, Options{Addr: "127.0.0.1:0", DB: filepath.Join(t.TempDir(), "cairnbook.db"), Log: &out})
-	if err != nil {
-		t.Fatalf("Run on loopback with no key: %v", err)
+	done := make(chan error, 1)
+	go func() {
+		done <- Run(ctx, Options{Addr: "127.0.0.1:0", DB: filepath.Join(t.TempDir(), "cairnbook.db"), Log: &out})
+	}()
+
+	deadline := time.Now().Add(10 * time.Second)
+	for !strings.Contains(out.String(), NoKeysLine) {
+		select {
+		case err := <-done:
+			t.Fatalf("Run on loopback with no key returned before the no-key line: %v; output %q", err, out.String())
+		default:
+		}
+		if time.Now().After(deadline) {
+			cancel()
+			t.Fatalf("the no-key line is missing from the output after 10s: %q", out.String())
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
-	if !strings.Contains(out.String(), NoKeysLine) {
-		t.Errorf("the no-key line is missing from the output: %q", out.String())
+
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Errorf("Run on loopback with no key returned %v after the stop, want nil", err)
+		}
+	case <-time.After(15 * time.Second):
+		t.Error("Run did not return within 15s of the stop")
 	}
 }
 

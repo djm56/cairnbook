@@ -41,6 +41,11 @@
       "description": "Exit: A new developer on a clean machine installs and records a task in 10 minutes from the guide, with no other instruction file.\n\nPlan: https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table"
     },
     {
+      "key": "M5b",
+      "title": "M5b Web UI: Carbon 3",
+      "description": "Exit: The M3 exit-check test passes unchanged; the operator runs the M3 flow on the central server in the new UI, at desktop and phone width, once with JavaScript on and once with it off; a viewer key sees every page and gets 403 on every action; every page passes the header tests with the new CSP.\n\nPlan: https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table"
+    },
+    {
       "key": "M6",
       "title": "M6 Import",
       "description": "Exit: Dry run on a copy maps every mission, step, event, finding, directive, criterion, lesson, mistake and deliverable, or names each skip; counts match; history visible on the dashboard.\n\nPlan: https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table"
@@ -702,6 +707,26 @@
       "milestone": "Later",
       "labels": ["type:decision", "needs-operator", "later", "area:docs"],
       "body": "**Answered 2026-11-27 (D38).** The tool has one name, Cairnbook.\n\n**Source.** [docs/PLAN.md §10](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#10-open-questions).\n\n<!-- cairn-roadmap: later-name -->"
+    },
+    {
+      "key": "m5b-epic",
+      "mkey": "M5b",
+      "phase": null,
+      "area": "area:ui",
+      "title": "M5b Web UI: Carbon 3",
+      "milestone": "M5b Web UI: Carbon 3",
+      "labels": ["type:epic", "m5b", "area:ui"],
+      "body": "**Work.** Restyle every M3 web UI page in Carbon 3 (Trailhead), the design in the Cairnbook Carbon design system and its clickable prototype: sign-in, dashboard, tasks, task, learnings, directives, ratify, projects, project settings and the error pages. Carbon 3 tokens generated from `tokens.json`; Fraunces, Geist and Geist Mono and the haze pictures embedded and served from `/ui/static/`; dashboard charts drawn on the server as SVG; a server-side search page at `/ui/search`; one first-party script, `/ui/static/app.js`, for the `⌘K` palette, the `?` help drawer and tooltips, with every page and action working without it (D40). Design rules in `docs/WEB-UI-DESIGN.md`.\n\n**Not in it.** Core, store, API or CONTRACT changes; the browser key pages, browser key creation and first-run setup (proposals, each its own issue in Later); dark mode.\n\n**Exit check.** The M3 exit-check test passes unchanged. The operator runs the M3 flow on the central server in the new UI, at desktop and phone width, once with JavaScript on and once with it off: find a proposed finding, accept it, ratify a directive. A viewer key sees every page and gets 403 on every action. Every page passes the header tests with the new CSP.\n\n**Decisions.** D39 (M5b runs beside M5 and closes before M7) and D40 (one first-party script, progressive enhancement only), taken by the operator on 2026-12-04 and recorded in docs/PLAN.md §8 by the plan pull request.\n\n## Child issues\n\n<!-- children-start -->\n_No child issues yet._\n<!-- children-end -->\n\n<!-- children: m5b-plan -->\n\n**Source.** [docs/PLAN.md §3](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m5b-epic -->"
+    },
+    {
+      "key": "m5b-plan",
+      "mkey": "M5b",
+      "phase": null,
+      "area": "area:docs",
+      "title": "M5b plan: milestone, D39, D40 and the web UI design rules",
+      "milestone": "M5b Web UI: Carbon 3",
+      "labels": ["type:task", "m5b", "area:docs", "area:ui"],
+      "body": "### Milestone\nM5b Web UI: Carbon 3\n\n### Area\narea:docs, area:ui\n\n### What\nPut M5b into the plan before any code:\n\n- docs/PLAN.md: M5b row in the §3 milestone table; D39 and D40 in §8; §9 note that M5b runs beside M5 and does not move the status line.\n- docs/DESIGN.md §5.5: the new Content-Security-Policy (`script-src 'self'`, `font-src 'self'`), the script rule, and the `/ui/search` page.\n- docs/WEB-UI-DESIGN.md (new): the Carbon 3 rules the port follows: ground, the one accent, the tints and their meanings, type, corners, the blaze, elevation charts, pictures, words, help, motion, no other host.\n- .github/roadmap.json and .github/labels.json: M5b, its epic, this issue, the `m5b` label.\n- PROGRESS.md: M5b in the Quick read and its section; refresh the Last synced line (also records that #250 merged and closed #98 and #99).\n- CHANGELOG.md.\n\n### Why\nThe operator chose on 2026-12-04 to port the Carbon 3 prototype into the real web UI as its own milestone beside M5, with one progressive script allowed. DESIGN.md is the contract, so it changes before the code does (CLAUDE.md).\n\n### Acceptance\n- `scripts/check-docs.sh` and CI pass.\n- The status line and the `cairn-milestone` marker still name M5.\n- After merge: the build issues (foundation, sign-in, dashboard, tasks, learnings and directives, projects, search and app.js, docs and exit check) are opened under this milestone and listed on the epic #251.\n\n### Links\nEpic #251. Prototype and plan: the Cairnbook Carbon design system and web UI prototype on claude.ai (operator's copies).\n\n<!-- cairn-roadmap: m5b-plan -->"
     }
   ]
 }

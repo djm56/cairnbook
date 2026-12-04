@@ -13,6 +13,7 @@
   {"name": "m3", "color": "fbca04", "description": "Milestone M3, Web UI and dashboard (docs/PLAN.md §3)."},
   {"name": "m4", "color": "c2e0c6", "description": "Milestone M4, Hooks and CLI (docs/PLAN.md §3)."},
   {"name": "m5", "color": "bfd4f2", "description": "Milestone M5, Plugin (docs/PLAN.md §3)."},
+  {"name": "m5b", "color": "1d76db", "description": "Milestone M5b, Web UI in Carbon 3 (docs/PLAN.md §3)."},
   {"name": "m6", "color": "d4c5f9", "description": "Milestone M6, Import (docs/PLAN.md §3)."},
   {"name": "m7", "color": "f9d0c4", "description": "Milestone M7, Pilot (docs/PLAN.md §3)."},
   {"name": "m8", "color": "c5def5", "description": "Milestone M8, Roll-out (docs/PLAN.md §3)."},
