@@ -1,8 +1,18 @@
-{{define "body"}}<h1>Sign in</h1>
-{{if .Message}}<p class="error" role="alert">{{.Message}}</p>{{end}}
-<form method="post" action="/ui/signin">
-<label>API key
-<input type="password" name="key" autocomplete="off" required>
-</label>
-<button type="submit">Sign in</button>
-</form>{{end}}
+{{define "body"}}<div class="gate-art">
+<img class="gate-pic" src="/ui/static/img/haze-hero.webp" alt="">
+<span class="brand"><img src="/ui/static/img/mark.svg" alt="" width="24" height="24">Cairnbook</span>
+<p class="gate-line">What came before supports what comes after.</p>
+<p class="gate-foot">cairnbook serve · /ui/</p>
+</div>
+<div class="gate-side">
+<form class="gate-form" method="post" action="/ui/signin">
+<h1>Sign in</h1>
+<p class="muted">Paste an operator key or a viewer key. An agent key is refused here.</p>
+{{if .Message}}<p class="error" role="alert">{{.Message}}</p>
+{{end}}<label for="key">API key</label>
+<input class="key" type="password" id="key" name="key" autocomplete="off" spellcheck="false" placeholder="cairnbook_…" aria-describedby="key-hint"{{if .Message}} aria-invalid="true"{{end}} required>
+<p class="hint" id="key-hint">The key is not kept in the browser. A session cookie is.</p>
+<button class="large" type="submit">Sign in</button>
+<p class="muted small">No key? An operator makes one with <code>cairnbook key add --name NAME --scope viewer</code>.</p>
+</form>
+</div>{{end}}
