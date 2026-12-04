@@ -2,7 +2,7 @@
 
 Offline mirror. GitHub milestones, issues and the Cairnbook Roadmap board are the source of truth; if this file and GitHub disagree, GitHub wins and this file is fixed.
 
-Last synced: 2026-11-30, from main at aea189c, the merge commit of PR #249 (findings-followups into main, merged 2026-11-30; it closed no issue). Decisions D34 to D38 are on main. Decision comments are posted on #193, #206, #20 and #23. The repository was renamed to `djm56/cairnbook` and the board to Cairnbook Roadmap on 2026-11-30. This file is updated on branch repo-rename-cairnbook for the pull request that moves the Go module and the links to `cairnbook`; on merge it closes #98 and #99.
+Last synced: 2026-12-04, from main at f5ffdb7, the merge commit of PR #250 (repo-rename-cairnbook into main, merged 2026-11-30; it closed #98 and #99). Decisions D34 to D38 are on main; D39 and D40 (M5b, the Carbon 3 web UI) are recorded by the pull request for #252. The repository is `djm56/cairnbook` and the board is the Cairnbook Roadmap since 2026-11-30.
 
 Live progress: [milestones](https://github.com/djm56/cairnbook/milestones) and the [Cairnbook Roadmap board](https://github.com/djm56/cairnbook/projects). Issue counts come from the issue list, not the milestone API, which counts merged pull requests.
 
@@ -20,6 +20,7 @@ Install and update a test server: [docs/QUICK-INSTALL.md](docs/QUICK-INSTALL.md)
 | M3 Web UI + dashboard | Done | Passed | Web pages, sign-in, viewer mode, dashboard |
 | M4 Hooks + CLI | Done | Passed by operator ruling 2026-11-06 | Claude Code hooks, CLI verbs with `--json` |
 | M5 Plugin | Current | Not passed | Plugin tree, skill text, CI validate and install guide (#25) merged to main 2026-11-21 (PR #229); live check (#26) done 2026-11-17 for the tool names and session start, not for the marketplace install or PreCompact; the exit check (install guide section 7a) not yet run |
+| M5b Web UI: Carbon 3 | Opened 2026-12-04 | Not passed | Restyle of the M3 web UI in Carbon 3, beside M5 (D39); one progressive script (D40); epic #251 |
 | M6 Import | Planned | Not passed | `cairnbook import bishop-memory`; no code yet |
 | M7 Pilot | Planned | Not passed | Two weeks of real use; operator decisions first |
 | M8 Roll-out | Planned | Not passed | Every project moves; bishop-memory goes read-only |
@@ -31,6 +32,8 @@ Install and update a test server: [docs/QUICK-INSTALL.md](docs/QUICK-INSTALL.md)
 - Rename follow-up #247 (rename follow-up nits: enable matcher report, init rename quoting, test assertions) was closed by PR #246. It has no milestone, so it is not in the Later count.
 - Rename follow-up #248 (rename follow-up nits: init path display, dangling `.cairnbook.toml` symlink, symlink test skips) is open with no milestone, so it is not in the Later count.
 - M5 Plugin: merged to main (PR #229, 2026-11-21). The operator runs the exit check from `wiki/Install-Plugin.md` section 7a on a clean machine. Epic #20 stays open until it passes. #235 (install guide fixes) was closed by PR #238 (`m5-guide-post-merge`, merged 2026-11-27).
+
+- M5b Web UI: Carbon 3, opened 2026-12-04 (D39, D40). Epic #251; the plan issue #252 puts the milestone, the decisions and `docs/WEB-UI-DESIGN.md` into the docs. The build issues open after it merges.
 
 **Next**
 
@@ -75,6 +78,13 @@ Left before the exit check passes:
 5. Decided 2026-11-17 (D36): the API key lives only in `~/.config/cairnbook/client.env` or `CAIRNBOOK_API_KEY`, and the plugin has no `userConfig`. Recorded on main since PR #229 merged on 2026-11-21.
 6. Decided 2026-11-17 (D37): `CAIRN_HOME/bin` is dropped. The launcher searches PATH, then `~/.local/bin`. `.github/roadmap.json` is corrected on main. The GitHub text of epic #20 and of issue #23 no longer names `CAIRN_HOME/bin`, and decision comments are posted on both.
 7. No release archives exist, so a clean-machine install means a source build with Go 1.26. The exit check does not say whether that counts. No issue covers the exit run itself.
+
+### M5b Web UI: Carbon 3 (opened)
+
+- **Goal:** The M3 web UI wears Carbon 3 (Trailhead): same pages, routes and rules, a new look. Runs beside M5 and closes before M7 (D39).
+- **Status:** Opened 2026-12-04. 2 issues open, 0 closed: epic #251 and the plan issue #252. Not started in code.
+- **Exit check:** "The M3 exit-check test passes unchanged; the operator runs the M3 flow on the central server in the new UI, at desktop and phone width, once with JavaScript on and once with it off; a viewer key sees every page and gets 403 on every action; every page passes the header tests with the new CSP." (PLAN §3)
+- **Next action:** Merge the pull request for #252, then open the build issues: foundation (tokens, fonts, layout, headers), sign-in, dashboard, tasks, learnings and directives, projects, search and `app.js`, docs and the exit check.
 
 ### M6 Import (planned)
 

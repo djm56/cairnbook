@@ -145,6 +145,7 @@ the only thing that moves the status line (§9).
 | M3 Web UI + dashboard | Phase 6 | Tasks, Learnings (accept, reject, supersede with note), Directives (ratify, scope, `review_by`, retire), Projects (close policy, parallel tasks); Dashboard: running now, waiting on you, quality (30 days), improving (by month), active directive count and oldest age | The operator sees a proposed finding, accepts it, ratifies a directive, and `task_current` returns it next session; a viewer key sees every page and gets 403 on every action |
 | M4 Hooks + CLI | New | `cairnbook hook pre-compact` and `stop`; `cairnbook enable --agent claude-code` (OpenCode and Pi files embedded but marked experimental); `cairnbook doctor --agent`; `cairnbook export project`; `internal/cli`: `task`, `step`, `event`, `learning`, `directive`, `recall`, `search`, `prime` with `--json`; conformance suite runs through the CLI | On Claude Code a task started before `/compact` continues correctly after it with no user prompt; an agent with only bash completes and closes a task through the CLI |
 | M5 Plugin | Phase 4 | `plugins/claude-code/`, skill text with the task loop and the hook reminders, `/cairnbook:init`, `/cairnbook:status`, `cairnbook-launch`, local marketplace, `claude plugin validate` in CI, internal install guide with confirmed tool names | A new developer on a clean machine installs and records a task in 10 minutes from the guide, with no other instruction file |
+| M5b Web UI: Carbon 3 | New (D39) | Restyle every M3 page in Carbon 3 (Trailhead), the design in the Cairnbook Carbon design system and its clickable prototype: Carbon 3 tokens, embedded fonts and haze pictures, dashboard charts drawn on the server as SVG, a server-side search page `/ui/search`, and one first-party script for the `⌘K` palette, the `?` help drawer and tooltips (D40); the rules in [WEB-UI-DESIGN.md](WEB-UI-DESIGN.md). No core, store, API or CONTRACT change. Runs beside M5 and closes before M7 | The M3 exit-check test passes unchanged; the operator runs the M3 flow on the central server in the new UI, at desktop and phone width, once with JavaScript on and once with it off; a viewer key sees every page and gets 403 on every action; every page passes the header tests with the new CSP |
 | M6 Import | Phase 7 | `cairnbook import bishop-memory --db --dry-run`; mapping per PLAN.md §5.1 minus the reviews table (verdicts become `review` events); idempotent; counts report | Dry run on a copy maps every mission, step, event, finding, directive, criterion, lesson, mistake and deliverable, or names each skip; counts match; history visible on the dashboard |
 | M7 Pilot | New | One pilot project, two developers, one operator; daily review of findings; weekly look at the dashboard with a teammate | Two weeks of real tasks; every finding decided within 48 hours; five directives ratified; a teammate can answer 'what is running' from the dashboard alone |
 | M8 Roll-out | Cut-over (§5.3) | `.cairnbook.toml` in every active project; operator keys to the people who rule on findings, viewer keys to the people who only read; harnesses move between tasks; bishop-memory read-only, then archived | No harness writes to bishop-memory; backups verified by a restore to a scratch server |
@@ -520,10 +521,35 @@ that is not a numbered decision here, and the table says what.
   GitHub redirects the old `cairn-memory` URLs. The `cairn-roadmap` and
   `cairn-milestone` markers keep their names.
 
+**Operator decisions, 2026-12-04: D39 and D40.**
+
+- **D39. The Carbon 3 web UI is milestone M5b, run beside M5.** M5b restyles
+  the M3 web UI in Carbon 3 (Trailhead). It changes `internal/ui`, its embedded
+  static files, the `/ui/` headers and the docs, and nothing in core, the
+  store, the API or CONTRACT.md. It may run while M5's exit check waits, and it
+  closes before M7, so the pilot uses the new UI. M5b is outside the build
+  order of §9: the status line and the `cairn-milestone` marker keep naming M5
+  until M5's exit check passes, and M5b's progress is on its own GitHub
+  milestone. The browser key pages, browser key creation and first-run setup
+  that the prototype also shows are not part of M5b; each is its own issue in
+  Later. *Why: the pilot uses the web UI every day, and the port needs no new
+  behaviour.*
+- **D40. The web UI may load one first-party script.** `/ui/static/app.js`,
+  embedded like the stylesheet, adds the `⌘K` palette, the `?` help drawer,
+  tooltips and motion. It never fetches, never writes browser storage, and
+  never sends a request a form could not send: the palette submits to
+  `/ui/search`. Every page and every action works with the script off, and the
+  tests check the no-script path. The Content-Security-Policy gains
+  `script-src 'self'` and `font-src 'self'`; inline script, `eval`,
+  `connect-src` and other hosts stay refused. *Replaces "needs no JavaScript"
+  in DESIGN §5.5 from M5b. Why: the help and the palette make the UI easier to
+  learn, and progressive enhancement keeps the no-script guarantees.*
+
 ## 9. Project management
 
-- **Milestones** are the rows of the milestone table in §3: M1 to M8, and
-  Later. Each has a GitHub milestone of the same name. Phases 0 to 2 are
+- **Milestones** are the rows of the milestone table in §3: M1 to M8, M5b, and
+  Later. Each has a GitHub milestone of the same name. M5b runs beside M5 and is
+  outside the build order for the status line (D39). Phases 0 to 2 are
   history; their milestones and labels stay as they are.
 - **`.github/roadmap.json`** holds copies of each milestone's exit check, and
   the issues that §3 and the Plan v1 issue list name. Change §3 and
