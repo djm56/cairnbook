@@ -2,7 +2,7 @@
 
 Offline mirror. GitHub milestones, issues and the Cairnbook Roadmap board are the source of truth; if this file and GitHub disagree, GitHub wins and this file is fixed.
 
-Last synced: 2026-12-04, from main at f5ffdb7, the merge commit of PR #250 (repo-rename-cairnbook into main, merged 2026-11-30; it closed #98 and #99). Decisions D34 to D38 are on main; D39 and D40 (M5b, the Carbon 3 web UI) are recorded by the pull request for #252. The repository is `djm56/cairnbook` and the board is the Cairnbook Roadmap since 2026-11-30.
+Last synced: 2026-12-04, from main at 36f8eae, the merge commit of PR #253 (m5b-plan into main, merged 2026-12-04; it closed #252). Decisions D34 to D40 are on main. The repository is `djm56/cairnbook` and the board is the Cairnbook Roadmap since 2026-11-30.
 
 Live progress: [milestones](https://github.com/djm56/cairnbook/milestones) and the [Cairnbook Roadmap board](https://github.com/djm56/cairnbook/projects). Issue counts come from the issue list, not the milestone API, which counts merged pull requests.
 
@@ -33,7 +33,7 @@ Install and update a test server: [docs/QUICK-INSTALL.md](docs/QUICK-INSTALL.md)
 - Rename follow-up #248 (rename follow-up nits: init path display, dangling `.cairnbook.toml` symlink, symlink test skips) is open with no milestone, so it is not in the Later count.
 - M5 Plugin: merged to main (PR #229, 2026-11-21). The operator runs the exit check from `wiki/Install-Plugin.md` section 7a on a clean machine. Epic #20 stays open until it passes. #235 (install guide fixes) was closed by PR #238 (`m5-guide-post-merge`, merged 2026-11-27).
 
-- M5b Web UI: Carbon 3, opened 2026-12-04 (D39, D40). Epic #251; the plan issue #252 puts the milestone, the decisions and `docs/WEB-UI-DESIGN.md` into the docs. The build issues open after it merges.
+- M5b Web UI: Carbon 3, opened 2026-12-04 (D39, D40). Epic #251; the plan issue #252 puts the milestone, the decisions and `docs/WEB-UI-DESIGN.md` into the docs. #252 merged on 2026-12-04; the build issues are #254 to #261. The foundation (#254) is in review.
 
 **Next**
 
@@ -82,9 +82,9 @@ Left before the exit check passes:
 ### M5b Web UI: Carbon 3 (opened)
 
 - **Goal:** The M3 web UI wears Carbon 3 (Trailhead): same pages, routes and rules, a new look. Runs beside M5 and closes before M7 (D39).
-- **Status:** Opened 2026-12-04. 2 issues open, 0 closed: epic #251 and the plan issue #252. Not started in code.
+- **Status:** Opened 2026-12-04. The plan (#252) merged on 2026-12-04. Build issues #254 foundation, #255 sign-in, #256 dashboard, #257 tasks, #258 learnings and directives, #259 projects, #260 search and `app.js`, #261 docs and the exit check. The foundation's pull request is open.
 - **Exit check:** "The M3 exit-check test passes unchanged; the operator runs the M3 flow on the central server in the new UI, at desktop and phone width, once with JavaScript on and once with it off; a viewer key sees every page and gets 403 on every action; every page passes the header tests with the new CSP." (PLAN §3)
-- **Next action:** Merge the pull request for #252, then open the build issues: foundation (tokens, fonts, layout, headers), sign-in, dashboard, tasks, learnings and directives, projects, search and `app.js`, docs and the exit check.
+- **Next action:** Merge the foundation for #254. Then #255 to #259 can run in any order, and #260 after the foundation.
 
 ### M6 Import (planned)
 

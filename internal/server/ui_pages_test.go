@@ -22,8 +22,8 @@ import (
 // in internal/ui, because internal/ui keeps to no store.
 
 // pageCSP is the content security policy of every answer under /ui/ (DESIGN §5.5, Headers).
-const pageCSP = "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; " +
-	"frame-ancestors 'none'; base-uri 'none'"
+const pageCSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; " +
+	"form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 
 // checkPageHeaders fails the test unless resp carries the security headers of DESIGN §5.5.
 func checkPageHeaders(t *testing.T, label string, resp *http.Response) {

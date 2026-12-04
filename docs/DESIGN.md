@@ -863,11 +863,12 @@ fields (`wire_test.go`).
 
 The web UI is served by `cairnbook serve`, in the same process, under `/ui/`
 (M3, decisions D23 to D26). It renders HTML on the server, needs no JavaScript,
-and loads one embedded stylesheet. From M5b (D39, D40) it wears Carbon 3, the
+and loads embedded stylesheets. From M5b (D39, D40) it wears Carbon 3, the
 rules in [WEB-UI-DESIGN.md](WEB-UI-DESIGN.md): it also loads embedded fonts,
 pictures and one first-party script that only adds to a page, and every page
-and action still works with the script off. M5b is not built yet; until it is,
-this section describes M3's UI except where a line says M5b. Sign-in and the session rules are D23; the
+and action still works with the script off. M5b is being built: the foundation
+(#254: tokens, fonts, layout, headers) is in; a line that says "M5b, not built
+yet" describes what is still to come. Sign-in and the session rules are D23; the
 viewer rule is D24; the reaffirm call is D26.
 
 The pages call `core.Service` in process. They do not go through the HTTP wire
@@ -953,9 +954,8 @@ POST to one of them with no session is redirected like any form (#159).
 | GET | `/ui/directives/new` | Ratify form. Query: `from_learning` (optional learning id). | operator (a viewer gets `403`) |
 | GET | `/ui/projects` | Project list. | operator, viewer |
 | GET | `/ui/projects/{project}/settings` | A project's settings, as a form for an operator and as text for a viewer. | operator, viewer |
-| GET | `/ui/static/app.css` | The embedded stylesheet. | none |
 | GET | `/ui/search` | M5b, not built yet. Search across projects through `search` (CONTRACT §6) with `all_projects`. Query: `q`, `kind` (repeatable), `cursor`. The palette of `app.js` submits here. | operator, viewer |
-| GET | `/ui/static/{file}` | M5b, not built yet. The other embedded files: `app.js`, `tokens.css`, the fonts and the pictures. An unknown file is `404`. | none |
+| GET | `/ui/static/{file}` | The embedded files: `tokens.css` (generated from `internal/ui/tokens/tokens.json`), `app.css`, the fonts in `fonts/` and the pictures in `img/`; from #260, `app.js`. Each is served with its type. A name that is not an embedded file, a directory, or a file of another kind is `404`. | none |
 | POST | `/ui/signin` | Sign-in. Field: `key`. | none (no session yet) |
 | POST | `/ui/learnings/{id}/decide` | `LearningDecide`. Fields: `status`, `superseded_by`, `note`. Redirects to the learning's project page. | operator |
 | POST | `/ui/directives` | `DirectiveRatify`. The fields of CONTRACT §8, and `from_learning` when given. Redirects to `/ui/directives`. | operator |
@@ -1120,8 +1120,7 @@ session. Sign-in has no session, so it has no CSRF token. Its origin check
 **Headers.** Every answer under `/ui/` carries these, including the sign-in page,
 error pages, the `404` and `405` answers, the `/ui` redirect and the stylesheet:
 
-- `Content-Security-Policy: default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`.
-  From M5b (D40): `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`
+- `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'` (D40; before M5b it had no `script-src` and no `font-src`).
 - `X-Content-Type-Options: nosniff`
 - `Referrer-Policy: same-origin`. A same-origin form then carries its true
   `Origin`, which the origin check needs. Under `no-referrer` a browser sends
@@ -1140,11 +1139,11 @@ The middleware wraps the whole `/ui/` subtree. The server registers `/ui` and
 `/ui/` on the mux to the same wrapped handler, so the `/ui` redirect carries the
 headers too.
 
-With `default-src 'none'` and no `script-src`, a page cannot run script. From
-M5b, `script-src 'self'` lets a page run `/ui/static/app.js` and nothing else:
+`script-src 'self'` lets a page run `/ui/static/app.js` and nothing else:
 no inline script, no `eval`, and with no `connect-src` the script cannot fetch. With
 `style-src 'self'`, a page has no `style=` attribute and no inline `<style>`
-element; styling comes from `app.css` only.
+element; styling comes from `tokens.css` and `app.css` only. `font-src 'self'` lets
+the stylesheets load the embedded fonts and nothing else.
 
 **Sign-in.**
 

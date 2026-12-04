@@ -4,24 +4,27 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Title}} · Cairnbook</title>
+<link rel="stylesheet" href="/ui/static/tokens.css">
 <link rel="stylesheet" href="/ui/static/app.css">
 </head>
-<body>
-<header class="top">
-<span class="brand">Cairnbook</span>
-{{with .Nav}}<nav class="main-nav" aria-label="Main">
-<a href="/ui/">Dashboard</a>
-<a href="/ui/tasks">Tasks</a>
-<a href="/ui/learnings">Learnings</a>
-<a href="/ui/directives">Directives</a>
-<a href="/ui/projects">Projects</a>
-<span class="who">{{.Name}} ({{.Role}})</span>
-<a href="/ui/signout">Sign out</a>
+<body class="{{if .Nav}}shell{{else}}bare{{end}}">
+<a class="skip" href="#main">Skip to the page</a>
+{{with .Nav}}<header class="side">
+<a class="brand" href="/ui/"><img src="/ui/static/img/mark.svg" alt="" width="24" height="24">Cairnbook</a>
+<nav class="main-nav" aria-label="Main">
+<a href="/ui/"{{if eq $.Section "dashboard"}} aria-current="page"{{end}}>Dashboard</a>
+<a href="/ui/tasks"{{if eq $.Section "tasks"}} aria-current="page"{{end}}>Tasks</a>
+<a href="/ui/learnings"{{if eq $.Section "learnings"}} aria-current="page"{{end}}>Learnings</a>
+<a href="/ui/directives"{{if eq $.Section "directives"}} aria-current="page"{{end}}>Directives</a>
+<a href="/ui/projects"{{if eq $.Section "projects"}} aria-current="page"{{end}}>Projects</a>
 </nav>
-{{if .Projects}}<nav class="projects" aria-label="Projects">Projects:{{range .Projects}} <a href="/ui/p/{{.}}/learnings">{{.}}</a>{{end}}{{if .More}} <a href="/ui/projects">more…</a>{{end}}</nav>{{end}}
-{{end}}
+{{if .Projects}}<nav class="projects" aria-label="Projects"><span class="nav-label">Projects</span>{{range .Projects}} <a href="/ui/p/{{.}}/learnings">{{.}}</a>{{end}}{{if .More}} <a href="/ui/projects">more…</a>{{end}}</nav>{{end}}
+<div class="who"><span class="who-name">{{.Name}} ({{.Role}})</span> <a href="/ui/signout">Sign out</a></div>
 </header>
-<main>
+{{else}}<header class="top">
+<span class="brand"><img src="/ui/static/img/mark.svg" alt="" width="24" height="24">Cairnbook</span>
+</header>
+{{end}}<main id="main">
 {{with .Notice}}<p class="error" role="alert">{{.}}</p>
 {{end}}{{block "body" .}}{{end}}
 </main>

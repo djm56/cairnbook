@@ -1,14 +1,14 @@
 # Cairnbook — Web UI design
 
-**Status as of 2026-12-04: the rules for milestone M5b (D39, D40). Not built yet: the web UI still has its M3 look.**
+**Status as of 2026-12-04: the rules for milestone M5b (D39, D40). The foundation is built (#254): tokens, fonts, the shell with the blaze, and the base styles every page now wears. Each page's own layout follows in #255 to #260.**
 
 These rules say how the web UI looks and behaves from M5b. They are Carbon 3 (Trailhead), from the Cairnbook Carbon design system, applied to a working tool. Every M5b pull request is reviewed against them. [DESIGN.md §5.5](DESIGN.md#55-the-web-ui) remains the contract for routes, sessions, headers and messages; nothing here changes a route, a rule or a message.
 
 ## Sources
 
-- **Tokens:** the design system's `tokens.json`, copied into the repository. `internal/ui/static/tokens.css` is generated from it, never edited by hand, and a test fails when it is out of date.
+- **Tokens:** the design system's `tokens.json`, copied into the repository. The copy is `internal/ui/tokens/tokens.json`. `internal/ui/static/tokens.css` is generated from it with `go generate ./internal/ui/...`, never edited by hand, and a test fails when it is out of date.
 - **Screens:** the clickable web UI prototype, which follows the M3 pages one to one. Where the prototype and DESIGN.md differ, DESIGN.md wins.
-- **Fonts:** Fraunces, Geist and Geist Mono, under the SIL Open Font License. They are embedded with their licence texts.
+- **Fonts:** Fraunces, Geist and Geist Mono, under the SIL Open Font License. The upright faces are embedded in `internal/ui/static/fonts/`, with their licence texts beside them.
 - **Pictures:** the haze set, embedded as WebP.
 
 Nothing is loaded from another host.

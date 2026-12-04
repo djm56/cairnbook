@@ -13,7 +13,7 @@ import (
 )
 
 // The security headers of DESIGN §5.5, as every answer under /ui/ carries them.
-const wantCSP = "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+const wantCSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 
 // checkHeaders fails the test unless rec carries the four headers that every answer has,
 // and HSTS exactly when hsts is set.
