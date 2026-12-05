@@ -847,6 +847,8 @@ func directiveRowOf(b core.BrowsedDirective) directiveRow {
 type projectRow struct {
 	Name, Href, DisplayName, LastSeenAt string
 	Parallel, CloseOn                   string
+	// CloseCount is how many of the five switches are on: the meter's fill, set by class.
+	CloseCount int
 }
 
 // projectsPage is the project list, in name order.
@@ -871,7 +873,8 @@ func (u *ui) projects(w http.ResponseWriter, r *http.Request, s signedIn) {
 		out.Projects = append(out.Projects, projectRow{
 			Name: p.Name, Href: projectSettingsHref(p.Name), DisplayName: p.DisplayName,
 			LastSeenAt: stamp(p.LastSeenAt), Parallel: onOff(p.Settings.ParallelTasks),
-			CloseOn: fmt.Sprintf("%d of 5", closeSwitchesOn(p.Settings.ClosePolicy)),
+			CloseOn:    fmt.Sprintf("%d of 5", closeSwitchesOn(p.Settings.ClosePolicy)),
+			CloseCount: closeSwitchesOn(p.Settings.ClosePolicy),
 		})
 	}
 	u.render(w, http.StatusOK, "projects", view{Title: "Projects", Nav: u.navFor(ctx, s), Page: out})
