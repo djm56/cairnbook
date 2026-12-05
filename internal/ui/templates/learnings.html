@@ -1,36 +1,43 @@
-{{define "body"}}{{with .Page}}{{if .AllProjects}}<h1>Learnings, all projects</h1>{{else}}<h1>Learnings: {{.Project}}</h1>{{end}}
+{{define "body"}}{{with .Page}}<div class="page-head">
+{{if .AllProjects}}<h1>Learnings, all projects</h1>{{else}}<p class="crumb"><a href="/ui/learnings">Learnings</a> · all projects</p>
+<h1>Learnings: {{.Project}}</h1>{{end}}
+</div>
+<p class="lede">What agents propose to keep: findings, patterns and agent notes. {{if .Operator}}You decide on each one with a note; an accepted learning can be ratified as a directive.{{else}}An operator decides on each one.{{end}}</p>
 <form method="get" action="{{.FormAction}}" class="filter">
 <label>Status <select name="status">{{range .StatusOptions}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
 <label>Kind <select name="kind">{{range .KindOptions}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
-<button type="submit">Filter</button>
+<button type="submit" class="quiet">Filter</button>
 </form>
-{{range .Learnings}}<article class="item">
-<h2>#{{.ID}} {{.Title}}</h2>
-<p class="muted">{{.Kind}} · {{.Status}}{{if .Project}} · {{if .ProjectHref}}<a href="{{.ProjectHref}}">{{.Project}}</a>{{else}}{{.Project}}{{end}}{{end}}</p>
-<div class="pre">{{.Body}}</div>
+{{range .Learnings}}<article class="card entry" aria-labelledby="l-{{.ID}}">
+<p class="meta"><span class="pill pill-{{.Status}}">{{.Status}}</span><span class="pill pill-kind">{{.Kind}}</span><span class="id">#{{.ID}}</span>{{if .Project}}<span class="id">{{if .ProjectHref}}<a href="{{.ProjectHref}}">{{.Project}}</a>{{else}}{{.Project}}{{end}}</span>{{end}}</p>
+<h2 id="l-{{.ID}}">{{.Title}}</h2>
+<div class="pre entry-body">{{.Body}}</div>
 <dl class="facts">
 {{with .Target}}<dt>Target</dt><dd>{{.}}</dd>{{end}}
 {{with .Rationale}}<dt>Rationale</dt><dd><div class="pre">{{.}}</div></dd>{{end}}
-{{with .Example}}<dt>Example</dt><dd><div class="pre">{{.}}</div></dd>{{end}}
-{{if .TaskID}}<dt>Task</dt><dd>{{if .TaskHref}}<a href="{{.TaskHref}}">{{.TaskID}}</a>{{else}}{{.TaskID}}{{end}}</dd>{{end}}
-{{if .DecidedBy}}<dt>Decided</dt><dd>{{.DecidedBy}} · {{.DecidedAt}}</dd>{{end}}
+{{with .Example}}<dt>Example</dt><dd><div class="pre example">{{.}}</div></dd>{{end}}
+{{if .TaskID}}<dt>Task</dt><dd class="id">{{if .TaskHref}}<a href="{{.TaskHref}}">{{.TaskID}}</a>{{else}}{{.TaskID}}{{end}}</dd>{{end}}
+{{if .DecidedBy}}<dt>Decided</dt><dd><span class="id">{{.DecidedBy}}</span> · <span class="id">{{.DecidedAt}}</span></dd>{{end}}
 {{with .DecisionNote}}<dt>Decision note</dt><dd><div class="pre">{{.}}</div></dd>{{end}}
 </dl>
-{{with .Decide}}<form method="post" action="/ui/learnings/{{.ID}}/decide" class="action">
+{{with .Decide}}<form method="post" action="/ui/learnings/{{.ID}}/decide" class="decide">
 <input type="hidden" name="csrf" value="{{$.Nav.CSRF}}">
 <input type="hidden" name="project" value="{{.Project}}">
+<p class="decide-title">Your decision</p>
+<div class="decide-row">
 <label>Decision <select name="status">
 <option value="accepted"{{if eq .Status "accepted"}} selected{{end}}>accepted</option>
 <option value="rejected"{{if eq .Status "rejected"}} selected{{end}}>rejected</option>
 <option value="superseded"{{if eq .Status "superseded"}} selected{{end}}>superseded</option>
 </select></label>
-<label>Superseded by, a learning id (for superseded) <input type="text" name="superseded_by" value="{{.SupersededBy}}" inputmode="numeric"></label>
+<label class="for-superseded">Superseded by, a learning id (for superseded) <input type="text" name="superseded_by" value="{{.SupersededBy}}" inputmode="numeric"></label>
+</div>
 <label>Note, required <textarea name="note" rows="2" required>{{.Note}}</textarea></label>
 <button type="submit">Record decision</button>
 </form>{{end}}
-{{if .Ratifiable}}<p><a href="/ui/directives/new?from_learning={{.ID}}">Ratify as a directive</a></p>{{end}}
+{{if .Ratifiable}}<p class="entry-foot"><a class="button quiet" href="/ui/directives/new?from_learning={{.ID}}">Ratify as a directive</a></p>{{end}}
 </article>
-{{else}}<p class="muted">No learning matches these filters.</p>
+{{else}}<section class="notice"><p>No learning matches these filters.</p></section>
 {{end}}
-{{with .Next}}<p><a href="{{.}}">Next page</a></p>{{end}}
+{{with .Next}}<p><a class="button quiet" href="{{.}}">Next page</a></p>{{end}}
 {{end}}{{end}}
