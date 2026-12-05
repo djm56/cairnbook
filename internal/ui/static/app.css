@@ -167,6 +167,48 @@ button:active, .button:active { transform: translateY(0) scale(.98); }
   background: var(--cb-margin-wash); color: var(--cb-margin-deep);
 }
 
+/* ---- Dashboard: linked figures, then the profile and the month's quality side by side ---- */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+main > section.band { padding: 0; background: none; box-shadow: none; }
+.figures { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--cb-space-4); }
+.figure {
+  display: flex; flex-direction: column; gap: var(--cb-space-1); height: 100%;
+  padding: var(--cb-space-4) var(--cb-space-6);
+  border-radius: var(--cb-radius-lg); background: var(--cb-surface); box-shadow: var(--cb-shadow-1);
+  color: var(--cb-ink); text-decoration: none;
+  transition: box-shadow .15s, transform .2s var(--cb-ease);
+}
+.figure:hover { color: var(--cb-ink); box-shadow: var(--cb-shadow-2); transform: translateY(-2px); }
+.figure-k { color: var(--cb-graphite); font-size: var(--cb-size-14); font-weight: 500; }
+.figure-v, .big-figure {
+  font-family: var(--font-display); font-variation-settings: "SOFT" 50;
+  font-size: var(--cb-size-40); font-weight: 380; line-height: 1.05; letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.figure-d { align-self: flex-start; margin-top: var(--cb-space-1); padding: 0 var(--cb-space-2); border-radius: var(--cb-radius-pill); font-size: var(--cb-size-12); font-weight: 500; }
+/* Peach is "waiting on you"; red only for blocked and expired, and only when there are some. */
+.figure.waiting { background: var(--cb-peach-wash); }
+.figure.waiting .figure-d { background: var(--cb-surface); color: var(--cb-peach-ink); }
+.figure.alert { box-shadow: var(--cb-shadow-1), inset 4px 0 0 var(--cb-margin); }
+.figure.alert .figure-v { color: var(--cb-margin-deep); }
+.duo { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: var(--cb-space-6); align-items: start; margin: 0 0 var(--cb-space-6); }
+.duo > .card { margin: 0; }
+.big-figure { margin: 0 0 var(--cb-space-1); font-size: var(--cb-size-56); }
+.num, td.id, .id { font-family: var(--font-mono); font-size: var(--cb-size-14); }
+.table-title { margin-top: var(--cb-space-6); font-size: var(--cb-size-14); color: var(--cb-graphite); font-weight: 500; }
+.scroll { overflow-x: auto; }
+
+/* The elevation profile: one line on a flat wash, cairns on the points that matter. */
+.profile { display: block; width: 100%; height: auto; margin-top: var(--cb-space-4); }
+.profile-floor { stroke: var(--cb-rule-strong); stroke-width: 1; }
+.profile-wash { fill: var(--cb-carbon-wash); }
+.profile-line { fill: none; stroke: var(--cb-carbon); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.profile-point { fill: var(--cb-surface); stroke: var(--cb-carbon); stroke-width: 2; }
+.profile-cairn { fill: var(--cb-carbon); }
+.profile-axis { list-style: none; margin: var(--cb-space-2) 0 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); text-align: center; font-family: var(--font-mono); font-size: var(--cb-size-12); color: var(--cb-graphite); }
+.profile-axis abbr { text-decoration: none; }
+.profile-v { display: block; color: var(--cb-ink); font-size: var(--cb-size-14); }
+
 /* ---- Sign-in: the haze picture beside the form, on the warm panel ---- */
 .gate main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); max-width: none; min-height: 100vh; padding: 0; }
 .gate-art {
@@ -218,6 +260,10 @@ button.large { width: 100%; min-height: 3rem; }
   /* Until each page stacks its rows (M5b page issues), a table scrolls inside its card. */
   table { display: block; overflow-x: auto; }
   th, td { white-space: nowrap; overflow-wrap: normal; }
+  .duo { grid-template-columns: minmax(0, 1fr); }
+  .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--cb-space-3); }
+  .figure { padding: var(--cb-space-3) var(--cb-space-4); }
+  .figure-v { font-size: var(--cb-size-28); }
   /* Sign-in: the picture becomes a band above the form. */
   .gate main { grid-template-columns: minmax(0, 1fr); }
   .gate-art { min-height: 18rem; padding: var(--cb-space-6) var(--cb-space-4); }
