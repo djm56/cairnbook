@@ -234,6 +234,7 @@ adds its entry under Unreleased, unless it carries the `skip-changelog` label
 - `cairnbook init` refuses a folder that holds the old `.cairn.toml` and no `.cairnbook.toml`, and names the rename, so a new file cannot silently override the old settings (#244)
 - `cairnbook init` quotes both paths in the `git mv` and `mv` command it prints when it refuses a folder holding the old `.cairn.toml`, so a folder name with a space or a single quote gives a command that works (#247)
 - `cairnbook init` treats a `.cairn.toml` symlink, dangling ones included, as the old file and refuses, rather than writing `.cairnbook.toml` beside it (#247)
+- Over MCP, a `task_get` of the brief section that is over the 64 KiB result cap is refused with a message that says no argument reads less, says not to retry, and names `cairnbook task get <id> --section brief` and the task's page in the web UI. It no longer tells the model to narrow by section or to shorten a brief that is frozen once a step starts. The general `task_get` refusal no longer says a brief must be shortened (#191)
 
 ### Changed
 
