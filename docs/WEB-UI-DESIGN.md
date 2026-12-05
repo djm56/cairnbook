@@ -1,6 +1,6 @@
 # Cairnbook — Web UI design
 
-**Status as of 2026-12-04: the rules for milestone M5b (D39, D40). The foundation is built (#254): tokens, fonts, the shell with the blaze, and the base styles every page now wears. Each page's own layout follows in #255 to #260.**
+**Status as of 2026-12-04: the rules for milestone M5b (D39, D40). Built so far: the foundation (#254), with the tokens, fonts, the shell with the blaze and the base styles every page wears; and the sign-in page (#255). Each other page's own layout follows in #256 to #260.**
 
 These rules say how the web UI looks and behaves from M5b. They are Carbon 3 (Trailhead), from the Cairnbook Carbon design system, applied to a working tool. Every M5b pull request is reviewed against them. [DESIGN.md §5.5](DESIGN.md#55-the-web-ui) remains the contract for routes, sessions, headers and messages; nothing here changes a route, a rule or a message.
 

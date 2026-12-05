@@ -181,6 +181,7 @@ func (u *ui) fail(w http.ResponseWriter, status int, msg string) {
 func (u *ui) render(w http.ResponseWriter, status int, name string, v view) {
 	t, ok := pages[name]
 	v.Section = sections[name]
+	v.Gate = name == "signin"
 	if !ok {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
@@ -208,7 +209,10 @@ type view struct {
 	// Section is the nav item the page belongs to, set by render from the page's name. The
 	// layout marks that item aria-current="page", which draws the blaze.
 	Section string
-	Page    any
+	// Gate is true on the sign-in page, which has no header: the haze picture and the
+	// form share the screen.
+	Gate bool
+	Page any
 }
 
 // sections maps each page to the nav item it sits under. A page not listed marks none.

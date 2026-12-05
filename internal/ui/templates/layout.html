@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="/ui/static/tokens.css">
 <link rel="stylesheet" href="/ui/static/app.css">
 </head>
-<body class="{{if .Nav}}shell{{else}}bare{{end}}">
+<body class="{{if .Nav}}shell{{else if .Gate}}gate{{else}}bare{{end}}">
 <a class="skip" href="#main">Skip to the page</a>
 {{with .Nav}}<header class="side">
 <a class="brand" href="/ui/"><img src="/ui/static/img/mark.svg" alt="" width="24" height="24">Cairnbook</a>
@@ -21,10 +21,10 @@
 {{if .Projects}}<nav class="projects" aria-label="Projects"><span class="nav-label">Projects</span>{{range .Projects}} <a href="/ui/p/{{.}}/learnings">{{.}}</a>{{end}}{{if .More}} <a href="/ui/projects">more…</a>{{end}}</nav>{{end}}
 <div class="who"><span class="who-name">{{.Name}} ({{.Role}})</span> <a href="/ui/signout">Sign out</a></div>
 </header>
-{{else}}<header class="top">
+{{else}}{{if not .Gate}}<header class="top">
 <span class="brand"><img src="/ui/static/img/mark.svg" alt="" width="24" height="24">Cairnbook</span>
 </header>
-{{end}}<main id="main">
+{{end}}{{end}}<main id="main">
 {{with .Notice}}<p class="error" role="alert">{{.}}</p>
 {{end}}{{block "body" .}}{{end}}
 </main>
