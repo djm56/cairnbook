@@ -2,10 +2,10 @@
 
 **Status as of 2026-11-07.** Items 1–11 of §9 are operator-approved (2026-10-28,
 phase 1 exit). Item 12 is deferred by the operator. Item 39 is adopted as D32
-(operator decision, 2026-11-07). Every item from 13 on except item 39 is a Bishop
-default, pending operator approval: each is marked *Bishop default, pending
-operator approval.* where it is written. Apart from item 39, none of them is
-approved.
+(operator decision, 2026-11-07). Item 54 is operator-approved (2026-12-05).
+Every other item from 13 on is a Bishop default, pending operator approval: each
+is marked *Bishop default, pending operator approval.* where it is written. Apart
+from items 39 and 54, none of them is approved.
 `core.Local` passes all 82 cases in `internal/conformance` (count as of
 2026-10-30), and none is deferred. The Go form is `internal/core` (`Service`,
 request and result types, errors). The conformance suite checks the behaviour
@@ -28,8 +28,8 @@ one request type, and each result back, without adding rules.
 
 §9 lists what this contract settles that DESIGN.md left open. Items 1–11 are
 operator-approved (2026-10-28), item 12 is deferred, item 39 is adopted (D32,
-2026-11-07), and every item from 13 on except item 39 is a Bishop default,
-pending operator approval.
+2026-11-07), item 54 is operator-approved (2026-12-05), and every other item
+from 13 on is a Bishop default, pending operator approval.
 
 ## 1. Conventions
 
@@ -571,8 +571,8 @@ the base is not zero. The read returns the counts only.
 
 Each item answers a question that DESIGN.md left open. Items 1–11 are
 operator-approved (2026-10-28), item 12 is deferred, and item 39 is adopted
-(D32, 2026-11-07). Every item from 13 on except item 39 is a Bishop default,
-pending operator approval, and is marked so; a marked item is not approved
+(D32, 2026-11-07), and item 54 is operator-approved (2026-12-05). Every other
+item from 13 on is a Bishop default, pending operator approval, and is marked so; a marked item is not approved
 until the operator says it is. From item 13 on, an item is
 checked by a conformance case unless it is marked `(core test only)`, where
 only a core test checks it. An item with no check of its own is marked
@@ -831,4 +831,4 @@ only a core test checks it. An item with no check of its own is marked
     project and creates no row, as `learning_list` does under item 50, so the
     web UI's search page (DESIGN §5.5, `/ui/search`) can read through it. An
     agent's `search` is unchanged, and a search without `all_projects` still
-    needs a project. *Bishop default, pending operator approval.*
+    needs a project. *Operator-approved (2026-12-05).*

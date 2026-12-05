@@ -47,7 +47,7 @@ Install and update a test server: [docs/QUICK-INSTALL.md](docs/QUICK-INSTALL.md)
   - D27: an operator write to an unknown project is refused.
   - D28: the shipped unit stays without `--behind-proxy`.
   - D29: restore refuses a stray `-wal` or `-shm` instead of moving it aside. The code already does this (`internal/server/restore.go:128-133`), so the approval records shipped behaviour.
-- Bishop defaults in docs/CONTRACT.md §9, items 13 onward except item 39 (adopted as D32), are not approved. CONTRACT.md:5-8 says so.
+- Bishop defaults in docs/CONTRACT.md §9, items 13 onward except item 39 (adopted as D32) and item 54 (approved 2026-12-05), are not approved. CONTRACT.md:5-8 says so.
 - #91: choose the pilot project and two developers.
 - #92: choose a second operator.
 
@@ -84,7 +84,7 @@ Left before the exit check passes:
 - **Goal:** The M3 web UI wears Carbon 3 (Trailhead): same pages, routes and rules, a new look. Runs beside M5 and closes before M7 (D39).
 - **Status:** Opened 2026-12-04. The plan (#252) merged on 2026-12-04. Build issues #254 foundation, #255 sign-in, #256 dashboard, #257 tasks, #258 learnings and directives, #259 projects, #260 search and `app.js`, #261 docs and the exit check. The pull requests for the foundation (#262), the sign-in page (#263), the dashboard (#264), the tasks pages (#265), the learnings and directives pages (#266), the projects pages (#267), search with `app.js` (#268) and the exit-check guide are open, each branch cut from the one before.
 - **Exit check:** "The M3 exit-check test passes unchanged; the operator runs the M3 flow on the central server in the new UI, at desktop and phone width, once with JavaScript on and once with it off; a viewer key sees every page and gets 403 on every action; every page passes the header tests with the new CSP." (PLAN §3)
-- **Next action:** The operator approves CONTRACT §9 item 54 (search across projects for the UI), merges #262 to #268 and the exit-check pull request in that order, then runs `docs/M5B-UI-CHECK.md` on the central server and pastes the results back.
+- **Next action:** CONTRACT §9 item 54 (search across projects for the UI) was approved by the operator on 2026-12-05, and #262 is merged. The operator merges #263 to #268 in that order (the exit-check guide, #269, is already in #268's branch), then runs `docs/M5B-UI-CHECK.md` on the central server and pastes the results back.
 
 ### M6 Import (planned)
 
