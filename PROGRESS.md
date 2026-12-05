@@ -37,7 +37,7 @@ Install and update a test server: [docs/QUICK-INSTALL.md](docs/QUICK-INSTALL.md)
 
 **Next**
 
-- M5 carry-over fixes. #218 must be fixed before M7 (operator ruling).
+- M5 carry-over fixes. #218 (must be fixed before M7, operator ruling) is fixed by the pull request from branch m5-read-agent: MCP reads carry the `agent` argument, or `CAIRNBOOK_AGENT` when it is left out.
 - M6 Import: the command, its mapping (#89) and its counts report (#90), under epic #29.
 - M7 and M8 after that, once their operator decisions are in.
 
@@ -66,7 +66,7 @@ Open issues, grouped (26):
 
 - Decisions (0 open): #193 (the plugin and `cairnbook enable` are alternatives; D34) and #206 (the hook text stops asking for `task_current`; D35) closed with PR #229 on 2026-11-21. The M4 "not run" rule is unchanged.
 - Exit-critical build (1): #20 epic. #21 layout and marketplace, #22 skill text, #23 `cairnbook-launch`, #24 `claude plugin validate` in CI, #25 install guide and #26 live confirmation of tool names and hook behaviour closed with PR #229 on 2026-11-21.
-- Carry-over code and tests (16): #140 (restore: stray `-wal` and `-shm` files; the refusal is already in `internal/server/restore.go:128-133`), #191 (a `task_get` brief over the 64 KiB cap cannot be narrowed), #192, #194, #195, #196, #201, #212, #213, #215, #216, #217, #218 (MCP reads send no caller name, so agent-scoped directives are dropped), #230 (doctor reports plugin-carried hooks ok without reading `hooks/hooks.json`), #231 (PreCompact wording in `enable.go` and doctor), #232 (skill test checks argument names against each tool's InputSchema; restore `learning_add`'s required fields).
+- Carry-over code and tests (16): #140 (restore: stray `-wal` and `-shm` files; the refusal is already in `internal/server/restore.go:128-133`), #191 (a `task_get` brief over the 64 KiB cap cannot be narrowed), #192, #194, #195, #196, #201, #212, #213, #215, #216, #217, #218 (MCP reads send no caller name, so agent-scoped directives are dropped; fixed by the pull request from branch m5-read-agent), #230 (doctor reports plugin-carried hooks ok without reading `hooks/hooks.json`), #231 (PreCompact wording in `enable.go` and doctor), #232 (skill test checks argument names against each tool's InputSchema; restore `learning_add`'s required fields).
 - Carry-over docs (9): #116 (init docs), #169 (M3 hand-test guide), #197 (CLI help for exit codes), #200 (`cairnbook init` help text), #224 Doc drift sweep 2026-11-11 (the drift tracking issue), #225 Quick docs polish (review suggestions S1–S5), #233 (MCP tool examples name the agent `main`; use a placeholder), #234 (`cairnbook enable --help` plugin-check rule does not match `wiki/CLI-Reference.md`), #239 (plugin guide section 8 removal wording).
 
 Left before the exit check passes:
@@ -117,7 +117,7 @@ Open issues (4): #91 pilot project and two developers (operator), #92 second ope
 Left before the exit check passes:
 
 1. Operator decisions #91 and #92.
-2. #218 fixed before the pilot starts (operator ruling).
+2. #218 fixed before the pilot starts (operator ruling). The fix is in the pull request from branch m5-read-agent.
 3. Two weeks of real tasks on the calendar.
 
 ### M8 Roll-out (planned)

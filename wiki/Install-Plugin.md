@@ -224,7 +224,7 @@ cairnbook status
 
 The last line prints `task        none active` (eight spaces between `task` and `none`), because the task is closed. The first two lines name the project and the server. `cairnbook task list` shows the task among the project's tasks.
 
-On the CLI, `CAIRNBOOK_AGENT` names you as the caller on every write that leaves `--agent` out, so these verbs need no `--agent`. This holds for the CLI only. The plugin's MCP writes store the `agent` argument that Claude passes, and do not read `CAIRNBOOK_AGENT`.
+On the CLI, `CAIRNBOOK_AGENT` names you as the caller on every write that leaves `--agent` out, so these verbs need no `--agent`. The plugin's MCP writes store the `agent` argument that Claude passes, and do not read `CAIRNBOOK_AGENT`. Its reads do: when Claude leaves `agent` out of `task_current` or `recall`, the read runs as `CAIRNBOOK_AGENT`, if it was set when Claude Code started.
 
 ## 8. If you ran `cairnbook enable` first
 
