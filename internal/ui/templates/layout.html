@@ -6,7 +6,8 @@
 <title>{{.Title}} · Cairnbook</title>
 <link rel="stylesheet" href="/ui/static/tokens.css">
 <link rel="stylesheet" href="/ui/static/app.css">
-</head>
+{{if .Nav}}<script src="/ui/static/app.js" defer></script>
+{{end}}</head>
 <body class="{{if .Nav}}shell{{else if .Gate}}gate{{else}}bare{{end}}">
 <a class="skip" href="#main">Skip to the page</a>
 {{with .Nav}}<header class="side">
@@ -17,6 +18,7 @@
 <a href="/ui/learnings"{{if eq $.Section "learnings"}} aria-current="page"{{end}}>Learnings</a>
 <a href="/ui/directives"{{if eq $.Section "directives"}} aria-current="page"{{end}}>Directives</a>
 <a href="/ui/projects"{{if eq $.Section "projects"}} aria-current="page"{{end}}>Projects</a>
+<a href="/ui/search"{{if eq $.Section "search"}} aria-current="page"{{end}}>Search</a>
 </nav>
 {{if .Projects}}<nav class="projects" aria-label="Projects"><span class="nav-label">Projects</span>{{range .Projects}} <a href="/ui/p/{{.}}/learnings">{{.}}</a>{{end}}{{if .More}} <a href="/ui/projects">more…</a>{{end}}</nav>{{end}}
 <div class="who"><span class="who-name">{{.Name}} ({{.Role}})</span> <a href="/ui/signout">Sign out</a></div>
@@ -27,6 +29,16 @@
 {{end}}{{end}}<main id="main">
 {{with .Notice}}<p class="error" role="alert">{{.}}</p>
 {{end}}{{block "body" .}}{{end}}
-</main>
+{{if .Nav}}<details class="help" id="help">
+<summary>Help on this page</summary>
+<div class="help-body">{{block "help" .}}<p>Every page reads the same data the agents write. A word with a dotted line has a short definition: point at it or move to it with Tab.</p>{{end}}</div>
+<p class="help-keys"><span><kbd>Ctrl</kbd> <kbd>K</kbd> or <kbd>⌘</kbd> <kbd>K</kbd> searches</span> <span><kbd>?</kbd> opens this help</span> <span><kbd>Esc</kbd> closes it</span></p>
+</details>
+{{end}}</main>
 </body>
 </html>{{end}}
+{{define "term-finding"}}<span class="term" tabindex="0" aria-describedby="tip-finding">finding<span class="tip" id="tip-finding" role="tooltip">A learning about the work: something that went wrong or right and should change how agents work.</span></span>{{end}}
+{{define "term-directive"}}<span class="term" tabindex="0" aria-describedby="tip-directive">directive<span class="tip" id="tip-directive" role="tooltip">A rule you ratify. Agents read it at session start and from recall until it is retired.</span></span>{{end}}
+{{define "term-recall"}}<span class="term" tabindex="0" aria-describedby="tip-recall">recall<span class="tip" id="tip-recall" role="tooltip">Before work starts, Cairnbook returns the directives, lessons and similar past tasks that apply.</span></span>{{end}}
+{{define "term-scope"}}<span class="term" tabindex="0" aria-describedby="tip-scope">scope<span class="tip" id="tip-scope" role="tooltip">Who a directive applies to: every project, one project, or one agent role.</span></span>{{end}}
+{{define "term-policy"}}<span class="term" tabindex="0" aria-describedby="tip-policy">close policy<span class="tip" id="tip-policy" role="tooltip">The five checks task_close makes before it accepts a close from an agent.</span></span>{{end}}

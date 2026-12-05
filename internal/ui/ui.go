@@ -59,6 +59,7 @@ const (
 	pathDirectives   = "/ui/directives"
 	pathProjects     = "/ui/projects"
 	pathSettings     = "/ui/projects/{project}/settings"
+	pathSearch       = "/ui/search"
 )
 
 // The action paths (DESIGN §5.5, Routes). Each POST is wrapped in form, which checks the
@@ -125,6 +126,7 @@ func (u *ui) routes() []route {
 		{http.MethodGet, pathDirectives, u.page(u.directives)},
 		{http.MethodGet, pathProjects, u.page(u.projects)},
 		{http.MethodGet, pathSettings, u.page(u.projectSettings)},
+		{http.MethodGet, pathSearch, u.page(u.search)},
 		{http.MethodGet, pathRatify, u.operatorPage(u.ratifyForm)},
 		{http.MethodPost, pathDecide, u.form(u.learningDecide)},
 		{http.MethodPost, pathDirectives, u.form(u.directiveRatify)},
@@ -225,6 +227,7 @@ var sections = map[string]string{
 	"ratify":     "directives",
 	"projects":   "projects",
 	"project":    "projects",
+	"search":     "search",
 }
 
 // pages holds one parsed template set per page. Each set is the layout and one page, so
@@ -239,6 +242,7 @@ var pages = map[string]*template.Template{
 	"ratify":     parsePage("ratify"),
 	"projects":   parsePage("projects"),
 	"project":    parsePage("project"),
+	"search":     parsePage("search"),
 	"error":      parsePage("error"),
 }
 
