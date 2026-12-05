@@ -209,6 +209,65 @@ main > section.band { padding: 0; background: none; box-shadow: none; }
 .profile-axis abbr { text-decoration: none; }
 .profile-v { display: block; color: var(--cb-ink); font-size: var(--cb-size-14); }
 
+/* ---- Status pills: always a word; the tint only repeats it ---- */
+.pill {
+  display: inline-flex; align-items: center; min-height: 1.375rem; padding: 0 var(--cb-space-2);
+  border-radius: var(--cb-radius-pill); background: var(--cb-paper-sunk); color: var(--cb-ink-soft);
+  font: 500 var(--cb-size-12)/1 var(--font-head); white-space: nowrap; vertical-align: 1px;
+}
+.pill-active, .pill-met { background: var(--cb-carbon-wash); color: var(--cb-carbon-deep); }
+.pill-proposed { background: var(--cb-lilac-wash); color: var(--cb-lilac-ink); }
+.pill-blocked, .pill-expired { background: var(--cb-margin-wash); color: var(--cb-margin-deep); }
+.pill-done, .pill-skipped, .pill-abandoned { background: var(--cb-paper-sunk); color: var(--cb-graphite); }
+.pill-failed, .pill-unmet { background: var(--cb-surface); color: var(--cb-ink); box-shadow: inset 0 0 0 1px var(--cb-rule-strong); }
+
+.lede { max-width: var(--cb-measure); margin-top: calc(-1 * var(--cb-space-2)); color: var(--cb-ink-soft); }
+.crumb { margin: 0 0 var(--cb-space-2); font-size: var(--cb-size-14); color: var(--cb-graphite); }
+.page-head { margin: 0 0 var(--cb-space-6); }
+.page-head h1 { margin: var(--cb-space-2) 0 0; }
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cb-space-2); margin: 0; }
+.meta .id { color: var(--cb-graphite); }
+.button.quiet { background: var(--cb-surface); color: var(--cb-carbon); border-color: var(--cb-rule-strong); }
+.button.quiet:hover { background: var(--cb-carbon-wash); color: var(--cb-carbon-deep); }
+h2.label { margin: 0 0 var(--cb-space-2); font: 500 var(--cb-size-12)/1.3 var(--font-head); color: var(--cb-graphite); letter-spacing: 0; font-variation-settings: normal; }
+
+/* A list in a card with no padding: the table runs to the card's edge. */
+main > section.flush { padding: var(--cb-space-2) 0; }
+.flush table { margin: 0; }
+.flush th:first-child, .flush td:first-child { padding-left: var(--cb-space-6); }
+.flush th:last-child, .flush td:last-child { padding-right: var(--cb-space-6); }
+.flush th { background: none; }
+.row-title { display: block; font-weight: 500; font-size: var(--cb-size-16); }
+.row-title a { color: var(--cb-ink); text-decoration: none; }
+.row-title a:hover { color: var(--cb-carbon); text-decoration: underline; }
+.row-id { display: block; margin-top: 2px; font-family: var(--font-mono); font-size: var(--cb-size-12); color: var(--cb-graphite); }
+td.id { color: var(--cb-ink-soft); white-space: nowrap; }
+
+/* ---- One task: the trail and the journal beside its facts ---- */
+.task-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 20rem); gap: var(--cb-space-6); align-items: start; }
+.task-main > .card { margin: 0 0 var(--cb-space-6); }
+.task-aside { position: sticky; top: var(--cb-space-6); display: grid; gap: var(--cb-space-4); }
+.task-aside .card { margin: 0; padding: var(--cb-space-4) var(--cb-space-6); }
+.task-aside .facts { grid-template-columns: max-content minmax(0, 1fr); gap: var(--cb-space-1) var(--cb-space-4); margin: 0; }
+.card.blocked { box-shadow: var(--cb-shadow-1), inset 4px 0 0 var(--cb-margin); }
+
+/* The trail: one cairn a step, joined by a line; the blaze on the current step. */
+.trail { list-style: none; margin: 0; padding: 0; }
+.trail-step { position: relative; display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); gap: var(--cb-space-3); padding: var(--cb-space-3) var(--cb-space-3) var(--cb-space-3) var(--cb-space-4); border-radius: var(--cb-radius-md); }
+.trail-step + .trail-step::after { content: ""; position: absolute; left: calc(var(--cb-space-4) + 0.75rem - 1px); top: -0.625rem; height: 1.25rem; border-left: 2px dotted var(--cb-rule-strong); }
+.trail-step .glyph { margin-top: 2px; }
+.trail-step[aria-current="step"] { background: var(--cb-carbon-wash); }
+.trail-step[aria-current="step"]::before { content: ""; position: absolute; left: 0; top: var(--cb-space-3); width: 4px; height: 18px; margin-top: 2px; border-radius: 0 2px 2px 0; background: var(--cb-carbon); }
+.trail-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--cb-space-2); margin: 0; }
+.trail-title { font-weight: 500; }
+.trail-sum { margin-top: var(--cb-space-1); color: var(--cb-ink-soft); font-size: var(--cb-size-14); }
+.trail-meta { margin: var(--cb-space-1) 0 0; color: var(--cb-graphite); font-size: var(--cb-size-12); }
+
+.journal { list-style: none; margin: 0; padding: 0; }
+.journal li { padding: var(--cb-space-3) 0; border-top: 1px solid var(--cb-line); }
+.journal li:first-child { border-top: 0; padding-top: 0; }
+.journal-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cb-space-2); margin: 0 0 var(--cb-space-1); font-size: var(--cb-size-12); color: var(--cb-graphite); }
+
 /* ---- Sign-in: the haze picture beside the form, on the warm panel ---- */
 .gate main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); max-width: none; min-height: 100vh; padding: 0; }
 .gate-art {
@@ -257,9 +316,24 @@ button.large { width: 100%; min-height: 3rem; }
   h1 { font-size: var(--cb-size-28); }
   main { padding-top: var(--cb-space-6); }
   main > section, .card { padding: var(--cb-space-4); }
-  /* Until each page stacks its rows (M5b page issues), a table scrolls inside its card. */
-  table { display: block; overflow-x: auto; }
-  th, td { white-space: nowrap; overflow-wrap: normal; }
+  /* A table that has not been made to stack scrolls inside its card. */
+  table:not(.stack) { display: block; overflow-x: auto; }
+  table:not(.stack) th, table:not(.stack) td { white-space: nowrap; overflow-wrap: normal; }
+  /* A stacked table: each row a block, each cell under its label. */
+  table.stack, .stack tbody, .stack tr, .stack td { display: block; }
+  .stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .stack tr { padding: var(--cb-space-3) 0; border-bottom: 1px solid var(--cb-line); }
+  .stack tbody tr:last-child { border-bottom: 0; }
+  .stack td { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: var(--cb-space-2); padding: var(--cb-space-1) 0; border: 0; }
+  .stack td::before { content: attr(data-label); color: var(--cb-graphite); font: 400 var(--cb-size-12)/1.8 var(--font-head); }
+  .stack td > .pill { justify-self: start; }
+  .stack td.id { white-space: normal; overflow-wrap: anywhere; }
+  .stack td.lead { display: block; padding-bottom: var(--cb-space-2); }
+  .stack td.lead::before { content: none; }
+  .flush th:first-child, .flush td:first-child, .flush th:last-child, .flush td:last-child { padding-left: 0; padding-right: 0; }
+  main > section.flush { padding: var(--cb-space-1) var(--cb-space-4); }
+  .task-grid { grid-template-columns: minmax(0, 1fr); }
+  .task-aside { position: static; grid-row: 1; }
   .duo { grid-template-columns: minmax(0, 1fr); }
   .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--cb-space-3); }
   .figure { padding: var(--cb-space-3) var(--cb-space-4); }

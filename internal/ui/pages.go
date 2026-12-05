@@ -403,6 +403,21 @@ type stepRow struct {
 	Status   string
 	Attempts int
 	Summary  string
+	// Glyph names the cairn the trail draws for the step: done (grey) for a step that is
+	// over, current (Carbon) for the active one, planned (pale) for one still to come.
+	Glyph string
+}
+
+// stepGlyph is the cairn of a step's status (docs/WEB-UI-DESIGN.md, Wayfinding).
+func stepGlyph(s core.StepStatus) string {
+	switch s {
+	case core.StepActive:
+		return "current"
+	case core.StepPending:
+		return "planned"
+	default:
+		return "done"
+	}
 }
 
 // eventRow is one entry of a task's journal. A review entry carries its verdict and counts,
@@ -511,7 +526,7 @@ func taskPageOf(d, journal *core.TaskDetail) taskPage {
 		numbers[s.ID] = s.Number
 		p.Steps = append(p.Steps, stepRow{
 			Number: s.Number, Title: s.Title, Agent: s.Agent, Status: string(s.Status),
-			Attempts: s.Attempts, Summary: s.Summary,
+			Attempts: s.Attempts, Summary: s.Summary, Glyph: stepGlyph(s.Status),
 		})
 	}
 	for _, e := range journal.Events {
