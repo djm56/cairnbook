@@ -478,8 +478,10 @@ func TestDashboardFiguresLinkToTheirLists(t *testing.T) {
 	for _, want := range []string{
 		`href="/ui/tasks?status=active"`, `href="/ui/learnings"`,
 		`href="/ui/tasks?status=blocked"`, `href="/ui/directives"`,
-		"Proposed learnings: 1", "Running tasks: 1", "Expired directives: 0",
-		"Criteria met: 1 of 1 (100%)", "done 1 (100%)",
+		`<span class="figure-k">Proposed learnings</span><span class="figure-v">1</span>`,
+		`<span class="figure-k">Running tasks</span><span class="figure-v">1</span>`,
+		`<span class="figure-k">Expired directives</span><span class="figure-v">0</span>`,
+		"Criteria met: 1 of 1 (100%)", `<dt>Closed as done</dt><dd class="num">1 (100%)</dd>`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("dashboard lacks %q", want)

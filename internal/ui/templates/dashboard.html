@@ -1,52 +1,62 @@
 {{define "body"}}{{with .Page}}<h1>Dashboard</h1>
 
-<section aria-labelledby="waiting">
-<h2 id="waiting">Waiting</h2>
-<ul class="plain">
-<li><a href="{{.RunningHref}}">Running tasks: {{.RunningCount}}</a></li>
-<li><a href="{{.ProposedHref}}">Proposed learnings: {{.Proposed}}</a></li>
-<li><a href="{{.BlockedHref}}">Blocked tasks: {{.Blocked}}</a></li>
-<li><a href="{{.ExpiredHref}}">Expired directives: {{.Expired}}</a></li>
+<section class="band" aria-labelledby="waiting">
+<h2 id="waiting" class="visually-hidden">Waiting</h2>
+<ul class="figures">
+<li><a class="figure" href="{{.RunningHref}}"><span class="figure-k">Running tasks</span><span class="figure-v">{{.RunningCount}}</span></a></li>
+<li><a class="figure{{if .Proposed}} waiting{{end}}" href="{{.ProposedHref}}"><span class="figure-k">Proposed learnings</span><span class="figure-v">{{.Proposed}}</span>{{if .Proposed}}<span class="figure-d">waiting on you</span>{{end}}</a></li>
+<li><a class="figure{{if .Blocked}} alert{{end}}" href="{{.BlockedHref}}"><span class="figure-k">Blocked tasks</span><span class="figure-v">{{.Blocked}}</span></a></li>
+<li><a class="figure{{if .Expired}} alert{{end}}" href="{{.ExpiredHref}}"><span class="figure-k">Expired directives</span><span class="figure-v">{{.Expired}}</span></a></li>
 </ul>
 </section>
+
+<div class="duo">
+<section class="card" aria-labelledby="months">
+<h2 id="months">Six months</h2>
+<p class="muted">Tasks closed as done, by month.{{if .AnyRatified}} A cairn marks a month a directive was ratified.{{end}}</p>
+{{.Profile}}
+<ol class="profile-axis" aria-label="Tasks closed as done, by month">
+{{range .Monthly}}<li><span class="profile-v">{{.Done}}</span> <abbr title="{{.Month}}">{{.Short}}</abbr></li>
+{{end}}</ol>
+<h3 class="table-title">Every figure by month</h3>
+<div class="scroll"><table>
+<thead><tr><th>Month</th><th>Closed</th><th>Done</th><th>High-impact mistakes</th><th>Directives ratified</th></tr></thead>
+<tbody>
+{{range .Monthly}}<tr><td>{{.Month}}</td><td>{{.Closed}}</td><td>{{.Done}}{{with .DonePct}} ({{.}}){{end}}</td><td>{{.HighImpact}}</td><td>{{.Ratified}}</td></tr>
+{{end}}</tbody>
+</table></div>
+</section>
+
+<section class="card" aria-labelledby="quality">
+<h2 id="quality">The last 30 days</h2>
+{{with .CriteriaPct}}<p class="big-figure">{{.}}</p>{{end}}
+<p>Criteria met: {{.CriteriaMet}} of {{.CriteriaTotal}}{{with .CriteriaPct}} ({{.}}){{end}}</p>
+<dl class="facts">
+<dt>Closed</dt><dd class="num">{{.Closed}}</dd>
+<dt>Closed as done</dt><dd class="num">{{.Done}}{{with .DonePct}} ({{.}}){{end}}</dd>
+<dt>High-impact mistakes</dt><dd class="num">{{.HighImpact}}</dd>
+</dl>
+</section>
+</div>
 
 <section aria-labelledby="running">
 <h2 id="running">Running</h2>
 {{if .Running}}<table>
 <thead><tr><th>Task</th><th>Project</th><th>Title</th><th>Priority</th><th>Updated</th></tr></thead>
 <tbody>
-{{range .Running}}<tr><td>{{if .Href}}<a href="{{.Href}}">{{.ID}}</a>{{else}}{{.ID}}{{end}}</td><td>{{.Project}}</td><td>{{.Title}}</td><td>{{.Priority}}</td><td>{{.UpdatedAt}}</td></tr>
+{{range .Running}}<tr><td class="id">{{if .Href}}<a href="{{.Href}}">{{.ID}}</a>{{else}}{{.ID}}{{end}}</td><td class="id">{{.Project}}</td><td>{{.Title}}</td><td>{{.Priority}}</td><td class="id">{{.UpdatedAt}}</td></tr>
 {{end}}</tbody>
 </table>
 {{if gt .RunningCount (len .Running)}}<p class="muted">The first {{len .Running}} of {{.RunningCount}} running tasks. <a href="{{.RunningHref}}">All running tasks</a>.</p>{{end}}
 {{else}}<p class="muted">No task is running.</p>{{end}}
 </section>
 
-<section aria-labelledby="quality">
-<h2 id="quality">Quality, the last 30 days</h2>
-<ul class="plain">
-<li>Closed: {{.Closed}}{{if .Closed}}, done {{.Done}}{{with .DonePct}} ({{.}}){{end}}{{end}}</li>
-<li>Criteria met: {{.CriteriaMet}} of {{.CriteriaTotal}}{{with .CriteriaPct}} ({{.}}){{end}}</li>
-<li>High-impact mistakes: {{.HighImpact}}</li>
-</ul>
-</section>
-
-<section aria-labelledby="months">
-<h2 id="months">Six months</h2>
-<table>
-<thead><tr><th>Month</th><th>Closed</th><th>Done</th><th>High-impact mistakes</th><th>Directives ratified</th></tr></thead>
-<tbody>
-{{range .Monthly}}<tr><td>{{.Month}}</td><td>{{.Closed}}</td><td>{{.Done}}{{with .DonePct}} ({{.}}){{end}}</td><td>{{.HighImpact}}</td><td>{{.Ratified}}</td></tr>
-{{end}}</tbody>
-</table>
-</section>
-
 <section aria-labelledby="directives">
 <h2 id="directives">Directives</h2>
-<ul class="plain">
-<li>Active: {{.Active}}</li>
-{{with .OldestReview}}<li>Earliest review due: {{.}}</li>{{end}}
-{{with .OldestRatified}}<li>Earliest ratified: {{.}}</li>{{end}}
-</ul>
+<dl class="facts">
+<dt>Active</dt><dd class="num">{{.Active}}</dd>
+{{with .OldestReview}}<dt>Earliest review due</dt><dd class="num">{{.}}</dd>{{end}}
+{{with .OldestRatified}}<dt>Earliest ratified</dt><dd>{{.}}</dd>{{end}}
+</dl>
 </section>
 {{end}}{{end}}
