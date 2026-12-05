@@ -55,7 +55,10 @@ client, and a role. The adapter sets it; request types do not carry it.
   included. A client name and a session name of that kind are `invalid` too, on
   every call: the HTTP form cannot carry any of them unchanged, so each is refused,
   not trimmed. The message names the field. On the MCP surface the adapter
-  takes it from the `agent` argument of each write tool (DESIGN §4).
+  takes it from the `agent` argument of each call (DESIGN §4). A read that
+  leaves `agent` out runs as the session's agent, `CAIRNBOOK_AGENT` when the
+  process that serves MCP has it, and as no agent when it does not. A write never
+  falls back: it stores the `agent` it passes (#218).
 - **Role.** `agent`, `operator` or `viewer`. The MCP adapter always uses
   `agent`. The server derives the role from the API key's scope, never from the
   request: `viewer` reads and does not write (§1.2, `read_only`). Operator calls
@@ -145,7 +148,9 @@ task_start (queue)                  task_start
 The first call of a session.
 
 **In:** `agent` (optional): the caller's role, which names its agent-scoped
-directives (§9 item 49). Without it, no agent-scoped directive is listed.
+directives (§9 item 49). Without it, the caller's own agent is used (over
+MCP, the session's `CAIRNBOOK_AGENT`, §1.1), and with neither, no agent-scoped
+directive is listed.
 **Out:** `task` (null when no task is active), `criteria`, `steps`,
 `recent_events` (newest first, at most 5), `directives` (those that apply
 to the project and to the caller's role, ranked and capped at 12, as §5
@@ -365,7 +370,8 @@ Retired directives are neither listed nor counted.
 
 **In:** `goal` (required); `agent` (the caller's role: its agent-scoped
 directives are the ones listed, §9 item 49; with it empty the caller's own
-agent is used, and with neither, no agent-scoped directive is listed); `limit`
+agent is used, over MCP the session's `CAIRNBOOK_AGENT` (§1.1), and with
+neither, no agent-scoped directive is listed); `limit`
 per list (default 5).
 **Out:** `directives` (those that apply to the caller's project and role,
 ranked and capped as in `directive_list`, with the same `expired` and `omitted`
