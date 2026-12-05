@@ -234,6 +234,7 @@ adds its entry under Unreleased, unless it carries the `skip-changelog` label
 - `cairnbook init` refuses a folder that holds the old `.cairn.toml` and no `.cairnbook.toml`, and names the rename, so a new file cannot silently override the old settings (#244)
 - `cairnbook init` quotes both paths in the `git mv` and `mv` command it prints when it refuses a folder holding the old `.cairn.toml`, so a folder name with a space or a single quote gives a command that works (#247)
 - `cairnbook init` treats a `.cairn.toml` symlink, dangling ones included, as the old file and refuses, rather than writing `.cairnbook.toml` beside it (#247)
+- Client tests drive every call against a server that answers each error kind it decodes, and check that each comes back as `client.ServerError` with the server's message beneath it, so the CLI keeps capping server text if the error path changes; a no_route answer, whose message the client writes, is checked to stay unmarked. A second test fails when a new client call is not in the table (#192)
 
 ### Changed
 
