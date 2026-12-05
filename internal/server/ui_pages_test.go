@@ -417,14 +417,14 @@ func TestPagingAndInvalidCursor(t *testing.T) {
 	if next == nil {
 		t.Fatal("the first page has no next link")
 	}
-	if got := strings.Count(body, "<tr><td>"); got != 20 {
+	if got := strings.Count(body, `<tr class="task-row">`); got != 20 {
 		t.Errorf("first page rows = %d, want 20", got)
 	}
 	second, body2 := readPage(t, c, s.base+next[1], s.ops)
 	if second.StatusCode != http.StatusOK {
 		t.Fatalf("next page: status %d", second.StatusCode)
 	}
-	if got := strings.Count(body2, "<tr><td>"); got != 4 {
+	if got := strings.Count(body2, `<tr class="task-row">`); got != 4 {
 		t.Errorf("next page rows = %d, want the last 4", got)
 	}
 	if strings.Contains(body2, "Next page") {
@@ -457,13 +457,13 @@ func TestTasksStatusReadsEveryRepeat(t *testing.T) {
 	seedPages(t, st, plainText)
 	s := startPages(t, st)
 	_, body := readPage(t, noRedirect(), s.base+"/ui/tasks?status=open&status=active", s.ops)
-	if got := strings.Count(body, "<tr><td>"); got != 2 {
+	if got := strings.Count(body, `<tr class="task-row">`); got != 2 {
 		t.Errorf("status=open&status=active rows = %d, want 2 (the open task and the active one)", got)
 	}
 	if !strings.Contains(body, "A web task") {
 		t.Error("the open task is not listed for status=open&status=active")
 	}
-	if strings.Contains(body, "<td>done</td>") {
+	if strings.Contains(body, `<span class="pill pill-done">done</span>`) {
 		t.Error("a done task is listed for a filter that names no done status")
 	}
 }
