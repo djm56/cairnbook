@@ -135,3 +135,42 @@ func TestResultAtTheCeilingIsAnsweredAndOneMoreIsRefused(t *testing.T) {
 		t.Errorf("an answer of %d bytes: kind %q, want invalid (%s)", ceiling+1, got.Kind, over)
 	}
 }
+
+// TestBriefOverTheCeilingSaysItCannotBeNarrowed checks #191: a task_get of the brief section, the
+// narrowest there is, that is still over the ceiling is refused with a message that says no
+// argument reads less, says not to retry, and names the CLI command and the web UI, which can read
+// it. It does not tell the model to narrow by section, which would send it round the same call.
+func TestBriefOverTheCeilingSaysItCannotBeNarrowed(t *testing.T) {
+	cs := connect(t, longTask{goal: strings.Repeat("a", 80<<10)}, acme)
+	text, isErr := call(t, cs, "task_get", map[string]any{"id": "task-20261030-01", "section": "brief"})
+	got := errorOf(t, text, isErr)
+	if got.Kind != "invalid" {
+		t.Fatalf("an over-limit brief: kind %q, want invalid (%s)", got.Kind, text)
+	}
+	for _, want := range []string{
+		"do not retry",
+		"cairnbook task get task-20261030-01 --section brief",
+		"web UI",
+	} {
+		if !strings.Contains(got.Message, want) {
+			t.Errorf("the message %q does not say %q", got.Message, want)
+		}
+	}
+	if strings.Contains(got.Message, "narrow the read") {
+		t.Errorf("the message %q tells the model to narrow a read that cannot be narrowed", got.Message)
+	}
+	if len(text) > 4<<10 {
+		t.Errorf("the tool error is %d bytes; the refusal should be small", len(text))
+	}
+}
+
+// TestOtherSectionOverTheCeilingStillNamesTheArguments checks that only the brief gets the #191
+// clause: a section that is not the brief, here events, is still told how to narrow and page.
+func TestOtherSectionOverTheCeilingStillNamesTheArguments(t *testing.T) {
+	cs := connect(t, longTask{goal: strings.Repeat("a", 80<<10)}, acme)
+	text, isErr := call(t, cs, "task_get", map[string]any{"id": "task-20261030-01", "section": "events"})
+	got := errorOf(t, text, isErr)
+	if !strings.Contains(got.Message, "narrow the read") || strings.Contains(got.Message, "do not retry") {
+		t.Errorf("an over-limit events read: message %q, want the narrowing clause", got.Message)
+	}
+}
