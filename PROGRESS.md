@@ -33,7 +33,7 @@ Install and update a test server: [docs/QUICK-INSTALL.md](docs/QUICK-INSTALL.md)
 - Rename follow-up #248 (rename follow-up nits: init path display, dangling `.cairnbook.toml` symlink, symlink test skips) is open with no milestone, so it is not in the Later count.
 - M5 Plugin: merged to main (PR #229, 2026-11-21). The operator runs the exit check from `wiki/Install-Plugin.md` section 7a on a clean machine. Epic #20 stays open until it passes. #235 (install guide fixes) was closed by PR #238 (`m5-guide-post-merge`, merged 2026-11-27).
 
-- M5b Web UI: Carbon 3, opened 2026-12-04 (D39, D40). Epic #251; the plan issue #252 puts the milestone, the decisions and `docs/WEB-UI-DESIGN.md` into the docs. #252 merged on 2026-12-04; the build issues are #254 to #261. The foundation (#254), the sign-in page (#255), the dashboard (#256), the tasks pages (#257) and the learnings and directives pages (#258) are in review.
+- M5b Web UI: Carbon 3, opened 2026-12-04 (D39, D40). Epic #251; the plan issue #252 puts the milestone, the decisions and `docs/WEB-UI-DESIGN.md` into the docs. #252 merged on 2026-12-04; the build issues are #254 to #261. The foundation (#254), the sign-in page (#255), the dashboard (#256), the tasks pages (#257), the learnings and directives pages (#258) and the projects pages (#259) are in review.
 
 **Next**
 
@@ -82,9 +82,9 @@ Left before the exit check passes:
 ### M5b Web UI: Carbon 3 (opened)
 
 - **Goal:** The M3 web UI wears Carbon 3 (Trailhead): same pages, routes and rules, a new look. Runs beside M5 and closes before M7 (D39).
-- **Status:** Opened 2026-12-04. The plan (#252) merged on 2026-12-04. Build issues #254 foundation, #255 sign-in, #256 dashboard, #257 tasks, #258 learnings and directives, #259 projects, #260 search and `app.js`, #261 docs and the exit check. The pull requests for the foundation (#262), the sign-in page (#263), the dashboard (#264), the tasks pages (#265) and the learnings and directives pages are open, each branch cut from the one before.
+- **Status:** Opened 2026-12-04. The plan (#252) merged on 2026-12-04. Build issues #254 foundation, #255 sign-in, #256 dashboard, #257 tasks, #258 learnings and directives, #259 projects, #260 search and `app.js`, #261 docs and the exit check. The pull requests for the foundation (#262), the sign-in page (#263), the dashboard (#264), the tasks pages (#265), the learnings and directives pages (#266) and the projects pages are open, each branch cut from the one before.
 - **Exit check:** "The M3 exit-check test passes unchanged; the operator runs the M3 flow on the central server in the new UI, at desktop and phone width, once with JavaScript on and once with it off; a viewer key sees every page and gets 403 on every action; every page passes the header tests with the new CSP." (PLAN §3)
-- **Next action:** Merge #262, #263, #264, #265 and the learnings pages in that order. Then #259 projects and #260 search and `app.js`.
+- **Next action:** Merge #262, #263, #264, #265, #266 and the projects pages in that order. Then #260 search and `app.js`, and #261 docs and the exit check.
 
 ### M6 Import (planned)
 
