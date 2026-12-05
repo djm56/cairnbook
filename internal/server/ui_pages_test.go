@@ -299,6 +299,9 @@ func TestMissingProjectIs404AndCreatesNoRow(t *testing.T) {
 	}
 }
 
+// appScript is the one script tag a signed-in page carries (D40): app.js, from the server.
+const appScript = `<script src="/ui/static/app.js" defer></script>`
+
 // TestStoredTextIsEscapedOnEveryPage checks escaping: text with markup, a quote and a javascript:
 // URL, stored as a task brief, a learning, a directive and a project's display name, comes back as
 // text on every page that shows it. No raw "<script" reaches a page, and no href carries the
@@ -317,7 +320,7 @@ func TestStoredTextIsEscapedOnEveryPage(t *testing.T) {
 		for who, cookie := range map[string]*http.Cookie{"operator": s.ops, "viewer": s.viewers} {
 			_, body := readPage(t, c, s.base+path, cookie)
 			label := path + " as " + who
-			if strings.Contains(body, "<script") {
+			if strings.Contains(strings.ReplaceAll(body, appScript, ""), "<script") {
 				t.Errorf("%s: a raw <script reached the page", label)
 			}
 			if strings.Contains(body, `href="javascript:`) || strings.Contains(body, `src="javascript:`) {
@@ -381,7 +384,7 @@ func TestQueryValueReflectedInAnInvalidMessageIsEscaped(t *testing.T) {
 	if !strings.Contains(body, "unknown learning status") {
 		t.Fatalf("%s: the page does not carry core's invalid message:\n%s", path, body)
 	}
-	if strings.Contains(body, "<script") {
+	if strings.Contains(strings.ReplaceAll(body, appScript, ""), "<script") {
 		t.Errorf("%s: a raw <script reached the page through the invalid message", path)
 	}
 	if want := html.EscapeString(fmt.Sprintf("%q", markupText.title)); !strings.Contains(body, want) {
@@ -500,5 +503,42 @@ func TestDirectivePageShowsTheReviewDay(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("directives page lacks %q", want)
 		}
+	}
+}
+
+// TestSearchPageFindsAcrossProjects checks /ui/search (#260): a blank query shows the form
+// alone, a query finds the task for an operator and a viewer with the matched word marked, a
+// kind narrows the hits, and stored markup in a hit is shown escaped.
+func TestSearchPageFindsAcrossProjects(t *testing.T) {
+	st := openStore(t)
+	seedPages(t, st, plainText)
+	s := startPages(t, st)
+	c := noRedirect()
+	resp, body := readPage(t, c, s.base+"/ui/search", s.viewers)
+	if resp.StatusCode != http.StatusOK || !strings.Contains(body, `<form method="get" action="/ui/search"`) || strings.Contains(body, "Nothing matches") {
+		t.Errorf("a blank search: status %d, or it searched", resp.StatusCode)
+	}
+	checkActionForms(t, "/ui/search", "viewer", body)
+	for who, cookie := range map[string]*http.Cookie{"operator": s.ops, "viewer": s.viewers} {
+		resp, body := readPage(t, c, s.base+"/ui/search?q=reads", cookie)
+		if resp.StatusCode != http.StatusOK || !strings.Contains(body, "Ship the") || !strings.Contains(body, "<mark>") {
+			t.Errorf("%s: status %d, or the task is not found with its word marked", who, resp.StatusCode)
+		}
+		checkPageHeaders(t, "/ui/search as "+who, resp)
+	}
+	_, narrow := readPage(t, c, s.base+"/ui/search?q=reads&kind=directive", s.ops)
+	if strings.Contains(narrow, `href="/ui/p/acme-api/tasks/`) {
+		t.Error("a search for directives lists a task")
+	}
+
+	st2 := openStore(t)
+	seedPages(t, st2, markupText)
+	s2 := startPages(t, st2)
+	_, marked := readPage(t, c, s2.base+"/ui/search?q=alert", s2.ops)
+	if strings.Contains(strings.ReplaceAll(marked, appScript, ""), "<script") {
+		t.Error("a raw <script reached the search page")
+	}
+	if !strings.Contains(marked, "&lt;") {
+		t.Error("the stored markup is not shown escaped on the search page")
 	}
 }

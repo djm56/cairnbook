@@ -378,7 +378,8 @@ the goal first. Each lesson and mistake carries its `task_id` and `project`.
 **In:** `query` (required; plain text, never query syntax: quotes,
 operators and brackets are matched as words, and never cause an error);
 `kinds` (`task|event|learning|directive|note|lesson|mistake`; empty means
-all); `all_projects`; `limit` (default 10); `cursor`.
+all); `all_projects` (for the operator and viewer roles, no project is
+needed, see item 54); `limit` (default 10); `cursor`.
 **Out:** `hits` (`[{kind, id, project, task_id, title, snippet}]`, best
 match first), and `next`. Global directives are found from every project.
 A retired directive is not a hit: it is not listed by
@@ -825,3 +826,9 @@ only a core test checks it. An item with no check of its own is marked
     as the caller's agent. The browser supplies no name. The name is what
     `decided_by`, `ratified_by` and `reaffirmed_by` record (§8). *Bishop default,
     pending operator approval.*
+54. **Search across projects for the UI (2026-12-05, M5b #260).** For the
+    `operator` and `viewer` roles, `search` with `all_projects` set needs no
+    project and creates no row, as `learning_list` does under item 50, so the
+    web UI's search page (DESIGN §5.5, `/ui/search`) can read through it. An
+    agent's `search` is unchanged, and a search without `all_projects` still
+    needs a project. *Bishop default, pending operator approval.*

@@ -376,6 +376,54 @@ code { font-family: var(--font-mono); font-size: .9em; }
 .seg input[value="on"]:checked + span { background: var(--cb-carbon); color: var(--cb-surface); }
 .seg input:focus-visible + span { outline: 2px solid var(--cb-carbon); outline-offset: 2px; }
 
+/* ---- Search: one GET form, the hits in a flush card ---- */
+.search-form { display: grid; gap: var(--cb-space-4); margin: 0 0 var(--cb-space-6); padding: var(--cb-space-4) var(--cb-space-6); border-radius: var(--cb-radius-lg); background: var(--cb-surface); box-shadow: var(--cb-shadow-1); }
+.search-form label.search-q { margin: 0; }
+.search-form input[type="search"] { max-width: none; font-size: var(--cb-size-18); }
+.search-form button { justify-self: start; }
+.kinds { display: flex; flex-wrap: wrap; gap: var(--cb-space-2); margin: 0; padding: 0; border: 0; }
+.kinds legend { width: 100%; margin: 0 0 var(--cb-space-2); padding: 0; font-size: var(--cb-size-14); font-weight: 500; }
+.kind-box { display: inline-flex; align-items: center; margin: 0; padding: var(--cb-space-1) var(--cb-space-3); border-radius: var(--cb-radius-pill); border: 1px solid var(--cb-line); font-family: var(--font-mono); font-size: var(--cb-size-12); font-weight: 400; cursor: pointer; }
+.kind-box:has(input:checked) { border-color: var(--cb-carbon); background: var(--cb-carbon-wash); color: var(--cb-carbon-deep); }
+.hits { list-style: none; margin: 0; padding: 0; }
+.hit { padding: var(--cb-space-4) var(--cb-space-6); border-bottom: 1px solid var(--cb-line); }
+.hit:last-child { border-bottom: 0; }
+.hit .row-title { margin: var(--cb-space-2) 0 var(--cb-space-1); }
+.snippet { margin: 0; max-width: var(--cb-measure); color: var(--cb-ink-soft); font-size: var(--cb-size-14); overflow-wrap: anywhere; }
+mark { padding: 0 2px; border-radius: 3px; background: var(--cb-peach-wash); color: var(--cb-ink); }
+
+/* ---- Help: a <details> at the foot of each page; the script shows it as a drawer ---- */
+.help { margin: var(--cb-space-12) 0 0; padding: var(--cb-space-4) var(--cb-space-6); border-radius: var(--cb-radius-md); background: var(--cb-haze); }
+.help summary { cursor: pointer; font-weight: 500; }
+.help-body { max-width: var(--cb-measure); margin-top: var(--cb-space-3); }
+.help-body p { margin: 0 0 var(--cb-space-3); }
+.help-keys { display: flex; flex-wrap: wrap; gap: var(--cb-space-2) var(--cb-space-6); margin: 0; font-size: var(--cb-size-14); color: var(--cb-ink-soft); }
+.help:not([open]) .help-keys { display: none; }
+kbd { display: inline-block; min-width: 1.5em; padding: 1px 6px; border-radius: 6px; background: var(--cb-surface); box-shadow: inset 0 -1px 0 var(--cb-rule-strong), 0 0 0 1px var(--cb-line); font: 500 var(--cb-size-12)/1.5 var(--font-mono); text-align: center; color: var(--cb-ink); }
+.help.drawer { position: fixed; z-index: 20; top: 0; right: 0; bottom: 0; width: min(26rem, 100%); margin: 0; padding: var(--cb-space-8) var(--cb-space-6); overflow-y: auto; border-radius: var(--cb-radius-xl) 0 0 var(--cb-radius-xl); box-shadow: var(--cb-shadow-3); }
+
+/* ---- Product words: a dotted line, and a CSS tooltip on hover and focus ---- */
+.term { position: relative; text-decoration: underline dotted var(--cb-graphite); text-underline-offset: 3px; cursor: help; }
+.term:focus-visible { outline: 2px solid var(--cb-carbon); outline-offset: 2px; border-radius: 2px; }
+.tip {
+  position: absolute; z-index: 15; left: 0; top: calc(100% + 6px); width: max-content; max-width: min(18rem, 80vw);
+  padding: var(--cb-space-2) var(--cb-space-3); border-radius: var(--cb-radius); background: var(--cb-ink); color: var(--cb-surface);
+  font: 400 var(--cb-size-14)/1.45 var(--font-head); text-align: left; white-space: normal;
+  box-shadow: var(--cb-shadow-2); display: none;
+}
+/* Hidden by display, so a closed tooltip takes no room and never widens the page. */
+.term:hover .tip, .term:focus .tip { display: block; }
+.term.tip-hidden .tip { display: none; }
+.term.tip-left .tip { left: auto; right: 0; }
+
+/* ---- The palette of app.js ---- */
+.palette { width: min(36rem, calc(100% - 2rem)); margin: 12vh auto auto; padding: 0; border: 0; border-radius: var(--cb-radius-lg); background: var(--cb-surface); box-shadow: var(--cb-shadow-3); }
+.palette::backdrop { background: color-mix(in srgb, var(--cb-ink) 35%, transparent); }
+.palette form { padding: var(--cb-space-4); }
+.palette input[type="search"] { max-width: none; margin: 0; border: 0; font-size: var(--cb-size-18); }
+.palette input[type="search"]:focus-visible { outline: 0; }
+.palette-hint { margin: var(--cb-space-2) 0 0; padding-top: var(--cb-space-2); border-top: 1px solid var(--cb-line); font-size: var(--cb-size-12); color: var(--cb-graphite); }
+
 /* ---- Phone: the nav becomes a top bar ---- */
 @media (max-width: 52rem) {
   .shell { display: block; }
@@ -411,6 +459,7 @@ code { font-family: var(--font-mono); font-size: .9em; }
   .flush th:first-child, .flush td:first-child, .flush th:last-child, .flush td:last-child { padding-left: 0; padding-right: 0; }
   main > section.flush { padding: var(--cb-space-1) var(--cb-space-4); }
   .task-grid { grid-template-columns: minmax(0, 1fr); }
+  .search-form, .hit { padding-left: var(--cb-space-4); padding-right: var(--cb-space-4); }
   .dirs, .pair, .scope-cards { grid-template-columns: minmax(0, 1fr); }
   .task-aside { position: static; grid-row: 1; }
   .duo { grid-template-columns: minmax(0, 1fr); }
