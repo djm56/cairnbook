@@ -2,7 +2,7 @@
 <h1>Directives</h1>
 {{if .Operator}}<a class="button" href="/ui/directives/new">Ratify a directive</a>{{end}}
 </div>
-<p class="lede">The rules agents read before they start, at session start and from recall. Each has a scope and a review date.</p>
+<p class="lede">The rules agents read before they start, at session start and from {{template "term-recall"}}. Each has a {{template "term-scope"}} and a review date.</p>
 <section class="band" aria-label="Directive figures">
 <dl class="figures">
 <div class="figure"><dt class="figure-k">Active</dt><dd class="figure-v">{{.Active}}</dd></div>
@@ -47,3 +47,4 @@
 </div>
 {{with .Next}}<p><a class="button quiet" href="{{.}}">Next page</a></p>{{end}}
 {{end}}{{end}}
+{{define "help"}}<p>The rules agents read first. Each has a scope and a review date. After that date it shows as expired, and still applies, until you reaffirm or retire it.</p>{{end}}

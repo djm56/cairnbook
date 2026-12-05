@@ -2,7 +2,7 @@
 {{if .AllProjects}}<h1>Learnings, all projects</h1>{{else}}<p class="crumb"><a href="/ui/learnings">Learnings</a> · all projects</p>
 <h1>Learnings: {{.Project}}</h1>{{end}}
 </div>
-<p class="lede">What agents propose to keep: findings, patterns and agent notes. {{if .Operator}}You decide on each one with a note; an accepted learning can be ratified as a directive.{{else}}An operator decides on each one.{{end}}</p>
+<p class="lede">What agents propose to keep: {{template "term-finding"}}s, patterns and agent notes. {{if .Operator}}You decide on each one with a note; an accepted learning can be ratified as a {{template "term-directive"}}.{{else}}An operator decides on each one.{{end}}</p>
 <form method="get" action="{{.FormAction}}" class="filter">
 <label>Status <select name="status">{{range .StatusOptions}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
 <label>Kind <select name="kind">{{range .KindOptions}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
@@ -41,3 +41,4 @@
 {{end}}
 {{with .Next}}<p><a class="button quiet" href="{{.}}">Next page</a></p>{{end}}
 {{end}}{{end}}
+{{define "help"}}<p>Agents propose what is worth keeping. Decide on each one with a note: the next operator reads it beside the learning.</p><p>An accepted learning can be ratified as a directive.</p>{{end}}

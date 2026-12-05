@@ -33,7 +33,7 @@ Install and update a test server: [docs/QUICK-INSTALL.md](docs/QUICK-INSTALL.md)
 - Rename follow-up #248 (rename follow-up nits: init path display, dangling `.cairnbook.toml` symlink, symlink test skips) is open with no milestone, so it is not in the Later count.
 - M5 Plugin: merged to main (PR #229, 2026-11-21). The operator runs the exit check from `wiki/Install-Plugin.md` section 7a on a clean machine. Epic #20 stays open until it passes. #235 (install guide fixes) was closed by PR #238 (`m5-guide-post-merge`, merged 2026-11-27).
 
-- M5b Web UI: Carbon 3, opened 2026-12-04 (D39, D40). Epic #251; the plan issue #252 puts the milestone, the decisions and `docs/WEB-UI-DESIGN.md` into the docs. #252 merged on 2026-12-04; the build issues are #254 to #261. The foundation (#254), the sign-in page (#255), the dashboard (#256), the tasks pages (#257), the learnings and directives pages (#258) and the projects pages (#259) are in review.
+- M5b Web UI: Carbon 3, opened 2026-12-04 (D39, D40). Epic #251; the plan issue #252 puts the milestone, the decisions and `docs/WEB-UI-DESIGN.md` into the docs. #252 merged on 2026-12-04; the build issues are #254 to #261. The foundation (#254), the sign-in page (#255), the dashboard (#256), the tasks pages (#257), the learnings and directives pages (#258), the projects pages (#259), search with `app.js` (#260) and the exit-check guide (#261) are in review. The operator's run, `docs/M5B-UI-CHECK.md`, is the exit check.
 
 **Next**
 
@@ -47,7 +47,7 @@ Install and update a test server: [docs/QUICK-INSTALL.md](docs/QUICK-INSTALL.md)
   - D27: an operator write to an unknown project is refused.
   - D28: the shipped unit stays without `--behind-proxy`.
   - D29: restore refuses a stray `-wal` or `-shm` instead of moving it aside. The code already does this (`internal/server/restore.go:128-133`), so the approval records shipped behaviour.
-- Bishop defaults in docs/CONTRACT.md §9, items 13 onward except item 39 (adopted as D32), are not approved. CONTRACT.md:5-8 says so.
+- Bishop defaults in docs/CONTRACT.md §9, items 13 onward except item 39 (adopted as D32) and item 54 (approved 2026-12-05), are not approved. CONTRACT.md:5-8 says so.
 - #91: choose the pilot project and two developers.
 - #92: choose a second operator.
 
@@ -82,9 +82,9 @@ Left before the exit check passes:
 ### M5b Web UI: Carbon 3 (opened)
 
 - **Goal:** The M3 web UI wears Carbon 3 (Trailhead): same pages, routes and rules, a new look. Runs beside M5 and closes before M7 (D39).
-- **Status:** Opened 2026-12-04. The plan (#252) merged on 2026-12-04. Build issues #254 foundation, #255 sign-in, #256 dashboard, #257 tasks, #258 learnings and directives, #259 projects, #260 search and `app.js`, #261 docs and the exit check. The pull requests for the foundation (#262), the sign-in page (#263), the dashboard (#264), the tasks pages (#265), the learnings and directives pages (#266) and the projects pages are open, each branch cut from the one before.
+- **Status:** Opened 2026-12-04. The plan (#252) merged on 2026-12-04. Build issues #254 foundation, #255 sign-in, #256 dashboard, #257 tasks, #258 learnings and directives, #259 projects, #260 search and `app.js`, #261 docs and the exit check. The pull requests for the foundation (#262), the sign-in page (#263), the dashboard (#264), the tasks pages (#265), the learnings and directives pages (#266), the projects pages (#267), search with `app.js` (#268) and the exit-check guide are open, each branch cut from the one before.
 - **Exit check:** "The M3 exit-check test passes unchanged; the operator runs the M3 flow on the central server in the new UI, at desktop and phone width, once with JavaScript on and once with it off; a viewer key sees every page and gets 403 on every action; every page passes the header tests with the new CSP." (PLAN §3)
-- **Next action:** Merge #262, #263, #264, #265, #266 and the projects pages in that order. Then #260 search and `app.js`, and #261 docs and the exit check.
+- **Next action:** CONTRACT §9 item 54 (search across projects for the UI) was approved by the operator on 2026-12-05, and #262 is merged. The operator merges #263 to #268 in that order (the exit-check guide, #269, is already in #268's branch), then runs `docs/M5B-UI-CHECK.md` on the central server and pastes the results back.
 
 ### M6 Import (planned)
 

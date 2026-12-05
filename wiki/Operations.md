@@ -63,6 +63,13 @@ The decisions are made in the UI, not in the CLI or through MCP:
 | Reaffirm a directive's review date | `/ui/directives`, on the directive |
 | Change a project's close policy or parallel-task setting | `/ui/projects/<project>/settings` |
 
+Finding things and getting help:
+
+- **Search** in the nav, `/ui/search`, finds words in every task, event, learning, directive, note, lesson and mistake across projects. Tick kinds to narrow it.
+- **Every page ends with a help panel.** A word with a dotted line shows a short definition when you point at it or move to it with Tab.
+- **Keys:** Ctrl K (⌘ K on a Mac) opens a search box from any page; `?` opens the page's help at the side, and Esc closes it. They come from the UI's one script, `/ui/static/app.js`. With JavaScript off, every page and form still works: use Search in the nav and the help panel at the foot of the page.
+- **On a phone** the nav becomes a top bar, and the long tables become rows with their labels.
+
 ## Backup
 
 `cairnbook backup` makes a consistent copy of the database while the server runs. Each copy is new, at mode 0600, and never overwrites a file.

@@ -1,5 +1,5 @@
 {{define "body"}}{{with .Page}}<div class="page-head"><h1>Projects</h1></div>
-<p class="lede">A project is created by its first agent call, under the name in its <code>.cairnbook.toml</code>.</p>
+<p class="lede">A project is created by its first agent call, under the name in its <code>.cairnbook.toml</code>. Each card counts the switches of its {{template "term-policy"}} that are on.</p>
 {{if .Projects}}<ul class="project-grid">
 {{range .Projects}}<li class="card project-card">
 <h2 class="project-name">{{if .Href}}<a href="{{.Href}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</h2>
@@ -15,3 +15,4 @@
 {{with .Next}}<p><a class="button quiet" href="{{.}}">Next page</a></p>{{end}}
 {{else}}<section class="notice"><p>No project is recorded yet.</p></section>{{end}}
 {{end}}{{end}}
+{{define "help"}}<p>A project is made by its first agent call. Each card shows when it was last seen and how many close checks are on.</p>{{end}}
