@@ -277,12 +277,18 @@ func TestRestoreRefusesANewerSchemaBackup(t *testing.T) {
 
 	target := filepath.Join(dir, "cairnbook.db")
 	seedDB(t, target, "beta")
+	before := listDir(t, dir)
 	opts, _ := restoreRun(target, future, target+"\n", true)
 	err = Restore(context.Background(), opts)
 	if err == nil || !strings.Contains(err.Error(), "newer than this build") {
 		t.Fatalf("Restore of a newer-schema backup: err = %v, want the newer-than-this-build refusal", err)
 	}
 	assertUntouched(t, target, "beta")
+	// 14-W1 (#140): the staged copy was opened in WAL mode, and a version refusal removes it with
+	// its -wal and -shm, after it is closed, so nothing of it is left beside the database.
+	if after := listDir(t, dir); !slices.Equal(after, before) {
+		t.Errorf("the directory after the refusal = %v, want exactly %v: a staged file was left behind", after, before)
+	}
 }
 
 // TestRestoreRefusesABackupThatIsTheDatabase checks that a restore cannot be run from the database

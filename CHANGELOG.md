@@ -233,6 +233,7 @@ adds its entry under Unreleased, unless it carries the `skip-changelog` label
 - `cairnbook init` refuses a folder that holds the old `.cairn.toml` and no `.cairnbook.toml`, and names the rename, so a new file cannot silently override the old settings (#244)
 - `cairnbook init` quotes both paths in the `git mv` and `mv` command it prints when it refuses a folder holding the old `.cairn.toml`, so a folder name with a space or a single quote gives a command that works (#247)
 - `cairnbook init` treats a `.cairn.toml` symlink, dangling ones included, as the old file and refuses, rather than writing `.cairnbook.toml` beside it (#247)
+- Restore tests pin the last two findings of #140: a backup refused for a newer schema leaves no staged copy, `-wal` or `-shm` beside the database (14-W1), and after a finished restore the start-fresh step in serve's refusal names every pre-restore file, and once they are moved out serve may create a new database (14b-W3). The other two, a stray `-wal` or `-shm` at an absent path (14-W3) and the lock probe of a file that is not SQLite (14b-W1), were fixed and tested earlier (#140)
 
 ### Changed
 
