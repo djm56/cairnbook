@@ -1,6 +1,6 @@
 # Cairnbook — Web UI design
 
-**Status as of 2026-12-04: the rules for milestone M5b (D39, D40). Built so far: the foundation (#254), with the tokens, fonts, the shell with the blaze and the base styles every page wears; and the sign-in page (#255). Each other page's own layout follows in #256 to #260.**
+**Status as of 2026-12-05: the rules for milestone M5b (D39, D40). Built so far: the foundation (#254), with the tokens, fonts, the shell with the blaze and the base styles every page wears; the sign-in page (#255); the dashboard with the first elevation profile (#256); the tasks list and task page with the step trail (#257); the learnings, directives and ratify pages (#258); the projects pages with their on/off switches (#259); and search, the help panels, the product-word tooltips and `app.js` (#260). The exit check is the operator's run in [M5B-UI-CHECK.md](M5B-UI-CHECK.md) (#261).**
 
 These rules say how the web UI looks and behaves from M5b. They are Carbon 3 (Trailhead), from the Cairnbook Carbon design system, applied to a working tool. Every M5b pull request is reviewed against them. [DESIGN.md §5.5](DESIGN.md#55-the-web-ui) remains the contract for routes, sessions, headers and messages; nothing here changes a route, a rule or a message.
 
@@ -53,7 +53,7 @@ Nothing is loaded from another host.
   - one measure per chart;
   - a smooth line, with cairns at points that matter;
   - mono labels;
-  - drawn on the server as SVG.
+  - drawn on the server as SVG, by `elevation` in `internal/ui/chart.go`.
   
   No bar charts, no donuts, no two measures on one axis. Every chart also states its figures as text.
 
@@ -92,7 +92,7 @@ The script never fetches, never writes storage, and never sends a request a form
 ## Layout
 
 - **Desktop:** a nav column, then content in one width system.
-- **Phone:** the nav becomes a top bar, and tables become stacked rows with their labels. No sideways scroll at 320px.
+- **Phone:** the nav becomes a top bar, and tables become stacked rows with their labels (`table.stack`, a `data-label` on each cell). No sideways scroll at 320px.
 - **One primary action per screen.** The viewer sees the same layout with no action forms (D24).
 
 ## Not in this design
