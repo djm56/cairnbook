@@ -49,7 +49,7 @@ The five operator decisions, `learning_decide`, `directive_ratify`, `directive_r
 ## Results and errors
 
 - **A success** is one text block of compact JSON. Each section below says what it holds.
-- **A failure** is a tool error, not a protocol error, so the model reads it. The text is `{"error":{"kind":"...","message":"...","missing":[...]}}`. `missing` appears only when a close is refused. The kinds you will see are `invalid`, `not_found`, `refused`, `no_route` and `internal`.
+- **A failure** is a tool error, not a protocol error, so the model reads it. The text is the HTTP API's error body, for example `{"error":{"kind":"not_found","message":"task task-20261106-09 not found"}}`. `missing` appears only when a close is refused. The kinds you will see are `invalid`, `not_found`, `refused`, `no_route`, `unauthenticated` (the key was refused), `read_only` (a viewer key) and `internal`.
 - **Authentication and viewer refusals** reach the agent as kind `internal`, as they reach the CLI with exit 1. [Troubleshooting](Troubleshooting) gives the fix for each. Issue #195 asks for typed errors.
 - **Unknown fields are refused.** An argument the tool does not name is `invalid`, and so is a second JSON value after the arguments.
 - **A panic** inside a tool is answered as `internal`, with its cause in the message. The session continues.

@@ -65,16 +65,18 @@ The verbs that take `--json` exit with the code of the error kind of a failed ca
 | Exit | Kind | Meaning |
 |---|---|---|
 | 0 | none | Success |
-| 1 | none, or `internal` | A failure with no kind: an internal failure of the server, or one raised on this machine. A missing, malformed, unknown or revoked key (401) also exits 1, and so does a viewer's write (403 `read_only`). Both reach the CLI as plain errors (issue #195) |
+| 1 | none, or `internal` | A failure with no kind: an internal failure of the server, or one raised on this machine |
 | 2 | none | A usage error, refused before any call. The message is on stderr |
 | 3 | `invalid` | The request is malformed, a value is unknown, or there is no project. A missing agent name on the CLI is exit 2, not this |
 | 4 | `not_found` | The task, step, learning or directive is not in the caller's project |
 | 5 | `refused` | A rule forbids the call now: a status move, the close policy, a second active task, or a change to a closed task |
 | 6 | `operator_only` | An operator call without the operator role |
-| 7 | `no_route` | The path is not a call. The server URL is probably wrong |
+| 7 | `no_route` | The path is not a call. The server URL is probably wrong. A 404 from something that is not a Cairnbook server, such as a proxy's page, is this too |
 | 8 | `unsupported_media_type` | The request body is not `application/json` |
+| 9 | `unauthenticated` | The API key is missing, malformed, unknown or revoked (401) |
+| 10 | `read_only` | A write made with a viewer key (403) |
 
-The codes 3 to 8 apply to the verbs `task`, `step`, `event`, `learning`, `directive`, `recall`, `search` and `prime`. The other verbs exit 1 on a failure and 2 on a usage error. `doctor` exits 0 when no line fails and 1 when one does. `serve` exits 0 when a signal stops it, and 1 when it cannot start or stop.
+The codes 3 to 10 apply to the verbs `task`, `step`, `event`, `learning`, `directive`, `recall`, `search` and `prime`. The other verbs exit 1 on a failure and 2 on a usage error. `doctor` exits 0 when no line fails and 1 when one does. `serve` exits 0 when a signal stops it, and 1 when it cannot start or stop.
 
 Example, from a shell, with a task whose close policy is not yet met:
 
@@ -90,7 +92,7 @@ A close is a write, so it needs the caller's name: `--agent main` here, or `CAIR
 ### `--json`
 
 - With `--json`, a successful call prints the result as one line of JSON on stdout. It is the object the MCP tool returns, so the shape is the one in [MCP-Tools](MCP-Tools).
-- With `--json`, a failed call prints `{"error":{"kind":"...","message":"...","missing":[...]}}` on stdout, and nothing on stderr. `missing` appears only for a refused close.
+- With `--json`, a failed call prints the HTTP API's error body as one line on stdout, and nothing on stderr: for example `{"error":{"kind":"not_found","message":"task task-20261106-09 not found"}}`. `missing` appears only for a refused close.
 - A usage error (exit 2) prints its message on stderr, with no JSON, even when `--json` is given. Issue #197 asks for this to be stated in the help.
 - Without `--json`, the output is a short text form, not JSON.
 
