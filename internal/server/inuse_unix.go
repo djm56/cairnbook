@@ -2,8 +2,9 @@
 
 package server
 
-// The probe is built for Linux, macOS, FreeBSD and OpenBSD. Its tests run on Linux (CI) and macOS;
-// FreeBSD and OpenBSD are built and vetted, not run. Each has F_GETLK with the struct flock this
+// The probe is built for Linux, macOS, FreeBSD and OpenBSD. CI runs its tests on Linux only. CI
+// builds and vets it for macOS, FreeBSD and OpenBSD (make cross) without running it; the macOS tests
+// are run by a developer on a Mac, not by CI. Each has F_GETLK with the struct flock this
 // file fills in, and runs SQLite's unix VFS with the lock offsets below. Other unix systems take
 // the stub in inuse_other.go, which reports that the lock cannot be checked, until the probe is
 // added for them.
