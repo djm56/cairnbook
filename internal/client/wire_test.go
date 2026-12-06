@@ -1,6 +1,7 @@
 package client_test
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -37,8 +38,9 @@ func TestUnknownRouteIsNoRoute(t *testing.T) {
 
 // TestNonCairnbookNotFoundNamesTheBaseURL checks #121: a 404 whose body is not a cairnbook answer, such
 // as a reverse proxy's page, names the base URL the client was given and says the body was not a
-// cairnbook answer, as the no_route message does. The base URL is named for that 404 only: a 500
-// with the same kind of body keeps the plain message (see the next test).
+// cairnbook answer, as the no_route message does, and it has the kind no_route, so the CLI exits 7 and
+// not 1 (#195). It is the client's text, so it is not a ServerError. The base URL is named for that 404
+// only: a 500 with the same kind of body keeps the plain message (see the next test).
 func TestNonCairnbookNotFoundNamesTheBaseURL(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
@@ -58,8 +60,12 @@ func TestNonCairnbookNotFoundNamesTheBaseURL(t *testing.T) {
 	if !strings.Contains(err.Error(), "not a cairnbook answer") || !strings.Contains(err.Error(), base) {
 		t.Errorf("error %q does not say the body was not a cairnbook answer, or does not name the base URL %s", err, base)
 	}
-	if core.KindOf(err) != "" {
-		t.Errorf("a non-cairnbook 404 read as kind %q, want none", core.KindOf(err))
+	if core.KindOf(err) != api.KindNoRoute {
+		t.Errorf("a non-cairnbook 404 read as kind %q, want no_route", core.KindOf(err))
+	}
+	var se *client.ServerError
+	if errors.As(err, &se) {
+		t.Errorf("a non-cairnbook 404, whose message the client writes, is marked as server text: %v", err)
 	}
 }
 
@@ -147,5 +153,25 @@ func TestUnknownWireKindIsAPlainError(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "HTTP 422") || !strings.Contains(err.Error(), api.RouteTaskCurrent) {
 		t.Errorf("error %q does not name the route and the status", err)
+	}
+}
+
+// TestViewerWriteKeepsTheKindReadOnly checks #195: a 403 read_only answer reaches the caller with its kind,
+// as a ServerError carrying the server's message, so the CLI exits 10 and not 1.
+func TestViewerWriteKeepsTheKindReadOnly(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"error":{"kind":"read_only","message":"a viewer key does not write"}}`))
+	}))
+	t.Cleanup(srv.Close)
+	c, err := client.New(srv.URL, srv.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = c.TaskStart(agentCtx(), core.TaskStartRequest{Title: "t", Goal: "g"})
+	var se *client.ServerError
+	if !errors.As(err, &se) || core.KindOf(err) != api.KindReadOnly || se.Err.Message != "a viewer key does not write" {
+		t.Errorf("a 403 read_only arrived as %T %v (kind %q), want a ServerError of kind read_only with the server's message", err, err, core.KindOf(err))
 	}
 }

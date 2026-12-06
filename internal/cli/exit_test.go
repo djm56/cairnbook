@@ -14,7 +14,7 @@ import (
 )
 
 // TestExitCodesOfTheTable checks the codes the table names: success, failure and usage are 0, 1 and 2, and
-// each kind of the table has its own code from 3 to 8, in the order CONTRACT §1.2 lists them.
+// each kind of the table has its own code from 3 to 10, in the order CONTRACT §1.2 lists them.
 func TestExitCodesOfTheTable(t *testing.T) {
 	if ExitOK != 0 || ExitFailure != 1 || ExitUsage != 2 {
 		t.Errorf("ExitOK, ExitFailure, ExitUsage = %d, %d, %d; want 0, 1, 2", ExitOK, ExitFailure, ExitUsage)
@@ -29,6 +29,8 @@ func TestExitCodesOfTheTable(t *testing.T) {
 		{core.KindOperatorOnly, 6},
 		{api.KindNoRoute, 7},
 		{api.KindUnsupportedMediaType, 8},
+		{api.KindUnauthenticated, 9},
+		{api.KindReadOnly, 10},
 	}
 	for _, w := range want {
 		if got := ExitCodeFor(w.kind); got != w.code {
@@ -38,9 +40,9 @@ func TestExitCodesOfTheTable(t *testing.T) {
 }
 
 // TestExitCodeForAnyOtherKindIsOne checks that a failure with no kind of the table exits 1: an internal
-// failure, a kind the client answers as a plain error (unauthenticated, read_only), and no kind at all.
+// failure and no kind at all.
 func TestExitCodeForAnyOtherKindIsOne(t *testing.T) {
-	for _, kind := range []core.Kind{api.KindInternal, api.KindUnauthenticated, api.KindReadOnly, ""} {
+	for _, kind := range []core.Kind{api.KindInternal, ""} {
 		if got := ExitCodeFor(kind); got != ExitFailure {
 			t.Errorf("ExitCodeFor(%q) = %d, want %d", kind, got, ExitFailure)
 		}
@@ -61,6 +63,8 @@ func TestFailJSONFormIsTheAPIErrorBody(t *testing.T) {
 		{core.OperatorOnly("this call is for the operator"), core.KindOperatorOnly, 6},
 		{&core.Error{Kind: api.KindNoRoute, Message: "no call here"}, api.KindNoRoute, 7},
 		{&core.Error{Kind: api.KindUnsupportedMediaType, Message: "not json"}, api.KindUnsupportedMediaType, 8},
+		{&core.Error{Kind: api.KindUnauthenticated, Message: "the server refused the API key"}, api.KindUnauthenticated, 9},
+		{&core.Error{Kind: api.KindReadOnly, Message: "a viewer key does not write"}, api.KindReadOnly, 10},
 	}
 	for _, c := range cases {
 		var out, errOut bytes.Buffer

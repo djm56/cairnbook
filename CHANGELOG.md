@@ -234,6 +234,7 @@ adds its entry under Unreleased, unless it carries the `skip-changelog` label
 - `cairnbook init` refuses a folder that holds the old `.cairn.toml` and no `.cairnbook.toml`, and names the rename, so a new file cannot silently override the old settings (#244)
 - `cairnbook init` quotes both paths in the `git mv` and `mv` command it prints when it refuses a folder holding the old `.cairn.toml`, so a folder name with a space or a single quote gives a command that works (#247)
 - `cairnbook init` treats a `.cairn.toml` symlink, dangling ones included, as the old file and refuses, rather than writing `.cairnbook.toml` beside it (#247)
+- A refused API key (401), a viewer's write (403 `read_only`) and a 404 from something that is not a Cairnbook server reached the CLI and the MCP tools as kind `internal` and exit 1, so a bad key looked like a server fault. They now keep the kinds `unauthenticated`, `read_only` and `no_route`, and the CLI exits 9, 10 and 7. `cairnbook --help`, DESIGN §5.2.2 and §5.4 and the wiki show the error body with a real example instead of placeholders (#195)
 
 ### Changed
 
