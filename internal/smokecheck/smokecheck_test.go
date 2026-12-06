@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // scriptPath is the script under test, relative to this package.
@@ -27,16 +28,34 @@ const scriptPath = "../../scripts/smoke-check.sh"
 const testKey = "cairnbook_test_key_0123456789"
 
 // stubBinary stands in for cairnbook. It prints a version, lists doctor in help, runs doctor with
-// exit 0, and answers cairnbook mcp with the initialize and tools/list replies.
+// exit 0, and answers cairnbook mcp's initialize and tools/list requests each as it arrives, as
+// the real server does. Like the MCP SDK, it ends the session when stdin closes, and a reply not yet
+// sent is lost. STUB_MCP_DELAY, when set, is how many seconds
+// it waits before the tools/list reply; "never" means it never sends that reply.
 const stubBinary = `#!/usr/bin/env bash
 case "$1" in
   version) echo "cairnbook test" ;;
   help) printf 'Commands:\n  doctor     Check the project file\n' ;;
   doctor) echo "binary   ok    cairnbook test"; exit 0 ;;
   mcp)
-    cat > /dev/null
-    echo '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","serverInfo":{"name":"cairnbook","version":"test"}}}'
-    echo '{"jsonrpc":"2.0","id":2,"result":{"tools":[]}}'
+    while IFS= read -r line; do
+      case "$line" in
+        *'"method":"initialize"'*)
+          echo '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","serverInfo":{"name":"cairnbook","version":"test"}}}'
+          ;;
+        *'"method":"tools/list"'*)
+          case "${STUB_MCP_DELAY:-0}" in
+            never) ;;
+            *)
+              { sleep "${STUB_MCP_DELAY:-0}"; echo '{"jsonrpc":"2.0","id":2,"result":{"tools":[]}}'; } &
+              reply=$!
+              ;;
+          esac
+          ;;
+      esac
+    done
+    # stdin closed: the session ends, and a reply still in flight is lost.
+    if [ -n "${reply:-}" ]; then kill "$reply" 2>/dev/null; fi
     ;;
   *) echo "unexpected: $*" >&2; exit 2 ;;
 esac
@@ -421,5 +440,37 @@ func TestSmokeCheckDoctorFailOutsideAProjectIsFail(t *testing.T) {
 	}
 	if !strings.Contains(out, "no .cairnbook.toml found above the working directory") {
 		t.Errorf("the doctor FAIL does not name the failing project line\n%s", out)
+	}
+}
+
+// TestSmokeCheckWaitsForALateMCPReply is the slow-host case: the tools/list reply comes two
+// seconds after the request, later than the fixed one-second wait the check once had. The check
+// reads until both replies arrive, so it passes.
+func TestSmokeCheckWaitsForALateMCPReply(t *testing.T) {
+	bin, _, srv := setup(t)
+	out, code := runScript(t, []string{"CAIRNBOOK_API_KEY=" + testKey, "STUB_MCP_DELAY=2"}, "--bin", bin, "--server", srv.URL)
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0\n%s", code, out)
+	}
+	if !hasStatus(out, "PASS", "mcp") {
+		t.Errorf("no PASS line for mcp with a late reply\n%s", out)
+	}
+}
+
+// TestSmokeCheckMCPGivesUpAfterItsWait is the no-reply case: cairnbook mcp answers initialize but
+// never tools/list. The check stops waiting after its five seconds, closes stdin, and reports FAIL
+// naming the wait, rather than hanging.
+func TestSmokeCheckMCPGivesUpAfterItsWait(t *testing.T) {
+	bin, _, srv := setup(t)
+	start := time.Now()
+	out, code := runScript(t, []string{"CAIRNBOOK_API_KEY=" + testKey, "STUB_MCP_DELAY=never"}, "--bin", bin, "--server", srv.URL)
+	if elapsed := time.Since(start); elapsed > 20*time.Second {
+		t.Errorf("the run took %s; the mcp check should give up after about 5s", elapsed)
+	}
+	if code != 1 {
+		t.Errorf("exit = %d, want 1\n%s", code, out)
+	}
+	if !hasStatus(out, "FAIL", "mcp") || !strings.Contains(out, "within 5s") {
+		t.Errorf("no FAIL line for mcp naming the wait\n%s", out)
 	}
 }

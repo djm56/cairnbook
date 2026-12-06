@@ -6,7 +6,8 @@
 # an unauthenticated call to the agent API is refused; an authenticated call is accepted;
 # and cairnbook mcp starts and answers initialize and tools/list.
 #
-# What it changes: no task or project data. It writes no file and creates no project. An
+# What it changes: no task or project data. It creates no project, and writes no file but a named
+# pipe in a temporary directory for the mcp check, removed when that check ends. An
 # authenticated call that the server accepts sets last_used_at on that key, at most once a
 # minute per key. That is the one write this script can cause.
 #
@@ -121,6 +122,8 @@ if [ -n "$SERVER" ]; then
 fi
 
 KEY="${CAIRNBOOK_API_KEY:-}"
+# MCP_WAIT is how long, in seconds, the mcp check waits for both replies; the curl checks wait 5.
+MCP_WAIT=5
 PASSED=0
 FAILED=0
 SKIPPED=0
@@ -253,13 +256,46 @@ else
     init='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"smoke-check","version":"1"}}}'
     inited='{"jsonrpc":"2.0","method":"notifications/initialized"}'
     list='{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
-    # The input is held open for a second after the requests. The MCP SDK ends the session when
-    # stdin closes, and a reply still in flight is then lost, so a bare pipe gets no answer.
-    mcp_out="$({ printf '%s\n' "$init" "$inited" "$list"; sleep 1; } | "$BIN_PATH" mcp 2>&1 || true)"
+    # The input is held open until both replies arrive, or for at most MCP_WAIT seconds. The MCP
+    # SDK ends the session when stdin closes, and a reply still in flight is then lost, so a bare
+    # pipe gets no answer, and a fixed wait fails a sound install on a slow host. The requests go
+    # through a named pipe in a temporary directory, removed when the check ends; bash 3.2 has no
+    # coproc.
+    mcp_dir="$(mktemp -d "${TMPDIR:-/tmp}/smoke-check.XXXXXX")"
+    trap 'rm -rf "$mcp_dir"' EXIT
+    mkfifo "$mcp_dir/in"
+    "$BIN_PATH" mcp < "$mcp_dir/in" > "$mcp_dir/out" 2>&1 &
+    mcp_pid=$!
+    exec 3> "$mcp_dir/in"
+    # In a subshell, so a binary that exits early costs a SIGPIPE there, not the script.
+    ( printf '%s\n' "$init" "$inited" "$list" >&3 ) 2>/dev/null || true
+    mcp_ticks=0
+    while [ "$mcp_ticks" -lt $((MCP_WAIT * 10)) ]; do
+      if grep -q '"serverInfo"' "$mcp_dir/out" && grep -q '"tools"' "$mcp_dir/out"; then
+        break
+      fi
+      if ! kill -0 "$mcp_pid" 2>/dev/null; then
+        break
+      fi
+      sleep 0.1
+      mcp_ticks=$((mcp_ticks + 1))
+    done
+    exec 3>&-
+    # Closing stdin ends the session. A binary that ignores it is stopped after a second.
+    mcp_ticks=0
+    while kill -0 "$mcp_pid" 2>/dev/null && [ "$mcp_ticks" -lt 10 ]; do
+      sleep 0.1
+      mcp_ticks=$((mcp_ticks + 1))
+    done
+    kill "$mcp_pid" 2>/dev/null || true
+    wait "$mcp_pid" 2>/dev/null || true
+    mcp_out="$(cat "$mcp_dir/out")"
+    rm -rf "$mcp_dir"
+    trap - EXIT
     if grep -q '"serverInfo"' <<< "$mcp_out" && grep -q '"name":"cairnbook"' <<< "$mcp_out" && grep -q '"tools"' <<< "$mcp_out"; then
       report PASS mcp "cairnbook mcp answered initialize and tools/list"
     else
-      report FAIL mcp "cairnbook mcp did not answer initialize and tools/list: ${mcp_out%%$'\n'*}"
+      report FAIL mcp "cairnbook mcp did not answer initialize and tools/list within ${MCP_WAIT}s: ${mcp_out%%$'\n'*}"
     fi
   fi
 fi

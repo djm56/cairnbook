@@ -234,6 +234,7 @@ adds its entry under Unreleased, unless it carries the `skip-changelog` label
 - `cairnbook init` refuses a folder that holds the old `.cairn.toml` and no `.cairnbook.toml`, and names the rename, so a new file cannot silently override the old settings (#244)
 - `cairnbook init` quotes both paths in the `git mv` and `mv` command it prints when it refuses a folder holding the old `.cairn.toml`, so a folder name with a space or a single quote gives a command that works (#247)
 - `cairnbook init` treats a `.cairn.toml` symlink, dangling ones included, as the old file and refuses, rather than writing `.cairnbook.toml` beside it (#247)
+- `scripts/smoke-check.sh`: the `mcp` check no longer holds stdin open for a fixed second. It reads until both the `initialize` and `tools/list` replies arrive, for at most five seconds, as the curl checks do, so a slow host no longer fails a sound install. The test stub now answers each request as it arrives and drops an unsent reply when stdin closes, as the MCP SDK does, and tests cover a late reply and no reply (#212).
 
 ### Changed
 
