@@ -234,6 +234,7 @@ adds its entry under Unreleased, unless it carries the `skip-changelog` label
 - `cairnbook init` refuses a folder that holds the old `.cairn.toml` and no `.cairnbook.toml`, and names the rename, so a new file cannot silently override the old settings (#244)
 - `cairnbook init` quotes both paths in the `git mv` and `mv` command it prints when it refuses a folder holding the old `.cairn.toml`, so a folder name with a space or a single quote gives a command that works (#247)
 - `cairnbook init` treats a `.cairn.toml` symlink, dangling ones included, as the old file and refuses, rather than writing `.cairnbook.toml` beside it (#247)
+- The comment on the lock probe (`internal/server/inuse_unix.go`) said its tests run on macOS in CI. CI runs them on Linux only, and builds and vets macOS, FreeBSD and OpenBSD without running them; the comment now says so (#201)
 
 ### Changed
 
