@@ -234,6 +234,7 @@ adds its entry under Unreleased, unless it carries the `skip-changelog` label
 - `cairnbook init` refuses a folder that holds the old `.cairn.toml` and no `.cairnbook.toml`, and names the rename, so a new file cannot silently override the old settings (#244)
 - `cairnbook init` quotes both paths in the `git mv` and `mv` command it prints when it refuses a folder holding the old `.cairn.toml`, so a folder name with a space or a single quote gives a command that works (#247)
 - `cairnbook init` treats a `.cairn.toml` symlink, dangling ones included, as the old file and refuses, rather than writing `.cairnbook.toml` beside it (#247)
+- The conformance runner's loop is tested end to end: `RunWith` now calls `runCases` over the suite's cases, and a test runs it in a child test process over stub cases. A deferred case that fails only as its deferral says is skipped and the run passes; one that also fails for another reason fails the run, naming that fault; a deferral with no match fails the run. Deleting either check in the loop now fails a test (#196)
 
 ### Changed
 
