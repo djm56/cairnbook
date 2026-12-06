@@ -3,10 +3,8 @@
 **Status as of 2026-12-06.** Items 1–11 of §9 are operator-approved (2026-10-28,
 phase 1 exit). Item 12 is deferred by the operator. Item 39 is adopted as D32
 (operator decision, 2026-11-07). Item 54 is operator-approved (2026-12-05), and
-items 13–30, 33–35, 37, 38 and 40–53 are operator-approved (2026-12-06). Items 31
-and 32 are withdrawn. Item 36 is the one Bishop default left: the operator asked
-for it to change (2026-12-06), and until that change lands it is marked
-*Bishop default, pending operator approval.* where it is written.
+items 13–30 and 33–53 are operator-approved (2026-12-06), item 36 in the changed
+form the operator asked for. Items 31 and 32 are withdrawn. No §9 item is pending.
 `core.Local` passes all 82 cases in `internal/conformance` (count as of
 2026-10-30), and none is deferred. The Go form is `internal/core` (`Service`,
 request and result types, errors). The conformance suite checks the behaviour
@@ -29,9 +27,9 @@ one request type, and each result back, without adding rules.
 
 §9 lists what this contract settles that DESIGN.md left open. Items 1–11 are
 operator-approved (2026-10-28), item 12 is deferred, item 39 is adopted (D32,
-2026-11-07), item 54 is operator-approved (2026-12-05), items 13–30, 33–35, 37,
-38 and 40–53 are operator-approved (2026-12-06), items 31 and 32 are withdrawn,
-and item 36 is a Bishop default, pending operator approval.
+2026-11-07), item 54 is operator-approved (2026-12-05), items 13–30 and 33–53
+are operator-approved (2026-12-06), item 36 as changed, and items 31 and 32 are
+withdrawn.
 
 ## 1. Conventions
 
@@ -132,8 +130,10 @@ task_start (queue)                  task_start
   call changes nothing.
 - `blocked` and `abandoned` need a `reason`, which is written to the journal.
   A move to `blocked` writes a `blocked` event, and a move from `blocked` to
-  `active` writes an `unblocked` event. Each is written in the same transaction
-  as its move (§9 item 36).
+  `active` writes an `unblocked` event. A reason is optional for that move; one
+  that is given is written into the event as `Unblocked: <reason>`, and without
+  one the text is `Unblocked`. Each event is written in the same transaction as
+  its move (§9 item 36).
 - `done`, `failed` and `abandoned` are terminal. After them, every write to
   the task is `refused`: update, steps, events and close.
 - **One active task per project**, unless the project's settings allow
@@ -573,11 +573,9 @@ the base is not zero. The read returns the counts only.
 
 Each item answers a question that DESIGN.md left open. Items 1–11 are
 operator-approved (2026-10-28), item 12 is deferred, and item 39 is adopted
-(D32, 2026-11-07), and item 54 is operator-approved (2026-12-05). Items 13–30,
-33–35, 37, 38 and 40–53 are operator-approved (2026-12-06), and each is marked so.
-Items 31 and 32 are withdrawn. Item 36 is a Bishop default, pending operator
-approval, and is marked so; a marked item is not approved until the operator says
-it is. From item 13 on, an item is
+(D32, 2026-11-07), and item 54 is operator-approved (2026-12-05). Items 13–30
+and 33–53 are operator-approved (2026-12-06), item 36 as changed, and each is
+marked so. Items 31 and 32 are withdrawn. From item 13 on, an item is
 checked by a conformance case unless it is marked `(core test only)`, where
 only a core test checks it. An item with no check of its own is marked
 `(not tested)`. No item is marked so today.
@@ -705,8 +703,11 @@ only a core test checks it. An item with no check of its own is marked
 36. **A move out of `blocked` writes `unblocked` (2026-10-30).** A
     `task_update` from `blocked` to `active` writes an `unblocked` event, in
     the same transaction as the move. A move to `blocked` writes its `blocked`
-    event as before (§1.5, §4). The reason given with the move is not written.
-    *Bishop default, pending operator approval.*
+    event as before (§1.5, §4). A reason is optional for the move out of
+    `blocked`; one that is given is trimmed and written into the event as
+    `Unblocked: <reason>`, and without one the text is `Unblocked`. Until
+    2026-12-06 the reason was not written; the operator asked for it to be kept.
+    *Operator-approved as changed (2026-12-06).*
 37. **A skip keeps a failure's end time (2026-10-30).** A `skip` step update
     sets the step's `ended_at` only when the step has none. A step skipped from
     `failed` keeps the `ended_at` its failure set, and a step skipped from

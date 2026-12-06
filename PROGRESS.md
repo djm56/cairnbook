@@ -47,7 +47,7 @@ Install and update a test server: [docs/QUICK-INSTALL.md](docs/QUICK-INSTALL.md)
   - D27: an operator write to an unknown project is refused.
   - D28: the shipped unit stays without `--behind-proxy`.
   - D29: restore refuses a stray `-wal` or `-shm` instead of moving it aside. The code already does this (`internal/server/restore.go:128-133`), so the approval records shipped behaviour.
-- docs/CONTRACT.md §9: every item from 13 on is approved (item 39 as D32, item 54 on 2026-12-05, the rest on 2026-12-06) except item 36, which the operator asked to change on 2026-12-06: a move out of `blocked` will write its reason into the `unblocked` event. Items 31 and 32 are withdrawn. CONTRACT.md:3-9 says so.
+- docs/CONTRACT.md §9: every item is settled. From 13 on, item 39 was adopted as D32, item 54 approved on 2026-12-05, and the rest on 2026-12-06, item 36 as changed (a move out of `blocked` writes its reason into the `unblocked` event). Items 31 and 32 are withdrawn. CONTRACT.md:3-8 says so.
 - #91: choose the pilot project and two developers.
 - #92: choose a second operator.
 
