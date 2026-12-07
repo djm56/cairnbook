@@ -26,8 +26,10 @@ const maxResultBytes = 64 << 10
 // block. Compact, because every result is read by a model (PLAN.md §6). A value that
 // does not encode is a failure of the adapter, and is answered as one. A value that
 // encodes to more than maxResultBytes is a tool error, not a block of that size: the
-// message is narrowClause for the tool, so it names only arguments the tool takes (#111).
-func answer(v any, tool string) *mcp.CallToolResult {
+// message is narrowClause for the tool, so it names only arguments the tool takes (#111),
+// unless the call cannot be narrowed further (overflowClause, #191). args are the call's
+// arguments, already decoded once, so they are well formed.
+func answer(v any, tool string, args json.RawMessage) *mcp.CallToolResult {
 	body, err := compact(v)
 	if err != nil {
 		return failure(err)
@@ -35,9 +37,35 @@ func answer(v any, tool string) *mcp.CallToolResult {
 	if len(body) > maxResultBytes {
 		return failure(core.Invalid(
 			"the result is %d bytes, more than the %d a tool result may hold: %s",
-			len(body), maxResultBytes, narrowClause(tool)))
+			len(body), maxResultBytes, overflowClause(tool, args)))
 	}
 	return text(string(body), false)
+}
+
+// overflowClause is the end of the refusal of a result over maxResultBytes. It is narrowClause,
+// except for a task_get of the brief section: the brief is one value with no page, so no argument
+// asks for less, and the clause says so, says not to retry, and names the routes with no such cap,
+// the CLI and the web UI, which read the same task from the same server (#191).
+func overflowClause(tool string, args json.RawMessage) string {
+	if tool == "task_get" {
+		var in struct {
+			ID      string `json:"id"`
+			Section string `json:"section"`
+		}
+		_ = json.Unmarshal(args, &in)
+		if in.Section == string(core.SectionBrief) {
+			return briefTooLong(in.ID)
+		}
+	}
+	return narrowClause(tool)
+}
+
+// briefTooLong is the clause for a brief over the cap. The id is quoted as given, so the command
+// runs as printed; a blank id cannot reach here, since core refuses it before any answer.
+func briefTooLong(id string) string {
+	return "the brief alone is over the limit, and no argument of task_get reads less of it, so do not retry this call. " +
+		"Read the brief outside this tool: in a shell, cairnbook task get " + id + " --section brief, " +
+		"or on the task's page in the web UI. task_get can still read this task's steps, events and close sections"
 }
 
 // narrowClause is the part of the #111 refusal that tells the model how to ask for less,
@@ -46,7 +74,7 @@ func answer(v any, tool string) *mcp.CallToolResult {
 func narrowClause(tool string) string {
 	switch tool {
 	case "task_get":
-		return "narrow the read with the section argument (brief, steps, events or close); for events, page with the limit and cursor arguments. A brief over the limit cannot be narrowed further, so its text must be shortened"
+		return "narrow the read with the section argument (brief, steps, events or close); for events, page with the limit and cursor arguments"
 	case "task_list":
 		return "narrow the list with the status argument, or page with the limit and cursor arguments"
 	case "learning_list":

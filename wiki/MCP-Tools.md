@@ -68,7 +68,7 @@ The five operator decisions, `learning_decide`, `directive_ratify`, `directive_r
 | Call timeout, in the client | 30 seconds | The call fails |
 | Project name | At most 64 characters, lowercase letters and digits in hyphen-separated groups | Refused by the server |
 
-A `task_get` brief larger than 64 KiB cannot be narrowed: the brief is one value and has no page. Issue #191 is open on this. The text of the refusal says the brief must be shortened.
+A `task_get` brief larger than 64 KiB cannot be read through MCP: the brief is one value and has no page. A `task_get` with `section` `brief` that is over the cap is refused with a message that says not to retry, and names the routes that can read it: `cairnbook task get <id> --section brief` in a shell, and the task's page in the web UI. Neither has the 64 KiB cap. The task's steps, events and close sections can still be read with `task_get` (#191).
 
 ## The tools
 
