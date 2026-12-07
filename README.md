@@ -252,7 +252,7 @@ is in [docs/M3-UI-CHECK.md](docs/M3-UI-CHECK.md).
 ## Project management
 
 - [Wiki](https://github.com/djm56/cairnbook/wiki): summaries and how the work is run.
-- [Milestones](https://github.com/djm56/cairnbook/milestones): one per milestone, M1 to M8 and Later.
+- [Milestones](https://github.com/djm56/cairnbook/milestones): one per milestone, M1 to M8 (with M5b) and Later, beside the closed Phase 0 to 2 milestones and the empty Phase 9 and Phase 10 ones.
 - [Issues](https://github.com/djm56/cairnbook/issues): the work, from forms.
 - [Projects](https://github.com/djm56/cairnbook/projects): the board that tracks each issue.
 - [CHANGELOG.md](CHANGELOG.md): what each pull request changed.

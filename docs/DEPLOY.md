@@ -603,11 +603,12 @@ Upgrade the server before its clients ([DESIGN.md §5.4](DESIGN.md#54-the-http-w
 Migrations are one-way: a new binary changes the schema when it starts, and an old binary
 cannot read it back. So keep the old binary, and take the backup after the server has
 stopped and before the new binary starts, so that no write is missed. Both are needed to
-go back. The order below is the one [the wiki's Upgrade page](https://github.com/djm56/cairnbook/wiki/Upgrade)
-gives. It stops first, then backs up, and the backup must exist before anything is installed.
+go back. The block below is the same as the one [the wiki's Upgrade page](https://github.com/djm56/cairnbook/wiki/Upgrade)
+gives; change both together. It stops first, then backs up, and the backup must exist before anything is installed.
 
 ```bash
 STAMP=$(date -u +%Y%m%dT%H%M%SZ)
+/usr/local/bin/cairnbook version && \
 install -d -m 0700 -o cairnbook -g cairnbook /var/backups/cairnbook && \
 systemctl stop cairnbook && \
 cp -p /usr/local/bin/cairnbook /usr/local/bin/cairnbook.prev-$STAMP && \

@@ -5,15 +5,15 @@ phase 1 exit). Item 12 is deferred by the operator. Item 39 is adopted as D32
 (operator decision, 2026-11-07). Item 54 is operator-approved (2026-12-05), and
 items 13–30 and 33–53 are operator-approved (2026-12-06), item 36 in the changed
 form the operator asked for. Items 31 and 32 are withdrawn. No §9 item is pending.
-`core.Local` passes all 82 cases in `internal/conformance` (count as of
-2026-10-30), and none is deferred. The Go form is `internal/core` (`Service`,
+`core.Local` passes every case in `internal/conformance` (107 as of
+2026-12-07), and none is deferred. The Go form is `internal/core` (`Service`,
 request and result types, errors). The conformance suite checks the behaviour
 described here.
 
 > **Plan v1 (2026-10-30).** The agent tool surface is 13 tools plus the read
 > tools `recall` and `search` (15 names; see [DESIGN.md](DESIGN.md) §4). M1
-> removes `note_put`, `note_get`, `review_record` and `event_list` from this
-> contract, `internal/core` and `internal/conformance`, in one change: `event_list`
+> removed `note_put`, `note_get`, `review_record` and `event_list` from this
+> contract, `internal/core` and `internal/conformance`, in one change (#66, #67): `event_list`
 > folds into `task_get` with `section=events`, and a review is recorded as a
 > `review` event through `event_log` (§4, §9 item 39). CLI equivalents per tool are in
 > `internal/cli`, built in M4. In M2, the directive cap (12 per call, ranked,

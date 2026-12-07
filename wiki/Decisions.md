@@ -52,7 +52,7 @@ To reopen one, open a [decision issue](https://github.com/djm56/cairnbook/issues
 
 - **D27. An operator write to an unknown project is refused.** Core refuses an operator ratify and a settings write that name a project with no row, as `not_found`. Agent writes still create the project. Bishop default, pending operator approval. Source: issue [#164](https://github.com/djm56/cairnbook/issues/164).
 - **D28. The shipped unit stays without `--behind-proxy`.** A proxy on the same host adds the flag through the override in `docs/deploy/cairnbook-behind-proxy.conf` (DEPLOY setup (b)). Bishop default, pending operator approval. Source: issue [#168](https://github.com/djm56/cairnbook/issues/168).
-- **D29. Restore refuses a stray `-wal` or `-shm` instead of moving it aside.** A restore into a path with no database refuses when one is beside it, and changes nothing. This reverses the M2 behaviour, which moved the file aside. Bishop default, pending operator approval. Source: issue [#140](https://github.com/djm56/cairnbook/issues/140).
+- **D29. Restore refuses a stray `-wal` or `-shm` instead of moving it aside.** A restore into a path with no database refuses when one is beside it, and changes nothing. This reverses the M2 behaviour, which moved the file aside. It is already built (`internal/server/restore.go`). Bishop default, pending operator approval. Source: issue [#140](https://github.com/djm56/cairnbook/issues/140).
 
 ## Settled in the contract
 
