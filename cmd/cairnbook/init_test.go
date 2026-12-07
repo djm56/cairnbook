@@ -657,6 +657,33 @@ func TestInitHelpGoesToStdout(t *testing.T) {
 	}
 }
 
+// TestInitHelpCarriesTheDesignFacts checks that init --help states what DESIGN §2.1 and the
+// CHANGELOG say about init, so the help cannot drift from them (#116): the exit-1 refusal
+// outside CLAUDE_PROJECT_DIR and when a directory cannot be resolved, the fallback and every
+// errno that takes it, and the file mode.
+func TestInitHelpCarriesTheDesignFacts(t *testing.T) {
+	useDir(t, t.TempDir())
+	_, stdout, _ := runCmd(t, "init", "--help")
+	for _, want := range []string{
+		"exits 1",
+		"outside it",
+		"cannot be resolved",
+		"does not exist",
+		"cannot make a hard link",
+		"EPERM", "ENOTSUP", "EOPNOTSUPP", "EXDEV", "ENOSYS",
+		"writes the file directly",
+		"partly written",
+		"0644 before the umask",
+	} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("init --help does not say %q:\n%s", want, stdout)
+		}
+	}
+	if strings.Contains(stdout, "without hard links") || strings.Contains(stdout, "without them") {
+		t.Errorf("init --help still gives the fallback as a filesystem without hard links, which is narrower than the errnos that take it:\n%s", stdout)
+	}
+}
+
 // stubLink makes every link fail with err, as a filesystem with no hard links does, and
 // puts os.Link back when the test ends.
 func stubLink(t *testing.T, err error) {
