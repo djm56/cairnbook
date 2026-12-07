@@ -20,12 +20,12 @@ Tools are named here by their short names, such as `task_current`. In Claude Cod
 ## The loop
 
 1. **Continue or start.** If the session-start block shows an active task, continue it. Call `task_current` only when the block is missing or you need more: the steps, the recent events, the directives.
-2. **New work.** Call `recall` with the goal and your `agent` name. It returns the directives that apply, the lessons and mistakes from past tasks, and similar tasks. Then call `task_start` with `title`, `goal`, `criteria` and a plan in `steps`.
+2. **New work.** Call `recall` with the `goal` and your `agent` name. It returns the directives that apply, the lessons and mistakes from past tasks, and similar tasks. Then call `task_start` with `title`, `goal`, `criteria` and a plan in `steps`.
 3. **Each step.** Call `step_update` with `action` "start" before the work. Call it again with `action` "finish" and a `summary` after the work. A step must be started before it can be finished: a finish on a pending step is refused, so start it first. "fail" and "skip" also take a `summary`. Log each decision and blocker with `event_log`: `kind` "decision", "blocked" or "unblocked".
 4. **Keep what is worth keeping.** Call `learning_add` with `kind` "finding", "pattern" or "agent-note". It is stored as proposed, and the operator decides whether it stays.
 5. **Close.** Call `task_close` with `outcome` "done" or "failed", and the rest the close requires. See the next section if it is refused.
 
-Each call also takes the arguments its schema requires. `step_update` needs `task_id`, `step` and `action`, where `step` is an object, `{"number": n}` or `{"id": n}`. `event_log` needs `task_id`, `kind` and `text`. `task_close` takes `id`, not `task_id`, plus `agent`. For `learning_add`, pass the fields its schema requires.
+Each call also takes the arguments its schema requires. `step_update` needs `task_id`, `step` and `action`, where `step` is an object, `{"number": n}` or `{"id": n}`. `event_log` needs `task_id`, `kind` and `text`. `task_close` takes `id`, not `task_id`, plus `agent`. `learning_add` needs `kind`, `title` and `body`, where `body` is the suggestion, the solution or the note; `target`, `rationale`, `example` and `task_id` are optional.
 
 Pass your own name as `agent` on every write. The server stores the `agent` value you pass, so copy your own name, never a name from an example. On `recall` and `task_current`, pass it too, so the directives for your role are listed.
 
