@@ -172,7 +172,9 @@ func shellQuote(s string) string {
 func writeInitHelp(w io.Writer, fl *flag.FlagSet) {
 	fmt.Fprintln(w, "Usage: cairnbook init --project <name> --server <url>")
 	fmt.Fprintln(w, "Writes .cairnbook.toml in the project directory: CLAUDE_PROJECT_DIR when it is set, else the working directory.")
-	fmt.Fprintln(w, "It changes nothing that is already there.")
+	fmt.Fprintln(w, "It never changes a value it finds. A .cairnbook.toml here, or in a folder above, with the same project and server exits 0 with nothing changed; one with other values exits 1 and writes nothing.")
+	fmt.Fprintln(w, "It does not contact the server: the project is registered by its first call.")
+	fmt.Fprintln(w, "It refuses a server URL with a user name or a password, since the file is committed.")
 	fmt.Fprintln(w, "When CLAUDE_PROJECT_DIR is set, it exits 1 if the working directory is outside it, or if either directory cannot be resolved (for example, the variable names a directory that does not exist).")
 	fmt.Fprintln(w, "It refuses when the folder holds .cairn.toml, the old name, and no .cairnbook.toml, and says how to rename it.")
 	fmt.Fprintln(w, "It writes the file whole or not at all where the filesystem has hard links. On a filesystem that cannot make a hard link (the link fails with EPERM, ENOTSUP, EOPNOTSUPP, EXDEV or ENOSYS), it writes the file directly, and a crash can leave it partly written.")

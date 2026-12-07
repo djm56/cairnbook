@@ -657,10 +657,12 @@ func TestInitHelpGoesToStdout(t *testing.T) {
 	}
 }
 
-// TestInitHelpCarriesTheDesignFacts checks that init --help states what DESIGN §2.1 and the
-// CHANGELOG say about init, so the help cannot drift from them (#116): the exit-1 refusal
-// outside CLAUDE_PROJECT_DIR and when a directory cannot be resolved, the fallback and every
-// errno that takes it, and the file mode.
+// TestInitHelpCarriesTheDesignFacts checks that init --help states what DESIGN (§2.1 and the
+// command table) and the CHANGELOG say about init, so the help cannot drift from them (#116,
+// #200): the exit-1 refusal outside CLAUDE_PROJECT_DIR and when a directory cannot be
+// resolved, the fallback and every errno that takes it, the file mode, the answer to a file
+// that is already there or above, that the server is not contacted, and the credential
+// refusal.
 func TestInitHelpCarriesTheDesignFacts(t *testing.T) {
 	useDir(t, t.TempDir())
 	_, stdout, _ := runCmd(t, "init", "--help")
@@ -674,6 +676,13 @@ func TestInitHelpCarriesTheDesignFacts(t *testing.T) {
 		"writes the file directly",
 		"partly written",
 		"0644 before the umask",
+		"never changes a value it finds",
+		"exits 0 with nothing changed",
+		"other values exits 1",
+		"folder above",
+		"does not contact the server",
+		"registered by its first call",
+		"user name or a password",
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("init --help does not say %q:\n%s", want, stdout)
