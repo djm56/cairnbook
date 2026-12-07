@@ -100,6 +100,8 @@ If a symptom is not here, run `cairnbook doctor` in the project folder. Its five
 | What you see | Cause | Fix |
 |---|---|---|
 | `scripts/smoke-check.sh` shows `doctor` as `FAIL`, and the `project` line fails | The script was run outside a project folder | Run it from inside the project, or set `CAIRNBOOK_PROJECT`. [Checks](Checks) |
+| `scripts/smoke-check.sh` shows `doctor` as `FAIL`, and the `server` line fails | No `--server` was given, and no `.cairnbook.toml` above the folder names a server | Pass `--server <URL>`, or run it from inside the project. The script's own `--help` lists each doctor line |
+| `scripts/smoke-check.sh` shows `doctor` as `FAIL`, and the `key` line fails | `CAIRNBOOK_API_KEY` is not set and `~/.config/cairnbook/client.env` holds no key, or other users can read that file | Set the key, or store it as [Install-Plugin](Install-Plugin) section 3 shows. For an open file, run `chmod 600 ~/.config/cairnbook/client.env` |
 | `smoke-check` shows `key` as `FAIL` with `401` or `403` | The key is wrong or revoked | As above, for the key |
 | `smoke-check` shows `mcp` as `FAIL` on a slow machine | `cairnbook mcp` did not send both replies within five seconds | Run it again. If it fails again, run `cairnbook mcp` by hand and send it `initialize` |
 | `check-docs.sh` says `changelog: cannot diff against ...` | The base commit is not in the checkout | Fetch the history, with full depth |

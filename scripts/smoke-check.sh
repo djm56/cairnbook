@@ -16,9 +16,10 @@
 # CAIRNBOOK_API_KEY set can still make the call, when client.env holds a key. The script's own
 # key and mcp checks read CAIRNBOOK_API_KEY only, so they then report SKIP.
 #
-# cairnbook doctor needs a project directory: a .cairnbook.toml above the working directory, or
-# CAIRNBOOK_PROJECT set. Run outside one, its project check FAILs, so the doctor line is FAIL.
-# --help says how to read that.
+# cairnbook doctor checks the project, the server and the key, then calls the server, and it
+# fails on any of them. Run outside a project directory, with no --server and no server in a
+# .cairnbook.toml, or with no key in CAIRNBOOK_API_KEY or client.env, the doctor line is FAIL
+# even when the binary is sound. --help names each cause and how to read it.
 #
 # The script sends its key only in an Authorization header, read from CAIRNBOOK_API_KEY, never
 # a flag, so the key stays out of the shell history and the process list.
@@ -52,12 +53,22 @@ Usage: scripts/smoke-check.sh [--bin PATH] [--server URL]
 Local checks, always run: binary (the file is found), version (it prints "cairnbook ..."), and
 doctor (cairnbook doctor, when cairnbook help lists it; exit 0 is PASS, and a failing line is printed).
 
-doctor needs a project directory. It finds the project from CAIRNBOOK_PROJECT, or from the
-nearest .cairnbook.toml, searched upward from CLAUDE_PROJECT_DIR when that is set and otherwise
-from the working directory. Run the script from inside the project. Outside one, doctor's
-project check FAILs and doctor exits 1, so the doctor line is FAIL even when the binary,
-server and key are sound. The detail names the failing line; a project line there is about
-where the script ran, not about the install. A broken .cairnbook.toml fails the same way.
+doctor needs a project directory, a server and a key. When any of its checks fails, doctor exits 1,
+and the doctor line is FAIL, with each failing doctor line in the detail. Read the first word of each:
+
+  project  No project. doctor finds it from CAIRNBOOK_PROJECT, or from the nearest .cairnbook.toml,
+           searched upward from CLAUDE_PROJECT_DIR when that is set and otherwise from the working
+           directory. A broken .cairnbook.toml fails the same way.
+  server   No server. --server sets it for doctor, as CAIRNBOOK_SERVER. Without --server, doctor
+           reads the server key of the nearest .cairnbook.toml.
+  key      No key: CAIRNBOOK_API_KEY is not set and ~/.config/cairnbook/client.env holds none, or
+           that file can be read by other users.
+  reach    The server did not answer, refused the key, or is not a Cairnbook server. It is skipped,
+           not failed, when the server or key line fails.
+
+A project, server or key line is about where and how the script ran, not about the binary. Run
+the script from inside the project, with --server and a key, and on a sound install those lines
+pass. Outside a project with no --server, both project and server fail.
 
 Environment:
   CAIRNBOOK_API_KEY  The API key. The script's key and mcp checks read it from the environment
@@ -166,7 +177,12 @@ else
       1)
         # The failing lines, joined on one line for the report.
         fails="$(awk '$2 == "fail"' <<< "$doctor_out" | tr '\n' ';')"
-        report FAIL doctor "exit 1: ${fails:-no failing line was printed}"
+        # A project, server or key line is about where and how the script ran: say so.
+        where=""
+        if awk '$2 == "fail" && ($1 == "project" || $1 == "server" || $1 == "key") { found = 1 } END { exit !found }' <<< "$doctor_out"; then
+          where=" (a project, server or key line is about where and how this ran, not the binary: see --help)"
+        fi
+        report FAIL doctor "exit 1: ${fails:-no failing line was printed}$where"
         ;;
       *)
         report FAIL doctor "exit $doctor_rc"
