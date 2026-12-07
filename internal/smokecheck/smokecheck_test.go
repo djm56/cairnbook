@@ -679,6 +679,21 @@ func TestSmokeCheckWithAKeyOnlyInClientEnv(t *testing.T) {
 			t.Errorf("no SKIP line for %s with the key only in client.env\n%s", check, out)
 		}
 	}
+	// The SKIP lines say what the script read, and that client.env may still hold a key. They
+	// do not say there is no key, or that cairnbook mcp cannot start, which is false here (#215).
+	for _, line := range strings.Split(out, "\n") {
+		if !hasStatus(line, "SKIP", "key") && !hasStatus(line, "SKIP", "mcp") {
+			continue
+		}
+		if !strings.Contains(line, "reads the key from it only") || !strings.Contains(line, "~/.config/cairnbook/client.env") {
+			t.Errorf("the SKIP line does not say the script reads CAIRNBOOK_API_KEY only and name client.env: %s", line)
+		}
+		for _, wrong := range []string{"no authenticated call was made", "will not start without one"} {
+			if strings.Contains(line, wrong) {
+				t.Errorf("the SKIP line says %q, which is false with a key in client.env: %s", wrong, line)
+			}
+		}
+	}
 	for _, check := range []string{"binary", "version", "doctor", "healthz", "refused"} {
 		if !hasStatus(out, "PASS", check) {
 			t.Errorf("no PASS line for %s\n%s", check, out)
