@@ -1,11 +1,10 @@
 # Cairnbook — Contract
 
-**Status as of 2026-11-07.** Items 1–11 of §9 are operator-approved (2026-10-28,
+**Status as of 2026-12-06.** Items 1–11 of §9 are operator-approved (2026-10-28,
 phase 1 exit). Item 12 is deferred by the operator. Item 39 is adopted as D32
-(operator decision, 2026-11-07). Every item from 13 on except item 39 is a Bishop
-default, pending operator approval: each is marked *Bishop default, pending
-operator approval.* where it is written. Apart from item 39, none of them is
-approved.
+(operator decision, 2026-11-07). Item 54 is operator-approved (2026-12-05), and
+items 13–30 and 33–53 are operator-approved (2026-12-06), item 36 in the changed
+form the operator asked for. Items 31 and 32 are withdrawn. No §9 item is pending.
 `core.Local` passes all 82 cases in `internal/conformance` (count as of
 2026-10-30), and none is deferred. The Go form is `internal/core` (`Service`,
 request and result types, errors). The conformance suite checks the behaviour
@@ -28,8 +27,9 @@ one request type, and each result back, without adding rules.
 
 §9 lists what this contract settles that DESIGN.md left open. Items 1–11 are
 operator-approved (2026-10-28), item 12 is deferred, item 39 is adopted (D32,
-2026-11-07), and every item from 13 on except item 39 is a Bishop default,
-pending operator approval.
+2026-11-07), item 54 is operator-approved (2026-12-05), items 13–30 and 33–53
+are operator-approved (2026-12-06), item 36 as changed, and items 31 and 32 are
+withdrawn.
 
 ## 1. Conventions
 
@@ -55,7 +55,10 @@ client, and a role. The adapter sets it; request types do not carry it.
   included. A client name and a session name of that kind are `invalid` too, on
   every call: the HTTP form cannot carry any of them unchanged, so each is refused,
   not trimmed. The message names the field. On the MCP surface the adapter
-  takes it from the `agent` argument of each write tool (DESIGN §4).
+  takes it from the `agent` argument of each call (DESIGN §4). A read that
+  leaves `agent` out runs as the session's agent, `CAIRNBOOK_AGENT` when the
+  process that serves MCP has it, and as no agent when it does not. A write never
+  falls back: it stores the `agent` it passes (#218).
 - **Role.** `agent`, `operator` or `viewer`. The MCP adapter always uses
   `agent`. The server derives the role from the API key's scope, never from the
   request: `viewer` reads and does not write (§1.2, `read_only`). Operator calls
@@ -130,8 +133,10 @@ task_start (queue)                  task_start
   call changes nothing.
 - `blocked` and `abandoned` need a `reason`, which is written to the journal.
   A move to `blocked` writes a `blocked` event, and a move from `blocked` to
-  `active` writes an `unblocked` event. Each is written in the same transaction
-  as its move (§9 item 36).
+  `active` writes an `unblocked` event. A reason is optional for that move; one
+  that is given is written into the event as `Unblocked: <reason>`, and without
+  one the text is `Unblocked`. Each event is written in the same transaction as
+  its move (§9 item 36).
 - `done`, `failed` and `abandoned` are terminal. After them, every write to
   the task is `refused`: update, steps, events and close.
 - **One active task per project**, unless the project's settings allow
@@ -145,7 +150,9 @@ task_start (queue)                  task_start
 The first call of a session.
 
 **In:** `agent` (optional): the caller's role, which names its agent-scoped
-directives (§9 item 49). Without it, no agent-scoped directive is listed.
+directives (§9 item 49). Without it, the caller's own agent is used (over
+MCP, the session's `CAIRNBOOK_AGENT`, §1.1), and with neither, no agent-scoped
+directive is listed.
 **Out:** `task` (null when no task is active), `criteria`, `steps`,
 `recent_events` (newest first, at most 5), `directives` (those that apply
 to the project and to the caller's role, ranked and capped at 12, as §5
@@ -365,7 +372,8 @@ Retired directives are neither listed nor counted.
 
 **In:** `goal` (required); `agent` (the caller's role: its agent-scoped
 directives are the ones listed, §9 item 49; with it empty the caller's own
-agent is used, and with neither, no agent-scoped directive is listed); `limit`
+agent is used, over MCP the session's `CAIRNBOOK_AGENT` (§1.1), and with
+neither, no agent-scoped directive is listed); `limit`
 per list (default 5).
 **Out:** `directives` (those that apply to the caller's project and role,
 ranked and capped as in `directive_list`, with the same `expired` and `omitted`
@@ -378,7 +386,8 @@ the goal first. Each lesson and mistake carries its `task_id` and `project`.
 **In:** `query` (required; plain text, never query syntax: quotes,
 operators and brackets are matched as words, and never cause an error);
 `kinds` (`task|event|learning|directive|note|lesson|mistake`; empty means
-all); `all_projects`; `limit` (default 10); `cursor`.
+all); `all_projects` (for the operator and viewer roles, no project is
+needed, see item 54); `limit` (default 10); `cursor`.
 **Out:** `hits` (`[{kind, id, project, task_id, title, snippet}]`, best
 match first), and `next`. Global directives are found from every project.
 A retired directive is not a hit: it is not listed by
@@ -530,7 +539,7 @@ directive of the state is listed, expired ones included.
 
 **Errors:** `operator_only`.
 
-**The figures (Bishop default, pending operator approval; §9 item 51).** "Now" is
+**The figures (operator-approved 2026-12-06; §9 item 51).** "Now" is
 the server's time when the read starts. A day is a whole UTC day, and an age is
 whole days, rounded down.
 
@@ -570,9 +579,9 @@ the base is not zero. The read returns the counts only.
 
 Each item answers a question that DESIGN.md left open. Items 1–11 are
 operator-approved (2026-10-28), item 12 is deferred, and item 39 is adopted
-(D32, 2026-11-07). Every item from 13 on except item 39 is a Bishop default,
-pending operator approval, and is marked so; a marked item is not approved
-until the operator says it is. From item 13 on, an item is
+(D32, 2026-11-07), and item 54 is operator-approved (2026-12-05). Items 13–30
+and 33–53 are operator-approved (2026-12-06), item 36 as changed, and each is
+marked so. Items 31 and 32 are withdrawn. From item 13 on, an item is
 checked by a conformance case unless it is marked `(core test only)`, where
 only a core test checks it. An item with no check of its own is marked
 `(not tested)`. No item is marked so today.
@@ -607,25 +616,23 @@ only a core test checks it. An item with no check of its own is marked
     longer lists it.
 13. **`task_update` never opens a task (2026-10-29).** No
     `task_update` moves a task into `open`. Only `task_start` with `queue`
-    creates one (§1.5). *Bishop default, pending operator approval.*
+    creates one (§1.5). *Operator-approved (2026-12-06).*
 14. **A step ref is one positive value (2026-10-29).** A ref names
     a step by an id or a number, never both. `{}` is `invalid` in every call
     that takes a ref. `{"number": 0}` is valid only as `step_add`'s `after`,
-    where it means before the first step (§1.4, §3). *Bishop default, pending
-    operator approval.*
+    where it means before the first step (§1.4, §3). *Operator-approved (2026-12-06).*
 15. **A recorded pending step blocks `step_plan` (2026-10-29).** A
     pending step with an event (a review is one) is not removed. The call is
     `refused` and changes nothing. The refusal names each such step, in
     display order, and the way out is to skip each of them and plan again
-    (§3). *Bishop default, pending operator approval.*
+    (§3). *Operator-approved (2026-12-06).*
 16. **`search` hides retired directives (2026-10-29).** A retired
     directive is not a `search` hit, as it is not listed by `directive_list`,
-    `recall` or `task_current` (§6). *Bishop default, pending operator
-    approval.*
+    `recall` or `task_current` (§6). *Operator-approved (2026-12-06).*
 17. **Same-status `task_update` is refused (2026-10-29).** Asking
     for the status a task already has is `refused`, and the call changes
     nothing, so a reason sent with it is not dropped without a word (§1.5).
-    *Bishop default, pending operator approval.*
+    *Operator-approved (2026-12-06).*
 18. **Recall's word rule (2026-10-29).** `recall` keeps the words of
     a goal that can name its subject, and drops the stop words. In a goal that
     mixes cases, it keeps upper-case short words (`JWT`, `SQL`, `TLS`, `CLI`)
@@ -636,90 +643,85 @@ only a core test checks it. An item with no check of its own is marked
     upper-casing, so `JWT` is kept and `fix` is dropped. In that branch, a word
     in an uncased script (CJK, for one) is unchanged by upper-casing, so it is
     kept. A word of one character is never kept.
-    *Bishop default, pending operator approval.*
+    *Operator-approved (2026-12-06).*
     (core test only)
 19. **Ids and numbers start at 1 (2026-10-29).** `{"id": 0, "number":
     1}` is `invalid`, and so is any id or number below 1, except number 0 as
     `step_add`'s `after`, where it means before the first step (§1.4, §3). Give
     exactly one (§1.4).
-    *Bishop default, pending operator approval.*
+    *Operator-approved (2026-12-06).*
 20. **Every operator call needs a name (2026-10-29).** A call with
     no operator name is `invalid`. `LearningDecide` and `DirectiveRatify`
     record the name (`decided_by`, `ratified_by`). `DirectiveRetire` and
     `ProjectSettingsSet` store none, and refuse a nameless call all the same
-    (§8). *Bishop default, pending operator approval.*
+    (§8). *Operator-approved (2026-12-06).*
 21. **A directive retires once (2026-10-29).** A second
     `directive_retire` of the same code is `refused` (§8). The first retirement
-    time stands (core test only). *Bishop default, pending operator approval.*
+    time stands (core test only). *Operator-approved (2026-12-06).*
 22. **Learning moves and supersede cycles (2026-10-29).**
     `learning_decide` may set any status except `proposed`, from any current
     status. A `superseded_by` that leads back to the learning being decided,
     directly or through a chain of superseded learnings, is `refused`, since
-    the links would form a cycle (§8). *Bishop default, pending operator
-    approval.*
+    the links would form a cycle (§8). *Operator-approved (2026-12-06).*
 23. **Settings are required, whole (2026-10-29).** `project_settings_set`
     with no `settings`, or with `settings` missing any one switch, is `invalid`.
     The call replaces the whole object, and an omitted switch would otherwise
-    read as off (§8). *Bishop default,
-    pending operator approval.*
+    read as off (§8). *Operator-approved (2026-12-06).*
 24. **Close from `open` (2026-10-29).** `task_close` of an open
-    task is `refused`: the task must be started first (§1.5, §2). *Bishop
-    default, pending operator approval.* (core test only)
+    task is `refused`: the task must be started first (§1.5, §2). *Operator-approved (2026-12-06).* (core test only)
 25. **Operator lookups match by id (2026-10-29).** An operator
     call finds its learning or directive by id or code in any project. Only
-    agent calls are limited to the caller's project (§1.2, §8). *Bishop
-    default, pending operator approval.*
+    agent calls are limited to the caller's project (§1.2, §8). *Operator-approved (2026-12-06).*
 26. **Lessons with a no-lessons reason (2026-10-29).** A close
     that has lessons and a `no_lessons_reason` stores the reason as given. It
-    is neither refused nor dropped (§2). *Bishop default, pending operator
-    approval.*
+    is neither refused nor dropped (§2). *Operator-approved (2026-12-06).*
 27. **Close-policy switches (2026-10-29).** The close policy has
     one switch per row of the §2 table, except `outcome`, which is always
-    required (§8). *Bishop default, pending operator approval.*
+    required (§8). *Operator-approved (2026-12-06).*
 28. **Abandon and block journal kinds (2026-10-29).** `task_update` to
     `abandoned` writes a `decision` event, and to `blocked` a `blocked` event,
-    each with the reason given (§1.5). *Bishop default, pending operator
-    approval.* (core test only)
+    each with the reason given (§1.5). *Operator-approved (2026-12-06).* (core test only)
 29. **Skip sets `ended_at` (2026-10-29).** A `skip` step update sets the step's
-    `ended_at` (§3). *Bishop default, pending operator approval.*
+    `ended_at` (§3). *Operator-approved (2026-12-06).*
 30. **Learnings on a terminal task (2026-10-29).** `learning_add` is
     allowed on a `done`, `failed` or `abandoned` task. §1.5 refuses the task's
-    own writes (update, steps, events and close), and it is not among them. *Bishop default, pending operator approval.*
+    own writes (update, steps, events and close), and it is not among them. *Operator-approved (2026-12-06).*
 31. **`note_put` shape (2026-10-29), withdrawn 2026-10-30.** `note_put` is cut
     from v1 (§7), so this item no longer applies. Giving `id` with `task_id` was
     to be `invalid`, and so was a blank title or body.
 32. **`review_record` on any step (2026-10-29), withdrawn 2026-10-30.**
     `review_record` is cut from v1 (§4), so this item no longer applies.
 33. **Event on a pending step (2026-10-29).** `event_log` may name a pending
-    step (§4). *Bishop default, pending operator approval.*
+    step (§4). *Operator-approved (2026-12-06).*
 34. **A name of only spaces is no name (2026-10-29).** An agent write whose
     agent name is only spaces is `invalid`, as one with no name is (§1.1). So is
     an operator call whose name is only spaces (§8). The agent case is
     `identity/blank_agent_refused`; the operator case is
-    `identity/operator_blank_name_refused`. *Bishop default, pending operator
-    approval.*
+    `identity/operator_blank_name_refused`. *Operator-approved (2026-12-06).*
 35. **`task_current` is one snapshot (2026-10-30).** The reads behind
     `task_current` (the task, its criteria, its steps, its last five events and
     the project's directives) run in one read transaction. The answer is one
     consistent state of the project: a write that lands during the call is seen
-    by all of it or by none (§2). *Bishop default, pending operator approval.*
+    by all of it or by none (§2). *Operator-approved (2026-12-06).*
     (core test only)
     `TestTaskCurrentReadsOneSnapshot` in `internal/core` checks it. The store
     test `TestWithReadTxIsSnapshot` pins what a read transaction gives.
 36. **A move out of `blocked` writes `unblocked` (2026-10-30).** A
     `task_update` from `blocked` to `active` writes an `unblocked` event, in
     the same transaction as the move. A move to `blocked` writes its `blocked`
-    event as before (§1.5, §4). The reason given with the move is not written.
-    *Bishop default, pending operator approval.*
+    event as before (§1.5, §4). A reason is optional for the move out of
+    `blocked`; one that is given is trimmed and written into the event as
+    `Unblocked: <reason>`, and without one the text is `Unblocked`. Until
+    2026-12-06 the reason was not written; the operator asked for it to be kept.
+    *Operator-approved as changed (2026-12-06).*
 37. **A skip keeps a failure's end time (2026-10-30).** A `skip` step update
     sets the step's `ended_at` only when the step has none. A step skipped from
     `failed` keeps the `ended_at` its failure set, and a step skipped from
-    `pending` gets one now (§3). Item 29 holds for the pending case. *Bishop
-    default, pending operator approval.*
+    `pending` gets one now (§3). Item 29 holds for the pending case. *Operator-approved (2026-12-06).*
 38. **Reads do not move `last_seen_at` (2026-10-30).** Each write call moves
     the project's `last_seen_at` on, and a read leaves it where the last write
     put it. A read creates the project only when the project does not yet exist
-    (§1.1). *Bishop default, pending operator approval.* (core test only)
+    (§1.1). *Operator-approved (2026-12-06).* (core test only)
 39. **A review is an `event_log` entry (2026-10-30).** An agent records a review
     with `event_log` of kind `review`, and the event's `data` holds the verdict
     and counts: `{"verdict": "approved" | "not-approved", "critical": n,
@@ -737,24 +739,23 @@ only a core test checks it. An item with no check of its own is marked
     `invalid` too. Free-form event data takes any key case, but a repeated key in
     it is `invalid`. A review's data keeps its own rule (§4, item 39). The check
     is on the wire, where `encoding/json` would otherwise accept both (DESIGN
-    §5.4). *Bishop default, pending operator approval.* (api test only)
+    §5.4). *Operator-approved (2026-12-06).* (api test only)
 41. **A body is `application/json` (2026-10-31).** A request with content must
     carry `Content-Type: application/json`. A parameter such as `charset` is
     accepted. Any other type, or none, is refused with the kind
     `unsupported_media_type` (`415`), a wire kind (§1.2). A body that is empty or
-    only white space needs no type. *Bishop default, pending operator approval.*
+    only white space needs no type. *Operator-approved (2026-12-06).*
     (api test only)
 42. **An unknown path is `no_route` (2026-10-31).** A path that is no call is
     `404` with the kind `no_route`, and its message names the server base URL to
     check. A missing task or step stays `not_found`. The client returns
     `no_route` as a `core.Error` whose message names the base URL it was given
-    (DESIGN §5.4). *Bishop default, pending operator approval.* (api and client
+    (DESIGN §5.4). *Operator-approved (2026-12-06).* (api and client
     tests only)
 43. **The key names the role (2026-10-31).** The role comes from the API key's
     scope, and `X-Cairnbook-Role` is not read (DESIGN §5.4, issue #110). A key that
     is missing, malformed, unknown or revoked is `401`, kind `unauthenticated`,
-    and the answer does not echo the header (§1.2). *Bishop default, pending
-    operator approval.* (api test only)
+    and the answer does not echo the header (§1.2). *Operator-approved (2026-12-06).* (api test only)
 44. **A viewer key does not write (2026-10-31).** A write route answers `403`,
     kind `read_only`, for a viewer key, before the body is read. Operator routes
     are write routes, so a viewer on one gets `read_only`. An agent key on an
@@ -763,37 +764,36 @@ only a core test checks it. An item with no check of its own is marked
     2026-11-03).
     A viewer's read of a project that has no row is `not_found`, and writes no
     row, so a viewer key cannot create a project. An agent's first read of the
-    project still creates it (§1.1). *Bishop default, operator veto open.* Tests: api, core
+    project still creates it (§1.1). *Operator-approved (2026-12-06).* Tests: api, core
     and conformance.
 
 45. **Directive cap and ranking (2026-10-31).** `task_current`, `directive_list`
     and `recall` return at most 12 directives each (`DirectiveCap`). They are
     ranked: agent-scoped first, then project, then global, and newest first by
     `ratified_at` within each scope, the id breaking a tie (§2, §5, §6). Decision
-    D16. *Bishop default, pending operator approval.*
+    D16. *Operator-approved (2026-12-06).*
 46. **Expired directives are left out and counted (2026-10-31).** A directive
     whose `review_by` is before now is not returned by the three reads. Each
     read counts such directives in `expired`. A retired directive is neither
-    returned nor counted (§5). *Bishop default, pending operator approval.*
+    returned nor counted (§5). *Operator-approved (2026-12-06).*
     (core test only: the conformance suite cannot move the clock.)
 47. **review_by on ratify (2026-10-31).** `DirectiveRatify` takes an optional
     `review_by`, a `YYYY-MM-DD` calendar day in UTC that must be after today,
     else `invalid`. The directive expires at 00:00 UTC of that day: the day is
     the point it is due, not the end of it. So a `review_by` of tomorrow is live
     until tomorrow's midnight, and today is refused. Without it, the directive is
-    due 90 days after ratification (§8). Decision D16. *Bishop default, pending
-    operator approval.*
+    due 90 days after ratification (§8). Decision D16. *Operator-approved (2026-12-06).*
 48. **Directive counts are always present (2026-10-31).** The `expired` and
     `omitted` fields are in every result of the three reads, at 0 when there is
     nothing to count, so a reader never has to tell absent from zero (§5).
-    *Bishop default, pending operator approval.*
+    *Operator-approved (2026-12-06).*
 49. **Agent-scoped directives count for the caller's own role (2026-10-31).**
     `task_current` and `recall` list the agent-scoped directives of the caller's
     role only: the `agent` the call names (`recall` falls back to the caller's
     own), and none when there is no role. An empty role is no role, not every
     role. A reviewer's directives therefore cannot fill the cap of a main
     session. `directive_list` is the one read that lists every role when `agent`
-    is empty, and that stays so: it is the explicit listing. *Bishop default, pending operator approval.* (core and
+    is empty, and that stays so: it is the explicit listing. *Operator-approved (2026-12-06).* (core and
     conformance tests)
 50. **The UI reads are operator and viewer reads (2026-11-03).**
     `project_list`, `task_browse`, `directive_browse` and `dashboard` (§8.1) are
@@ -803,14 +803,12 @@ only a core test checks it. An item with no check of its own is marked
     needs no project and creates no row, so the UI's cross-project learnings page
     can read through it (§5, DESIGN §5.5). An agent's `learning_list` is
     unchanged. This amends item 44: these reads are not writes, and these five
-    calls are the only reads of that family. *Bishop default, pending operator
-    approval.*
+    calls are the only reads of that family. *Operator-approved (2026-12-06).*
 51. **Dashboard figures (2026-11-03).** Each figure of `dashboard` is defined in
     §8.1 as written there: what it counts, which rows, and over what window. The
     figures are read from one snapshot (item 35), and "now" is the server's time
     at the start of the read. The read takes an injectable clock, so a core test
-    can set "now" at the edges of each window. *Bishop default, pending operator
-    approval.* (core test only: the conformance suite cannot move the clock.)
+    can set "now" at the edges of each window. *Operator-approved (2026-12-06).* (core test only: the conformance suite cannot move the clock.)
 52. **Directive reaffirm (2026-11-03, D26).** `DirectiveReaffirm` changes only
     `review_by`, in place, of an active directive, and writes a
     `directive_reaffirmations` row in the same transaction. A retired directive
@@ -819,9 +817,14 @@ only a core test checks it. An item with no check of its own is marked
     On the wire it is `/v1/operator/directive_reaffirm` (DESIGN §5.4). It is a write
     route for an operator key: a viewer key is refused with `read_only`, and an agent key
     with `operator_only`, as the other operator calls are.
-    *Bishop default, pending operator approval.*
+    *Operator-approved (2026-12-06).*
 53. **The UI's operator name is the key's name (2026-11-03).** An operator call
     made from the web UI passes the signed-in key's name, from `api_keys.name`,
     as the caller's agent. The browser supplies no name. The name is what
-    `decided_by`, `ratified_by` and `reaffirmed_by` record (§8). *Bishop default,
-    pending operator approval.*
+    `decided_by`, `ratified_by` and `reaffirmed_by` record (§8). *Operator-approved (2026-12-06).*
+54. **Search across projects for the UI (2026-12-05, M5b #260).** For the
+    `operator` and `viewer` roles, `search` with `all_projects` set needs no
+    project and creates no row, as `learning_list` does under item 50, so the
+    web UI's search page (DESIGN §5.5, `/ui/search`) can read through it. An
+    agent's `search` is unchanged, and a search without `all_projects` still
+    needs a project. *Operator-approved (2026-12-05).*

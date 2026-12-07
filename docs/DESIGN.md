@@ -662,10 +662,12 @@ row without reading the message. The codes are the table in
 | 6 | `operator_only`: an operator call made without the operator role |
 | 7 | `no_route`: the path is not a call, so the server base URL is wrong |
 | 8 | `unsupported_media_type`: the request body is not `application/json` |
+| 9 | `unauthenticated`: the API key is missing, malformed, unknown or revoked |
+| 10 | `read_only`: a write made with a viewer key |
 
-The kinds `unauthenticated` and `read_only` do not reach the CLI with their kind.
-The client answers them as plain errors, so they exit 1 with the kind `internal`,
-as any other failure with no kind does. With `--json`, a failed call writes one line of
+Every kind of CONTRACT §1.2 reaches the CLI with its kind (#195). A `404` whose
+body is not the wire form, such as a reverse proxy's page, has the kind `no_route`,
+since the base URL is the likely fault. With `--json`, a failed call writes one line of
 JSON to stdout, and nothing to stderr, for example
 `{"error":{"kind":"refused","message":"close policy not met: summary, lessons","missing":["summary","lessons"]}}`.
 The object holds `kind` and `message`; `missing` is listed only for a refused close.
@@ -787,9 +789,10 @@ client and the CLI. This section is how the adapter reaches the server.
 - **Success.** `200`, with the result as JSON, in the field names of the core
   types. Empty optional fields are left out (CONTRACT §1.3). A read of section
   `events` always carries `events`, as `[]` when the page is empty (CONTRACT §2).
-- **Errors.** The status follows the kind, and the body is
-  `{"error": {"kind": ..., "message": ..., "missing": [...]}}`, the same
-  `core.Error` the call returned.
+- **Errors.** The status follows the kind, and the body is the `core.Error`
+  the call returned, for example
+  `{"error":{"kind":"refused","message":"close policy not met: summary","missing":["summary"]}}`.
+  `missing` is there only for a refused close.
 
   | Kind | Status |
   |---|---|
@@ -954,7 +957,7 @@ POST to one of them with no session is redirected like any form (#159).
 | GET | `/ui/directives/new` | Ratify form. Query: `from_learning` (optional learning id). | operator (a viewer gets `403`) |
 | GET | `/ui/projects` | Project list. | operator, viewer |
 | GET | `/ui/projects/{project}/settings` | A project's settings, as a form for an operator and as text for a viewer. | operator, viewer |
-| GET | `/ui/search` | M5b, not built yet. Search across projects through `search` (CONTRACT §6) with `all_projects`. Query: `q`, `kind` (repeatable), `cursor`. The palette of `app.js` submits here. | operator, viewer |
+| GET | `/ui/search` | M5b (#260). Search across projects through `search` (CONTRACT §6) with `all_projects`, which needs no project for these roles (CONTRACT §9 item 54). Query: `q`, `kind` (repeatable), `cursor`. A blank `q` shows the form alone. The palette of `app.js` submits here. | operator, viewer |
 | GET | `/ui/static/{file}` | The embedded files: `tokens.css` (generated from `internal/ui/tokens/tokens.json`), `app.css`, the fonts in `fonts/` and the pictures in `img/`; from #260, `app.js`. Each is served with its type. A name that is not an embedded file, a directory, or a file of another kind is `404`. | none |
 | POST | `/ui/signin` | Sign-in. Field: `key`. | none (no session yet) |
 | POST | `/ui/learnings/{id}/decide` | `LearningDecide`. Fields: `status`, `superseded_by`, `note`. Redirects to the learning's project page. | operator |

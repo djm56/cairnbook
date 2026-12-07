@@ -18,10 +18,11 @@ import (
 //	6  operator_only: an operator call made without the operator role (core.KindOperatorOnly)
 //	7  no_route: the path is not a call, so the server base URL is wrong (api.KindNoRoute)
 //	8  unsupported_media_type: the request body is not application/json (api.KindUnsupportedMediaType)
+//	9  unauthenticated: the API key is missing, malformed, unknown or revoked (api.KindUnauthenticated)
+//	10 read_only: a write made with a viewer key (api.KindReadOnly)
 //
-// The codes 3 to 8 are the kinds of CONTRACT §1.2 that reach the CLI with their kind, in the order the
-// section lists them. The kinds unauthenticated and read_only do not: the client answers them as plain
-// errors, so they exit 1 with the kind internal, as any other failure with no kind does. The other
+// The codes 3 to 10 are the kinds of CONTRACT §1.2, in the order the section lists them. A 404 whose body
+// is not a cairnbook answer is no_route too, since the base URL is the likely fault (#195). The other
 // commands (status, doctor, export and the rest) exit 1 on a failure and do not use this table.
 const (
 	// ExitOK is the code of a call that succeeded.
@@ -40,6 +41,8 @@ var exitByKind = map[core.Kind]int{
 	core.KindOperatorOnly:        6,
 	api.KindNoRoute:              7,
 	api.KindUnsupportedMediaType: 8,
+	api.KindUnauthenticated:      9,
+	api.KindReadOnly:             10,
 }
 
 // ExitCodeFor returns the exit code of a failed call of kind k. A kind the table does not name, including
@@ -59,5 +62,7 @@ const ExitCodeHelp = `Exit codes for task, step, event, learning, directive, rec
   2  a usage error, refused before any call: the message is on stderr
   3  invalid           4  not_found      5  refused
   6  operator_only     7  no_route       8  unsupported_media_type
-With --json, a failed call writes {"error": {"kind": ..., "message": ..., "missing": [...]}} to stdout,
-and nothing to stderr. "missing" is listed only for a refused close. Other commands exit 1 on a failure.`
+  9  unauthenticated   10 read_only
+With --json, a failed call writes the HTTP API's error body to stdout, and nothing to stderr, e.g.
+  {"error":{"kind":"refused","message":"close policy not met: summary","missing":["summary"]}}
+"missing" is listed only for a refused close. Other commands exit 1 on a failure.`

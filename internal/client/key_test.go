@@ -1,6 +1,7 @@
 package client_test
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"github.com/djm56/cairnbook/internal/api"
 	"github.com/djm56/cairnbook/internal/auth"
 	"github.com/djm56/cairnbook/internal/client"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // keyEnv points the key lookup at a fresh home directory, with CAIRNBOOK_API_KEY set to env
@@ -234,6 +236,15 @@ func TestA401SaysTheServerRefusedTheKey(t *testing.T) {
 	}
 	if strings.Contains(msg, key) {
 		t.Errorf("401 message prints the key: %q", msg)
+	}
+	// #195: the refusal keeps the kind unauthenticated, so the CLI exits 9 and not 1. The message is the
+	// client's, not the server's, so it is not a ServerError.
+	if core.KindOf(err) != api.KindUnauthenticated {
+		t.Errorf("a 401 read as kind %q, want unauthenticated", core.KindOf(err))
+	}
+	var se *client.ServerError
+	if errors.As(err, &se) {
+		t.Errorf("a 401, whose message the client writes, is marked as server text: %v", err)
 	}
 }
 
