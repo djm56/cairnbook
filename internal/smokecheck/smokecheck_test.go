@@ -34,7 +34,8 @@ const testKey = "cairnbook_test_key_0123456789"
 // reply; "never" means it never sends that reply.
 //
 // Other switches make one branch of the script fail: STUB_VERSION replaces the version line,
-// STUB_NO_DOCTOR=1 leaves doctor out of help, STUB_DOCTOR_EXIT is doctor's exit code, and
+// STUB_NO_DOCTOR=1 leaves doctor out of help, STUB_DOCTOR_EXIT is doctor's exit code,
+// STUB_DOCTOR_FAIL is a failing line doctor prints before it exits 1, and
 // STUB_MCP_NAME is the serverInfo name mcp gives. Like the real doctor, the stub's doctor reads a
 // key from CAIRNBOOK_API_KEY or else ~/.config/cairnbook/client.env, and with one makes its reach
 // call, the authenticated POST /v1/agent/task_current.
@@ -54,6 +55,7 @@ case "$1" in
         | curl -sS --max-time 5 -K - -X POST -o /dev/null "$CAIRNBOOK_SERVER/v1/agent/task_current" 2>/dev/null || true
     fi
     echo "binary   ok    cairnbook test"
+    if [ -n "${STUB_DOCTOR_FAIL:-}" ]; then printf '%s\n' "$STUB_DOCTOR_FAIL"; exit 1; fi
     exit "${STUB_DOCTOR_EXIT:-0}"
     ;;
   mcp)
@@ -690,5 +692,60 @@ func TestSmokeCheckWithAKeyOnlyInClientEnv(t *testing.T) {
 	}
 	if got := stub.authorized(); got != 1 {
 		t.Errorf("the server got %d calls with a key, want 1: doctor's reach call with the client.env key", got)
+	}
+}
+
+// TestSmokeCheckDoctorFailNamesWhereItRan checks #216: a doctor FAIL from its project, server or
+// key line says that line is about where and how the script ran, not the binary. A reach FAIL,
+// which is about the server, carries no such note.
+func TestSmokeCheckDoctorFailNamesWhereItRan(t *testing.T) {
+	const hint = "is about where and how this ran, not the binary"
+	cases := []struct {
+		name, line string
+		hint       bool
+	}{
+		{"key", "key      fail  missing: set CAIRNBOOK_API_KEY, or write it to ~/.config/cairnbook/client.env", true},
+		{"server", "server   fail  no server: run `cairnbook init` in the project to write one, or set CAIRNBOOK_SERVER", true},
+		{"project", "project  fail  no project: run `cairnbook init`", true},
+		{"reach", "reach    fail  the server refused the API key", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			bin, _, srv := setup(t)
+			out, code := runScript(t, []string{"CAIRNBOOK_API_KEY=" + testKey, "STUB_DOCTOR_FAIL=" + tc.line}, "--bin", bin, "--server", srv.URL)
+			if code != 1 {
+				t.Errorf("exit = %d, want 1\n%s", code, out)
+			}
+			if !hasStatus(out, "FAIL", "doctor") || !strings.Contains(out, tc.line) {
+				t.Errorf("no FAIL line for doctor naming %q\n%s", tc.line, out)
+			}
+			if got := strings.Contains(out, hint); got != tc.hint {
+				t.Errorf("the doctor FAIL carries the where-it-ran note: %v, want %v\n%s", got, tc.hint, out)
+			}
+		})
+	}
+}
+
+// TestSmokeCheckHelpNamesEachDoctorCause checks #216 against --help: it names every doctor line
+// that can fail the doctor check, project, server, key and reach, says reach is skipped when the
+// server or key fails, and says which lines are about where the script ran.
+func TestSmokeCheckHelpNamesEachDoctorCause(t *testing.T) {
+	out, code := runScript(t, nil, "--help")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0\n%s", code, out)
+	}
+	for _, cause := range []string{"project", "server", "key", "reach"} {
+		if !regexp.MustCompile(`(?m)^  ` + cause + `\s+\S`).MatchString(out) {
+			t.Errorf("--help has no row for the doctor %s line\n%s", cause, out)
+		}
+	}
+	for _, want := range []string{
+		"a project directory, a server and a key",
+		"It is skipped,\n           not failed, when the server or key line fails",
+		"A project, server or key line is about where and how the script ran, not about the binary",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("--help does not say %q\n%s", want, out)
+		}
 	}
 }
