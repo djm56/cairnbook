@@ -662,10 +662,12 @@ row without reading the message. The codes are the table in
 | 6 | `operator_only`: an operator call made without the operator role |
 | 7 | `no_route`: the path is not a call, so the server base URL is wrong |
 | 8 | `unsupported_media_type`: the request body is not `application/json` |
+| 9 | `unauthenticated`: the API key is missing, malformed, unknown or revoked |
+| 10 | `read_only`: a write made with a viewer key |
 
-The kinds `unauthenticated` and `read_only` do not reach the CLI with their kind.
-The client answers them as plain errors, so they exit 1 with the kind `internal`,
-as any other failure with no kind does. With `--json`, a failed call writes one line of
+Every kind of CONTRACT §1.2 reaches the CLI with its kind (#195). A `404` whose
+body is not the wire form, such as a reverse proxy's page, has the kind `no_route`,
+since the base URL is the likely fault. With `--json`, a failed call writes one line of
 JSON to stdout, and nothing to stderr, for example
 `{"error":{"kind":"refused","message":"close policy not met: summary, lessons","missing":["summary","lessons"]}}`.
 The object holds `kind` and `message`; `missing` is listed only for a refused close.
@@ -787,9 +789,10 @@ client and the CLI. This section is how the adapter reaches the server.
 - **Success.** `200`, with the result as JSON, in the field names of the core
   types. Empty optional fields are left out (CONTRACT §1.3). A read of section
   `events` always carries `events`, as `[]` when the page is empty (CONTRACT §2).
-- **Errors.** The status follows the kind, and the body is
-  `{"error": {"kind": ..., "message": ..., "missing": [...]}}`, the same
-  `core.Error` the call returned.
+- **Errors.** The status follows the kind, and the body is the `core.Error`
+  the call returned, for example
+  `{"error":{"kind":"refused","message":"close policy not met: summary","missing":["summary"]}}`.
+  `missing` is there only for a refused close.
 
   | Kind | Status |
   |---|---|

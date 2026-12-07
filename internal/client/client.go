@@ -347,10 +347,13 @@ func (e *ServerError) Unwrap() error { return e.Err }
 // carries a core error kind, the error is the core.Error it names. A no_route
 // answer names the base URL the client was given, since a mis-set base is the
 // usual cause. So does a 404 whose body is not the wire form, such as a reverse
-// proxy's page, which is the same fault. The 404 message says the body was not a
-// cairnbook answer. Anything else, such as an internal failure, is a plain error that
-// names the route and the status, and is not a core.Error. A redirect is refused
-// with its own message, and its Location is not printed.
+// proxy's page, which is the same fault, so it has the kind no_route too; its
+// message says the body was not a cairnbook answer. A 401 has the kind
+// unauthenticated, with the client's own message, and a viewer's write keeps the
+// kind read_only the server gives it, so the CLI exits with their codes and not as
+// an internal failure (#195). Anything else, such as an internal failure, is a
+// plain error that names the route and the status, and is not a core.Error. A
+// redirect is refused with its own message, and its Location is not printed.
 func failure(base, route string, resp *http.Response) error {
 	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
 		// The redirect is not followed, and its Location is not printed: it may carry what the
@@ -360,7 +363,8 @@ func failure(base, route string, resp *http.Response) error {
 	if resp.StatusCode == http.StatusUnauthorized {
 		// The server answers 401 for a key that is missing, malformed, unknown or revoked, and
 		// says nothing finer, so the message says only that. It names no key.
-		return fmt.Errorf("client: %s: the server refused the API key: check CAIRNBOOK_API_KEY or the client.env file", route)
+		return &core.Error{Kind: api.KindUnauthenticated, Message: fmt.Sprintf(
+			"client: %s: the server refused the API key: check CAIRNBOOK_API_KEY or the client.env file", route)}
 	}
 	var body api.ErrorBody
 	if err := json.NewDecoder(io.LimitReader(resp.Body, api.MaxBodyBytes)).Decode(&body); err == nil && body.Error != nil {
@@ -377,19 +381,21 @@ func failure(base, route string, resp *http.Response) error {
 		// A 404 that is not the wire form is usually another server's page, such as a reverse
 		// proxy's, so the base URL is the likely fault (#121). It names the base URL the client
 		// was given, as the no_route answer does, and says the body was not a cairnbook answer.
-		return fmt.Errorf("client: %s: the server answered HTTP 404 with a body that is not a cairnbook answer: check the server base URL, which the client was given as %s", route, DisplayURL(base))
+		return &core.Error{Kind: api.KindNoRoute, Message: fmt.Sprintf(
+			"client: %s: the server answered HTTP 404 with a body that is not a cairnbook answer: check the server base URL, which the client was given as %s", route, DisplayURL(base))}
 	}
 	return fmt.Errorf("client: %s: the server answered HTTP %d", route, resp.StatusCode)
 }
 
 // isCoreKind reports whether kind is one a failed call returns as its core.Error:
 // a core kind the caller can act on, or one of the wire kinds the caller can fix
-// by changing the request or the base URL (api.KindNoRoute,
-// api.KindUnsupportedMediaType). The wire-only kind internal is not.
+// by changing the request, the key or the base URL (api.KindNoRoute,
+// api.KindUnsupportedMediaType, api.KindReadOnly). The wire-only kind internal is
+// not. A 401 is answered before the body is read, so unauthenticated is not here.
 func isCoreKind(kind core.Kind) bool {
 	switch kind {
 	case core.KindInvalid, core.KindNotFound, core.KindRefused, core.KindOperatorOnly,
-		api.KindNoRoute, api.KindUnsupportedMediaType:
+		api.KindNoRoute, api.KindUnsupportedMediaType, api.KindReadOnly:
 		return true
 	}
 	return false
