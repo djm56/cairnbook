@@ -68,6 +68,10 @@ between the copy and the upgrade. Do not start step 3 until 2.5 has shown the fi
   sudo systemctl stop cairnbook
   ```
 
+  If 2.3 or 2.4 fails, nothing has changed yet: start the old server again with
+  `sudo systemctl start cairnbook`, and stop the check there. Do not go on to step 3
+  without the backup.
+
 - [x] **2.3 Back up the database while the server is stopped.** `cairnbook backup` makes a
   consistent copy, and refuses to overwrite a file. It opens the database file without
   migrating it, so it works on a stopped server. The command is the one DEPLOY.md gives:
@@ -156,11 +160,13 @@ stamps the version (`Makefile`, `build:`); route B makes the same stamp by hand.
   sudo systemctl cat cairnbook | grep ExecStart
   ```
 
-  - If the last `ExecStart=` line ends with `--behind-proxy`, go on to 3.4.
+  - If the last `ExecStart=` line contains `--behind-proxy`, go on to 3.4.
   - If it does not, add a drop-in now, before any browser step. Run
     `sudo systemctl edit cairnbook`. Put these lines in the editor and save. The blank
     `ExecStart=` clears the shipped line, and the next line is the whole command with
-    the flag:
+    the flag. If the editor already holds override lines, add these below them. If the
+    last `ExecStart=` line you read above carries flags of your own, keep them: copy that
+    whole command and add `--behind-proxy` to it, in place of the line below.
 
     ```ini
     [Service]
@@ -177,7 +183,7 @@ stamps the version (`Makefile`, `build:`); route B makes the same stamp by hand.
     ```
 
     `systemctl cat` lists the drop-in after the shipped unit, so the last `ExecStart=`
-    line is the one that runs. It must now end with `--behind-proxy`.
+    line is the one that runs. It must now contain `--behind-proxy`.
 
   **Why this is needed.** The proxy terminates TLS on this host, so the browser sends
   `https://` in each form's `Origin`. Without the flag the server checks forms against
@@ -185,8 +191,8 @@ stamps the version (`Makefile`, `build:`); route B makes the same stamp by hand.
   With the flag, the server expects `https://` and sets the cookie as
   `__Secure-cairnbook_ui`. Do not open the UI until 3.4 passes.
 
-- [x] **3.4 Check the journal and the service.** Expect a `msg=listening` line, with
-  `behind_proxy=true` and `tls=false`, and no `level=ERROR`. If the listening line shows
+- [x] **3.4 Check the journal and the service.** Expect the latest `msg=listening` line to show
+  `behind_proxy=true` and `tls=false`, and no `level=ERROR` after it. If that line shows
   `behind_proxy=false`, the drop-in did not take: go back to 3.3.
 
   ```bash
@@ -241,7 +247,7 @@ stamps the version (`Makefile`, `build:`); route B makes the same stamp by hand.
 - [x] **5.1 Open the UI.** In a browser, open `https://cairnbook.example.net/ui/`. Without a
   session you are sent to `/ui/signin`. The page has the heading "Sign in", a field
   labelled "API key", and a "Sign in" button.
-- [x] **5.2 Sign in.** Paste the `<operator-key>` key into the field and press "Sign in".
+- [x] **5.2 Sign in.** Paste the key named `<operator-key>` into the field and press "Sign in".
 
   **If sign-in fails, read the message on the page first.** A wrong key and a refused
   form look different:
@@ -515,11 +521,12 @@ order.
 
 - [x] **12.2 Put back the previous binary.** Use the copy that holds the build which ran
   before this upgrade. That is `cairnbook.prev`, or `cairnbook.pre-m3-ui` if step 3.1 made that
-  copy. If neither is on the server, use the copy kept on the Mac in step 3.1. The
-  example uses `cairnbook.prev`:
+  copy. If neither is on the server, use the copy kept on the Mac in step 3.1. Set
+  `PREV` to the one you use, then install it:
 
   ```bash
-  sudo install -m 0755 /usr/local/bin/cairnbook.prev /usr/local/bin/cairnbook
+  PREV=/usr/local/bin/cairnbook.pre-m3-ui   # or /usr/local/bin/cairnbook.prev, if 3.1 made no .pre-m3-ui copy
+  sudo install -m 0755 "$PREV" /usr/local/bin/cairnbook
   ```
 
   **The drop-in from step 3.3 stays in place.** A binary rollback does not remove it,
@@ -528,16 +535,29 @@ order.
   prints the flags and opens no database:
 
   ```bash
-  /usr/local/bin/cairnbook.prev serve --help | grep behind-proxy
+  "$PREV" serve --help 2>&1 | grep behind-proxy
   ```
 
-  The line should print. Source: [`cmd/cairnbook/serve.go:32`](../cmd/cairnbook/serve.go); the
+  The line should print. If it does not, the binary is older than M2 and does not know
+  the flag: with the drop-in in place it would refuse to start. Run
+  `sudo systemctl edit cairnbook`, remove `--behind-proxy` from the drop-in's
+  `ExecStart=` line, save, and run `sudo systemctl daemon-reload` before 12.4. The UI did
+  not exist before M3, so nothing needs the flag on that build. Source: [`cmd/cairnbook/serve.go:32`](../cmd/cairnbook/serve.go); the
   flag came in with commit `419a7ba`, which is in the M2 close `b3d7467`.
 
-  To remove the drop-in, run `sudo systemctl revert cairnbook`, then
-  `sudo systemctl daemon-reload` and `sudo systemctl restart cairnbook`. The revert removes
-  every drop-in for `cairnbook`, not only this one, so run `sudo systemctl cat cairnbook` first
-  and note any other drop-in. Use it only when the server no longer sits behind a TLS
+  To remove the drop-in, run `sudo systemctl cat cairnbook` first: each drop-in is
+  listed under a `# /etc/systemd/system/cairnbook.service.d/<name>.conf` line. Remove
+  only the one that holds `--behind-proxy`, which `systemctl edit` names `override.conf`:
+
+  ```bash
+  sudo rm /etc/systemd/system/cairnbook.service.d/override.conf
+  sudo systemctl daemon-reload
+  sudo systemctl restart cairnbook
+  ```
+
+  If that file also holds lines of your own, edit it with `sudo systemctl edit cairnbook`
+  instead, and remove only the two `ExecStart=` lines. Do not use `systemctl revert`: it
+  removes every drop-in for `cairnbook`, not only this one. Use it only when the server no longer sits behind a TLS
   proxy on this host, for example after a move to the SSH tunnel or to setup (a). On
   plain HTTP the flag makes the server expect `https://`, and every form is then refused.
 
