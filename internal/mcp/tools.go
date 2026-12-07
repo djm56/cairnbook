@@ -134,7 +134,7 @@ func register(s *Server, svc core.Service) {
 // reads an absent field of the same request type.
 
 type taskStartIn struct {
-	Agent       string           `json:"agent" jsonschema:"the calling agent's name, such as main or hicks"`
+	Agent       string           `json:"agent" jsonschema:"the calling agent's own name, such as <your-agent-name>"`
 	Title       string           `json:"title" jsonschema:"short name of the task"`
 	Goal        string           `json:"goal" jsonschema:"one or two sentences: what done looks like"`
 	Context     string           `json:"context,omitempty" jsonschema:"why now, background and links; a long brief goes here"`
@@ -149,7 +149,7 @@ type taskStartIn struct {
 // taskCurrentIn is the input of task_current. The agent is the caller's role, which
 // names its agent-scoped directives (CONTRACT §2, §9 item 49). It is optional.
 type taskCurrentIn struct {
-	Agent string `json:"agent,omitempty" jsonschema:"the calling agent's role, such as main or reviewer; names its agent-scoped directives. Without it, the session's CAIRNBOOK_AGENT is used; with neither, none are listed"`
+	Agent string `json:"agent,omitempty" jsonschema:"the calling agent's own role, such as <your-role>; names its agent-scoped directives. Without it, the session's CAIRNBOOK_AGENT is used; with neither, none are listed"`
 }
 
 type taskGetIn struct {
@@ -167,7 +167,7 @@ type taskListIn struct {
 }
 
 type taskUpdateIn struct {
-	Agent       string           `json:"agent" jsonschema:"the calling agent's name, such as main or hicks"`
+	Agent       string           `json:"agent" jsonschema:"the calling agent's own name, such as <your-agent-name>"`
 	ID          string           `json:"id" jsonschema:"the task id"`
 	Status      *core.TaskStatus `json:"status,omitempty" jsonschema:"open is not allowed here; active, blocked or abandoned"`
 	Reason      string           `json:"reason,omitempty" jsonschema:"required for blocked and abandoned; optional when moving from blocked to active. It is written to the journal"`
@@ -184,7 +184,7 @@ type taskUpdateIn struct {
 }
 
 type taskCloseIn struct {
-	Agent           string                  `json:"agent" jsonschema:"the calling agent's name, such as main or hicks"`
+	Agent           string                  `json:"agent" jsonschema:"the calling agent's own name, such as <your-agent-name>"`
 	ID              string                  `json:"id" jsonschema:"the task id"`
 	Outcome         core.TaskStatus         `json:"outcome,omitempty" jsonschema:"done or failed"`
 	Summary         string                  `json:"summary,omitempty" jsonschema:"what was done, in a few sentences"`
@@ -196,13 +196,13 @@ type taskCloseIn struct {
 }
 
 type stepPlanIn struct {
-	Agent  string           `json:"agent" jsonschema:"the calling agent's name, such as main or hicks"`
+	Agent  string           `json:"agent" jsonschema:"the calling agent's own name, such as <your-agent-name>"`
 	TaskID string           `json:"task_id" jsonschema:"the task id"`
 	Steps  []core.StepInput `json:"steps" jsonschema:"the new pending steps: a title and an optional agent each"`
 }
 
 type stepAddIn struct {
-	Agent    string        `json:"agent" jsonschema:"the calling agent's name, such as main or hicks"`
+	Agent    string        `json:"agent" jsonschema:"the calling agent's own name, such as <your-agent-name>"`
 	TaskID   string        `json:"task_id" jsonschema:"the task id"`
 	After    *core.StepRef `json:"after,omitempty" jsonschema:"the step to insert after, as {\"number\": n} or {\"id\": n}; number 0 means first; absent means last"`
 	Title    string        `json:"title" jsonschema:"what the step does"`
@@ -210,7 +210,7 @@ type stepAddIn struct {
 }
 
 type stepUpdateIn struct {
-	Agent    string          `json:"agent" jsonschema:"the calling agent's name, such as main or hicks"`
+	Agent    string          `json:"agent" jsonschema:"the calling agent's own name, such as <your-agent-name>"`
 	TaskID   string          `json:"task_id" jsonschema:"the task id"`
 	Step     core.StepRef    `json:"step" jsonschema:"the step, as {\"number\": n} or {\"id\": n}"`
 	Action   core.StepAction `json:"action" jsonschema:"start, finish, fail or skip"`
@@ -219,7 +219,7 @@ type stepUpdateIn struct {
 }
 
 type eventLogIn struct {
-	Agent  string          `json:"agent" jsonschema:"the calling agent's name, such as main or hicks"`
+	Agent  string          `json:"agent" jsonschema:"the calling agent's own name, such as <your-agent-name>"`
 	TaskID string          `json:"task_id" jsonschema:"the task id"`
 	Step   *core.StepRef   `json:"step,omitempty" jsonschema:"the step the event is about, as {\"number\": n} or {\"id\": n}"`
 	Kind   core.EventKind  `json:"kind" jsonschema:"note, blocked, unblocked, handoff, decision, review or custom"`
@@ -228,7 +228,7 @@ type eventLogIn struct {
 }
 
 type learningAddIn struct {
-	Agent     string            `json:"agent" jsonschema:"the calling agent's name, such as main or hicks"`
+	Agent     string            `json:"agent" jsonschema:"the calling agent's own name, such as <your-agent-name>"`
 	TaskID    string            `json:"task_id,omitempty" jsonschema:"the task the learning came from"`
 	Kind      core.LearningKind `json:"kind" jsonschema:"finding, pattern or agent-note"`
 	Title     string            `json:"title" jsonschema:"short title"`
@@ -248,7 +248,7 @@ type learningListIn struct {
 }
 
 type directiveListIn struct {
-	Agent string `json:"agent,omitempty" jsonschema:"a role name, such as reviewer; narrows the agent-scoped directives"`
+	Agent string `json:"agent,omitempty" jsonschema:"a role name, such as <a-role>; narrows the agent-scoped directives"`
 }
 
 type recallIn struct {

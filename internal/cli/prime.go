@@ -32,7 +32,7 @@ type primeResult struct {
 func Prime(open Opener, args []string, stdout, stderr io.Writer) int {
 	const verb = "cairnbook prime"
 	fl, asJSON := newFlags(verb)
-	agent := fl.String("agent", "", "the calling agent's role, such as main or reviewer; names its agent-scoped directives; left out, "+identity.EnvAgent+" is used")
+	agent := fl.String("agent", "", "the calling agent's own role, such as <your-role>; names its agent-scoped directives; left out, "+identity.EnvAgent+" is used")
 	pos, code, done := parse(fl, args, stdout, stderr)
 	if done {
 		return code

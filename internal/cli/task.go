@@ -77,7 +77,7 @@ func Task(open Opener, args []string, stdin io.Reader, stdout, stderr io.Writer)
 // since that is an answer, not a failure.
 func taskCurrent(open Opener, args []string, stdout, stderr io.Writer) int {
 	fl, asJSON := newFlags("cairnbook task current")
-	agent := fl.String("agent", "", "the calling agent's role, such as main or reviewer; names its agent-scoped directives; left out, "+identity.EnvAgent+" is used")
+	agent := fl.String("agent", "", "the calling agent's own role, such as <your-role>; names its agent-scoped directives; left out, "+identity.EnvAgent+" is used")
 	pos, code, done := parse(fl, args, stdout, stderr)
 	if done {
 		return code
