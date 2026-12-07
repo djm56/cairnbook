@@ -172,7 +172,7 @@ func runEnable(args []string, stdout, stderr io.Writer) int {
 func writeEnableHelp(w io.Writer, fl *flag.FlagSet) {
 	fmt.Fprintln(w, "Usage: cairnbook enable --agent <name> [--dry-run]")
 	fmt.Fprintln(w, "Installs the cairnbook hooks into the project's Claude Code settings: .claude/settings.local.json in the project directory.")
-	fmt.Fprintln(w, "If the cairnbook plugin is enabled in Claude Code settings, it says so and adds no hooks, since the plugin carries them. It writes nothing then. The settings are read in this order: the project's .claude/settings.local.json, the project's .claude/settings.json, then the user's ~/.claude/settings.json. The first file with a cairnbook key in enabledPlugins decides, so a false there overrides a true later in the list.")
+	fmt.Fprintln(w, "If the cairnbook plugin is enabled in Claude Code settings, it says so and adds no hooks, since the plugin carries them. It writes nothing then. The settings are read in this order: the project's .claude/settings.local.json, the project's .claude/settings.json, then the user's ~/.claude/settings.json. The first file whose enabledPlugins holds a cairnbook@<marketplace> key with a true or false value decides, so a false there overrides a true later in the list. A cairnbook key with any other value does not decide, and the next file is read.")
 	fmt.Fprintln(w, "It adds only the hooks whose command is not registered under their event yet, and keeps every other key and entry.")
 	fmt.Fprintln(w, "The file is rewritten in a new layout: its top-level keys are sorted and its whitespace is laid out again. The backup holds the original text.")
 	fmt.Fprintln(w, "The hooks run cairnbook by name, so cairnbook must be on the PATH Claude Code uses; enable warns when it is not on its own PATH.")
@@ -436,10 +436,11 @@ func pluginSettingsFiles(root string) []settingsFile {
 }
 
 // cairnbookPluginIn returns the path of the settings file that decides whether the cairnbook plugin is enabled, and true when that
-// file enables it. The files are read in order, and the first one with a cairnbook key decides, whatever the files after it hold.
+// file enables it. The files are read in order, and the first one with a cairnbook@<marketplace> key holding a true or false
+// value decides, whatever the files after it hold.
 // Claude Code lets the narrower scope win, so a false in the project's local file overrides a true in the user's file. A file
 // that is not there, that cannot be read, that a project file's link or size refuses, or that is not plain JSON is skipped,
-// and the next file is read. A file with no cairnbook key is skipped too. When no file decides, or the deciding file turns the
+// and the next file is read. A file with no cairnbook key, or only cairnbook keys whose value is not a boolean, is skipped too. When no file decides, or the deciding file turns the
 // plugin off, the result is "", false. Nothing is written.
 func cairnbookPluginIn(files []settingsFile) (string, bool) {
 	for _, f := range files {
