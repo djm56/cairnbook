@@ -137,7 +137,7 @@ func agentRule(t *target) string {
 // current step, so the prompt's work is recorded on it.
 func writePromptNudge(w io.Writer, t *target, cur *core.TaskCurrent) error {
 	if cur.Task == nil {
-		fmt.Fprintf(w, "Cairnbook: no task is active in %s. If this prompt asks for work (a change to files, or more than one step), call recall with the goal, then task_start, before you begin; start and finish each step with step_update, and close the task with task_close. A question that changes nothing needs no task. %s\n",
+		fmt.Fprintf(w, "Cairnbook: no task is active in %s. If this prompt asks for work (a change to files, or more than one step), call recall with the goal, then task_start, before you begin; start and finish each step with step_update, propose findings and patterns with learning_add, and close the task with task_close. A question that changes nothing needs no task. %s\n",
 			t.project.Name, agentRule(t))
 		return nil
 	}
@@ -146,7 +146,7 @@ func writePromptNudge(w io.Writer, t *target, cur *core.TaskCurrent) error {
 	if s := cli.CurrentStep(cur.Steps); s != nil {
 		step = fmt.Sprintf(", at step %d of %d, \"%s\" (%s)", s.Number, len(cur.Steps), cli.Plain(s.Title), cli.Plain(string(s.Status)))
 	}
-	fmt.Fprintf(w, "Cairnbook: task \"%s\" (%s) is active in %s%s. Record this prompt's work on it: add a step with step_add if none fits, start and finish it with step_update, and close the task with task_close when its goal is met. If this prompt starts unrelated work, say so and ask before closing that task. %s\n",
+	fmt.Fprintf(w, "Cairnbook: task \"%s\" (%s) is active in %s%s. Record this prompt's work on it: add a step with step_add if none fits, start and finish it with step_update, propose what the next agent should know with learning_add, and close the task with task_close when its goal is met. If this prompt starts unrelated work, say so and ask before closing that task. %s\n",
 		cli.Plain(task.Title), cli.Plain(task.ID), t.project.Name, step, agentRule(t))
 	return nil
 }
