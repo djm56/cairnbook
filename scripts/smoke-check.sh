@@ -16,6 +16,10 @@
 # CAIRNBOOK_API_KEY set can still make the call, when client.env holds a key. The script's own
 # key and mcp checks read CAIRNBOOK_API_KEY only, so they then report SKIP.
 #
+# doctor sends that call, with the key, to the server --server names. Without --server it is
+# not a local check: it sends the call and the key to the server that CAIRNBOOK_SERVER in the
+# environment names, or else the server key of the nearest .cairnbook.toml.
+#
 # cairnbook doctor checks the project, the server and the key, then calls the server, and it
 # fails on any of them. Run outside a project directory, with no --server and no server in a
 # .cairnbook.toml, or with no key in CAIRNBOOK_API_KEY or client.env, the doctor line is FAIL
@@ -52,6 +56,11 @@ Usage: scripts/smoke-check.sh [--bin PATH] [--server URL]
 
 Local checks, always run: binary (the file is found), version (it prints "cairnbook ..."), and
 doctor (cairnbook doctor, when cairnbook help lists it; exit 0 is PASS, and a failing line is printed).
+
+doctor is not only local. When it finds a key, its reach check calls a server with that key:
+the server --server names, or, without --server, the one CAIRNBOOK_SERVER in the environment
+names, or else the server key of the nearest .cairnbook.toml. So a run with no --server still
+sends the key to that server. Run the script where you mean that server to be called.
 
 doctor needs a project directory, a server and a key. When any of its checks fails, doctor exits 1,
 and the doctor line is FAIL, with each failing doctor line in the detail. Read the first word of each:

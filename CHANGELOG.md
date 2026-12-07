@@ -253,6 +253,7 @@ adds its entry under Unreleased, unless it carries the `skip-changelog` label
 - The comment on the lock probe (`internal/server/inuse_unix.go`) said its tests run on macOS in CI. CI runs them on Linux only, and builds and vets macOS, FreeBSD and OpenBSD without running them; the comment now says so (#201)
 - `scripts/smoke-check.sh`: the `key` and `mcp` SKIP lines no longer say there is no key, or that `cairnbook mcp` cannot start, which was false when `~/.config/cairnbook/client.env` holds one. They now say the script reads the key from `CAIRNBOOK_API_KEY` only, and that doctor and mcp may still use `client.env`, as `--help` says. The client.env test checks the wording (#215).
 - `scripts/smoke-check.sh`: the header and `--help` name every cause of a doctor FAIL, not only the project: the `project`, `server` and `key` lines, and `reach`, which is skipped when the server or key fails. A doctor FAIL from a project, server or key line now adds that the line is about where and how the script ran, not the binary. `wiki/Troubleshooting.md` gains rows for the server and key causes (#216).
+- `scripts/smoke-check.sh`: the header and `--help` say where doctor's reach call goes. Without `--server`, doctor is not a local check: it sends the call and the key to the server `CAIRNBOOK_SERVER` names, or else the nearest `.cairnbook.toml`'s. A test shows that call with no `--server`. `wiki/Checks.md` drops its "Known gaps" list, all three of which are now fixed (#212, #215, #216) (#217).
 
 ### Changed
 

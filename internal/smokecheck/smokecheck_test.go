@@ -764,3 +764,32 @@ func TestSmokeCheckHelpNamesEachDoctorCause(t *testing.T) {
 		}
 	}
 }
+
+// TestSmokeCheckDoctorReachesItsOwnServerWithoutServerFlag checks #217: with no --server, the
+// script's server checks SKIP, yet doctor still calls the server CAIRNBOOK_SERVER names, with
+// the key. --help says so, so an operator knows where the key goes.
+func TestSmokeCheckDoctorReachesItsOwnServerWithoutServerFlag(t *testing.T) {
+	bin, stub, srv := setup(t)
+	out, code := runScript(t, []string{"CAIRNBOOK_API_KEY=" + testKey, "CAIRNBOOK_SERVER=" + srv.URL}, "--bin", bin)
+	if code != 0 {
+		t.Errorf("exit = %d, want 0\n%s", code, out)
+	}
+	for _, check := range []string{"healthz", "refused", "key", "mcp"} {
+		if !hasStatus(out, "SKIP", check) {
+			t.Errorf("no SKIP line for %s without --server\n%s", check, out)
+		}
+	}
+	if got := stub.authorized(); got != 1 {
+		t.Errorf("the server got %d calls with a key, want 1: doctor's reach call to the server CAIRNBOOK_SERVER names", got)
+	}
+	help, _ := runScript(t, nil, "--help")
+	for _, want := range []string{
+		"doctor is not only local",
+		"without --server, the one CAIRNBOOK_SERVER in the environment\nnames, or else the server key of the nearest .cairnbook.toml",
+		"a run with no --server still\nsends the key to that server",
+	} {
+		if !strings.Contains(help, want) {
+			t.Errorf("--help does not say %q\n%s", want, help)
+		}
+	}
+}
