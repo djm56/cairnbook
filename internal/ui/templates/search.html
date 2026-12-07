@@ -1,0 +1,22 @@
+{{define "body"}}{{with .Page}}<div class="page-head"><h1>Search</h1></div>
+<p class="lede">Every task, event, learning, directive, note, lesson and mistake, across projects.</p>
+<form method="get" action="/ui/search" class="search-form" role="search">
+<label class="search-q">Search for <input type="search" name="q" value="{{.Query}}" autocomplete="off"></label>
+<fieldset class="kinds"><legend>Only these kinds <span class="muted">(none ticked means all)</span></legend>
+{{range .Kinds}}<label class="kind-box"><input type="checkbox" name="kind" value="{{.Value}}"{{if .Checked}} checked{{end}}>{{.Value}}</label>
+{{end}}</fieldset>
+<button type="submit">Search</button>
+</form>
+{{if .Searched}}{{if .Hits}}<section class="flush" aria-label="Results">
+<ol class="hits">
+{{range .Hits}}<li class="hit">
+<p class="meta"><span class="pill pill-kind">{{.Kind}}</span>{{with .Project}}<span class="id">{{.}}</span>{{end}}{{with .Ref}}<span class="id">{{.}}</span>{{end}}</p>
+<p class="row-title">{{if .Href}}<a href="{{.Href}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</p>
+{{if .Snippet}}<p class="snippet">{{range .Snippet}}{{if .Hit}}<mark>{{.Text}}</mark>{{else}}{{.Text}}{{end}}{{end}}</p>{{end}}
+</li>
+{{end}}</ol>
+</section>
+{{with .Next}}<p><a class="button quiet" href="{{.}}">Next page</a></p>{{end}}
+{{else}}<section class="notice"><p>Nothing matches these words.</p></section>{{end}}{{end}}
+{{end}}{{end}}
+{{define "help"}}<p>Search finds words in every kind of record across projects. Tick kinds to narrow it; tick none to search them all.</p>{{end}}

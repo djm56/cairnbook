@@ -1,0 +1,65 @@
+package ui
+
+import (
+	"strings"
+	"testing"
+)
+
+// TestLearningsShowStatusAsAWord checks the learnings page (#258): each learning a card with its
+// status and kind as words in pills, proposed in lilac, and the decide form, with its required
+// note, only on a proposed learning for an operator.
+func TestLearningsShowStatusAsAWord(t *testing.T) {
+	page := learningsPage{AllProjects: true, Operator: true, Learnings: []learningRow{
+		{ID: 7, Project: "acme-api", Kind: "finding", Title: "Proposed one", Status: "proposed",
+			Decide: &decideForm{ID: 7, Status: "accepted"}},
+		{ID: 8, Project: "acme-api", Kind: "pattern", Title: "Accepted one", Status: "accepted", Ratifiable: true},
+	}}
+	body := renderPage(t, "learnings", view{Title: "Learnings", Nav: &navView{CSRF: "c"}, Page: page})
+	for want, n := range map[string]int{
+		`<span class="pill pill-proposed">proposed</span>`:                    1,
+		`<span class="pill pill-accepted">accepted</span>`:                    1,
+		`<span class="pill pill-kind">finding</span>`:                         1,
+		`<form method="post" action="/ui/learnings/7/decide" class="decide">`: 1,
+		`<textarea name="note" rows="2" required>`:                            1,
+		`href="/ui/directives/new?from_learning=8"`:                           1,
+		`<article class="card entry"`:                                         2,
+	} {
+		if got := strings.Count(body, want); got != n {
+			t.Errorf("%s: %d, want %d", want, got, n)
+		}
+	}
+}
+
+// TestExpiredDirectiveIsFlaggedInRed checks the directives page (#258): an expired directive
+// carries the word expired in the red pill and the red edge; an active one carries neither; a
+// viewer's page has no action form and no ratify link.
+func TestExpiredDirectiveIsFlaggedInRed(t *testing.T) {
+	rows := []directiveRow{
+		{Code: "D-0001", Scope: "global", State: "expired", Title: "Old rule", Rule: "r", Actions: true},
+		{Code: "D-0002", Scope: "project acme-api", State: "active", Title: "New rule", Rule: "r", Actions: true},
+	}
+	op := renderPage(t, "directives", view{Title: "Directives", Nav: &navView{CSRF: "c"},
+		Page: directivesPage{Operator: true, Expired: 1, Active: 2, Directives: rows}})
+	for want, n := range map[string]int{
+		`<span class="pill pill-expired">expired</span>`: 1,
+		`class="card dir dir-expired"`:                   1,
+		`<span class="pill pill-active">active</span>`:   1,
+		`<div class="figure alert">`:                     1,
+		`method="post"`:                                  4,
+		`href="/ui/directives/new"`:                      1,
+	} {
+		if got := strings.Count(op, want); got != n {
+			t.Errorf("operator: %s: %d, want %d", want, got, n)
+		}
+	}
+	for i := range rows {
+		rows[i].Actions = false
+	}
+	viewer := renderPage(t, "directives", view{Title: "Directives", Nav: &navView{},
+		Page: directivesPage{Expired: 1, Active: 2, Directives: rows}})
+	for _, bad := range []string{`method="post"`, `name="csrf"`, `href="/ui/directives/new"`} {
+		if strings.Contains(viewer, bad) {
+			t.Errorf("a viewer's directives page carries %q", bad)
+		}
+	}
+}

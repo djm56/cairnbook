@@ -51,7 +51,7 @@ func TestStaticRefusesWhatIsNotAnEmbeddedFile(t *testing.T) {
 		"/ui/static/%2e%2e/templates/layout.html",
 		"/ui/static/fonts/..%2fapp.css",
 		"/ui/static/app.css/",
-		"/ui/static/app.js",
+		"/ui/static/nope.js",
 	} {
 		rec := hr.do(http.MethodGet, p, "", nil, nil)
 		if s := rec.status(); s != http.StatusNotFound && s != http.StatusMovedPermanently && s != http.StatusTemporaryRedirect {
@@ -90,8 +90,11 @@ func TestPagesLoadTheCarbonStylesheetsAndMarkTheCurrentItem(t *testing.T) {
 		if !strings.Contains(body, `<a href="`+c.current+`" aria-current="page">`) {
 			t.Errorf("%s: the current item is not %s", c.path, c.current)
 		}
+		if strings.Count(body, appScriptTag) != 1 {
+			t.Errorf("%s: the page does not load app.js once", c.path)
+		}
 		for _, bad := range []string{" style=", "<style", "<script", " onclick=", " onload="} {
-			if strings.Contains(body, bad) {
+			if strings.Contains(strings.ReplaceAll(body, appScriptTag, ""), bad) {
 				t.Errorf("%s: the page carries %q", c.path, bad)
 			}
 		}

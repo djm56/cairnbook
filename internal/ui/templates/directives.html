@@ -1,38 +1,50 @@
-{{define "body"}}{{with .Page}}<h1>Directives</h1>
-{{if .Operator}}<p><a class="button" href="/ui/directives/new">Ratify a directive</a></p>{{end}}
-<dl class="facts">
-<dt>Active</dt><dd>{{.Active}}</dd>
-<dt>Expired</dt><dd>{{.Expired}}</dd>
-{{with .OldestReview}}<dt>Earliest review due</dt><dd>{{.}}</dd>{{end}}
-{{with .OldestRatified}}<dt>Earliest ratified</dt><dd>{{.}}</dd>{{end}}
+{{define "body"}}{{with .Page}}<div class="page-head head-row">
+<h1>Directives</h1>
+{{if .Operator}}<a class="button" href="/ui/directives/new">Ratify a directive</a>{{end}}
+</div>
+<p class="lede">The rules agents read before they start, at session start and from {{template "term-recall"}}. Each has a {{template "term-scope"}} and a review date.</p>
+<section class="band" aria-label="Directive figures">
+<dl class="figures">
+<div class="figure"><dt class="figure-k">Active</dt><dd class="figure-v">{{.Active}}</dd></div>
+<div class="figure{{if .Expired}} alert{{end}}"><dt class="figure-k">Expired</dt><dd class="figure-v">{{.Expired}}</dd></div>
+{{with .OldestReview}}<div class="figure"><dt class="figure-k">Earliest review due</dt><dd class="figure-t">{{.}}</dd></div>{{end}}
+{{with .OldestRatified}}<div class="figure"><dt class="figure-k">Earliest ratified</dt><dd class="figure-t">{{.}}</dd></div>{{end}}
 </dl>
+</section>
 <form method="get" action="/ui/directives" class="filter">
 <label>Show <select name="state">{{range .StateOptions}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
-<button type="submit">Filter</button>
+<button type="submit" class="quiet">Filter</button>
 </form>
-{{range .Directives}}<article class="item">
-<h2>{{.Code}} {{.Title}}</h2>
-<p class="muted">{{.Scope}} · {{.State}}{{with .ReviewBy}} · review by {{.}}{{end}}{{with .RetiredAt}} · retired {{.}}{{end}}</p>
+<div class="dirs">
+{{range .Directives}}<article class="card dir dir-{{.State}}" aria-labelledby="d-{{.Code}}">
+<p class="meta"><span class="id">{{.Code}}</span><span class="pill pill-{{.State}}">{{.State}}</span><span class="pill pill-kind">{{.Scope}}</span></p>
+<h2 id="d-{{.Code}}">{{.Title}}</h2>
+<div class="pre rule">{{.Rule}}</div>
 <dl class="facts">
-<dt>Rule</dt><dd><div class="pre">{{.Rule}}</div></dd>
 {{with .AppliesWhen}}<dt>Applies when</dt><dd><div class="pre">{{.}}</div></dd>{{end}}
 {{with .Rationale}}<dt>Rationale</dt><dd><div class="pre">{{.}}</div></dd>{{end}}
 {{with .ReviewerCheck}}<dt>Reviewer check</dt><dd><div class="pre">{{.}}</div></dd>{{end}}
-{{with .Example}}<dt>Example</dt><dd><div class="pre">{{.}}</div></dd>{{end}}
-<dt>Ratified</dt><dd>{{.RatifiedBy}} · {{.RatifiedAt}}{{with .SourceLearning}} · from learning {{.}}{{end}}</dd>
+{{with .Example}}<dt>Example</dt><dd><div class="pre example">{{.}}</div></dd>{{end}}
+<dt>Ratified</dt><dd><span class="id">{{.RatifiedBy}}</span> · <span class="id">{{.RatifiedAt}}</span>{{with .SourceLearning}} · from learning {{.}}{{end}}</dd>
+{{with .ReviewBy}}<dt>Review by</dt><dd class="id">{{.}}</dd>{{end}}
+{{with .RetiredAt}}<dt>Retired</dt><dd class="id">{{.}}</dd>{{end}}
 </dl>
-{{if .Actions}}<form method="post" action="/ui/directives/{{.Code}}/reaffirm" class="action">
+{{if .Actions}}<div class="dir-actions">
+<form method="post" action="/ui/directives/{{.Code}}/reaffirm" class="inline-form">
 <input type="hidden" name="csrf" value="{{$.Nav.CSRF}}">
 <label>Review by, a day in UTC <input type="date" name="review_by" value="{{.ReaffirmBy}}" required></label>
-<button type="submit">Reaffirm</button>
+<button type="submit" class="quiet">Reaffirm</button>
 </form>
-<form method="post" action="/ui/directives/{{.Code}}/retire" class="action">
+<form method="post" action="/ui/directives/{{.Code}}/retire" class="inline-form">
 <input type="hidden" name="csrf" value="{{$.Nav.CSRF}}">
-<label><input type="checkbox" name="confirm" value="yes"> Confirm. Retiring is final; to keep the rule, reaffirm it instead.</label>
-<button type="submit">Retire</button>
-</form>{{end}}
+<label class="check"><input type="checkbox" name="confirm" value="yes"> Confirm. Retiring is final; to keep the rule, reaffirm it instead.</label>
+<button type="submit" class="quiet">Retire</button>
+</form>
+</div>{{end}}
 </article>
-{{else}}<p class="muted">No directive is listed.</p>
+{{else}}<section class="notice"><p>No directive is listed.</p></section>
 {{end}}
-{{with .Next}}<p><a href="{{.}}">Next page</a></p>{{end}}
+</div>
+{{with .Next}}<p><a class="button quiet" href="{{.}}">Next page</a></p>{{end}}
 {{end}}{{end}}
+{{define "help"}}<p>The rules agents read first. Each has a scope and a review date. After that date it shows as expired, and still applies, until you reaffirm or retire it.</p>{{end}}
