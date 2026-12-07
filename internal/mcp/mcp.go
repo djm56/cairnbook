@@ -52,6 +52,11 @@ type Project struct {
 	Name string
 	// Err, when set, refuses every call with its message.
 	Err error
+	// Agent is the session's own agent name, from CAIRNBOOK_AGENT, already checked by
+	// core.CheckCaller, or "" when there is none. A read that leaves its agent argument out
+	// runs as this agent, so its agent-scoped directives are listed (#218). A write never
+	// uses it: the agent a write stores is the one the call passes (CONTRACT §1.1).
+	Agent string
 }
 
 // Server is an MCP server with the Cairnbook tools registered. Build one with New,
@@ -84,8 +89,9 @@ type noInput struct{}
 
 // addTool registers one tool named name. Its input schema is inferred from In.
 // Its handler decodes the arguments into In, refusing a field In does not name,
-// and calls fn with a context that carries the caller. For a write, the caller's
-// agent is the "agent" argument; a read carries no agent. A failure of any kind
+// and calls fn with a context that carries the caller. The caller's agent is the
+// "agent" argument, on reads as on writes. A read that leaves it out runs as the
+// session's agent (Project.Agent), and as no agent when there is none. A failure of any kind
 // becomes a tool error result, never a protocol error, so the model reads it.
 func addTool[In any](s *Server, name, description string, write bool, fn func(ctx context.Context, in In) (any, error)) {
 	schema, err := jsonschema.For[In](forOptions)
@@ -115,15 +121,15 @@ func addTool[In any](s *Server, name, description string, write bool, fn func(ct
 		if err != nil {
 			return failure(err), nil
 		}
-		caller := core.Caller{Project: s.project.Name, Client: clientName(req), Role: core.RoleAgent}
-		if write {
-			caller.Agent = agentArg(req.Params.Arguments)
+		caller := core.Caller{Project: s.project.Name, Client: clientName(req), Role: core.RoleAgent, Agent: agentArg(req.Params.Arguments)}
+		if !write && strings.TrimSpace(caller.Agent) == "" {
+			caller.Agent = s.project.Agent
 		}
 		out, err := fn(core.WithCaller(ctx, caller), in)
 		if err != nil {
 			return failure(withAgentArgument(err, write, caller.Agent)), nil
 		}
-		return answer(out, name), nil
+		return answer(out, name, req.Params.Arguments), nil
 	})
 }
 
@@ -183,7 +189,7 @@ func decodeArgs[In any](raw json.RawMessage) (In, error) {
 	return in, nil
 }
 
-// agentArg returns the "agent" argument of a write call, or "" when there is none.
+// agentArg returns the "agent" argument of a call, or "" when there is none.
 // The arguments were decoded already, so a malformed object cannot reach here; a
 // missing or blank agent is core's to refuse (CONTRACT §1.1).
 func agentArg(raw json.RawMessage) string {

@@ -26,6 +26,9 @@ func runMCP(args []string, stdout, stderr io.Writer) int {
 // from CAIRNBOOK_API_KEY or client.env, and a process with no key refuses to start (DESIGN §2.1). It listens on nothing (D19):
 // the client dials the server, and this process only answers its own client.
 //
+// The project and CAIRNBOOK_AGENT are read once, at start. The agent is the name a read runs
+// as when it leaves its agent argument out; writes always take the argument.
+//
 // The project is resolved once, at start. When it does not resolve, the server still
 // starts, and each call is refused with the reason, as DESIGN §2.1 asks.
 //
@@ -64,6 +67,13 @@ func serveMCP(args []string, stdin io.ReadCloser, stdout, stderr io.Writer) int 
 	} else {
 		project.Name = p.Name
 	}
+	// A read that leaves its agent argument out runs as CAIRNBOOK_AGENT, so its agent-scoped
+	// directives are listed (#218). A refused value is no agent, and the operator is told why.
+	role, refused := roleFromEnv()
+	if refused {
+		fmt.Fprintln(stderr, "cairnbook mcp: CAIRNBOOK_AGENT is set but refused (a control character or a space at either end), so a read that leaves out its agent argument lists no agent-scoped directives")
+	}
+	project.Agent = role
 
 	srv := mcp.New(svc, project, version)
 	transport := &mcpsdk.IOTransport{Reader: stdin, Writer: nopWriteCloser{stdout}}

@@ -13,10 +13,10 @@ import (
 func register(s *Server, svc core.Service) {
 	addTool(s, "task_current",
 		"The active task, steps, events, and the directives for this project and your agent (agent arg). Ranked, at most 12; expired and omitted count the rest.", false,
-		func(ctx context.Context, in taskCurrentIn) (any, error) {
-			c, _ := core.CallerFrom(ctx)
-			c.Agent = in.Agent
-			return svc.TaskCurrent(core.WithCaller(ctx, c))
+		func(ctx context.Context, _ taskCurrentIn) (any, error) {
+			// The agent argument is already the caller's agent (addTool), so the
+			// role core lists agent-scoped directives for.
+			return svc.TaskCurrent(ctx)
 		})
 
 	addTool(s, "task_start",
@@ -149,7 +149,7 @@ type taskStartIn struct {
 // taskCurrentIn is the input of task_current. The agent is the caller's role, which
 // names its agent-scoped directives (CONTRACT §2, §9 item 49). It is optional.
 type taskCurrentIn struct {
-	Agent string `json:"agent,omitempty" jsonschema:"the calling agent's role, such as main or reviewer; names its agent-scoped directives"`
+	Agent string `json:"agent,omitempty" jsonschema:"the calling agent's role, such as main or reviewer; names its agent-scoped directives. Without it, the session's CAIRNBOOK_AGENT is used; with neither, none are listed"`
 }
 
 type taskGetIn struct {
@@ -170,7 +170,7 @@ type taskUpdateIn struct {
 	Agent       string           `json:"agent" jsonschema:"the calling agent's name, such as main or hicks"`
 	ID          string           `json:"id" jsonschema:"the task id"`
 	Status      *core.TaskStatus `json:"status,omitempty" jsonschema:"open is not allowed here; active, blocked or abandoned"`
-	Reason      string           `json:"reason,omitempty" jsonschema:"required for blocked and abandoned"`
+	Reason      string           `json:"reason,omitempty" jsonschema:"required for blocked and abandoned; optional when moving from blocked to active. It is written to the journal"`
 	Priority    *core.Priority   `json:"priority,omitempty" jsonschema:"low, normal, high or urgent"`
 	Owner       *string          `json:"owner,omitempty" jsonschema:"the agent leading the task"`
 	NextAction  *string          `json:"next_action,omitempty" jsonschema:"the next thing to do"`
@@ -253,7 +253,7 @@ type directiveListIn struct {
 
 type recallIn struct {
 	Goal  string `json:"goal" jsonschema:"what the task is for, in a sentence"`
-	Agent string `json:"agent,omitempty" jsonschema:"the caller's role; names its agent-scoped directives. Without it, the caller's own agent name is used; with neither, none are listed"`
+	Agent string `json:"agent,omitempty" jsonschema:"the caller's role; names its agent-scoped directives. Without it, the session's CAIRNBOOK_AGENT is used; with neither, none are listed"`
 	Limit int    `json:"limit,omitempty" jsonschema:"items per list, 5 by default"`
 }
 

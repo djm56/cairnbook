@@ -32,7 +32,7 @@ The fifteen tools that `cairnbook mcp` serves to an agent. Eight write and seven
 - **The key.** Every call sends `Authorization: Bearer <key>`. The key comes from `CAIRNBOOK_API_KEY`, else from `~/.config/cairnbook/client.env`. The file must not be readable by other users.
 - **Start-up refusals.** `cairnbook mcp` will not start with no server (`invalid: no server: ...`) or with no key (`invalid: no API key: ...`). Both exit 1. With no project it starts, and every call is refused with the reason.
 - **The project.** The project is read once, when the session starts, from `CAIRNBOOK_PROJECT` or the nearest `.cairnbook.toml`. A fix made later is not seen until the session restarts. The refusal says so.
-- **The caller's name.** A write tool needs its `agent` argument, which is the caller's name, such as `main` or `hicks`. A blank `agent` on a write is refused as `invalid`, and the message asks for the name. A read tool takes `agent` only where it is listed below. Over MCP the adapter sends no caller name on a read. So `recall` and `task_current` list no agent-scoped directives unless their `agent` argument is given. Other reads, such as `directive_list`, list every role when `agent` is left out.
+- **The caller's name.** A write tool needs its `agent` argument, which is the caller's name, such as `main` or `hicks`. A blank `agent` on a write is refused as `invalid`, and the message asks for the name. A read tool takes `agent` only where it is listed below. A read that leaves `agent` out runs as the session's agent: `CAIRNBOOK_AGENT` in the environment that starts `cairnbook mcp`. So `recall` and `task_current` list that role's agent-scoped directives, and none when neither is set. `directive_list` is the exception: it lists every role when `agent` is left out. A write never falls back to `CAIRNBOOK_AGENT`; it stores the `agent` it passes.
 
 ## Who may call which tool
 
@@ -68,7 +68,7 @@ The five operator decisions, `learning_decide`, `directive_ratify`, `directive_r
 | Call timeout, in the client | 30 seconds | The call fails |
 | Project name | At most 64 characters, lowercase letters and digits in hyphen-separated groups | Refused by the server |
 
-A `task_get` brief larger than 64 KiB cannot be narrowed: the brief is one value and has no page. Issue #191 is open on this. The text of the refusal says the brief must be shortened.
+A `task_get` brief larger than 64 KiB cannot be read through MCP: the brief is one value and has no page. A `task_get` with `section` `brief` that is over the cap is refused with a message that says not to retry, and names the routes that can read it: `cairnbook task get <id> --section brief` in a shell, and the task's page in the web UI. Neither has the 64 KiB cap. The task's steps, events and close sections can still be read with `task_get` (#191).
 
 ## The tools
 
@@ -80,7 +80,7 @@ The active task for this project, with its steps, its recent events, and the dir
 
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
-| `agent` | string | no | Your role, such as `main` or `reviewer`. It names the agent-scoped directives. Left out, none are listed. |
+| `agent` | string | no | Your role, such as `main` or `reviewer`. It names the agent-scoped directives. Left out, the session's `CAIRNBOOK_AGENT` is used; with neither, none are listed. |
 
 **Returns:** `task`, which is `null` when none is active. Otherwise the task, with `steps`, and `recent_events` (newest first, at most 5). Also `directives` (ranked agent, then project, then global; at most 12), `expired` (past `review_by`, left out), `omitted` (beyond the 12) and `other_active` when the project allows parallel tasks.
 
@@ -180,7 +180,7 @@ Change a task's status, priority, owner, next action or blockers, or edit its br
 | `agent` | string | yes | Your name |
 | `id` | string | yes | The task id |
 | `status` | string | no | `active`, `blocked` or `abandoned`. `open` is refused, and a task closes through `task_close` |
-| `reason` | string | no | Required for `blocked` and `abandoned`. It is written to the journal |
+| `reason` | string | no | Required for `blocked` and `abandoned`. Optional when moving from `blocked` to `active`. It is written to the journal |
 | `priority` | string | no | `low`, `normal`, `high` or `urgent` |
 | `owner` | string | no | The agent leading the task |
 | `next_action` | string | no | The next thing to do |
@@ -445,7 +445,7 @@ For a goal, what should be known before the work starts: the directives that app
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
 | `goal` | string | yes | What the task is for, in a sentence |
-| `agent` | string | no | Your role. It names the agent-scoped directives. **Pass it over MCP:** the adapter does not send the caller's name on a read, so without `agent` no agent-scoped directives are listed. The tool's schema text says the caller's own name is used. That is not what the adapter does on a read; see Notes on the code at the foot of this page |
+| `agent` | string | no | Your role. It names the agent-scoped directives. Left out, the session's `CAIRNBOOK_AGENT` is used; with neither, none are listed |
 | `limit` | integer | no | Items per list. 5 by default, 100 at most |
 
 **Returns:** `directives` (this project and your role, ranked, at most 12), `expired` and `omitted`; `lessons` and `mistakes` from every project, best match first; and `tasks`, similar tasks from every project.
@@ -483,4 +483,4 @@ Full-text search over tasks, events, learnings, directives, lessons and mistakes
 ## Notes on the code
 
 - The table at the top is the list the drift test checks. If a tool is added, renamed or removed, the test fails until this page and the table agree.
-- **The `recall` schema text differs from the behaviour.** The schema text for `recall` in `internal/mcp/tools.go` says that without `agent` the caller's own name is used. The adapter sets the caller's name only on write tools (`internal/mcp/mcp.go`, `addTool`). A read reaches the server with no name, so `recall` lists no agent-scoped directives unless `agent` is given. This page describes the behaviour. Pass `agent` on every `recall` and `task_current` call that needs agent-scoped directives.
+- **The caller's name on a read.** `addTool` in `internal/mcp/mcp.go` sets the caller's name from the `agent` argument on every call. A read with no `agent` gets the session's name, which `cairnbook mcp` reads from `CAIRNBOOK_AGENT` once, at start (#218). A value with a control character or a space at either end is refused: the adapter says so on stderr and runs with no session name.

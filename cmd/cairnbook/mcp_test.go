@@ -61,11 +61,21 @@ func TestMCPStdioFlow(t *testing.T) {
 		t.Fatalf("open store: %v", err)
 	}
 	t.Cleanup(func() { st.Close() })
-	srv := httptest.NewServer(api.Handler(core.NewLocal(st), api.UnauthenticatedHeaderCaller, nil))
+	local := core.NewLocal(st)
+	srv := httptest.NewServer(api.Handler(local, api.UnauthenticatedHeaderCaller, nil))
 	t.Cleanup(srv.Close)
+
+	// An agent-scoped directive for main: task_current with no agent argument lists it,
+	// because the session runs its reads as CAIRNBOOK_AGENT (#218).
+	const mainRule = "Main reads the brief first"
+	op := core.WithCaller(context.Background(), core.Caller{Role: core.RoleOperator, Agent: "donovan"})
+	if _, err := local.DirectiveRatify(op, core.DirectiveRatifyRequest{Scope: core.ScopeAgent, Agent: "main", Title: mainRule, Rule: "r"}); err != nil {
+		t.Fatalf("ratify: %v", err)
+	}
 
 	t.Setenv("CAIRNBOOK_SERVER", srv.URL)
 	t.Setenv("CAIRNBOOK_PROJECT", "acme-api")
+	t.Setenv("CAIRNBOOK_AGENT", "main")
 	t.Setenv("CLAUDE_PROJECT_DIR", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("CAIRNBOOK_API_KEY", testAPIKey(t))
@@ -111,6 +121,8 @@ func TestMCPStdioFlow(t *testing.T) {
 	}
 	if text := res.Content[0].(*mcpsdk.TextContent).Text; !strings.Contains(text, started.ID) {
 		t.Errorf("task_current = %s, want task %s", text, started.ID)
+	} else if !strings.Contains(text, mainRule) {
+		t.Errorf("task_current with no agent argument and CAIRNBOOK_AGENT=main = %s, want main's directive %q", text, mainRule)
 	}
 
 	if err := cs.Close(); err != nil {
@@ -125,4 +137,25 @@ func TestMCPStdioFlow(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("serveMCP did not return after the client closed")
 	}
+}
+
+// TestMCPSaysWhenCAIRNBOOK_AGENTIsRefused checks that a CAIRNBOOK_AGENT the wire form refuses is
+// named on stderr at start, and the adapter still serves, with no session agent (#218).
+func TestMCPSaysWhenCAIRNBOOK_AGENTIsRefused(t *testing.T) {
+	t.Setenv("CAIRNBOOK_SERVER", "http://127.0.0.1:1")
+	t.Setenv("CAIRNBOOK_PROJECT", "acme-api")
+	t.Setenv("CAIRNBOOK_AGENT", " main")
+	t.Setenv("CLAUDE_PROJECT_DIR", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CAIRNBOOK_API_KEY", testAPIKey(t))
+
+	var stdout, stderr bytes.Buffer
+	code := serveMCP(nil, io.NopCloser(strings.NewReader("")), &stdout, &stderr)
+	if !strings.Contains(stderr.String(), "CAIRNBOOK_AGENT is set but refused") {
+		t.Errorf("stderr = %q, want it to say CAIRNBOOK_AGENT was refused", stderr.String())
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("stdout = %q, want nothing: it is the protocol's", stdout.String())
+	}
+	_ = code // the session ends at once on the empty stdin; its exit code is not this test's
 }

@@ -33,11 +33,21 @@ func searchHitFromRow(row store.SearchRow) SearchHit {
 // first. The query is text: each word must appear, and no word is read as
 // syntax (CONTRACT §6). Only the caller's project is searched unless
 // AllProjects is set. Global and agent-scoped directives are found from every
-// project.
+// project. An operator or a viewer with AllProjects needs no project.
 func (l *Local) Search(ctx context.Context, req SearchRequest) (*SearchResult, error) {
-	c, err := callerFor(ctx, false)
-	if err != nil {
-		return nil, err
+	// An operator or a viewer searching all projects needs no project and creates no row, as
+	// learning_list does (CONTRACT §9 items 50 and 54): the web UI's search page reads here.
+	c, crossProject := CallerFrom(ctx)
+	crossProject = crossProject && req.AllProjects && isReader(c.Role)
+	if crossProject {
+		if err := CheckCaller(c); err != nil {
+			return nil, err
+		}
+	} else {
+		var err error
+		if c, err = callerFor(ctx, false); err != nil {
+			return nil, err
+		}
 	}
 	if blank(req.Query) {
 		return nil, Invalid("a search needs a query")
@@ -61,8 +71,10 @@ func (l *Local) Search(ctx context.Context, req SearchRequest) (*SearchResult, e
 	if offset != nil {
 		from = *offset
 	}
-	if err := l.ensureReadProject(ctx, c); err != nil {
-		return nil, err
+	if !crossProject {
+		if err := l.ensureReadProject(ctx, c); err != nil {
+			return nil, err
+		}
 	}
 	rows, more, err := store.Search(ctx, l.st, store.SearchFilter{
 		Query: req.Query, Kinds: kinds, Project: c.Project, AllProjects: req.AllProjects,

@@ -53,7 +53,7 @@ These are the environment variables the verbs read directly. [Install-Local](Ins
 | `CAIRNBOOK_PROJECT` | Every project-scoped verb | The project name. It wins over `.cairnbook.toml` |
 | `CAIRNBOOK_SERVER` | Every verb that calls the server | The server's base URL. It wins over the `server` line of `.cairnbook.toml` |
 | `CAIRNBOOK_API_KEY` | Every verb that calls the server | The API key. Read before `~/.config/cairnbook/client.env` |
-| `CAIRNBOOK_AGENT` | `task current`, `recall`, `prime`, `status`, `hook session-start`, and every write verb | The caller's name, when `--agent` is left out. `status` and the session-start hook use it only to count the directives for that role. A value with a control character, or a space at either end, is refused by every verb with exit 2, reads included |
+| `CAIRNBOOK_AGENT` | `task current`, `recall`, `prime`, `status`, `hook session-start`, `mcp` (its reads only), and every write verb | The caller's name, when `--agent` is left out. `status` and the session-start hook use it only to count the directives for that role. A value with a control character, or a space at either end, is refused by every verb with exit 2, reads included |
 | `CLAUDE_PROJECT_DIR` | Any verb that looks for `.cairnbook.toml`, and `init` | The directory to search from, and where `init` writes `.cairnbook.toml` |
 
 Two more are read indirectly. `HOME` gives the path of `~/.config/cairnbook/client.env`, and the cache folder of `enable`'s backups on macOS. `XDG_CACHE_HOME`, on Linux, moves that cache folder: `enable` uses it when it is set, and `~/.cache` when it is not. `XDG_CONFIG_HOME` is not read.
@@ -213,7 +213,7 @@ cairnbook task close <id> --outcome done|failed [--summary <s>] [--no-lessons-re
 | `get` | One task in full, or one section of it | `--section` (`brief`, `steps`, `events` or `close`; empty for all), `--limit` (events only: 20 by default, 100 at most), `--cursor` (events only), `--step` (events only, by number), `--step-id` (events only, by id), `--json` |
 | `list` | Recent tasks, most recently updated first | `--status` (repeat for more: `open`, `active`, `blocked`, `done`, `failed`, `abandoned`; empty lists all), `--limit` (20 by default, 100 at most), `--cursor`, `--json` |
 | `start` | Start a task. It is active unless `--queue` is given | `--title` and `--goal` (required), `--context`, `--constraints`, `--priority` (`low`, `normal`, `high` or `urgent`; `normal` by default), `--queue`, `--json-input`, `--agent`, `--json` |
-| `update` | Change a task. Only the flags given change | `--status` (`active`, `blocked` or `abandoned`), `--reason` (required for `blocked` and `abandoned`), `--priority`, `--owner`, `--next-action`, `--blockers`, the brief flags `--title`, `--goal`, `--context` and `--constraints` (only before any step starts), `--json-input`, `--agent`, `--json` |
+| `update` | Change a task. Only the flags given change | `--status` (`active`, `blocked` or `abandoned`), `--reason` (required for `blocked` and `abandoned`; optional when moving from `blocked` to `active`, where it goes into the `unblocked` event), `--priority`, `--owner`, `--next-action`, `--blockers`, the brief flags `--title`, `--goal`, `--context` and `--constraints` (only before any step starts), `--json-input`, `--agent`, `--json` |
 | `close` | Close a task as `done` or `failed` | `--outcome` (required), `--summary`, `--no-lessons-reason`, `--json-input`, `--agent`, `--json` |
 
 Notes:
