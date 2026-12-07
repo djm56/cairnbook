@@ -59,6 +59,7 @@ const (
 	pathDirectives   = "/ui/directives"
 	pathProjects     = "/ui/projects"
 	pathSettings     = "/ui/projects/{project}/settings"
+	pathSearch       = "/ui/search"
 )
 
 // The action paths (DESIGN §5.5, Routes). Each POST is wrapped in form, which checks the
@@ -125,6 +126,7 @@ func (u *ui) routes() []route {
 		{http.MethodGet, pathDirectives, u.page(u.directives)},
 		{http.MethodGet, pathProjects, u.page(u.projects)},
 		{http.MethodGet, pathSettings, u.page(u.projectSettings)},
+		{http.MethodGet, pathSearch, u.page(u.search)},
 		{http.MethodGet, pathRatify, u.operatorPage(u.ratifyForm)},
 		{http.MethodPost, pathDecide, u.form(u.learningDecide)},
 		{http.MethodPost, pathDirectives, u.form(u.directiveRatify)},
@@ -181,6 +183,7 @@ func (u *ui) fail(w http.ResponseWriter, status int, msg string) {
 func (u *ui) render(w http.ResponseWriter, status int, name string, v view) {
 	t, ok := pages[name]
 	v.Section = sections[name]
+	v.Gate = name == "signin"
 	if !ok {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
@@ -208,7 +211,10 @@ type view struct {
 	// Section is the nav item the page belongs to, set by render from the page's name. The
 	// layout marks that item aria-current="page", which draws the blaze.
 	Section string
-	Page    any
+	// Gate is true on the sign-in page, which has no header: the haze picture and the
+	// form share the screen.
+	Gate bool
+	Page any
 }
 
 // sections maps each page to the nav item it sits under. A page not listed marks none.
@@ -221,6 +227,7 @@ var sections = map[string]string{
 	"ratify":     "directives",
 	"projects":   "projects",
 	"project":    "projects",
+	"search":     "search",
 }
 
 // pages holds one parsed template set per page. Each set is the layout and one page, so
@@ -235,6 +242,7 @@ var pages = map[string]*template.Template{
 	"ratify":     parsePage("ratify"),
 	"projects":   parsePage("projects"),
 	"project":    parsePage("project"),
+	"search":     parsePage("search"),
 	"error":      parsePage("error"),
 }
 

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"html/template"
 	"net/http"
 	"strings"
 	"testing"
@@ -18,6 +19,7 @@ func TestStaticFilesAreServedWithTheirTypes(t *testing.T) {
 		{"/ui/static/fonts/geist-latin-wght-normal.woff2", "font/woff2", "wOF2"},
 		{"/ui/static/fonts/geist-mono-latin-wght-normal.woff2", "font/woff2", "wOF2"},
 		{"/ui/static/img/mark.svg", "image/svg+xml", "<svg"},
+		{"/ui/static/img/haze-hero.webp", "image/webp", "WEBP"},
 	}
 	for _, c := range cases {
 		rec := hr.do(http.MethodGet, c.path, "", nil, nil)
@@ -49,7 +51,7 @@ func TestStaticRefusesWhatIsNotAnEmbeddedFile(t *testing.T) {
 		"/ui/static/%2e%2e/templates/layout.html",
 		"/ui/static/fonts/..%2fapp.css",
 		"/ui/static/app.css/",
-		"/ui/static/app.js",
+		"/ui/static/nope.js",
 	} {
 		rec := hr.do(http.MethodGet, p, "", nil, nil)
 		if s := rec.status(); s != http.StatusNotFound && s != http.StatusMovedPermanently && s != http.StatusTemporaryRedirect {
@@ -88,8 +90,11 @@ func TestPagesLoadTheCarbonStylesheetsAndMarkTheCurrentItem(t *testing.T) {
 		if !strings.Contains(body, `<a href="`+c.current+`" aria-current="page">`) {
 			t.Errorf("%s: the current item is not %s", c.path, c.current)
 		}
+		if strings.Count(body, appScriptTag) != 1 {
+			t.Errorf("%s: the page does not load app.js once", c.path)
+		}
 		for _, bad := range []string{" style=", "<style", "<script", " onclick=", " onload="} {
-			if strings.Contains(body, bad) {
+			if strings.Contains(strings.ReplaceAll(body, appScriptTag, ""), bad) {
 				t.Errorf("%s: the page carries %q", c.path, bad)
 			}
 		}
@@ -121,6 +126,47 @@ func TestEveryPageHasANavSection(t *testing.T) {
 		}
 		if !strings.Contains(string(layout), `eq $.Section "`+sec+`"`) {
 			t.Errorf("page %s: the layout has no nav item for section %q", name, sec)
+		}
+	}
+}
+
+// TestSignInIsTheGate checks the sign-in page (#255): the haze picture and the form share the
+// screen with no header and no nav, the key field is empty, and each refusal keeps its
+// fixed text, marks the field and shows no part of the key that was typed.
+func TestSignInIsTheGate(t *testing.T) {
+	hr := newHarness(t, false, false)
+	page := hr.do(http.MethodGet, "/ui/signin", "", nil, nil).body.String()
+	for _, want := range []string{
+		`<body class="gate">`,
+		`src="/ui/static/img/haze-hero.webp" alt=""`,
+		`<label for="key">API key</label>`,
+		`id="key" name="key"`,
+		`<button class="large" type="submit">Sign in</button>`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the sign-in page lacks %q", want)
+		}
+	}
+	for _, bad := range []string{"<header", "<nav", "aria-invalid", `role="alert"`, " style=", "<script"} {
+		if strings.Contains(page, bad) {
+			t.Errorf("the sign-in page carries %q", bad)
+		}
+	}
+	cases := []struct{ key, msg string }{
+		{hr.agentKey, msgAgentKey},
+		{"cairnbook_notakey", msgKeyRefused},
+	}
+	for _, c := range cases {
+		rec := hr.do(http.MethodPost, "/ui/signin", "key="+c.key, nil, hr.signInHeaders())
+		body := rec.body.String()
+		if rec.status() != http.StatusUnauthorized {
+			t.Errorf("status %d, want 401", rec.status())
+		}
+		if !strings.Contains(body, `<p class="error" role="alert">`+template.HTMLEscapeString(c.msg)+`</p>`) {
+			t.Errorf("the refusal %q is not shown", c.msg)
+		}
+		if !strings.Contains(body, `aria-invalid="true"`) || strings.Contains(body, c.key) {
+			t.Errorf("the refused form does not mark the field, or shows the key")
 		}
 	}
 }

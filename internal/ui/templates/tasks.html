@@ -1,15 +1,19 @@
 {{define "body"}}{{with .Page}}<h1>Tasks</h1>
+<p class="lede">Agents record tasks through the MCP tools and the CLI. Open one to follow its steps.</p>
 <form method="get" action="/ui/tasks" class="filter">
 <label>Project <input type="text" name="project" value="{{.Project}}" maxlength="64"></label>
 <label>Status <select name="status">{{range .StatusOptions}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
 <button type="submit">Filter</button>
 </form>
-{{if .Tasks}}<table>
-<thead><tr><th>Task</th><th>Project</th><th>Title</th><th>Status</th><th>Priority</th><th>Updated</th></tr></thead>
+{{if .Tasks}}<section class="flush" aria-label="Tasks">
+<table class="stack">
+<thead><tr><th>Task</th><th>Project</th><th>Status</th><th>Priority</th><th>Updated</th></tr></thead>
 <tbody>
-{{range .Tasks}}<tr><td>{{if .Href}}<a href="{{.Href}}">{{.ID}}</a>{{else}}{{.ID}}{{end}}</td><td>{{.Project}}</td><td>{{.Title}}</td><td>{{.Status}}</td><td>{{.Priority}}</td><td>{{.UpdatedAt}}</td></tr>
+{{range .Tasks}}<tr class="task-row"><td class="lead"><span class="row-title">{{if .Href}}<a href="{{.Href}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</span><span class="row-id">{{.ID}}</span></td><td class="id" data-label="Project">{{.Project}}</td><td data-label="Status"><span class="pill pill-{{.Status}}">{{.Status}}</span></td><td data-label="Priority"><span class="pill">{{.Priority}}</span></td><td class="id" data-label="Updated">{{.UpdatedAt}}</td></tr>
 {{end}}</tbody>
 </table>
-{{with .Next}}<p><a href="{{.}}">Next page</a></p>{{end}}
-{{else}}<p class="muted">No task matches these filters.</p>{{end}}
+</section>
+{{with .Next}}<p><a class="button quiet" href="{{.}}">Next page</a></p>{{end}}
+{{else}}<section class="card notice"><p>No task matches these filters.</p></section>{{end}}
 {{end}}{{end}}
+{{define "help"}}<p>Every task across projects, newest first. Filter by project and status; the title opens the task with its steps and journal.</p>{{end}}

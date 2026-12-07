@@ -255,8 +255,22 @@ var taskCases = []Case{
 		if blocked != 1 || unblocked != 1 {
 			t.Errorf("blocked events = %d and unblocked events = %d, want 1 each", blocked, unblocked)
 		}
-		if len(list.Events) > 0 && list.Events[0].Kind != core.EventUnblocked {
-			t.Errorf("newest event = %s, want unblocked", list.Events[0].Kind)
+		if len(list.Events) > 0 && (list.Events[0].Kind != core.EventUnblocked || list.Events[0].Text != "Unblocked") {
+			t.Errorf("newest event = %s %q, want unblocked %q", list.Events[0].Kind, list.Events[0].Text, "Unblocked")
+		}
+	}},
+	{"task/unblocked_event_keeps_reason", func(t T, s core.Service) {
+		// CONTRACT §1.5, §9 item 36: a reason given with the move out of blocked is
+		// written into the unblocked event, after "Unblocked: ", trimmed.
+		res := startTask(t, s, mainCtx(), "t")
+		must(s.TaskUpdate(mainCtx(), core.TaskUpdateRequest{ID: res.ID, Status: ptr(core.TaskBlocked), Reason: "waiting on review"}))(t)
+		must(s.TaskUpdate(mainCtx(), core.TaskUpdateRequest{ID: res.ID, Status: ptr(core.TaskActive), Reason: "  review approved  "}))(t)
+		list := must(s.TaskGet(mainCtx(), core.TaskGetRequest{ID: res.ID, Section: core.SectionEvents}))(t)
+		if len(list.Events) == 0 || list.Events[0].Kind != core.EventUnblocked {
+			t.Fatalf("events = %+v, want the newest to be unblocked", list.Events)
+		}
+		if want := "Unblocked: review approved"; list.Events[0].Text != want {
+			t.Errorf("unblocked text = %q, want %q", list.Events[0].Text, want)
 		}
 	}},
 }
