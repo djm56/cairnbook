@@ -13,7 +13,7 @@ Every command runs in a shell. Commands are for bash or zsh on macOS or Linux. W
 - **No C toolchain.** The SQLite driver is pure Go (`modernc.org/sqlite`), so `CGO_ENABLED=0` works.
 - **A server to talk to.** Either one you run on this machine, which the first half of this page sets up, or a shared server whose operator gives you a key.
 
-A `cairnbook` binary never opens a database. Every `cairnbook` command, and `cairnbook mcp`, sends its calls over HTTP to `cairnbook serve`. The machine that runs the client needs a server URL and a key, and nothing else.
+A client command never opens a database. Every client command, and `cairnbook mcp`, sends its calls over HTTP to `cairnbook serve`. Only the server-side commands, `serve`, `key`, `backup` and `restore`, open the database file, on the server. The machine that runs the client needs a server URL and a key, and nothing else.
 
 ## 1. Get the source and build
 

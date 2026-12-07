@@ -48,12 +48,12 @@ A hook never blocks the session. It exits 0 even when it has nothing to say.
 `enable` does not register the MCP server. Register it with Claude Code:
 
 ```bash
-claude mcp add --scope user cairnbook -- "$(command -v cairnbook)" mcp
+claude mcp add cairnbook -- "$(command -v cairnbook)" mcp
 claude mcp list
 claude mcp get cairnbook
 ```
 
-`--scope user` makes the entry available in every project. `--scope local` is Claude Code's default scope. `--scope project` writes a `.mcp.json` into the project, which holds the absolute path of your binary: do not commit that file. The `--` separates the command from its options. The path is the one `command -v cairnbook` prints, which is absolute, so Claude Code does not depend on the PATH to start it.
+This uses Claude Code's default scope, `--scope local`, as Quick-Start and the README do: the entry applies to this project, for you only. Add `--scope user` after `add` to make it available in every project. `--scope project` writes a `.mcp.json` into the project, which holds the absolute path of your binary: do not commit that file. The `--` separates the command from its options. The path is the one `command -v cairnbook` prints, which is absolute, so Claude Code does not depend on the PATH to start it.
 
 `claude mcp add --help` in Claude Code 2.1.311 gives this syntax. The commands were not run end to end against Cairnbook when this page was written.
 

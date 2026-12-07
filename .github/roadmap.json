@@ -523,10 +523,10 @@
       "mkey": "M4",
       "phase": null,
       "area": "area:plugin",
-      "title": "`cairnbook enable --agent claude-code` writes `hooks.json` entries; `--agent opencode` and `--agent pi` write embedded files marked experimental",
+      "title": "`cairnbook enable --agent claude-code` writes hooks to `.claude/settings.local.json`; `--agent opencode` and `--agent pi` write embedded files marked experimental",
       "milestone": "M4 Hooks + CLI",
       "labels": ["type:task", "m4", "area:plugin"],
-      "body": "**Work.** `cairnbook enable --agent claude-code` writes the `hooks.json` entries. `--agent opencode` and `--agent pi` write embedded files, marked experimental.\n\n**Exit.** Part of M4's exit check; see the milestone table.\n\nSource: [docs/PLAN.md §3, M4](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m4-enable -->"
+      "body": "**Work.** `cairnbook enable --agent claude-code` writes its hooks to `.claude/settings.local.json`. `--agent opencode` and `--agent pi` write embedded files, marked experimental.\n\n**Exit.** Part of M4's exit check; see the milestone table.\n\nSource: [docs/PLAN.md §3, M4](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m4-enable -->"
     },
     {
       "key": "m4-doctor-agent",
