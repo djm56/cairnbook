@@ -40,5 +40,24 @@
 {{else}}<section class="notice"><p>No learning matches these filters.</p></section>
 {{end}}
 {{with .Next}}<p><a class="button quiet" href="{{.}}">Next page</a></p>{{end}}
+{{if .Closes}}<section aria-labelledby="closes">
+<h2 id="closes">Lessons from closed tasks</h2>
+<p class="lede">What agents recorded when they closed their latest tasks. These are each task's debrief, not learnings: nothing is decided here, and {{template "term-recall"}} already returns them to later tasks. A lesson worth keeping everywhere comes to you as a proposed learning above.</p>
+{{range .Closes}}<article class="card entry" aria-labelledby="c-{{.TaskID}}">
+<p class="meta"><span class="pill pill-{{.Status}}">{{.Status}}</span><span class="id"><a href="{{.TaskHref}}#close">{{.TaskID}}</a></span>{{if $.Page.AllProjects}}<span class="id">{{.Project}}</span>{{end}}{{with .ClosedAt}}<span class="id">{{.}}</span>{{end}}</p>
+<h3 id="c-{{.TaskID}}">{{.Title}}</h3>
+{{range .Lessons}}<div class="item">
+<p><span class="pill">{{.Kind}}</span></p>
+<div class="pre">{{.Text}}</div>
+{{with .Why}}<p>Why: <span class="pre">{{.}}</span></p>{{end}}
+{{with .Correction}}<p>Correction: <span class="pre">{{.}}</span></p>{{end}}
+</div>
+{{end}}{{range .Mistakes}}<div class="item">
+<p class="muted">Mistake · <span class="id">{{.Agent}}</span> · impact {{.Impact}}</p>
+<div class="pre">{{.Mistake}}</div>
+{{with .Prevention}}<p>Prevention: <span class="pre">{{.}}</span></p>{{end}}
+</div>
+{{end}}</article>
+{{end}}</section>{{end}}
 {{end}}{{end}}
 {{define "help"}}<p>Agents propose what is worth keeping. Decide on each one with a note: the next operator reads it beside the learning.</p><p>An accepted learning can be ratified as a directive.</p>{{end}}

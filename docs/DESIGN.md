@@ -963,9 +963,9 @@ POST to one of them with no session is redirected like any form (#159).
 | GET | `/ui/signout` | Ends the session and clears the cookie, then redirects to `/ui/signin`. | any session |
 | GET | `/ui/` | Dashboard: the figures of CONTRACT §8.1. | operator, viewer |
 | GET | `/ui/tasks` | Tasks across projects. Query: `project` (optional), `status` (repeatable), `cursor`. | operator, viewer |
-| GET | `/ui/p/{project}/tasks/{task_id}` | One task: brief, steps, journal, reviews and close record. | operator, viewer |
-| GET | `/ui/p/{project}/learnings` | A project's learnings. Query: `status` (default `proposed`), `kind`, `cursor`. | operator, viewer |
-| GET | `/ui/learnings` | Learnings across projects, from `learning_list` with `all_projects` (CONTRACT §5, item 50). Query: `status` (default `proposed`), `kind`, `cursor`. | operator, viewer |
+| GET | `/ui/p/{project}/tasks/{task_id}` | One task: brief, steps, journal, reviews and close record. A closed task shows its close record before the journal, and its header links to it with the lesson and mistake counts. | operator, viewer |
+| GET | `/ui/p/{project}/learnings` | A project's learnings. Query: `status` (default `proposed`), `kind`, `cursor`. Below them, the lessons and mistakes recorded at close by the ten most recently closed tasks; a task that recorded none is left out (#299). | operator, viewer |
+| GET | `/ui/learnings` | Learnings across projects, from `learning_list` with `all_projects` (CONTRACT §5, item 50). Query: `status` (default `proposed`), `kind`, `cursor`. Below them, the close lessons as on a project's page, across projects. | operator, viewer |
 | GET | `/ui/directives` | Directives across projects. Query: `state` (`active` by default, or `retired`), `cursor`. | operator, viewer |
 | GET | `/ui/directives/new` | Ratify form. Query: `from_learning` (optional learning id). | operator (a viewer gets `403`) |
 | GET | `/ui/projects` | Project list. | operator, viewer |
