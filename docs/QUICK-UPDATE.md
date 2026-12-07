@@ -71,8 +71,11 @@ Use this if the new build misbehaves. It needs the same shell as step 2, so `$ST
 If the shell was lost, set `STAMP` again. List the saved names:
 
 ```bash
-ls ~/.local/bin/cairnbook.prev-* ~/cairnbook-data/backups/pre-update-*
+ls ~/.local/bin | grep prev-
+ls ~/cairnbook-data/backups
 ```
+
+These list the folders rather than a pattern, so zsh does not stop with `no matches found` when one of them holds no saved file.
 
 The stamp is the part of the backup name between `pre-update-` and `.db`. Set it by hand, replacing the example with that stamp:
 
@@ -90,4 +93,4 @@ cairnbook restore --db ~/cairnbook-data/cairnbook.db ~/cairnbook-data/backups/pr
 cairnbook serve --db ~/cairnbook-data/cairnbook.db
 ```
 
-`cairnbook version` should print the old version. `restore` asks you to type the database path exactly as the shell expanded it, which is what `echo` printed. A different text is refused and nothing changes. It also needs a terminal: a pipe is refused. It moves the upgraded database to `~/cairnbook-data/cairnbook.db.pre-restore-<UTC time>` and never deletes it, so anything written after the upgrade is in that file. Keep it until the restored server is checked, then remove it yourself.
+`cairnbook version` should print the old version. `restore` asks you to type the database path exactly as the shell expanded it, which is what `echo` printed. A different text is refused and nothing changes. It also needs a terminal: a pipe is refused. It moves the upgraded database to `~/cairnbook-data/cairnbook.db.pre-restore-<UTC time>` and never deletes it, so anything written after the upgrade is in that file. Keep it until the restored server is checked, then remove it yourself. If `restore` refuses because a `-wal` or `-shm` file sits beside a path with no database, see [Operations, Restore](https://github.com/djm56/cairnbook/wiki/Operations#restore) and [Upgrade](https://github.com/djm56/cairnbook/wiki/Upgrade): move those files out by hand, then run it again.
