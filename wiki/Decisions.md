@@ -56,7 +56,7 @@ To reopen one, open a [decision issue](https://github.com/djm56/cairnbook/issues
 
 ## Settled in the contract
 
-[CONTRACT.md §9](https://github.com/djm56/cairnbook/blob/main/docs/CONTRACT.md#9-settled-here-for-review) lists the questions the design left open and how the contract answers them. Items 1 to 11 were approved by the operator on 2026-10-28. Item 12 is deferred to phase 8 ([#41](https://github.com/djm56/cairnbook/issues/41)), which Plan v1 moves to Later. Items 13 and later are Bishop's defaults, written during phase 2, and they await the operator's approval, except item 39, which the operator adopted as D32 on 2026-11-07, and item 54, which the operator approved on 2026-12-05. They are not listed here until approved. Only the titles of items 1 to 12, 39 and 54 are listed here.
+[CONTRACT.md §9](https://github.com/djm56/cairnbook/blob/main/docs/CONTRACT.md#9-settled-here-for-review) lists the questions the design left open and how the contract answers them. Items 1 to 11 were approved by the operator on 2026-10-28. Item 12 is deferred to phase 8 ([#41](https://github.com/djm56/cairnbook/issues/41)), which Plan v1 moves to Later. Items 13 and later are Bishop's defaults, written during phase 2 and after. The operator adopted item 39 as D32 on 2026-11-07, approved item 54 on 2026-12-05, and approved every other one on 2026-12-06 except item 36, which the operator asked to change, so it is not listed until that change lands. Items 31 and 32 were withdrawn and are not listed.
 
 1. Operator calls are part of `Service`
 2. The project is needed for reads too
@@ -71,10 +71,44 @@ To reopen one, open a [decision issue](https://github.com/djm56/cairnbook/issues
 11. Agent-scoped directives apply in every project
 12. Deferred to phase 8 ([#41](https://github.com/djm56/cairnbook/issues/41)), now Later: the step-review rule in project settings
 
-Item 39 was adopted as D32 on 2026-11-07. It is listed on its own, since a list after item 12 would number it 13:
+Items 13 to 54, as approved (39 adopted as D32 on 2026-11-07, 54 approved on 2026-12-05 for M5b, #260, and the rest approved on 2026-12-06):
 
-39. A review is an `event_log` entry
-
-Item 54 was approved on 2026-12-05 (M5b, #260):
-
-54. Search across projects for the UI needs no project, for the operator and viewer
+- **13.** `task_update` never opens a task
+- **14.** A step ref is one positive value
+- **15.** A recorded pending step blocks `step_plan`
+- **16.** `search` hides retired directives
+- **17.** Same-status `task_update` is refused
+- **18.** Recall's word rule
+- **19.** Ids and numbers start at 1
+- **20.** Every operator call needs a name
+- **21.** A directive retires once
+- **22.** Learning moves and supersede cycles
+- **23.** Settings are required, whole
+- **24.** Close from `open`
+- **25.** Operator lookups match by id
+- **26.** Lessons with a no-lessons reason
+- **27.** Close-policy switches
+- **28.** Abandon and block journal kinds
+- **29.** Skip sets `ended_at`
+- **30.** Learnings on a terminal task
+- **33.** Event on a pending step
+- **34.** A name of only spaces is no name
+- **35.** `task_current` is one snapshot
+- **37.** A skip keeps a failure's end time
+- **38.** Reads do not move `last_seen_at`
+- **39.** A review is an `event_log` entry
+- **40.** Request keys are exact, and none is repeated
+- **41.** A body is `application/json`
+- **42.** An unknown path is `no_route`
+- **43.** The key names the role
+- **44.** A viewer key does not write
+- **45.** Directive cap and ranking
+- **46.** Expired directives are left out and counted
+- **47.** `review_by` on ratify
+- **48.** Directive counts are always present
+- **49.** Agent-scoped directives count for the caller's own role
+- **50.** The UI reads are operator and viewer reads
+- **51.** Dashboard figures
+- **52.** Directive reaffirm (D26)
+- **53.** The UI's operator name is the key's name
+- **54.** Search across projects for the UI needs no project, for the operator and viewer
