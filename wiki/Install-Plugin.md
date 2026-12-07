@@ -8,14 +8,45 @@ The plugin is the recommended route for Claude Code. It brings the MCP server an
 
 ## 1. What the machine needs
 
-- **Go 1.26.** The version is the one in [go.mod](https://github.com/djm56/cairnbook/blob/main/go.mod), which declares `go 1.26.0` and `toolchain go1.26.10`. There are no release archives yet, so `cairnbook` is built from source. No C toolchain is needed.
-- **git.** To clone the repository. `make build` reads the version from git.
+- **A `cairnbook` binary.** Section 2a downloads one from a release, when the [Releases page](https://github.com/djm56/cairnbook/releases) lists one. Without a release, section 2b builds it from source, which needs:
+  - **Go 1.26.** The version is the one in [go.mod](https://github.com/djm56/cairnbook/blob/main/go.mod), which declares `go 1.26.0` and `toolchain go1.26.10`. No C toolchain is needed.
+  - **git.** To clone the repository. `make build` reads the version from git.
 - **Claude Code.** The one-line install in section 5a needs 2.1.275 or later, the version the [Claude Code plugin docs](https://code.claude.com/docs/en/discover-plugins) give for `/plugin install` with `--marketplace`. The live check ran 2.1.311. Check your version with `claude --version`. CI validates the plugin with Claude Code 2.1.326; that is a check on the repository, and you do not need that version.
 - **A server the machine can reach.** Either one you run on this machine (section 3 starts it on loopback), or a shared server whose operator gives you its URL and an agent key.
 - **A project folder.** Any folder you want Cairnbook to record. Use a project folder, not the clone of this repository. Section 4 writes its `.cairnbook.toml`.
 - **An agent key.** Section 3 makes one on a local server. On a shared server, the operator gives you one.
 
 ## 2. Install `cairnbook`
+
+Use 2a when the [Releases page](https://github.com/djm56/cairnbook/releases) lists a release. Otherwise use 2b. Both put the same binary in `~/.local/bin`.
+
+### 2a. From a release
+
+On the release, download the archive for your machine, and `cairnbook-<version>-SHA256SUMS`, into one folder:
+
+| Machine | Archive |
+|---|---|
+| Linux, Intel or AMD (`uname -m` prints `x86_64`) | `cairnbook-<version>-linux-amd64.tar.gz` |
+| Linux, ARM (`aarch64`) | `cairnbook-<version>-linux-arm64.tar.gz` |
+| macOS, Apple silicon (`arm64`) | `cairnbook-<version>-darwin-arm64.tar.gz` |
+| macOS, Intel (`x86_64`) | `cairnbook-<version>-darwin-amd64.tar.gz` |
+
+Then, in that folder, with `<version>`, `<os>` and `<arch>` from the archive's name:
+
+```bash
+shasum -a 256 -c --ignore-missing cairnbook-<version>-SHA256SUMS
+tar -xzf cairnbook-<version>-<os>-<arch>.tar.gz
+mkdir -p ~/.local/bin && install -m 0755 cairnbook-<version>-<os>-<arch>/cairnbook ~/.local/bin/cairnbook
+cairnbook version
+```
+
+The `shasum` line prints `OK` beside your archive. Stop if it prints anything else. `cairnbook version` prints `cairnbook <version>`.
+
+On macOS the binary is not signed. If macOS refuses to run it, clear the download mark once with `xattr -d com.apple.quarantine ~/.local/bin/cairnbook`, then run `cairnbook version` again.
+
+If `cairnbook` is not found, add `~/.local/bin` to your PATH and open a new terminal; the last paragraph of 2b says why it matters. Then go on to section 3.
+
+### 2b. From source
 
 Run this block in the folder where you keep your code. The first line creates a `cairnbook` folder there, and the `cd` line enters it. Because that `cd` is relative, it works only straight after the clone, from the folder the clone was made in. The commands follow [QUICK-INSTALL](https://github.com/djm56/cairnbook/blob/main/docs/QUICK-INSTALL.md), section 1.
 

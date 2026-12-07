@@ -5,7 +5,7 @@ APP=cairnbook
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -X main.version=$(VERSION)
 
-.PHONY: build build-linux push test vet fmt fmt-check cross scan-invisible scan-local-paths run mutation
+.PHONY: build build-linux push dist test vet fmt fmt-check cross scan-invisible scan-local-paths run mutation
 
 build:
 	mkdir -p bin
@@ -30,6 +30,28 @@ push:
 	$(MAKE) build-linux
 	scp -P $(SSH_PORT) bin/$(APP)-linux $(SERVER):$(APP)-linux
 	ssh -p $(SSH_PORT) $(SERVER) ./$(APP)-linux version
+
+# Release archives: one cairnbook-<VERSION>-<os>-<arch>.tar.gz per DIST_TARGETS entry, each
+# holding the binary, LICENSE and README.md, and cairnbook-<VERSION>-SHA256SUMS, all in dist/.
+# Run it on a clean checkout with the release's tag as VERSION, as in:
+#   make dist VERSION=v0.5.0-rc.1
+# It refuses a -dirty or "dev" version, so an archive is always from a known commit. Each
+# archive is packed from dist/stage-<VERSION>/, which is left in place (dist/ is git-ignored).
+# It uploads nothing: a person makes and publishes the GitHub release.
+DIST_TARGETS ?= linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
+
+dist:
+	@case "$(VERSION)" in *-dirty|dev|"") echo "dist: version '$(VERSION)' is not a release: commit your changes and set VERSION"; exit 1 ;; esac
+	@set -e; for t in $(DIST_TARGETS); do \
+	  os=$${t%/*}; arch=$${t#*/}; name=$(APP)-$(VERSION)-$$os-$$arch; \
+	  echo "dist: $$name"; \
+	  mkdir -p dist/stage-$(VERSION)/$$name; \
+	  CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags "$(LDFLAGS)" -o dist/stage-$(VERSION)/$$name/$(APP) ./cmd/cairnbook; \
+	  cp LICENSE README.md dist/stage-$(VERSION)/$$name/; \
+	  tar -C dist/stage-$(VERSION) -czf dist/$$name.tar.gz $$name; \
+	done
+	@cd dist && if command -v sha256sum >/dev/null 2>&1; then sha256sum $(APP)-$(VERSION)-*.tar.gz; else shasum -a 256 $(APP)-$(VERSION)-*.tar.gz; fi > $(APP)-$(VERSION)-SHA256SUMS
+	@cat dist/$(APP)-$(VERSION)-SHA256SUMS
 
 test:
 	go test -race ./...
