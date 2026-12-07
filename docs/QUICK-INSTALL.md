@@ -31,7 +31,7 @@ command -v cairnbook
 
 ## 2. Keys and the client file
 
-Run the two key lines first. The key prints once: copy the laptop key. The operator line is optional and signs in to the web UI. If either `key add` fails, stop. A name is never reused, so a second run with `laptop` fails too.
+Run the two key lines first. Each key prints once: copy the laptop key. The operator line is optional, and its key prints once too: copy it as well, since it is the key you sign in to the web UI with. If either `key add` fails, stop. A name is never reused, so a second run with `laptop` fails too.
 
 ```bash
 mkdir -p ~/cairnbook-data
@@ -39,16 +39,16 @@ cairnbook key add --db ~/cairnbook-data/cairnbook.db --name laptop --scope agent
 cairnbook key add --db ~/cairnbook-data/cairnbook.db --name ops --scope operator
 ```
 
-Then store the key. At the prompt, paste the laptop key.
+Then store the key. Paste this block on its own, not together with the lines above or below it: `read -rs` takes the next line you type or paste as the key. At the prompt, paste the laptop key.
 
 ```bash
 mkdir -p -m 700 ~/.config/cairnbook && chmod 700 ~/.config/cairnbook
 printf 'API key: ' >&2; read -rs K; echo >&2
-[ -n "$K" ] && (umask 077 && set -C && printf 'CAIRNBOOK_API_KEY=%s\n' "$K" > ~/.config/cairnbook/client.env); unset K
+[ -n "$K" ] && (umask 077 && set -C && printf 'CAIRNBOOK_API_KEY=%s\n' "$K" > ~/.config/cairnbook/client.env) || echo 'STOP: client.env not written' >&2; unset K
 ls -l ~/.config/cairnbook/client.env
 ```
 
-The write refuses to overwrite an existing file and refuses an empty paste. If it prints `cannot overwrite existing file` (bash) or `file exists` (zsh), stop. A `client.env` already holds a working key, and pasting over it would replace that key. If the paste was empty, nothing is written: run the block again and paste. The `ls` line should show `-rw-------`.
+The write refuses to overwrite an existing file and refuses an empty paste, and then prints `STOP: client.env not written`. If it prints `cannot overwrite existing file` (bash) or `file exists` (zsh), stop. A `client.env` already holds a working key, and pasting over it would replace that key. If the paste was empty, nothing is written: run the block again and paste. The `ls` line should show `-rw-------`.
 
 The key stays in `client.env`. Do not put it in `.cairnbook.toml` or in an MCP entry.
 
