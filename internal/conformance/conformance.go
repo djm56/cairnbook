@@ -63,7 +63,12 @@ type Deferral struct {
 // different fault. A log line would not do: a green run does not read its log,
 // and the entry would stay.
 func RunWith(t *testing.T, newService func(t *testing.T) core.Service, deferred map[string]Deferral) {
-	cases := Cases()
+	runCases(t, Cases(), newService, deferred)
+}
+
+// runCases is RunWith over the cases given, so the suite's own test can drive the runner end to end
+// with stub cases (runcases_test.go).
+func runCases(t *testing.T, cases []Case, newService func(t *testing.T) core.Service, deferred map[string]Deferral) {
 	for _, name := range unknownDeferred(cases, deferred) {
 		t.Errorf("deferred case %q is not in the suite", name)
 	}
