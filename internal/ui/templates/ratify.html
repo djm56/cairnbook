@@ -1,11 +1,18 @@
-{{define "body"}}{{with .Page}}<h1>Ratify a directive</h1>
-{{with .FromLearning}}<p class="muted">From learning {{.}}. The learning must be accepted; it becomes applied when the directive is made.</p>{{end}}
-<form method="post" action="/ui/directives" class="action">
+{{define "body"}}{{with .Page}}<div class="page-head">
+<p class="crumb"><a href="/ui/directives">Directives</a> · new</p>
+<h1>Ratify a directive</h1>
+</div>
+<p class="lede">Write the rule as you want agents to read it.{{with .FromLearning}} From learning {{.}}. The learning must be accepted; it becomes applied when the directive is made.{{end}}</p>
+<form method="post" action="/ui/directives" class="card ratify">
 <input type="hidden" name="csrf" value="{{$.Nav.CSRF}}">
 {{with .FromLearning}}<input type="hidden" name="from_learning" value="{{.}}">{{end}}
-<label>Scope <select name="scope">{{range .ScopeOptions}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Value}}</option>{{end}}</select></label>
-<label>Project, for a project directive <input type="text" name="project" value="{{.Project}}" maxlength="64"></label>
-<label>Agent, for an agent directive <input type="text" name="agent" value="{{.Agent}}" maxlength="64"></label>
+<fieldset class="scopes"><legend>Scope</legend><div class="scope-cards">
+{{range .ScopeOptions}}<label class="scope-card"><input type="radio" name="scope" value="{{.Value}}"{{if .Selected}} checked{{end}}><b>{{.Value}}</b><span>{{if eq .Value "global"}}Every project, every agent.{{else if eq .Value "project"}}One project.{{else}}One agent role, such as reviewer.{{end}}</span></label>
+{{end}}</div></fieldset>
+<div class="pair">
+<label class="for-project">Project, for a project directive <input type="text" name="project" value="{{.Project}}" maxlength="64"></label>
+<label class="for-agent">Agent, for an agent directive <input type="text" name="agent" value="{{.Agent}}" maxlength="64"></label>
+</div>
 <label>Title <input type="text" name="title" value="{{.Title}}" required></label>
 <label>Rule <textarea name="rule" rows="4" required>{{.Rule}}</textarea></label>
 <label>Applies when <textarea name="applies_when" rows="2">{{.AppliesWhen}}</textarea></label>
@@ -13,6 +20,7 @@
 <label>Reviewer check <textarea name="reviewer_check" rows="2">{{.ReviewerCheck}}</textarea></label>
 <label>Example <textarea name="example" rows="3">{{.Example}}</textarea></label>
 <label>Review by, a day in UTC, blank for 90 days from today <input type="date" name="review_by" value="{{.ReviewBy}}"></label>
-<button type="submit">Ratify</button>
+<p class="form-foot"><button type="submit">Ratify</button> <a class="button quiet" href="/ui/directives">Cancel</a></p>
 </form>
 {{end}}{{end}}
+{{define "help"}}<p>Write the rule as you want agents to read it, word for word. A global directive names no project or agent.</p><p>Leave the review date blank for 90 days from today.</p>{{end}}

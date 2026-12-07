@@ -56,7 +56,7 @@ To reopen one, open a [decision issue](https://github.com/djm56/cairnbook/issues
 
 ## Settled in the contract
 
-[CONTRACT.md §9](https://github.com/djm56/cairnbook/blob/main/docs/CONTRACT.md#9-settled-here-for-review) lists the questions the design left open and how the contract answers them. Items 1 to 11 were approved by the operator on 2026-10-28. Item 12 is deferred to phase 8 ([#41](https://github.com/djm56/cairnbook/issues/41)), which Plan v1 moves to Later. Items 13 and later are Bishop's defaults, written during phase 2, and they await the operator's approval, except item 39, which the operator adopted as D32 on 2026-11-07. They are not listed here until approved. Only the titles of items 1 to 12 and of item 39 are listed here.
+[CONTRACT.md §9](https://github.com/djm56/cairnbook/blob/main/docs/CONTRACT.md#9-settled-here-for-review) lists the questions the design left open and how the contract answers them. Items 1 to 11 were approved by the operator on 2026-10-28. Item 12 is deferred to phase 8 ([#41](https://github.com/djm56/cairnbook/issues/41)), which Plan v1 moves to Later. Items 13 and later are Bishop's defaults, written during phase 2, and they await the operator's approval, except item 39, which the operator adopted as D32 on 2026-11-07, and item 54, which the operator approved on 2026-12-05. They are not listed here until approved. Only the titles of items 1 to 12, 39 and 54 are listed here.
 
 1. Operator calls are part of `Service`
 2. The project is needed for reads too
@@ -74,3 +74,7 @@ To reopen one, open a [decision issue](https://github.com/djm56/cairnbook/issues
 Item 39 was adopted as D32 on 2026-11-07. It is listed on its own, since a list after item 12 would number it 13:
 
 39. A review is an `event_log` entry
+
+Item 54 was approved on 2026-12-05 (M5b, #260):
+
+54. Search across projects for the UI needs no project, for the operator and viewer
