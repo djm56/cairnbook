@@ -1,6 +1,7 @@
 // Package ui is the web UI of cairnbook serve: pages rendered on the server, under /ui/
-// (docs/DESIGN.md §5.5, decisions D23 to D26). It needs no script and loads one
-// embedded stylesheet. Sign-in, the session rules and their lifetimes are in
+// (docs/DESIGN.md §5.5, decisions D23 to D26). Every page works with no script, and the
+// look is Carbon 3 (docs/WEB-UI-DESIGN.md, D39): two embedded stylesheets, tokens.css and
+// app.css, with the fonts and pictures they name. Sign-in, the session rules and their lifetimes are in
 // internal/auth; this package holds the routes, the forms, the headers and the pages.
 //
 // The package imports no store and no server (the reach guard holds it to that). It reaches
@@ -45,7 +46,7 @@ const (
 	pathRoot    = "/ui/"
 	pathSignin  = "/ui/signin"
 	pathSignout = "/ui/signout"
-	pathStyles  = "/ui/static/app.css"
+	pathStatic  = "/ui/static/{file...}"
 )
 
 // The read pages' paths (DESIGN §5.5, Routes). Each is GET only; a POST to one is 405 from
@@ -58,6 +59,7 @@ const (
 	pathDirectives   = "/ui/directives"
 	pathProjects     = "/ui/projects"
 	pathSettings     = "/ui/projects/{project}/settings"
+	pathSearch       = "/ui/search"
 )
 
 // The action paths (DESIGN §5.5, Routes). Each POST is wrapped in form, which checks the
@@ -124,6 +126,7 @@ func (u *ui) routes() []route {
 		{http.MethodGet, pathDirectives, u.page(u.directives)},
 		{http.MethodGet, pathProjects, u.page(u.projects)},
 		{http.MethodGet, pathSettings, u.page(u.projectSettings)},
+		{http.MethodGet, pathSearch, u.page(u.search)},
 		{http.MethodGet, pathRatify, u.operatorPage(u.ratifyForm)},
 		{http.MethodPost, pathDecide, u.form(u.learningDecide)},
 		{http.MethodPost, pathDirectives, u.form(u.directiveRatify)},
@@ -133,7 +136,7 @@ func (u *ui) routes() []route {
 		{http.MethodGet, pathSignin, u.signinPage},
 		{http.MethodPost, pathSignin, u.signinPost},
 		{http.MethodGet, pathSignout, u.signout},
-		{http.MethodGet, pathStyles, serveStyles},
+		{http.MethodGet, pathStatic, serveStatic},
 	}
 }
 
@@ -150,12 +153,6 @@ func (u *ui) handler() http.Handler {
 // redirect, as the mux gives for a path that needs cleaning.
 func redirectToRoot(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, pathRoot, http.StatusMovedPermanently)
-}
-
-// serveStyles answers the embedded stylesheet. It needs no session.
-func serveStyles(w http.ResponseWriter, _ *http.Request) {
-	w.Header().Set("Content-Type", "text/css; charset=utf-8")
-	_, _ = w.Write(stylesheet)
 }
 
 // internal answers a failure whose cause the browser must not see. The page says
@@ -185,6 +182,8 @@ func (u *ui) fail(w http.ResponseWriter, status int, msg string) {
 // template that fails is seen before any byte of it is sent, and the answer is a bare 500.
 func (u *ui) render(w http.ResponseWriter, status int, name string, v view) {
 	t, ok := pages[name]
+	v.Section = sections[name]
+	v.Gate = name == "signin"
 	if !ok {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
@@ -209,7 +208,26 @@ type view struct {
 	// Notice is the message of a form that failed, shown above the page it re-rendered.
 	Notice string
 	Nav    *navView
-	Page   any
+	// Section is the nav item the page belongs to, set by render from the page's name. The
+	// layout marks that item aria-current="page", which draws the blaze.
+	Section string
+	// Gate is true on the sign-in page, which has no header: the haze picture and the
+	// form share the screen.
+	Gate bool
+	Page any
+}
+
+// sections maps each page to the nav item it sits under. A page not listed marks none.
+var sections = map[string]string{
+	"dashboard":  "dashboard",
+	"tasks":      "tasks",
+	"task":       "tasks",
+	"learnings":  "learnings",
+	"directives": "directives",
+	"ratify":     "directives",
+	"projects":   "projects",
+	"project":    "projects",
+	"search":     "search",
 }
 
 // pages holds one parsed template set per page. Each set is the layout and one page, so
@@ -224,6 +242,7 @@ var pages = map[string]*template.Template{
 	"ratify":     parsePage("ratify"),
 	"projects":   parsePage("projects"),
 	"project":    parsePage("project"),
+	"search":     parsePage("search"),
 	"error":      parsePage("error"),
 }
 

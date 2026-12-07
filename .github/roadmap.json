@@ -716,7 +716,7 @@
       "title": "M5b Web UI: Carbon 3",
       "milestone": "M5b Web UI: Carbon 3",
       "labels": ["type:epic", "m5b", "area:ui"],
-      "body": "**Work.** Restyle every M3 web UI page in Carbon 3 (Trailhead), the design in the Cairnbook Carbon design system and its clickable prototype: sign-in, dashboard, tasks, task, learnings, directives, ratify, projects, project settings and the error pages. Carbon 3 tokens generated from `tokens.json`; Fraunces, Geist and Geist Mono and the haze pictures embedded and served from `/ui/static/`; dashboard charts drawn on the server as SVG; a server-side search page at `/ui/search`; one first-party script, `/ui/static/app.js`, for the `⌘K` palette, the `?` help drawer and tooltips, with every page and action working without it (D40). Design rules in `docs/WEB-UI-DESIGN.md`.\n\n**Not in it.** Core, store, API or CONTRACT changes; the browser key pages, browser key creation and first-run setup (proposals, each its own issue in Later); dark mode.\n\n**Exit check.** The M3 exit-check test passes unchanged. The operator runs the M3 flow on the central server in the new UI, at desktop and phone width, once with JavaScript on and once with it off: find a proposed finding, accept it, ratify a directive. A viewer key sees every page and gets 403 on every action. Every page passes the header tests with the new CSP.\n\n**Decisions.** D39 (M5b runs beside M5 and closes before M7) and D40 (one first-party script, progressive enhancement only), taken by the operator on 2026-12-04 and recorded in docs/PLAN.md §8 by the plan pull request.\n\n## Child issues\n\n<!-- children-start -->\n_No child issues yet._\n<!-- children-end -->\n\n<!-- children: m5b-plan -->\n\n**Source.** [docs/PLAN.md §3](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m5b-epic -->"
+      "body": "**Work.** Restyle every M3 web UI page in Carbon 3 (Trailhead), the design in the Cairnbook Carbon design system and its clickable prototype: sign-in, dashboard, tasks, task, learnings, directives, ratify, projects, project settings and the error pages. Carbon 3 tokens generated from `tokens.json`; Fraunces, Geist and Geist Mono and the haze pictures embedded and served from `/ui/static/`; dashboard charts drawn on the server as SVG; a server-side search page at `/ui/search`; one first-party script, `/ui/static/app.js`, for the `⌘K` palette, the `?` help drawer and tooltips, with every page and action working without it (D40). Design rules in `docs/WEB-UI-DESIGN.md`.\n\n**Not in it.** Core, store, API or CONTRACT changes; the browser key pages, browser key creation and first-run setup (proposals, each its own issue in Later); dark mode.\n\n**Exit check.** The M3 exit-check test passes unchanged. The operator runs the M3 flow on the central server in the new UI, at desktop and phone width, once with JavaScript on and once with it off: find a proposed finding, accept it, ratify a directive. A viewer key sees every page and gets 403 on every action. Every page passes the header tests with the new CSP.\n\n**Decisions.** D39 (M5b runs beside M5 and closes before M7) and D40 (one first-party script, progressive enhancement only), taken by the operator on 2026-12-04 and recorded in docs/PLAN.md §8 by the plan pull request.\n\n## Child issues\n\n<!-- children-start -->\n_No child issues yet._\n<!-- children-end -->\n\n<!-- children: m5b-plan,m5b-foundation,m5b-signin,m5b-dashboard,m5b-tasks,m5b-learnings,m5b-projects,m5b-search,m5b-exit -->\n\n**Source.** [docs/PLAN.md §3](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m5b-epic -->"
     },
     {
       "key": "m5b-plan",
@@ -727,6 +727,119 @@
       "milestone": "M5b Web UI: Carbon 3",
       "labels": ["type:task", "m5b", "area:docs", "area:ui"],
       "body": "### Milestone\nM5b Web UI: Carbon 3\n\n### Area\narea:docs, area:ui\n\n### What\nPut M5b into the plan before any code:\n\n- docs/PLAN.md: M5b row in the §3 milestone table; D39 and D40 in §8; §9 note that M5b runs beside M5 and does not move the status line.\n- docs/DESIGN.md §5.5: the new Content-Security-Policy (`script-src 'self'`, `font-src 'self'`), the script rule, and the `/ui/search` page.\n- docs/WEB-UI-DESIGN.md (new): the Carbon 3 rules the port follows: ground, the one accent, the tints and their meanings, type, corners, the blaze, elevation charts, pictures, words, help, motion, no other host.\n- .github/roadmap.json and .github/labels.json: M5b, its epic, this issue, the `m5b` label.\n- PROGRESS.md: M5b in the Quick read and its section; refresh the Last synced line (also records that #250 merged and closed #98 and #99).\n- CHANGELOG.md.\n\n### Why\nThe operator chose on 2026-12-04 to port the Carbon 3 prototype into the real web UI as its own milestone beside M5, with one progressive script allowed. DESIGN.md is the contract, so it changes before the code does (CLAUDE.md).\n\n### Acceptance\n- `scripts/check-docs.sh` and CI pass.\n- The status line and the `cairn-milestone` marker still name M5.\n- After merge: the build issues (foundation, sign-in, dashboard, tasks, learnings and directives, projects, search and app.js, docs and exit check) are opened under this milestone and listed on the epic #251.\n\n### Links\nEpic #251. Prototype and plan: the Cairnbook Carbon design system and web UI prototype on claude.ai (operator's copies).\n\n<!-- cairn-roadmap: m5b-plan -->"
+    },
+    {
+      "key": "m5b-foundation",
+      "mkey": "M5b",
+      "phase": null,
+      "area": "area:ui",
+      "title": "M5b foundation: tokens, fonts, layout and headers",
+      "milestone": "M5b Web UI: Carbon 3",
+      "labels": [
+        "type:task",
+        "m5b",
+        "area:ui"
+      ],
+      "body": "### Milestone\nM5b Web UI: Carbon 3\n\n### Area\narea:ui\n\n### What\n- `internal/ui/static/tokens.css`, generated from a copy of the design system's `tokens.json` by a small Go generator; a test fails when it is out of date.\n- Fraunces, Geist and Geist Mono as WOFF2 in `internal/ui/static/fonts/`, with their SIL Open Font License texts; the mark in `static/img/`.\n- `static/app.css` rebuilt on the tokens: type, colour, cards, buttons, pills, forms, tables, the nav with the blaze drawn from `aria-current`.\n- `layout.html` and `error.html` in the new base; `/ui/static/{file}` serves the new files with the existing cache and type headers.\n- The CSP from D40: `script-src 'self'` and `font-src 'self'` added; `wantCSP` in the tests changes with it.\n\n### Why\nEvery later M5b page builds on these tokens, fonts and the layout. The CSP change lands with the first file that needs it.\n\n### Acceptance\n- Every page renders in the new base and the existing UI tests pass unchanged apart from the CSP string.\n- `tokens.css` matches `tokens.json`, checked by a test.\n- The binary serves no file from another host; the font licences ship beside the fonts.\n- No inline style or script; every page passes the header tests.\n- `make test`, `make vet`, `make fmt-check` and `scripts/check-docs.sh` pass.\n- Checked at 1440 and 390 wide against the prototype's same screen, and with JavaScript off.\n\n### Links\nEpic #251. Plan #252. Rules: [docs/WEB-UI-DESIGN.md](https://github.com/djm56/cairnbook/blob/main/docs/WEB-UI-DESIGN.md); contract: docs/DESIGN.md \u00a75.5.\n\n<!-- cairn-roadmap: m5b-foundation -->"
+    },
+    {
+      "key": "m5b-signin",
+      "mkey": "M5b",
+      "phase": null,
+      "area": "area:ui",
+      "title": "M5b sign-in page in Carbon 3",
+      "milestone": "M5b Web UI: Carbon 3",
+      "labels": [
+        "type:task",
+        "m5b",
+        "area:ui"
+      ],
+      "body": "### Milestone\nM5b Web UI: Carbon 3\n\n### Area\narea:ui\n\n### What\n- `signin.html` on the warm haze panel with a haze picture (WebP, embedded) and the mark.\n- The key field, the button \"Sign in\", and the existing messages.\n\n### Why\nThe first screen anyone sees; the only page with the haze picture beside a form.\n\n### Acceptance\n- Both refusal messages unchanged, including \"The key was not accepted.\"\n- Works at 320px with no sideways scroll.\n- No inline style or script; every page passes the header tests.\n- `make test`, `make vet`, `make fmt-check` and `scripts/check-docs.sh` pass.\n- Checked at 1440 and 390 wide against the prototype's same screen, and with JavaScript off.\n\n### Links\nEpic #251. Plan #252. Rules: [docs/WEB-UI-DESIGN.md](https://github.com/djm56/cairnbook/blob/main/docs/WEB-UI-DESIGN.md); contract: docs/DESIGN.md \u00a75.5.\n\n<!-- cairn-roadmap: m5b-signin -->"
+    },
+    {
+      "key": "m5b-dashboard",
+      "mkey": "M5b",
+      "phase": null,
+      "area": "area:ui",
+      "title": "M5b dashboard in Carbon 3 with server-drawn elevation charts",
+      "milestone": "M5b Web UI: Carbon 3",
+      "labels": [
+        "type:task",
+        "m5b",
+        "area:ui"
+      ],
+      "body": "### Milestone\nM5b Web UI: Carbon 3\n\n### Area\narea:ui\n\n### What\n- `dashboard.html` restyled: figures in Fraunces, cards on the fog page.\n- A Go helper that draws an elevation-profile chart as SVG (one measure, a smooth line, cairn markers, mono labels), with tests.\n- Every chart also states its figures as text.\n\n### Why\nThe dashboard is the operator's daily view; charts drawn on the server need no script and pass the CSP.\n\n### Acceptance\n- The same figures as today; counts and percentages as DESIGN.md says (no percentage on a zero base).\n- Charts render with JavaScript off; no bar, donut or two-measure chart.\n- No inline style or script; every page passes the header tests.\n- `make test`, `make vet`, `make fmt-check` and `scripts/check-docs.sh` pass.\n- Checked at 1440 and 390 wide against the prototype's same screen, and with JavaScript off.\n\n### Links\nEpic #251. Plan #252. Rules: [docs/WEB-UI-DESIGN.md](https://github.com/djm56/cairnbook/blob/main/docs/WEB-UI-DESIGN.md); contract: docs/DESIGN.md \u00a75.5.\n\n<!-- cairn-roadmap: m5b-dashboard -->"
+    },
+    {
+      "key": "m5b-tasks",
+      "mkey": "M5b",
+      "phase": null,
+      "area": "area:ui",
+      "title": "M5b tasks list and task page in Carbon 3",
+      "milestone": "M5b Web UI: Carbon 3",
+      "labels": [
+        "type:task",
+        "m5b",
+        "area:ui"
+      ],
+      "body": "### Milestone\nM5b Web UI: Carbon 3\n\n### Area\narea:ui\n\n### What\n- `tasks.html`: the list with status pills and the blaze on the current row.\n- `task.html`: steps as a trail with cairn glyphs (done grey, current Carbon, planned pale), the journal newest first, the close record.\n\n### Why\nTasks are the most-read pages after the dashboard.\n\n### Acceptance\n- Same data and links as today; tables become stacked rows with labels on a phone.\n- Status is a word in a pill, never colour alone.\n- No inline style or script; every page passes the header tests.\n- `make test`, `make vet`, `make fmt-check` and `scripts/check-docs.sh` pass.\n- Checked at 1440 and 390 wide against the prototype's same screen, and with JavaScript off.\n\n### Links\nEpic #251. Plan #252. Rules: [docs/WEB-UI-DESIGN.md](https://github.com/djm56/cairnbook/blob/main/docs/WEB-UI-DESIGN.md); contract: docs/DESIGN.md \u00a75.5.\n\n<!-- cairn-roadmap: m5b-tasks -->"
+    },
+    {
+      "key": "m5b-learnings",
+      "mkey": "M5b",
+      "phase": null,
+      "area": "area:ui",
+      "title": "M5b learnings, directives and ratify in Carbon 3",
+      "milestone": "M5b Web UI: Carbon 3",
+      "labels": [
+        "type:task",
+        "m5b",
+        "area:ui"
+      ],
+      "body": "### Milestone\nM5b Web UI: Carbon 3\n\n### Area\narea:ui\n\n### What\n- `learnings.html`, `directives.html`, `ratify.html` restyled.\n- Status pills: lilac `proposed`, red only for blocked, refused and expired.\n- The decision form with its required note.\n\n### Why\nThese pages carry the M3 exit flow: find a proposed finding, accept it, ratify a directive.\n\n### Acceptance\n- Same form fields, names and messages; the viewer sees no action forms and gets 403 on every action.\n- Expired directives flagged in red with the word `expired`.\n- No inline style or script; every page passes the header tests.\n- `make test`, `make vet`, `make fmt-check` and `scripts/check-docs.sh` pass.\n- Checked at 1440 and 390 wide against the prototype's same screen, and with JavaScript off.\n\n### Links\nEpic #251. Plan #252. Rules: [docs/WEB-UI-DESIGN.md](https://github.com/djm56/cairnbook/blob/main/docs/WEB-UI-DESIGN.md); contract: docs/DESIGN.md \u00a75.5.\n\n<!-- cairn-roadmap: m5b-learnings -->"
+    },
+    {
+      "key": "m5b-projects",
+      "mkey": "M5b",
+      "phase": null,
+      "area": "area:ui",
+      "title": "M5b projects and project settings in Carbon 3",
+      "milestone": "M5b Web UI: Carbon 3",
+      "labels": [
+        "type:task",
+        "m5b",
+        "area:ui"
+      ],
+      "body": "### Milestone\nM5b Web UI: Carbon 3\n\n### Area\narea:ui\n\n### What\n- `projects.html` and `project.html` restyled.\n- The five close-policy switches styled as controls, with the same form fields and names.\n\n### Why\nCompletes the restyle of every M3 page.\n\n### Acceptance\n- Same form fields, names, values and messages as today.\n- The viewer sees the settings and no form.\n- No inline style or script; every page passes the header tests.\n- `make test`, `make vet`, `make fmt-check` and `scripts/check-docs.sh` pass.\n- Checked at 1440 and 390 wide against the prototype's same screen, and with JavaScript off.\n\n### Links\nEpic #251. Plan #252. Rules: [docs/WEB-UI-DESIGN.md](https://github.com/djm56/cairnbook/blob/main/docs/WEB-UI-DESIGN.md); contract: docs/DESIGN.md \u00a75.5.\n\n<!-- cairn-roadmap: m5b-projects -->"
+    },
+    {
+      "key": "m5b-search",
+      "mkey": "M5b",
+      "phase": null,
+      "area": "area:ui",
+      "title": "M5b search page and app.js: palette, help and tooltips",
+      "milestone": "M5b Web UI: Carbon 3",
+      "labels": [
+        "type:task",
+        "m5b",
+        "area:ui"
+      ],
+      "body": "### Milestone\nM5b Web UI: Carbon 3\n\n### Area\narea:ui\n\n### What\n- `/ui/search`, a server-side search page that reads through the existing search call; linked from the nav.\n- `static/app.js` (D40): the `\u2318K` / `Ctrl K` palette that submits to `/ui/search`, the `?` key opening the page help as a drawer, keyboard support for the product-word tooltips.\n- A `<details>` help panel at the foot of each page, and CSS tooltips on product words.\n\n### Why\nSearch and help without breaking the no-script rule: everything has a server-side path first.\n\n### Acceptance\n- The search page and `<details>` work with JavaScript off.\n- The script never fetches, writes storage or sends a request a form could not send.\n- A test fails on any inline script or `on*` attribute in any page.\n- No inline style or script; every page passes the header tests.\n- `make test`, `make vet`, `make fmt-check` and `scripts/check-docs.sh` pass.\n- Checked at 1440 and 390 wide against the prototype's same screen, and with JavaScript off.\n\n### Links\nEpic #251. Plan #252. Rules: [docs/WEB-UI-DESIGN.md](https://github.com/djm56/cairnbook/blob/main/docs/WEB-UI-DESIGN.md); contract: docs/DESIGN.md \u00a75.5.\n\n<!-- cairn-roadmap: m5b-search -->"
+    },
+    {
+      "key": "m5b-exit",
+      "mkey": "M5b",
+      "phase": null,
+      "area": "area:docs",
+      "title": "M5b docs and exit check",
+      "milestone": "M5b Web UI: Carbon 3",
+      "labels": [
+        "type:task",
+        "m5b",
+        "area:ui",
+        "area:docs"
+      ],
+      "body": "### Milestone\nM5b Web UI: Carbon 3\n\n### Area\narea:ui, area:docs\n\n### What\n- `docs/M3-UI-CHECK.md` extended or a new M5b check: the M3 flow at desktop and phone width, with JavaScript on and off.\n- The wiki web UI pages and their screenshots.\n- PROGRESS.md and the CHANGELOG.\n\n### Why\nCloses the milestone with the operator's run on the central server.\n\n### Acceptance\n- The M3 exit-check test passes unchanged.\n- The operator's run on the central server is recorded, including a viewer key seeing every page and getting 403 on every action.\n- No inline style or script; every page passes the header tests.\n- `make test`, `make vet`, `make fmt-check` and `scripts/check-docs.sh` pass.\n- Checked at 1440 and 390 wide against the prototype's same screen, and with JavaScript off.\n\n### Links\nEpic #251. Plan #252. Rules: [docs/WEB-UI-DESIGN.md](https://github.com/djm56/cairnbook/blob/main/docs/WEB-UI-DESIGN.md); contract: docs/DESIGN.md \u00a75.5.\n\n<!-- cairn-roadmap: m5b-exit -->"
     }
   ]
 }

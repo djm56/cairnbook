@@ -170,7 +170,7 @@ type taskUpdateIn struct {
 	Agent       string           `json:"agent" jsonschema:"the calling agent's name, such as main or hicks"`
 	ID          string           `json:"id" jsonschema:"the task id"`
 	Status      *core.TaskStatus `json:"status,omitempty" jsonschema:"open is not allowed here; active, blocked or abandoned"`
-	Reason      string           `json:"reason,omitempty" jsonschema:"required for blocked and abandoned"`
+	Reason      string           `json:"reason,omitempty" jsonschema:"required for blocked and abandoned; optional when moving from blocked to active. It is written to the journal"`
 	Priority    *core.Priority   `json:"priority,omitempty" jsonschema:"low, normal, high or urgent"`
 	Owner       *string          `json:"owner,omitempty" jsonschema:"the agent leading the task"`
 	NextAction  *string          `json:"next_action,omitempty" jsonschema:"the next thing to do"`

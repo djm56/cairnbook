@@ -272,7 +272,7 @@ func TestUncleanUIPathsCarryTheHeaders(t *testing.T) {
 					t.Errorf("%s: Location %q is not under /ui", label, loc)
 				}
 				want := map[string]string{
-					"Content-Security-Policy": "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+					"Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
 					"X-Content-Type-Options":  "nosniff",
 					"Referrer-Policy":         "same-origin",
 					"Cache-Control":           "no-store",

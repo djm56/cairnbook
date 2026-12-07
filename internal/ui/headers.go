@@ -6,11 +6,12 @@ import (
 	"strings"
 )
 
-// contentSecurityPolicy is the policy of every answer under /ui/ (DESIGN §5.5). With no
-// script-src, a page cannot run script; with style-src 'self', it cannot carry an inline
-// style, so styling comes from app.css only.
-const contentSecurityPolicy = "default-src 'none'; style-src 'self'; img-src 'self'; " +
-	"form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+// contentSecurityPolicy is the policy of every answer under /ui/ (DESIGN §5.5, D40). A page
+// may run script from /ui/static/ only, and no inline script; with style-src 'self' it cannot
+// carry an inline style, so styling comes from the embedded stylesheets only. Fonts and
+// pictures come from /ui/static/ too, and no other host is named.
+const contentSecurityPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; " +
+	"font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 
 // hstsValue is the Strict-Transport-Security the server sends when HSTS is on. It has no
 // includeSubDomains and no preload: the header is scoped to the host name, so the one

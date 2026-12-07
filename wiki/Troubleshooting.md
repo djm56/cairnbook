@@ -101,6 +101,6 @@ If a symptom is not here, run `cairnbook doctor` in the project folder. Its five
 |---|---|---|
 | `scripts/smoke-check.sh` shows `doctor` as `FAIL`, and the `project` line fails | The script was run outside a project folder | Run it from inside the project, or set `CAIRNBOOK_PROJECT`. [Checks](Checks) |
 | `smoke-check` shows `key` as `FAIL` with `401` or `403` | The key is wrong or revoked | As above, for the key |
-| `smoke-check` shows `mcp` as `FAIL` on a slow machine | The check waits one second for replies | Run it again. If it fails again, run `cairnbook mcp` by hand and send it `initialize` |
+| `smoke-check` shows `mcp` as `FAIL` on a slow machine | `cairnbook mcp` did not send both replies within five seconds | Run it again. If it fails again, run `cairnbook mcp` by hand and send it `initialize` |
 | `check-docs.sh` says `changelog: cannot diff against ...` | The base commit is not in the checkout | Fetch the history, with full depth |
 | The wiki publish says it cannot clone the wiki, and asks whether the wiki was created | The GitHub wiki has no first page | Create the first page on GitHub, then publish again |

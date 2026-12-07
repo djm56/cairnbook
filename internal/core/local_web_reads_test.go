@@ -385,6 +385,38 @@ func TestLearningListAllProjectsForReaders(t *testing.T) {
 	}
 }
 
+// TestSearchAllProjectsForReaders checks CONTRACT §9 item 54: with AllProjects, an operator or
+// a viewer with no project searches every project and creates no row. An agent with no project,
+// and an operator without AllProjects and with no project, are no_project as before.
+func TestSearchAllProjectsForReaders(t *testing.T) {
+	s, st := openLocal(t)
+	mustLearning(agent("acme-api", "main"), t, s, core.LearningAddRequest{Kind: core.LearningFinding, Title: "kestrel api", Body: "b"})
+	mustLearning(agent("acme-web", "main"), t, s, core.LearningAddRequest{Kind: core.LearningFinding, Title: "kestrel web", Body: "b"})
+
+	for who, ctx := range map[string]context.Context{"operator": op(), "viewer": viewerCtx()} {
+		got := must(s.Search(ctx, core.SearchRequest{Query: "kestrel", AllProjects: true}))(t)
+		if len(got.Hits) != 2 {
+			t.Errorf("%s with all_projects and no project: %d hits, want 2 from both projects", who, len(got.Hits))
+		}
+	}
+	got := must(s.Search(core.WithCaller(context.Background(), core.Caller{Role: core.RoleOperator, Agent: "operator", Project: "fresh-ops"}),
+		core.SearchRequest{Query: "kestrel", AllProjects: true}))(t)
+	if len(got.Hits) != 2 {
+		t.Errorf("operator with a project and all_projects: %d hits, want 2", len(got.Hits))
+	}
+	if _, err := store.GetProject(context.Background(), st, "fresh-ops"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("an operator all_projects search created the row of its named project: %v", err)
+	}
+	_, err := s.Search(core.WithCaller(context.Background(), core.Caller{Role: core.RoleAgent, Agent: "main"}),
+		core.SearchRequest{Query: "kestrel", AllProjects: true})
+	wantKindLocal(t, err, core.KindInvalid, "agent all_projects search with no project")
+	_, err = s.Search(core.WithCaller(context.Background(), core.Caller{Role: core.RoleOperator, Agent: "operator"}),
+		core.SearchRequest{Query: "kestrel"})
+	wantKindLocal(t, err, core.KindInvalid, "operator search without all_projects and with no project")
+	_, err = s.Search(op(), core.SearchRequest{Query: "  ", AllProjects: true})
+	wantKindLocal(t, err, core.KindInvalid, "a blank query across projects")
+}
+
 // TestDashboardFigures checks each figure of CONTRACT §8.1 and §9 item 51 against a set of rows
 // placed at the edges of the windows. "Now" is held at N by the clock seam, and every row is
 // written at the time its figure needs. The expected values are worked out by hand in the
