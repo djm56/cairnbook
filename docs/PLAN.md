@@ -545,6 +545,26 @@ that is not a numbered decision here, and the table says what.
   in DESIGN §5.5 from M5b. Why: the help and the palette make the UI easier to
   learn, and progressive enhancement keeps the no-script guarantees.*
 
+**Operator decision, 2026-12-07: D41.**
+
+- **D41. Auto-track: the hooks steer every session to record its work as a
+  Cairnbook task (#299).** Two hooks join D15's three, in the plugin and in
+  `cairnbook enable`: `UserPromptSubmit` runs `cairnbook hook prompt-submit`,
+  and `PreToolUse`, matched on `Write|Edit|MultiEdit|NotebookEdit`, runs
+  `cairnbook hook pre-tool-use`. `cairnbook mcp` sends the task loop as its
+  server instructions, and the session-start block with no task says what to do
+  before work. The `track` key of `.cairnbook.toml` sets the level per
+  project:
+  - `nudge`, the default, adds one line to every prompt: the active task, or
+    that work starts with `recall` and `task_start`;
+  - `enforce` also denies a file-changing tool while no task is active;
+  - `off` keeps both hooks quiet.
+  
+  Every hook fails open: a slow or unreachable server, or a bad `track` value,
+  never blocks a prompt or a tool. Blocking the `Stop` hook waits until its
+  loop guard is confirmed. Built in M6. *Why: a plain prompt with the plugin
+  installed often did no Cairnbook work, since the skill only suggests the loop.*
+
 ## 9. Project management
 
 - **Milestones** are the rows of the milestone table in §3: M1 to M8, M5b, and

@@ -223,6 +223,49 @@ func ServerSource(workDir string) string {
 	return filepath.Base(path)
 }
 
+// Track is how strongly the Claude Code hooks steer an agent to record its work as a Cairnbook task (#299).
+type Track string
+
+const (
+	// TrackNudge adds a line to every prompt: the active task, or that work starts with a task. It blocks
+	// nothing. It is the default.
+	TrackNudge Track = "nudge"
+	// TrackEnforce nudges, and the PreToolUse hook also denies a file-changing tool while no task is active.
+	TrackEnforce Track = "enforce"
+	// TrackOff keeps the prompt and tool hooks quiet.
+	TrackOff Track = "off"
+)
+
+// trackFile is the part of .cairnbook.toml that ResolveTrack reads.
+type trackFile struct {
+	Track any `toml:"track"`
+}
+
+// ResolveTrack returns the track level of the project a call from workDir is in: the track key of the nearest
+// .cairnbook.toml. A file with no track key, and a call with no project file, give TrackNudge. A value that is
+// not one of the three, or a file that is not valid TOML, is an error, and the TrackNudge returned with it is
+// what a hook falls back to, since a hook never blocks on a fault.
+func ResolveTrack(workDir string) (Track, error) {
+	path, found, err := nearestFile(workDir)
+	if err != nil || !found {
+		return TrackNudge, err
+	}
+	var tf trackFile
+	if _, err := toml.DecodeFile(path, &tf); err != nil {
+		return TrackNudge, core.Invalid("%s is not valid TOML: %v", path, err)
+	}
+	switch v := tf.Track.(type) {
+	case nil:
+		return TrackNudge, nil
+	case string:
+		switch Track(v) {
+		case TrackNudge, TrackEnforce, TrackOff:
+			return Track(v), nil
+		}
+	}
+	return TrackNudge, core.Invalid("%s has track = %v: use \"nudge\", \"enforce\" or \"off\"", path, tf.Track)
+}
+
 // noServerKey is the KindInvalid error for a .cairnbook.toml with no server key, or an
 // empty one. The text names the key to set and the command that writes it.
 func noServerKey(path string) *core.Error {

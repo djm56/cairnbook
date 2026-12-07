@@ -31,17 +31,29 @@ cairnbook enable --agent claude-code --dry-run
 cairnbook enable --agent claude-code
 ```
 
-`--dry-run` prints the three hooks that would be added, and writes nothing. The real run adds them to `.claude/settings.local.json` in the project, and keeps every other entry in that file. Before it rewrites a file, it copies the original to the user's cache folder and prints the path.
+`--dry-run` prints the hooks that would be added, and writes nothing. The real run adds them to `.claude/settings.local.json` in the project, and keeps every other entry in that file. Before it rewrites a file, it copies the original to the user's cache folder and prints the path.
 
-The three hooks:
+The hooks:
 
 | Event | Matcher | Command | What it does in Claude Code |
 |---|---|---|---|
 | `SessionStart` | `startup\|resume\|clear\|compact` | `cairnbook hook session-start` | Prints the active task, its steps and its directives. After `/compact`, the output is added to the agent's context. This is what carries a task across compaction |
 | `PreCompact` | none | `cairnbook hook pre-compact` | Prints the same block. The hooks reference says Claude Code uses this output as instructions for the compaction summary. That is not confirmed in a live session (issue #26). It is installed for the design (D15), and the operator decides whether to keep it |
 | `Stop` | none | `cairnbook hook stop` | Prints a warning when a step of the active task is active with no summary. Otherwise it prints nothing |
+| `UserPromptSubmit` | none | `cairnbook hook prompt-submit` | Adds one paragraph to every prompt: the active task and its current step, or that work starts with `recall` and `task_start`. Quiet at `track = "off"` (D41) |
+| `PreToolUse` | `Write\|Edit\|MultiEdit\|NotebookEdit` | `cairnbook hook pre-tool-use` | At `track = "enforce"` only, denies the edit while no task is active, and tells Claude to start one. Otherwise it prints nothing and makes no call (D41) |
 
-A hook never blocks the session. It exits 0 even when it has nothing to say.
+A hook never blocks the session. It exits 0 even when it has nothing to say. The one block a hook can make is the `enforce` edit guard, and it too lets the edit go ahead when the server cannot be read.
+
+Set how strongly the hooks steer Claude with `track` in `.cairnbook.toml` (D41):
+
+```toml
+track = "nudge"   # the default: a line on every prompt; nothing is blocked
+# track = "enforce"   # also denies Write, Edit, MultiEdit and NotebookEdit while no task is active
+# track = "off"       # the prompt and edit hooks stay quiet
+```
+
+Every hook fails open: if the server is slow or down, the prompt and the edit go ahead.
 
 ### Step 2: the MCP entry
 

@@ -59,6 +59,17 @@ type Project struct {
 	Agent string
 }
 
+// Instructions is the text the server sends in its initialize result, which Claude Code loads at session start
+// (#299). It tells the agent that this project keeps its work as Cairnbook tasks, so the loop is followed with
+// no prompt that asks for it. Claude Code caps server instructions at 4,096 characters; a test keeps it well
+// under that.
+const Instructions = `This project keeps its work in Cairnbook. Record all work as a Cairnbook task, without being asked:
+- Before work that changes files or takes more than one step, call task_current. If a task is active, record the work on it. If none is, call recall with the goal, then task_start with a title, goal, criteria and a plan in steps.
+- Start each step with step_update (action "start") before the work, and finish it with step_update (action "finish") and a summary after. Log decisions and blockers with event_log.
+- Close the task with task_close when its goal is met. If the close is refused, supply each item its missing list names and close again.
+- A question that changes nothing needs no task.
+- Pass your own name as agent on every write. Never copy a name from an example.`
+
 // Server is an MCP server with the Cairnbook tools registered. Build one with New,
 // then run it on a transport.
 type Server struct {
@@ -70,7 +81,7 @@ type Server struct {
 // the server reports to clients. Every tool is registered before New returns.
 func New(svc core.Service, project Project, version string) *Server {
 	s := &Server{
-		srv:     mcp.NewServer(&mcp.Implementation{Name: Name, Version: version}, nil),
+		srv:     mcp.NewServer(&mcp.Implementation{Name: Name, Version: version}, &mcp.ServerOptions{Instructions: Instructions}),
 		project: project,
 	}
 	register(s, svc)

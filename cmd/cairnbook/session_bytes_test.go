@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/djm56/cairnbook/internal/cli"
 	"github.com/djm56/cairnbook/internal/core"
 )
 
@@ -42,6 +43,7 @@ func sessionBlockCases() []sessionBlockCase {
 			cur:  &core.TaskCurrent{},
 			want: []string{
 				"Cairnbook: no task is active in acme-api.",
+				cli.NoTaskNote,
 			},
 		},
 		{

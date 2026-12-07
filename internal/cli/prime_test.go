@@ -180,7 +180,7 @@ func TestPrimeHumanWithNoTask(t *testing.T) {
 	t.Setenv(identity.EnvAgent, "")
 	svc := &fakeTasks{cur: &core.TaskCurrent{}}
 	code, out, errOut, _ := primeRun(svc)
-	if code != 0 || errOut != "" || out != "Cairnbook: no task is active in acme-api.\n" {
+	if code != 0 || errOut != "" || out != "Cairnbook: no task is active in acme-api.\n"+NoTaskNote+"\n" {
 		t.Errorf("exit %d, stdout %q, stderr %q; want 0 and the one no-task line", code, out, errOut)
 	}
 }

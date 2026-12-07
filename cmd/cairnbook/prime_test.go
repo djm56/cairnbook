@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/djm56/cairnbook/internal/cli"
 	"github.com/djm56/cairnbook/internal/core"
 )
 
@@ -38,7 +39,7 @@ func TestPrimeWithNoTaskOverTheServer(t *testing.T) {
 	os.Unsetenv("CAIRNBOOK_AGENT")
 
 	code, stdout, stderr := runCmd(t, "prime")
-	if code != 0 || stderr != "" || stdout != "Cairnbook: no task is active in acme-api.\n" {
+	if code != 0 || stderr != "" || stdout != "Cairnbook: no task is active in acme-api.\n"+cli.NoTaskNote+"\n" {
 		t.Errorf("exit %d, stdout %q, stderr %q; want 0 and the one no-task line", code, stdout, stderr)
 	}
 }

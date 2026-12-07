@@ -67,6 +67,8 @@ func TestDoctorAgentFindsEachLocation(t *testing.T) {
 		{name: "SessionStart", status: "ok", detail: "installed in " + local + ", matcher startup|resume|clear|compact"},
 		{name: "PreCompact", status: "ok", detail: "installed in " + shared + ", no matcher; installed per D15; the Claude Code hooks reference says its output becomes instructions for the compaction summary, which is not confirmed in a live session (#26), so keeping it is an operator decision"},
 		{name: "Stop", status: "ok", detail: "installed in " + user + ", no matcher"},
+		{name: "UserPromptSubmit", status: "warn", detail: "not installed in any settings file read: run cairnbook enable --agent claude-code"},
+		{name: "PreToolUse", status: "warn", detail: "not installed in any settings file read: run cairnbook enable --agent claude-code"},
 	}
 	if got := claudeCodeChecks(dir); !reflect.DeepEqual(got, want) {
 		t.Errorf("checks %v, want %v", got, want)
@@ -564,10 +566,10 @@ func TestDoctorDryRunWithAnActiveTask(t *testing.T) {
 	seen = nil
 
 	checks := dryRunChecks()
-	if len(checks) != 3 {
+	if len(checks) != len(claudeHooks) {
 		t.Fatalf("%d dry runs, want one per hook: %v", len(checks), checks)
 	}
-	for i, prefix := range []string{"session-start: exit 0, ", "pre-compact: exit 0, ", "stop: exit 0, "} {
+	for i, prefix := range []string{"session-start: exit 0, ", "pre-compact: exit 0, ", "stop: exit 0, ", "prompt-submit: exit 0, ", "pre-tool-use: exit 0, 0 bytes, nothing printed"} {
 		if checks[i].status != "ok" || !strings.HasPrefix(checks[i].detail, prefix) {
 			t.Errorf("dry run %d is %s %q, want ok and the prefix %q", i, checks[i].status, checks[i].detail, prefix)
 		}
@@ -581,8 +583,9 @@ func TestDoctorDryRunWithAnActiveTask(t *testing.T) {
 	if !strings.Contains(checks[2].detail, "valid JSON with systemMessage") {
 		t.Errorf("stop lacks the JSON check: %q", checks[2].detail)
 	}
-	if len(seen) != 3 {
-		t.Errorf("the hooks made %d calls, want one read each: %q", len(seen), seen)
+	// pre-tool-use makes no call at the default track, nudge: it reads only the project file (#299).
+	if len(seen) != 4 {
+		t.Errorf("the hooks made %d calls, want one read each from all but pre-tool-use: %q", len(seen), seen)
 	}
 	for _, p := range seen {
 		if !strings.HasPrefix(p, "/v1/agent/task_current") {
@@ -608,7 +611,7 @@ func TestDoctorDryRunWithNoActiveTask(t *testing.T) {
 	serverProject(t, url)
 
 	checks := dryRunChecks()
-	if len(checks) != 3 {
+	if len(checks) != len(claudeHooks) {
 		t.Fatalf("%d dry runs, want one per hook: %v", len(checks), checks)
 	}
 	for i := 0; i < 2; i++ {
@@ -671,6 +674,13 @@ func TestDoctorDryRunWithNoServer(t *testing.T) {
 
 	checks := dryRunChecks()
 	for i, c := range checks {
+		if strings.HasPrefix(c.detail, "pre-tool-use:") {
+			// At the default track, nudge, pre-tool-use returns before any call, so it has no server to miss.
+			if c.status != "ok" || !strings.Contains(c.detail, "nothing printed") {
+				t.Errorf("dry run %d is %s %q, want ok with nothing printed", i, c.status, c.detail)
+			}
+			continue
+		}
 		if c.status != "warn" || !strings.Contains(c.detail, "nothing printed") || !strings.Contains(c.detail, "stderr: ") {
 			t.Errorf("dry run %d is %s %q, want a warning that says why on stderr", i, c.status, c.detail)
 		}

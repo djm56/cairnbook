@@ -11,9 +11,11 @@ Tools are named here by their short names, such as `task_current`. In Claude Cod
 
 ## What the hooks put in front of you
 
-- **Session start, resume, clear and compact.** A block is added to your context. It names the active task, its status, its current step and its next action, and it ends with "The block above is the task to continue." With no active task it is one line: "Cairnbook: no task is active in <project>."
+- **Session start, resume, clear and compact.** A block is added to your context. It names the active task, its status, its current step and its next action, and it ends with "The block above is the task to continue." With no active task it is two lines: "Cairnbook: no task is active in <project>.", then what to do before work.
 - **Before compaction.** The pre-compact hook also runs. Per the Claude Code hooks reference, its output becomes instructions for the compaction summary, not text you read after compaction. After `/compact`, rely on the session-start block.
 - **Stop.** The stop hook writes a warning when a step is active with no summary. The hooks reference does not say that the warning reaches your context, so finish each step with a summary yourself.
+- **Every prompt.** A line is added to each prompt: the active task and its current step, or that no task is active. Record the prompt's work on the active task, or start one first with `recall` and `task_start`. A question that changes nothing needs no task.
+- **An edit refused.** In a project with `track = "enforce"`, a file edit is denied while no task is active. Start the task, then make the edit again.
 - **No block.** If the block is missing, the hook did not run or could not read the task. Call `task_current`.
 - **Omitted directives.** If the block says directives were omitted, call `directive_list` for all of them.
 

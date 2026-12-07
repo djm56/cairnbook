@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"runtime/debug"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/djm56/cairnbook/internal/cli"
 	"github.com/djm56/cairnbook/internal/core"
+	"github.com/djm56/cairnbook/internal/identity"
 )
 
 // hookTimeout bounds the one call a hook makes. A hook that waits on a server that does not answer holds
@@ -34,8 +36,12 @@ func runHook(args []string, stdout, stderr io.Writer) int {
 		return runContextHook(args[0], "no context added", args[1:], stdout, stderr, writeContextBlock)
 	case "stop":
 		return runContextHook(args[0], "no warning given", args[1:], stdout, stderr, writeStepWarning)
+	case "prompt-submit":
+		return runTrackHook(args[0], "no context added", identity.TrackNudge, args[1:], stdout, stderr, writePromptNudge)
+	case "pre-tool-use":
+		return runTrackHook(args[0], "the tool is allowed", identity.TrackEnforce, args[1:], stdout, stderr, writeEditGuard)
 	}
-	fmt.Fprintf(stderr, "cairnbook hook: unknown event %q: use session-start, pre-compact or stop\n", args[0])
+	fmt.Fprintf(stderr, "cairnbook hook: unknown event %q: use session-start, pre-compact, stop, prompt-submit or pre-tool-use\n", args[0])
 	return 2
 }
 
@@ -84,6 +90,93 @@ func runContextHook(event, nothing string, args []string, stdout, stderr io.Writ
 	}
 	_, _ = stdout.Write(out.Bytes())
 	return 0
+}
+
+// runTrackHook is the path of the hooks that the project's track level turns on (#299): prompt-submit from
+// nudge up, pre-tool-use only at enforce. The level is read from the project file before any call, so a level
+// below least costs no server call: the hook prints nothing and exits 0. A track key the hook cannot read is
+// reported on stderr and taken as nudge, so a fault never blocks a tool. Past that check it is
+// runContextHook, which fails open in the same way.
+func runTrackHook(event, nothing string, least identity.Track, args []string, stdout, stderr io.Writer, write hookWriter) int {
+	if len(args) > 0 {
+		fmt.Fprintf(stderr, "cairnbook hook %s: takes no arguments, got %q\n", event, args)
+		return 2
+	}
+	wd, err := workDir()
+	if err != nil {
+		fmt.Fprintf(stderr, "cairnbook hook %s: %s: the working directory: %v\n", event, nothing, err)
+		return 0
+	}
+	track, err := identity.ResolveTrack(wd)
+	if err != nil {
+		fmt.Fprintf(stderr, "cairnbook hook %s: %s; taken as track = \"nudge\"\n", event, reason(err))
+	}
+	if !trackAtLeast(track, least) {
+		return 0
+	}
+	return runContextHook(event, nothing, nil, stdout, stderr, write)
+}
+
+// trackAtLeast reports whether level turns on a hook that needs least: off < nudge < enforce.
+func trackAtLeast(level, least identity.Track) bool {
+	rank := map[identity.Track]int{identity.TrackOff: 0, identity.TrackNudge: 1, identity.TrackEnforce: 2}
+	return rank[level] >= rank[least]
+}
+
+// agentRule is the sentence the track hooks end with: the name to pass as agent. CAIRNBOOK_AGENT names it
+// when it is set and valid; otherwise the agent passes its own, since the server stores what it is given.
+func agentRule(t *target) string {
+	if t.role != "" {
+		return fmt.Sprintf("Use %s as agent on every Cairnbook write.", t.role)
+	}
+	return "Pass your own name as agent on every Cairnbook write."
+}
+
+// writePromptNudge is what prompt-submit prints: one paragraph that Claude Code adds to the context of every
+// prompt. With no active task it says that work starts with a task; with one, it names the task and its
+// current step, so the prompt's work is recorded on it.
+func writePromptNudge(w io.Writer, t *target, cur *core.TaskCurrent) error {
+	if cur.Task == nil {
+		fmt.Fprintf(w, "Cairnbook: no task is active in %s. If this prompt asks for work (a change to files, or more than one step), call recall with the goal, then task_start, before you begin; start and finish each step with step_update, and close the task with task_close. A question that changes nothing needs no task. %s\n",
+			t.project.Name, agentRule(t))
+		return nil
+	}
+	task := cur.Task
+	step := ""
+	if s := cli.CurrentStep(cur.Steps); s != nil {
+		step = fmt.Sprintf(", at step %d of %d, \"%s\" (%s)", s.Number, len(cur.Steps), cli.Plain(s.Title), cli.Plain(string(s.Status)))
+	}
+	fmt.Fprintf(w, "Cairnbook: task \"%s\" (%s) is active in %s%s. Record this prompt's work on it: add a step with step_add if none fits, start and finish it with step_update, and close the task with task_close when its goal is met. If this prompt starts unrelated work, say so and ask before closing that task. %s\n",
+		cli.Plain(task.Title), cli.Plain(task.ID), t.project.Name, step, agentRule(t))
+	return nil
+}
+
+// guardDecision is the PreToolUse answer that denies a tool call, with the reason Claude reads.
+type guardDecision struct {
+	HookSpecificOutput struct {
+		HookEventName            string `json:"hookEventName"`
+		PermissionDecision       string `json:"permissionDecision"`
+		PermissionDecisionReason string `json:"permissionDecisionReason"`
+	} `json:"hookSpecificOutput"`
+}
+
+// writeEditGuard is what pre-tool-use prints at track = "enforce": a denial while the project has no active
+// task, naming the calls that open one, and nothing when a task is active, so the tool runs as usual.
+func writeEditGuard(w io.Writer, t *target, cur *core.TaskCurrent) error {
+	if cur.Task != nil {
+		return nil
+	}
+	var d guardDecision
+	d.HookSpecificOutput.HookEventName = "PreToolUse"
+	d.HookSpecificOutput.PermissionDecision = "deny"
+	d.HookSpecificOutput.PermissionDecisionReason = fmt.Sprintf("Cairnbook: no task is active in %s, and its .cairnbook.toml sets track = \"enforce\". Call recall with the goal, then task_start, then make this change again. %s",
+		t.project.Name, agentRule(t))
+	b, err := json.Marshal(d)
+	if err != nil {
+		return err
+	}
+	_, err = w.Write(append(b, '\n'))
+	return err
 }
 
 // writeContextBlock is what session-start and pre-compact print: the session-start block for the active
