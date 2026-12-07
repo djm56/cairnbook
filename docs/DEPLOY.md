@@ -232,7 +232,7 @@ The web UI at `/ui/` adds these things to check. DESIGN.md §5.5 sets each one.
 - **Behind a proxy the cookie is `Secure`, but only when `--behind-proxy` is given.**
   The server sets the flag from that option, so the cookie is `__Secure-cairnbook_ui`, and
   a browser keeps it only for an https page. The shipped unit does not give the flag, so
-  setup (b) adds it: with the same-host override under step 5, or with the override for
+  setup (b) adds it: with the same-host override that follows its step 5, or with the override for
   a proxy on another host. Open the UI at the proxy's https
   address. Over plain `http` the browser refuses the cookie, and sign-in does not stick.
 - **Rate-limit `POST /ui/signin` at the proxy or the firewall, per client address.**
