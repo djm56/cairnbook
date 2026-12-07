@@ -56,11 +56,16 @@ type claudeHook struct {
 
 // claudeHooks are the hooks enable installs for Claude Code, in the order it adds them (D15).
 //
-// PreCompact is registered because D15 names it, but it does nothing in Claude Code. The hooks reference says that
-// a PreCompact hook's plain stdout is written to the debug log, not the transcript, and that its systemMessage is
-// discarded. So the block that cairnbook hook pre-compact prints never reaches the model. A task survives compaction
-// through SessionStart: the compact matcher runs cairnbook hook session-start again after /compact, and that command's
-// stdout is added to the model's context.
+// PreCompact is registered because D15 names it. The Claude Code hooks reference says that when a PreCompact hook exits
+// 0, Claude Code uses its plain stdout as instructions for the compaction summary, cut at 10,000 characters, and
+// discards its systemMessage. So the block that cairnbook hook pre-compact prints steers the summary; it is not added to
+// the model's context as it is. That is not confirmed in a live session (#26), so keeping the hook is an operator
+// decision (preCompactNote). A task survives compaction through SessionStart: the compact matcher runs cairnbook hook
+// session-start again after /compact, and that command's stdout is added to the model's context.
+// preCompactNote is what doctor says of the PreCompact hook, installed or not: why it is there, what the hooks reference
+// says Claude Code does with its output, and that this is not yet confirmed (#231).
+const preCompactNote = "installed per D15; the Claude Code hooks reference says its output becomes instructions for the compaction summary, which is not confirmed in a live session (#26), so keeping it is an operator decision"
+
 var claudeHooks = []claudeHook{
 	{event: "SessionStart", matcher: "startup|resume|clear|compact", cmdline: "cairnbook hook session-start"},
 	{event: "PreCompact", cmdline: "cairnbook hook pre-compact"},

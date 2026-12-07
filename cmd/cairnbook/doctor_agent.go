@@ -135,10 +135,10 @@ func duplicateHooksCheck(found []installedHook, files []settingsFile, plugin str
 // is the fix. plugin is the settings file that enables the cairnbook plugin, or "" when none does. Then the plugin may carry
 // the hook (D34): the line is ok, naming the plugin's hooks file, only when that file carries it, and a warning when it does
 // not or could not be read (#230). PreCompact is an operator decision (D15), so its absence is ok, with the same note
-// hookLine gives.
+// hookLine gives (preCompactNote).
 func absentHookLine(h claudeHook, plugin string, carried pluginHooks) check {
 	if h.event == "PreCompact" {
-		return check{name: h.event, status: "ok", detail: "not installed in any settings file read; installed per D15, but Claude Code does not show its output, so this is an operator decision"}
+		return check{name: h.event, status: "ok", detail: "not installed in any settings file read; " + preCompactNote}
 	}
 	if plugin != "" {
 		if !carried.read {
@@ -350,8 +350,8 @@ func readSettingsFile(path string, user bool) ([]byte, error) {
 
 // hookLine is the line for one cairnbook hook found in a settings file. A SessionStart hook whose matcher does not name
 // compact is a warning, since compact is what carries a task across /compact, and enable leaves an existing entry as
-// it is, so the matcher has to be edited by hand. PreCompact is installed per D15, but Claude Code does not show its
-// output, so the line says that is an operator decision.
+// it is, so the matcher has to be edited by hand. A PreCompact hook's line carries preCompactNote: what the hooks
+// reference says its output does, and that keeping it is an operator decision.
 func hookLine(f installedHook) check {
 	where := "installed in " + f.path + ", "
 	matcher := "no matcher"
@@ -364,7 +364,7 @@ func hookLine(f installedHook) check {
 	case f.event == "SessionStart" && !coversCompact(f.matcher):
 		return check{name: f.event, status: "warn", detail: where + "matcher " + shownMatcher(f.matcher) + " does not name compact, so the task is not carried across /compact: edit the matcher to startup|resume|clear|compact, since enable leaves an existing entry as it is"}
 	case f.event == "PreCompact":
-		return check{name: f.event, status: "ok", detail: where + matcher + "; installed per D15, but Claude Code does not show its output, so this is an operator decision"}
+		return check{name: f.event, status: "ok", detail: where + matcher + "; " + preCompactNote}
 	}
 	return check{name: f.event, status: "ok", detail: where + matcher}
 }

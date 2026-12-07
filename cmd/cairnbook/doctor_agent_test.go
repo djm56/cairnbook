@@ -65,7 +65,7 @@ func TestDoctorAgentFindsEachLocation(t *testing.T) {
 
 	want := []check{
 		{name: "SessionStart", status: "ok", detail: "installed in " + local + ", matcher startup|resume|clear|compact"},
-		{name: "PreCompact", status: "ok", detail: "installed in " + shared + ", no matcher; installed per D15, but Claude Code does not show its output, so this is an operator decision"},
+		{name: "PreCompact", status: "ok", detail: "installed in " + shared + ", no matcher; installed per D15; the Claude Code hooks reference says its output becomes instructions for the compaction summary, which is not confirmed in a live session (#26), so keeping it is an operator decision"},
 		{name: "Stop", status: "ok", detail: "installed in " + user + ", no matcher"},
 	}
 	if got := claudeCodeChecks(dir); !reflect.DeepEqual(got, want) {
@@ -885,7 +885,7 @@ func TestDoctorAgentPluginInAProjectFile(t *testing.T) {
 			t.Errorf("%s is %v, want ok naming %s", event, c, shared)
 		}
 	}
-	wantPreCompact := "not installed in any settings file read; installed per D15, but Claude Code does not show its output, so this is an operator decision"
+	wantPreCompact := "not installed in any settings file read; installed per D15; the Claude Code hooks reference says its output becomes instructions for the compaction summary, which is not confirmed in a live session (#26), so keeping it is an operator decision"
 	if c := checkNamed(checks, "PreCompact"); c == nil || c.status != "ok" || c.detail != wantPreCompact {
 		t.Errorf("PreCompact is %v, want ok with the D15 note %q", c, wantPreCompact)
 	}
