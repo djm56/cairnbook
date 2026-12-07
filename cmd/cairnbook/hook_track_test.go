@@ -54,7 +54,7 @@ func TestPromptSubmitWithNoTaskSaysWorkStartsWithATask(t *testing.T) {
 	if code != 0 || stderr != "" {
 		t.Fatalf("exit %d, stderr %q: want 0 and nothing on stderr", code, stderr)
 	}
-	for _, want := range []string{"no task is active in acme-api", "call recall with the goal, then task_start", "needs no task", "Pass your own name as agent"} {
+	for _, want := range []string{"no task is active in acme-api", "call recall with the goal, then task_start", "learning_add", "needs no task", "Pass your own name as agent"} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("prompt-submit does not say %q:\n%s", want, stdout)
 		}
@@ -72,7 +72,7 @@ func TestPromptSubmitNamesTheActiveTask(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	for _, want := range []string{`task "Wire the export" (` + id + `) is active in acme-api`, "Record this prompt's work on it", "Use mac2-claude as agent"} {
+	for _, want := range []string{`task "Wire the export" (` + id + `) is active in acme-api`, "Record this prompt's work on it", "learning_add", "Use mac2-claude as agent"} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("prompt-submit does not say %q:\n%s", want, stdout)
 		}

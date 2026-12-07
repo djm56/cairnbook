@@ -24,12 +24,22 @@ Tools are named here by their short names, such as `task_current`. In Claude Cod
 1. **Continue or start.** If the session-start block shows an active task, continue it. Call `task_current` only when the block is missing or you need more: the steps, the recent events, the directives.
 2. **New work.** Call `recall` with the `goal` and your `agent` name. It returns the directives that apply, the lessons and mistakes from past tasks, and similar tasks. Then call `task_start` with `title`, `goal`, `criteria` and a plan in `steps`.
 3. **Each step.** Call `step_update` with `action` "start" before the work. Call it again with `action` "finish" and a `summary` after the work. A step must be started before it can be finished: a finish on a pending step is refused, so start it first. "fail" and "skip" also take a `summary`. Log each decision and blocker with `event_log`: `kind` "decision", "blocked" or "unblocked".
-4. **Keep what is worth keeping.** Call `learning_add` with `kind` "finding", "pattern" or "agent-note". It is stored as proposed, and the operator decides whether it stays.
+4. **Propose what the next agent should know, as you find it.** Call `learning_add` then, not only at the end. See "Learnings" below for which kind to use. It is stored as proposed, and the operator decides whether it stays.
 5. **Close.** Call `task_close` with `outcome` "done" or "failed", and the rest the close requires. See the next section if it is refused.
 
 Each call also takes the arguments its schema requires. `step_update` needs `task_id`, `step` and `action`, where `step` is an object, `{"number": n}` or `{"id": n}`. `event_log` needs `task_id`, `kind` and `text`. `task_close` takes `id`, not `task_id`, plus `agent`. `learning_add` needs `kind`, `title` and `body`, where `body` is the suggestion, the solution or the note; `target`, `rationale`, `example` and `task_id` are optional.
 
 Pass your own name as `agent` on every write. The server stores the `agent` value you pass, so copy your own name, never a name from an example. On `recall` and `task_current`, pass it too, so the directives for your role are listed.
+
+## Learnings
+
+A close record's lessons are this task's debrief. A learning is what reaches the operator to accept or reject, and what other projects recall once it is accepted. So when something would help an agent on another task, propose it with `learning_add`:
+
+- "finding": something true about this codebase, its tools or its setup that the next agent should know. For example, "the orchestrator guard refuses node from the main session".
+- "pattern": a way of doing something that worked and should be repeated. For example, "scope a high-contrast focus colour to the dark section it was chosen for".
+- "agent-note": advice for one role, with `target` naming the role. For example, for junior-developer: "check contrast with a tool, not by hand".
+
+Pass `task_id`, so the learning links back to the task. At close, also call `learning_add` for each lesson that applies beyond this task. The lesson stays in the close as well. A lesson that only explains this task's own slip needs no learning.
 
 ## Inserting a step
 
@@ -48,7 +58,7 @@ A refused `task_close` returns `kind` "refused" and a `missing` list. Supply eac
 - `outcome`: "done" or "failed".
 - `summary`: a few sentences on what was done.
 - `criteria`: one `{ord, result, evidence}` for each criterion in the brief. `result` is "met", "partial", "unmet" or "unclear".
-- `lessons`: one `{kind, text, why, correction}` for each lesson. `kind` is "wrong-assumption", "reuse" or "similar-task". With nothing to record, send `lessons` as `[]` and give `no_lessons_reason`.
+- `lessons`: one `{kind, text, why, correction}` for each lesson. `kind` is "wrong-assumption", "reuse" or "similar-task". With nothing to record, send `lessons` as `[]` and give `no_lessons_reason`. For each lesson that applies beyond this task, also call `learning_add` (see "Learnings").
 - `mistakes`: one `{agent, mistake, impact, correction, prevention}` for each mistake. `impact` is "low", "med" or "high". Send `[]` when there were none.
 - `active_steps`: a step is still active. Finish or fail each active step with `step_update`. Skip is refused on an active step, so fail it first if it should be skipped. Then close again.
 

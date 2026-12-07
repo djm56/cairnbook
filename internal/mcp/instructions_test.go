@@ -20,7 +20,7 @@ func TestServerSendsTheTaskLoopAsInstructions(t *testing.T) {
 	if n := len(got); n > 2048 {
 		t.Errorf("instructions are %d bytes; keep them well under Claude Code's 4,096-character cap", n)
 	}
-	for _, want := range []string{"task_current", "recall", "task_start", "step_update", "task_close", "needs no task", "Pass your own name as agent"} {
+	for _, want := range []string{"task_current", "recall", "task_start", "step_update", "task_close", "learning_add", "finding", "pattern", "agent-note", "needs no task", "Pass your own name as agent"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("instructions do not name %q", want)
 		}
