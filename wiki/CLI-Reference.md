@@ -137,7 +137,7 @@ cairnbook init --project <name> --server <url>
 | `--project <name>` | yes | The project name, such as `acme-api`. Lowercase letters and digits, in hyphen-separated groups, at most 64 characters |
 | `--server <url>` | yes | The server's URL, such as `https://cairnbook.lan:8788`. It must not carry a user name or a password |
 
-Writes `.cairnbook.toml` in the project directory: `CLAUDE_PROJECT_DIR` when it is set, otherwise the working directory. It changes nothing that is already there. It refuses to run from a working directory outside `CLAUDE_PROJECT_DIR`, when that is set. In a folder that holds the old `.cairn.toml` and no `.cairnbook.toml`, it exits 1 without writing anything and names the rename to make first. It does not contact the server. Missing flags are a usage error, exit 2.
+Writes `.cairnbook.toml` in the project directory: `CLAUDE_PROJECT_DIR` when it is set, otherwise the working directory. It never changes a value it finds: a `.cairnbook.toml` here or in a folder above with the same project and server exits 0 with nothing changed, and one with other values exits 1. When `CLAUDE_PROJECT_DIR` is set, it exits 1 if the working directory is outside it, or if either directory cannot be resolved. It refuses a server URL with a user name or a password, since the file is committed. In a folder that holds the old `.cairn.toml` and no `.cairnbook.toml`, it exits 1 without writing anything and names the rename to make first. It does not contact the server. Missing flags are a usage error, exit 2.
 
 The help says the file is written whole or not at all where the filesystem has hard links, and directly where it does not. Issue #200 is open on the wording.
 

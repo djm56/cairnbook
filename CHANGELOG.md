@@ -261,6 +261,7 @@ adds its entry under Unreleased, unless it carries the `skip-changelog` label
 - `cairnbook init --help` states what DESIGN §2.1 and the CHANGELOG say: it exits 1 outside `CLAUDE_PROJECT_DIR` or when either directory cannot be resolved, it falls back to a direct write on a filesystem that cannot make a hard link (EPERM, ENOTSUP, EOPNOTSUPP, EXDEV or ENOSYS), and it creates the file with mode 0644 before the umask. A test fails if the help drops one of these (#116)
 - The M3 web UI hand-test guide starts the old server again if the backup fails, has the rollback name the copy step 3.1 made, gives a branch for a binary without `--behind-proxy`, removes only its own drop-in, and keeps custom `ExecStart` flags and existing override lines (#169)
 - `cairnbook --help` says a usage error (exit 2) writes no JSON object, even with `--json`, so a script must read stderr for it, and that exits 2 and 3 both mean the request must be fixed: 2 when the CLI refuses it before the call, 3 when core refuses it. A refused `CAIRNBOOK_AGENT` now says to fix or unset the variable, since every verb checks it, even with `--agent` given (#197)
+- `cairnbook init --help` matches DESIGN line by line: it says init never changes a value it finds (the same values here or in a folder above exit 0 with nothing changed, other values exit 1), that it does not contact the server, and that it refuses a server URL with a user name or a password. The help test pins these too, and the wiki CLI reference says the same (#200)
 
 ### Changed
 
