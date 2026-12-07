@@ -717,6 +717,21 @@ func TestEnableHelpSaysWhatItRewritesAndWhere(t *testing.T) {
 	}
 }
 
+// TestEnableHelpStatesThePluginRule checks that the help gives the rule pluginKeyIn and cairnbookPluginIn apply, as
+// wiki/CLI-Reference.md states it (#234): only a cairnbook@<marketplace> key with a true or false value decides, and a
+// key with any other value lets the next file decide.
+func TestEnableHelpStatesThePluginRule(t *testing.T) {
+	_, stdout, _ := runCmd(t, "enable", "--help")
+	for _, want := range []string{
+		"cairnbook@<marketplace> key with a true or false value decides",
+		"A cairnbook key with any other value does not decide, and the next file is read.",
+	} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("help lacks %q:\n%s", want, stdout)
+		}
+	}
+}
+
 // TestEnableBackupDirectoriesArePrivate checks that the directories a backup is made in are private, so no other user
 // can list the backups. A umask can only narrow a mode, so the check is that no bit outside 0700 is set.
 func TestEnableBackupDirectoriesArePrivate(t *testing.T) {
@@ -1160,7 +1175,8 @@ func TestPluginKeyIn(t *testing.T) {
 	}
 }
 
-// TestEnableNarrowerScopeDecides checks that the first settings file with a cairnbook key decides, as Claude Code reads it: a
+// TestEnableNarrowerScopeDecides checks that the first settings file with a cairnbook key holding true or false decides, as
+// Claude Code reads it, and that a key with any other value lets the next file decide: a
 // false in the project's local file stops the plugin there, though the user's file enables it, so enable adds the hooks to
 // the local file. A true in the local file, with a false in the user's, names the local file.
 func TestEnableNarrowerScopeDecides(t *testing.T) {
@@ -1189,6 +1205,16 @@ func TestEnableNarrowerScopeDecides(t *testing.T) {
 		code, stdout, stderr := runCmd(t, "enable", "--agent", "claude-code")
 		if code != 0 || stderr != "" || stdout != pluginLine(settingsIn(dir)) {
 			t.Fatalf("exit %d, stdout %q, stderr %q: want 0 and the plugin line naming the local file", code, stdout, stderr)
+		}
+	})
+	t.Run("a local key with no true or false value does not decide", func(t *testing.T) {
+		dir := enableProject(t)
+		writeSettings(t, userSettings(t), pluginEnabled)
+		writeSettings(t, settingsIn(dir), `{"enabledPlugins": {"cairnbook@cairnbook": "yes"}}`)
+
+		code, stdout, stderr := runCmd(t, "enable", "--agent", "claude-code")
+		if code != 0 || stderr != "" || stdout != pluginLine(userSettings(t)) {
+			t.Fatalf("exit %d, stdout %q, stderr %q: want 0 and the plugin line naming the user's file, since the local key holds no boolean (#234)", code, stdout, stderr)
 		}
 	})
 	t.Run("local true and user false names the local file", func(t *testing.T) {
