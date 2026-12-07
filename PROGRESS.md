@@ -33,11 +33,11 @@ Install and update a test server: [docs/QUICK-INSTALL.md](docs/QUICK-INSTALL.md)
 - Rename follow-up #248 (rename follow-up nits: init path display, dangling `.cairnbook.toml` symlink, symlink test skips) is open with no milestone, so it is not in the Later count.
 - M5 Plugin: merged to main (PR #229, 2026-11-21). The operator runs the exit check from `wiki/Install-Plugin.md` section 7a on a clean machine. Epic #20 stays open until it passes. #235 (install guide fixes) was closed by PR #238 (`m5-guide-post-merge`, merged 2026-11-27).
 
-- M5b Web UI: Carbon 3, opened 2026-12-04 (D39, D40). Epic #251; the plan issue #252 puts the milestone, the decisions and `docs/WEB-UI-DESIGN.md` into the docs. #252 merged on 2026-12-04; the build issues are #254 to #261. The foundation (#254) and the sign-in page (#255) are in review.
+- M5b Web UI: Carbon 3, opened 2026-12-04 (D39, D40). Epic #251; the plan issue #252 puts the milestone, the decisions and `docs/WEB-UI-DESIGN.md` into the docs. #252 merged on 2026-12-04; the build issues are #254 to #261. The foundation (#254), the sign-in page (#255), the dashboard (#256), the tasks pages (#257), the learnings and directives pages (#258), the projects pages (#259), search with `app.js` (#260) and the exit-check guide (#261) are in review. The operator's run, `docs/M5B-UI-CHECK.md`, is the exit check.
 
 **Next**
 
-- M5 carry-over fixes. #218 must be fixed before M7 (operator ruling).
+- M5 carry-over fixes. #218 (must be fixed before M7, operator ruling) is fixed by the pull request from branch m5-read-agent: MCP reads carry the `agent` argument, or `CAIRNBOOK_AGENT` when it is left out.
 - M6 Import: the command, its mapping (#89) and its counts report (#90), under epic #29.
 - M7 and M8 after that, once their operator decisions are in.
 
@@ -47,7 +47,7 @@ Install and update a test server: [docs/QUICK-INSTALL.md](docs/QUICK-INSTALL.md)
   - D27: an operator write to an unknown project is refused.
   - D28: the shipped unit stays without `--behind-proxy`.
   - D29: restore refuses a stray `-wal` or `-shm` instead of moving it aside. The code already does this (`internal/server/restore.go:128-133`), so the approval records shipped behaviour.
-- Bishop defaults in docs/CONTRACT.md §9, items 13 onward except item 39 (adopted as D32), are not approved. CONTRACT.md:5-8 says so.
+- docs/CONTRACT.md §9: every item is settled. From 13 on, item 39 was adopted as D32, item 54 approved on 2026-12-05, and the rest on 2026-12-06, item 36 as changed (a move out of `blocked` writes its reason into the `unblocked` event). Items 31 and 32 are withdrawn. CONTRACT.md:3-8 says so.
 - #91: choose the pilot project and two developers.
 - #92: choose a second operator.
 
@@ -66,7 +66,7 @@ Open issues, grouped (26):
 
 - Decisions (0 open): #193 (the plugin and `cairnbook enable` are alternatives; D34) and #206 (the hook text stops asking for `task_current`; D35) closed with PR #229 on 2026-11-21. The M4 "not run" rule is unchanged.
 - Exit-critical build (1): #20 epic. #21 layout and marketplace, #22 skill text, #23 `cairnbook-launch`, #24 `claude plugin validate` in CI, #25 install guide and #26 live confirmation of tool names and hook behaviour closed with PR #229 on 2026-11-21.
-- Carry-over code and tests (16): #140 (restore: stray `-wal` and `-shm` files; the refusal is already in `internal/server/restore.go:128-133`), #191 (a `task_get` brief over the 64 KiB cap cannot be narrowed; the pull request from branch m5-task-get-narrow makes the refusal say not to retry and name the CLI and web UI routes), #192, #194, #195, #196, #201, #212, #213, #215, #216, #217, #218 (MCP reads send no caller name, so agent-scoped directives are dropped), #230 (doctor reports plugin-carried hooks ok without reading `hooks/hooks.json`), #231 (PreCompact wording in `enable.go` and doctor), #232 (skill test checks argument names against each tool's InputSchema; restore `learning_add`'s required fields).
+- Carry-over code and tests (16): #140 (restore leftovers: all four findings are in the code; the pull request from branch m5-restore-checks adds the two tests that were missing and closes it), #191 (a `task_get` brief over the 64 KiB cap cannot be narrowed; the pull request from branch m5-task-get-narrow makes the refusal say not to retry and name the CLI and web UI routes), #192, #194, #195, #196, #201, #212 (the pull request from branch m5-smoke-mcp-wait closes it), #213 (the pull request from branch m5-smoke-tests closes it), #215, #216, #217, #218 (MCP reads send no caller name, so agent-scoped directives are dropped; fixed by the pull request from branch m5-read-agent), #230 (doctor reports plugin-carried hooks ok without reading `hooks/hooks.json`), #231 (PreCompact wording in `enable.go` and doctor), #232 (skill test checks argument names against each tool's InputSchema; restore `learning_add`'s required fields).
 - Carry-over docs (9): #116 (init docs), #169 (M3 hand-test guide), #197 (CLI help for exit codes), #200 (`cairnbook init` help text), #224 Doc drift sweep 2026-11-11 (the drift tracking issue), #225 Quick docs polish (review suggestions S1–S5), #233 (MCP tool examples name the agent `main`; use a placeholder), #234 (`cairnbook enable --help` plugin-check rule does not match `wiki/CLI-Reference.md`), #239 (plugin guide section 8 removal wording).
 
 Left before the exit check passes:
@@ -82,9 +82,9 @@ Left before the exit check passes:
 ### M5b Web UI: Carbon 3 (opened)
 
 - **Goal:** The M3 web UI wears Carbon 3 (Trailhead): same pages, routes and rules, a new look. Runs beside M5 and closes before M7 (D39).
-- **Status:** Opened 2026-12-04. The plan (#252) merged on 2026-12-04. Build issues #254 foundation, #255 sign-in, #256 dashboard, #257 tasks, #258 learnings and directives, #259 projects, #260 search and `app.js`, #261 docs and the exit check. The pull requests for the foundation (#262) and the sign-in page are open; the sign-in branch is cut from the foundation's.
+- **Status:** Opened 2026-12-04. The plan (#252) merged on 2026-12-04. Build issues #254 foundation, #255 sign-in, #256 dashboard, #257 tasks, #258 learnings and directives, #259 projects, #260 search and `app.js`, #261 docs and the exit check. The pull requests for the foundation (#262), the sign-in page (#263), the dashboard (#264), the tasks pages (#265), the learnings and directives pages (#266), the projects pages (#267), search with `app.js` (#268) and the exit-check guide are open, each branch cut from the one before.
 - **Exit check:** "The M3 exit-check test passes unchanged; the operator runs the M3 flow on the central server in the new UI, at desktop and phone width, once with JavaScript on and once with it off; a viewer key sees every page and gets 403 on every action; every page passes the header tests with the new CSP." (PLAN §3)
-- **Next action:** Merge the foundation (#262), then the sign-in page. #256 to #259 can run in any order, and #260 after the foundation.
+- **Next action:** CONTRACT §9 item 54 (search across projects for the UI) was approved by the operator on 2026-12-05, and #262 is merged. The operator merges #263 to #268 in that order (the exit-check guide, #269, is already in #268's branch), then runs `docs/M5B-UI-CHECK.md` on the central server and pastes the results back.
 
 ### M6 Import (planned)
 
@@ -117,7 +117,7 @@ Open issues (4): #91 pilot project and two developers (operator), #92 second ope
 Left before the exit check passes:
 
 1. Operator decisions #91 and #92.
-2. #218 fixed before the pilot starts (operator ruling).
+2. #218 fixed before the pilot starts (operator ruling). The fix is in the pull request from branch m5-read-agent.
 3. Two weeks of real tasks on the calendar.
 
 ### M8 Roll-out (planned)

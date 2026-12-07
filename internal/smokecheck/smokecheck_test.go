@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // scriptPath is the script under test, relative to this package.
@@ -27,16 +28,53 @@ const scriptPath = "../../scripts/smoke-check.sh"
 const testKey = "cairnbook_test_key_0123456789"
 
 // stubBinary stands in for cairnbook. It prints a version, lists doctor in help, runs doctor with
-// exit 0, and answers cairnbook mcp with the initialize and tools/list replies.
+// exit 0, and answers cairnbook mcp's initialize and tools/list requests each as it arrives, as
+// the real server does. Like the MCP SDK, it ends the session when stdin closes, and a reply not yet
+// sent is lost. STUB_MCP_DELAY, when set, is how many seconds it waits before the tools/list
+// reply; "never" means it never sends that reply.
+//
+// Other switches make one branch of the script fail: STUB_VERSION replaces the version line,
+// STUB_NO_DOCTOR=1 leaves doctor out of help, STUB_DOCTOR_EXIT is doctor's exit code, and
+// STUB_MCP_NAME is the serverInfo name mcp gives. Like the real doctor, the stub's doctor reads a
+// key from CAIRNBOOK_API_KEY or else ~/.config/cairnbook/client.env, and with one makes its reach
+// call, the authenticated POST /v1/agent/task_current.
 const stubBinary = `#!/usr/bin/env bash
 case "$1" in
-  version) echo "cairnbook test" ;;
-  help) printf 'Commands:\n  doctor     Check the project file\n' ;;
-  doctor) echo "binary   ok    cairnbook test"; exit 0 ;;
+  version) echo "${STUB_VERSION:-cairnbook test}" ;;
+  help)
+    if [ -z "${STUB_NO_DOCTOR:-}" ]; then printf 'Commands:\n  doctor     Check the project file\n'; fi
+    ;;
+  doctor)
+    key="${CAIRNBOOK_API_KEY:-}"
+    if [ -z "$key" ] && [ -f "$HOME/.config/cairnbook/client.env" ]; then
+      key="$(sed -n 's/^CAIRNBOOK_API_KEY=//p' "$HOME/.config/cairnbook/client.env")"
+    fi
+    if [ -n "$key" ] && [ -n "${CAIRNBOOK_SERVER:-}" ]; then
+      printf '%s\n' "header = \"Authorization: Bearer $key\"" \
+        | curl -sS --max-time 5 -K - -X POST -o /dev/null "$CAIRNBOOK_SERVER/v1/agent/task_current" 2>/dev/null || true
+    fi
+    echo "binary   ok    cairnbook test"
+    exit "${STUB_DOCTOR_EXIT:-0}"
+    ;;
   mcp)
-    cat > /dev/null
-    echo '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","serverInfo":{"name":"cairnbook","version":"test"}}}'
-    echo '{"jsonrpc":"2.0","id":2,"result":{"tools":[]}}'
+    while IFS= read -r line; do
+      case "$line" in
+        *'"method":"initialize"'*)
+          echo '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","serverInfo":{"name":"'"${STUB_MCP_NAME:-cairnbook}"'","version":"test"}}}'
+          ;;
+        *'"method":"tools/list"'*)
+          case "${STUB_MCP_DELAY:-0}" in
+            never) ;;
+            *)
+              { sleep "${STUB_MCP_DELAY:-0}"; echo '{"jsonrpc":"2.0","id":2,"result":{"tools":[]}}'; } &
+              reply=$!
+              ;;
+          esac
+          ;;
+      esac
+    done
+    # stdin closed: the session ends, and a reply still in flight is lost.
+    if [ -n "${reply:-}" ]; then kill "$reply" 2>/dev/null; fi
     ;;
   *) echo "unexpected: $*" >&2; exit 2 ;;
 esac
@@ -54,12 +92,16 @@ var readEndpoints = map[string]bool{
 type stubServer struct {
 	mu    sync.Mutex
 	calls []string
+	auths int
 }
 
 // ServeHTTP answers one call of the stub and records it.
 func (s *stubServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	s.calls = append(s.calls, r.Method+" "+r.URL.Path)
+	if r.Header.Get("Authorization") != "" {
+		s.auths++
+	}
 	s.mu.Unlock()
 
 	w.Header().Set("Content-Type", "application/json")
@@ -90,6 +132,13 @@ func (s *stubServer) recorded() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]string(nil), s.calls...)
+}
+
+// authorized returns how many of the calls carried an Authorization header.
+func (s *stubServer) authorized() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.auths
 }
 
 // setup writes the stub binary into a fresh directory, starts a stub server on the loopback
@@ -164,8 +213,12 @@ func TestSmokeCheckPassesAgainstAGoodInstall(t *testing.T) {
 		t.Errorf("the output prints the API key\n%s", out)
 	}
 	calls := stub.recorded()
-	if len(calls) != 3 {
-		t.Errorf("the server got %d calls, want 3 (healthz, refused, key): %v", len(calls), calls)
+	// doctor's reach call, then the script's healthz, refused and key calls.
+	if len(calls) != 4 {
+		t.Errorf("the server got %d calls, want 4 (doctor's reach call, healthz, refused, key): %v", len(calls), calls)
+	}
+	if got := stub.authorized(); got != 2 {
+		t.Errorf("the server got %d calls with a key, want 2 (doctor's reach call and the key check)", got)
 	}
 	for _, c := range calls {
 		if !readEndpoints[c] {
@@ -421,5 +474,221 @@ func TestSmokeCheckDoctorFailOutsideAProjectIsFail(t *testing.T) {
 	}
 	if !strings.Contains(out, "no .cairnbook.toml found above the working directory") {
 		t.Errorf("the doctor FAIL does not name the failing project line\n%s", out)
+	}
+}
+
+// TestSmokeCheckWaitsForALateMCPReply is the slow-host case: the tools/list reply comes two
+// seconds after the request, later than the fixed one-second wait the check once had. The check
+// reads until both replies arrive, so it passes.
+func TestSmokeCheckWaitsForALateMCPReply(t *testing.T) {
+	bin, _, srv := setup(t)
+	out, code := runScript(t, []string{"CAIRNBOOK_API_KEY=" + testKey, "STUB_MCP_DELAY=2"}, "--bin", bin, "--server", srv.URL)
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0\n%s", code, out)
+	}
+	if !hasStatus(out, "PASS", "mcp") {
+		t.Errorf("no PASS line for mcp with a late reply\n%s", out)
+	}
+}
+
+// TestSmokeCheckMCPGivesUpAfterItsWait is the no-reply case: cairnbook mcp answers initialize but
+// never tools/list. The check stops waiting after its five seconds, closes stdin, and reports FAIL
+// naming the wait, rather than hanging.
+func TestSmokeCheckMCPGivesUpAfterItsWait(t *testing.T) {
+	bin, _, srv := setup(t)
+	start := time.Now()
+	out, code := runScript(t, []string{"CAIRNBOOK_API_KEY=" + testKey, "STUB_MCP_DELAY=never"}, "--bin", bin, "--server", srv.URL)
+	if elapsed := time.Since(start); elapsed > 20*time.Second {
+		t.Errorf("the run took %s; the mcp check should give up after about 5s", elapsed)
+	}
+	if code != 1 {
+		t.Errorf("exit = %d, want 1\n%s", code, out)
+	}
+	if !hasStatus(out, "FAIL", "mcp") || !strings.Contains(out, "within 5s") {
+		t.Errorf("no FAIL line for mcp naming the wait\n%s", out)
+	}
+}
+
+// TestSmokeCheckFailsEachLocalBranch covers the local and mcp branches the stub can show: a
+// version line that is not "cairnbook <version>", a doctor exit other than 0 or 1, a binary with
+// no doctor verb, and an mcp reply from a server that is not cairnbook. Each gives its line, and
+// no other check fails.
+func TestSmokeCheckFailsEachLocalBranch(t *testing.T) {
+	cases := []struct {
+		name, env, status, check, detail string
+		exit                             int
+	}{
+		{"version", "STUB_VERSION=something else 1.0", "FAIL", "version", "did not print 'cairnbook <version>': something else 1.0", 1},
+		{"doctor exit 3", "STUB_DOCTOR_EXIT=3", "FAIL", "doctor", "exit 3", 1},
+		{"no doctor verb", "STUB_NO_DOCTOR=1", "SKIP", "doctor", "does not list a doctor verb", 0},
+		{"mcp from another server", "STUB_MCP_NAME=other", "FAIL", "mcp", "did not answer initialize and tools/list", 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			bin, _, srv := setup(t)
+			out, code := runScript(t, []string{"CAIRNBOOK_API_KEY=" + testKey, tc.env}, "--bin", bin, "--server", srv.URL)
+			if code != tc.exit {
+				t.Errorf("exit = %d, want %d\n%s", code, tc.exit, out)
+			}
+			if !hasStatus(out, tc.status, tc.check) || !strings.Contains(out, tc.detail) {
+				t.Errorf("no %s line for %s with %q\n%s", tc.status, tc.check, tc.detail, out)
+			}
+			want := 0
+			if tc.status == "FAIL" {
+				want = 1
+			}
+			if n := len(regexp.MustCompile(`(?m)^FAIL`).FindAllString(out, -1)); n != want {
+				t.Errorf("%d FAIL lines, want %d\n%s", n, want, out)
+			}
+		})
+	}
+}
+
+// TestSmokeCheckFailsEachServerAnswer covers the server answers that fail a check while the server
+// is up: healthz answering 503, or 200 without status ok; and a call with no key that the server
+// does not refuse with 401 unauthenticated.
+func TestSmokeCheckFailsEachServerAnswer(t *testing.T) {
+	cases := []struct {
+		name, check, detail string
+		answer              func(w http.ResponseWriter)
+	}{
+		{"healthz 503", "healthz", "GET /healthz answered 503, not 200 with status ok", func(w http.ResponseWriter) {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			fmt.Fprint(w, `{"status":"starting"}`)
+		}},
+		{"healthz 200 without ok", "healthz", "GET /healthz answered 200, not 200 with status ok", func(w http.ResponseWriter) {
+			fmt.Fprint(w, `{"status":"starting"}`)
+		}},
+		{"no key answered 200", "refused", "with no key answered 200, not 401 unauthenticated", func(w http.ResponseWriter) {
+			fmt.Fprint(w, `{"task":null}`)
+		}},
+		{"no key answered 401 with another kind", "refused", "with no key answered 401, not 401 unauthenticated", func(w http.ResponseWriter) {
+			w.WriteHeader(http.StatusUnauthorized)
+			fmt.Fprint(w, `{"error":{"kind":"refused","message":"no"}}`)
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			bin, stub, _ := setup(t)
+			// The case answers the call its check makes with no key; the stub answers the rest.
+			path := "/healthz"
+			if tc.check == "refused" {
+				path = "/v1/agent/task_current"
+			}
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == path && r.Header.Get("Authorization") == "" {
+					tc.answer(w)
+					return
+				}
+				stub.ServeHTTP(w, r)
+			}))
+			t.Cleanup(srv.Close)
+			out, code := runScript(t, []string{"CAIRNBOOK_API_KEY=" + testKey}, "--bin", bin, "--server", srv.URL)
+			if code != 1 {
+				t.Errorf("exit = %d, want 1\n%s", code, out)
+			}
+			if !hasStatus(out, "FAIL", tc.check) || !strings.Contains(out, tc.detail) {
+				t.Errorf("no FAIL line for %s with %q\n%s", tc.check, tc.detail, out)
+			}
+		})
+	}
+}
+
+// TestSmokeCheckRefusesAMalformedKeyWithoutSendingIt checks the key's shape test: a value that is
+// not a Cairnbook key, here one that would add a line to curl's config, fails the key check and is
+// neither sent by the script nor printed.
+func TestSmokeCheckRefusesAMalformedKeyWithoutSendingIt(t *testing.T) {
+	bin, stub, srv := setup(t)
+	const bad = "cairnbook_x\nurl = http://example.invalid/"
+	out, code := runScript(t, []string{"CAIRNBOOK_API_KEY=" + bad, "STUB_NO_DOCTOR=1"}, "--bin", bin, "--server", srv.URL)
+	if code != 1 {
+		t.Errorf("exit = %d, want 1\n%s", code, out)
+	}
+	if !hasStatus(out, "FAIL", "key") || !strings.Contains(out, "is not a Cairnbook key") {
+		t.Errorf("no FAIL line for key naming the shape\n%s", out)
+	}
+	if strings.Contains(out, "example.invalid") {
+		t.Errorf("the output prints the key\n%s", out)
+	}
+	// doctor is left out, so every call with a key would be the script's own.
+	if got := stub.authorized(); got != 0 {
+		t.Errorf("the server got %d calls with a key, want 0: the script sent the malformed key", got)
+	}
+}
+
+// TestSmokeCheckWithoutCurl is the curl-missing case: PATH holds the tools the script uses but not
+// curl. healthz fails naming curl, refused and key are skipped, and the local checks and mcp,
+// which need no curl, still pass.
+func TestSmokeCheckWithoutCurl(t *testing.T) {
+	bin, stub, srv := setup(t)
+	dir := t.TempDir()
+	for _, tool := range []string{"bash", "env", "grep", "sed", "awk", "tr", "cat", "rm", "sleep", "mktemp", "mkfifo"} {
+		p, err := exec.LookPath(tool)
+		if err != nil {
+			t.Skipf("%s is not on PATH", tool)
+		}
+		if err := os.Symlink(p, filepath.Join(dir, tool)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, code := runScript(t, []string{"PATH=" + dir, "CAIRNBOOK_API_KEY=" + testKey}, "--bin", bin, "--server", srv.URL)
+	if code != 1 {
+		t.Errorf("exit = %d, want 1\n%s", code, out)
+	}
+	if !hasStatus(out, "FAIL", "healthz") || !strings.Contains(out, "curl is not installed; the server checks need it") {
+		t.Errorf("no FAIL line for healthz naming curl\n%s", out)
+	}
+	for _, check := range []string{"refused", "key"} {
+		if !hasStatus(out, "SKIP", check) {
+			t.Errorf("no SKIP line for %s\n%s", check, out)
+		}
+	}
+	for _, check := range []string{"binary", "version", "doctor", "mcp"} {
+		if !hasStatus(out, "PASS", check) {
+			t.Errorf("no PASS line for %s\n%s", check, out)
+		}
+	}
+	if got := len(stub.recorded()); got != 0 {
+		t.Errorf("the server got %d calls without curl, want 0: %v", got, stub.recorded())
+	}
+}
+
+// TestSmokeCheckWithAKeyOnlyInClientEnv is the client.env case: CAIRNBOOK_API_KEY is unset and the
+// key is in ~/.config/cairnbook/client.env under a temporary HOME. The script's own key and mcp
+// checks read the environment only, so they SKIP. cairnbook doctor reads the file, so its reach
+// call is the one authenticated call the server gets, as the script's header says. The key is
+// never printed.
+func TestSmokeCheckWithAKeyOnlyInClientEnv(t *testing.T) {
+	bin, stub, srv := setup(t)
+	home := t.TempDir()
+	dir := filepath.Join(home, ".config", "cairnbook")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "client.env"), []byte("CAIRNBOOK_API_KEY="+testKey+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, code := runScript(t, []string{"HOME=" + home}, "--bin", bin, "--server", srv.URL)
+	if code != 0 {
+		t.Errorf("exit = %d, want 0 (a skip is not a failure)\n%s", code, out)
+	}
+	for _, check := range []string{"key", "mcp"} {
+		if !hasStatus(out, "SKIP", check) {
+			t.Errorf("no SKIP line for %s with the key only in client.env\n%s", check, out)
+		}
+	}
+	for _, check := range []string{"binary", "version", "doctor", "healthz", "refused"} {
+		if !hasStatus(out, "PASS", check) {
+			t.Errorf("no PASS line for %s\n%s", check, out)
+		}
+	}
+	if !strings.Contains(out, "smoke-check: 5 passed, 0 failed, 2 skipped") {
+		t.Errorf("summary line not as expected\n%s", out)
+	}
+	if strings.Contains(out, testKey) {
+		t.Errorf("the output prints the key from client.env\n%s", out)
+	}
+	if got := stub.authorized(); got != 1 {
+		t.Errorf("the server got %d calls with a key, want 1: doctor's reach call with the client.env key", got)
 	}
 }
