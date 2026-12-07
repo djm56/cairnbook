@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -702,5 +703,59 @@ func TestBackupRefusesASymbolicLinkOut(t *testing.T) {
 	}
 	if _, serr := os.Lstat(elsewhere); serr == nil {
 		t.Errorf("the link target %s was created through the link", elsewhere)
+	}
+}
+
+// TestStartingFreshAfterARestoreFollowsTheRefusal pins 14b-W3 (#140). After a restore that
+// succeeded, its pre-restore files stay beside the database. When the operator then removes the
+// database to start fresh, serve refuses to create one, and the refusal says how to start fresh:
+// move every pre-restore file out of the folder. Once they are moved as it says, the refusal is
+// gone and serve may create the new database.
+func TestStartingFreshAfterARestoreFollowsTheRefusal(t *testing.T) {
+	dir := t.TempDir()
+	backups := t.TempDir()
+	backup := makeBackup(t, backups, "alpha")
+	target := filepath.Join(dir, "cairnbook.db")
+	seedDB(t, target, "beta")
+	opts, _ := restoreRun(target, backup, target+"\n", true)
+	if err := Restore(context.Background(), opts); err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+
+	// The operator removes the restored database to start fresh.
+	for _, suffix := range dbSet {
+		if err := os.Remove(target + suffix); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			t.Fatal(err)
+		}
+	}
+	var kept []string
+	for _, name := range listDir(t, dir) {
+		if strings.HasPrefix(name, "cairnbook.db.pre-restore-") {
+			kept = append(kept, name)
+		}
+	}
+	if len(kept) == 0 {
+		t.Fatalf("no pre-restore file beside %s after the restore: %v", target, listDir(t, dir))
+	}
+
+	err := refuseNewOverRestore(target)
+	if err == nil || !strings.Contains(err.Error(), "To start a new, empty database instead") {
+		t.Fatalf("refuseNewOverRestore over a finished restore: err = %v, want the start-fresh step", err)
+	}
+	for _, name := range kept {
+		if !strings.Contains(err.Error(), shellQuote(filepath.Join(dir, name))) {
+			t.Errorf("the start-fresh step does not name %s: %v", name, err)
+		}
+	}
+
+	// Do what it says: move every one of them to a folder of the operator's own.
+	elsewhere := t.TempDir()
+	for _, name := range kept {
+		if err := os.Rename(filepath.Join(dir, name), filepath.Join(elsewhere, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := refuseNewOverRestore(target); err != nil {
+		t.Errorf("refuseNewOverRestore after the files were moved out: %v, want nil", err)
 	}
 }

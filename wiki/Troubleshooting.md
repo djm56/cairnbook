@@ -39,8 +39,8 @@ If a symptom is not here, run `cairnbook doctor` in the project folder. Its five
 | `close policy not met: summary, lessons, mistakes` (exit 5) | The project's close policy asks for those fields | Give them. For lessons, use `--json-input` with `{"lessons":[]}` and `--no-lessons-reason`. For mistakes, give `[]` if there are none |
 | `task ... is done, and a closed task takes no changes` (exit 5) | The task is already closed | Start a new task. A closed task is final |
 | A task start is refused because another task is active | A task is already active, and the project does not allow parallel tasks | Close or block the other task first. To create a task without starting it, use `--queue`, and start it later |
-| `the result is N bytes, more than the 65536 a tool result may hold` | A tool result is over the 64 KiB cap | Narrow the call: use `section`, `limit` and `cursor` on `task_get`, `task_list`, `learning_list` or `search`. A brief over the cap cannot be narrowed (issue #191), so shorten the brief |
-| `recall` lists no agent-scoped directives over MCP | The adapter sends no caller name on a read | Pass `agent` to `recall` and `task_current`. [MCP-Tools](MCP-Tools#notes-on-the-code) |
+| `the result is N bytes, more than the 65536 a tool result may hold` | A tool result is over the 64 KiB cap | Narrow the call: use `section`, `limit` and `cursor` on `task_get`, `task_list`, `learning_list` or `search`. A brief over the cap cannot be read through MCP: read it with `cairnbook task get <id> --section brief`, or on the task's page in the web UI (#191) |
+| `recall` lists no agent-scoped directives over MCP | The call gave no `agent`, and `CAIRNBOOK_AGENT` was not set (or was refused) when `cairnbook mcp` started | Pass `agent` to `recall` and `task_current`, or set `CAIRNBOOK_AGENT` before starting Claude Code. [MCP-Tools](MCP-Tools#notes-on-the-code) |
 | Every MCP call is refused with a reason that says to restart | The project was not found when the session started, and the project is read once per session | Fix the project (`.cairnbook.toml` or `CAIRNBOOK_PROJECT`), then restart the MCP session |
 | `cairnbook mcp` refuses `--help` (exit 2) | `cairnbook mcp` takes no arguments | Run `cairnbook mcp` with no arguments, from the MCP client |
 | `no directives`, `no tasks` or `no learnings` | The list is empty | Not an error, and the exit is 0 |
@@ -101,6 +101,6 @@ If a symptom is not here, run `cairnbook doctor` in the project folder. Its five
 |---|---|---|
 | `scripts/smoke-check.sh` shows `doctor` as `FAIL`, and the `project` line fails | The script was run outside a project folder | Run it from inside the project, or set `CAIRNBOOK_PROJECT`. [Checks](Checks) |
 | `smoke-check` shows `key` as `FAIL` with `401` or `403` | The key is wrong or revoked | As above, for the key |
-| `smoke-check` shows `mcp` as `FAIL` on a slow machine | The check waits one second for replies | Run it again. If it fails again, run `cairnbook mcp` by hand and send it `initialize` |
+| `smoke-check` shows `mcp` as `FAIL` on a slow machine | `cairnbook mcp` did not send both replies within five seconds | Run it again. If it fails again, run `cairnbook mcp` by hand and send it `initialize` |
 | `check-docs.sh` says `changelog: cannot diff against ...` | The base commit is not in the checkout | Fetch the history, with full depth |
 | The wiki publish says it cannot clone the wiki, and asks whether the wiki was created | The GitHub wiki has no first page | Create the first page on GitHub, then publish again |

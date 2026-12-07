@@ -411,9 +411,9 @@ func TestRepeatedReviewKeyReachesCore(t *testing.T) {
 	}
 }
 
-// TestCallerCarriesProjectAgentAndClient checks identity (CONTRACT §1.1). A write
-// carries the agent argument as the caller's agent, a read carries none unless the
-// tool takes an agent (task_current does, §2), every call
+// TestCallerCarriesProjectAgentAndClient checks identity (CONTRACT §1.1). Every call
+// carries its agent argument as the caller's agent; a read with none carries the
+// session's agent (#218), here none, so no agent. Every call
 // is in the project, the role is agent, and the client is the one that initialised
 // the MCP session.
 func TestCallerCarriesProjectAgentAndClient(t *testing.T) {
@@ -435,6 +435,17 @@ func TestCallerCarriesProjectAgentAndClient(t *testing.T) {
 	mustCall(t, cs, "task_current", map[string]any{"agent": "reviewer"})
 	if got := rec.last; got.Project != "acme-api" || got.Agent != "reviewer" || got.Role != core.RoleAgent {
 		t.Errorf("task_current with agent reviewer: caller = %+v, want project acme-api, agent reviewer, role agent", got)
+	}
+
+	// A session agent stands in for a read's missing argument, and the argument wins.
+	cs = connect(t, rec, cairnbookmcp.Project{Name: "acme-api", Agent: "main"})
+	mustCall(t, cs, "task_current", nil)
+	if got := rec.last; got.Agent != "main" {
+		t.Errorf("task_current with no argument, session agent main: caller agent %q, want main", got.Agent)
+	}
+	mustCall(t, cs, "task_current", map[string]any{"agent": "reviewer"})
+	if got := rec.last; got.Agent != "reviewer" {
+		t.Errorf("task_current with agent reviewer, session agent main: caller agent %q, want reviewer", got.Agent)
 	}
 }
 

@@ -165,7 +165,7 @@ func taskUpdate(open Opener, args []string, stdin io.Reader, stdout, stderr io.W
 	fl, asJSON := newFlags(verb)
 	agent := fl.String("agent", "", agentHelp)
 	status := fl.String("status", "", "active, blocked or abandoned; a status the task already has is refused")
-	reason := fl.String("reason", "", "why: required for blocked and abandoned, and written to the journal; - reads standard input")
+	reason := fl.String("reason", "", "why: required for blocked and abandoned, optional from blocked to active, and written to the journal; - reads standard input")
 	priority := fl.String("priority", "", "low, normal, high or urgent")
 	owner := fl.String("owner", "", "the agent leading the task")
 	nextAction := fl.String("next-action", "", "the next thing to do; - reads standard input")
