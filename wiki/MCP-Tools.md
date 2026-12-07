@@ -180,7 +180,7 @@ Change a task's status, priority, owner, next action or blockers, or edit its br
 | `agent` | string | yes | Your name |
 | `id` | string | yes | The task id |
 | `status` | string | no | `active`, `blocked` or `abandoned`. `open` is refused, and a task closes through `task_close` |
-| `reason` | string | no | Required for `blocked` and `abandoned`. It is written to the journal |
+| `reason` | string | no | Required for `blocked` and `abandoned`. Optional when moving from `blocked` to `active`. It is written to the journal |
 | `priority` | string | no | `low`, `normal`, `high` or `urgent` |
 | `owner` | string | no | The agent leading the task |
 | `next_action` | string | no | The next thing to do |

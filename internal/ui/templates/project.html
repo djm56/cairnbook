@@ -1,33 +1,42 @@
-{{define "body"}}{{with .Page}}<h1>{{.Name}}</h1>
-{{with .DisplayName}}<p>{{.}}</p>{{end}}
-<p class="muted">{{with .LearningsHref}}<a href="{{.}}">Learnings</a>{{end}}</p>
+{{define "body"}}{{with .Page}}<div class="page-head">
+<p class="crumb"><a href="/ui/projects">Projects</a> · settings</p>
+<h1>{{.Name}}</h1>
+</div>
+{{with .DisplayName}}<p class="lede">{{.}}</p>{{end}}
+<p>{{with .LearningsHref}}<a class="button quiet" href="{{.}}">Learnings</a>{{end}}</p>
 
-{{if .Operator}}<h2>Settings</h2>
-<form method="post" action="/ui/projects/{{.Name}}/settings" class="action">
+{{if .Operator}}<form method="post" action="/ui/projects/{{.Name}}/settings" class="settings">
 <input type="hidden" name="csrf" value="{{$.Nav.CSRF}}">
+<section class="card">
+<h2>Settings</h2>
 <label>Display name <input type="text" name="display_name" value="{{.DisplayName}}"></label>
-<label>Parallel tasks <select name="parallel_tasks">
-<option value="on"{{if .ParallelOn}} selected{{end}}>on</option>
-<option value="off"{{if not .ParallelOn}} selected{{end}}>off</option>
-</select></label>
+<fieldset class="switch-row"><legend>Parallel tasks</legend><span class="seg">
+<label><input type="radio" name="parallel_tasks" value="on"{{if .ParallelOn}} checked{{end}}><span>on</span></label>
+<label><input type="radio" name="parallel_tasks" value="off"{{if not .ParallelOn}} checked{{end}}><span>off</span></label>
+</span></fieldset>
+</section>
+<section class="card">
 <h2>Close policy</h2>
 <p class="muted">Changing the close policy changes what task_close accepts from every agent in the project.</p>
-{{range .Switches}}<label>{{.Label}} <select name="{{.Key}}">
-<option value="on"{{if .On}} selected{{end}}>on</option>
-<option value="off"{{if not .On}} selected{{end}}>off</option>
-</select></label>
-{{end}}<button type="submit">Save settings</button>
+{{range .Switches}}<fieldset class="switch-row"><legend>{{.Label}}</legend><span class="seg">
+<label><input type="radio" name="{{.Key}}" value="on"{{if .On}} checked{{end}}><span>on</span></label>
+<label><input type="radio" name="{{.Key}}" value="off"{{if not .On}} checked{{end}}><span>off</span></label>
+</span></fieldset>
+{{end}}</section>
+<p><button type="submit">Save settings</button></p>
 </form>
-{{else}}<h2>Settings</h2>
+{{else}}<section class="card">
+<h2>Settings</h2>
 <dl class="facts">
-<dt>Parallel tasks</dt><dd>{{.Parallel}}</dd>
+<dt>Parallel tasks</dt><dd><span class="pill pill-{{.Parallel}}">{{.Parallel}}</span></dd>
 </dl>
-
+</section>
+<section class="card">
 <h2>Close policy</h2>
-<table>
-<tbody>{{range .Switches}}<tr><th>{{.Label}}</th><td>{{.State}}</td></tr>
-{{end}}</tbody>
-</table>
+<dl class="switch-list">{{range .Switches}}<div class="switch-row"><dt>{{.Label}}</dt><dd><span class="pill pill-{{.State}}">{{.State}}</span></dd></div>
+{{end}}</dl>
+</section>
 {{end}}
-<p class="muted">Created {{.CreatedAt}}. Last seen {{.LastSeenAt}}.</p>
+<p class="muted">Created <span class="id">{{.CreatedAt}}</span>. Last seen <span class="id">{{.LastSeenAt}}</span>.</p>
 {{end}}{{end}}
+{{define "help"}}<p>Parallel tasks lets an agent keep more than one task active. The close policy decides what task_close accepts from every agent in the project.</p>{{end}}

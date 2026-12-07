@@ -1,10 +1,18 @@
-{{define "body"}}{{with .Page}}<h1>Projects</h1>
-{{if .Projects}}<table>
-<thead><tr><th>Project</th><th>Display name</th><th>Last seen</th><th>Parallel tasks</th><th>Close switches on</th></tr></thead>
-<tbody>
-{{range .Projects}}<tr><td>{{if .Href}}<a href="{{.Href}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</td><td>{{.DisplayName}}</td><td>{{.LastSeenAt}}</td><td>{{.Parallel}}</td><td>{{.CloseOn}}</td></tr>
-{{end}}</tbody>
-</table>
-{{with .Next}}<p><a href="{{.}}">Next page</a></p>{{end}}
-{{else}}<p class="muted">No project is recorded yet.</p>{{end}}
+{{define "body"}}{{with .Page}}<div class="page-head"><h1>Projects</h1></div>
+<p class="lede">A project is created by its first agent call, under the name in its <code>.cairnbook.toml</code>. Each card counts the switches of its {{template "term-policy"}} that are on.</p>
+{{if .Projects}}<ul class="project-grid">
+{{range .Projects}}<li class="card project-card">
+<h2 class="project-name">{{if .Href}}<a href="{{.Href}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</h2>
+<p class="project-sub">{{with .DisplayName}}{{.}}{{else}}No display name{{end}}</p>
+<dl class="facts">
+<dt>Last seen</dt><dd class="id">{{.LastSeenAt}}</dd>
+<dt>Parallel tasks</dt><dd><span class="pill pill-{{.Parallel}}">{{.Parallel}}</span></dd>
+<dt>Close switches on</dt><dd class="id">{{.CloseOn}}</dd>
+</dl>
+<span class="meter meter-{{.CloseCount}}" aria-hidden="true"><b></b></span>
+</li>
+{{end}}</ul>
+{{with .Next}}<p><a class="button quiet" href="{{.}}">Next page</a></p>{{end}}
+{{else}}<section class="notice"><p>No project is recorded yet.</p></section>{{end}}
 {{end}}{{end}}
+{{define "help"}}<p>A project is made by its first agent call. Each card shows when it was last seen and how many close checks are on.</p>{{end}}
