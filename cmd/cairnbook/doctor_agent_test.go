@@ -125,12 +125,13 @@ func TestDoctorAgentMissingHookIsAWarning(t *testing.T) {
 }
 
 // TestDoctorAgentPluginEnabledCarriesMissingHooks checks that a cairnbook hook missing from every settings file is ok, not a
-// warning, when the cairnbook plugin is enabled in one of them: the plugin carries the hook (D34), and enable adds none. The
-// line names the file, and says doctor does not read the plugin's hooks.
+// warning, when the cairnbook plugin is enabled in one of them and its installed hooks file carries the hook (D34, #230):
+// enable adds none then. The plugin installed is the shipped hooks file. The line names the settings file and the hooks file.
 func TestDoctorAgentPluginEnabledCarriesMissingHooks(t *testing.T) {
 	dir := agentProject(t)
 	user := userSettings(t)
 	writeSettings(t, user, pluginEnabled)
+	hooks := installPlugin(t, "", shippedPluginHooks(t))
 
 	checks := claudeCodeChecks(dir)
 	for _, event := range []string{"SessionStart", "Stop"} {
@@ -138,7 +139,7 @@ func TestDoctorAgentPluginEnabledCarriesMissingHooks(t *testing.T) {
 		if c == nil {
 			t.Fatalf("no line for %s in %v", event, checks)
 		}
-		wantDetail := "not installed in any settings file read; the cairnbook plugin is enabled in " + user + ", which carries it (doctor does not read the plugin's hooks)"
+		wantDetail := "not installed in any settings file read; the cairnbook plugin is enabled in " + user + ", and its hooks file " + hooks + " carries it"
 		if c.status != "ok" || c.detail != wantDetail {
 			t.Errorf("%s is %s %q, want ok %q", event, c.status, c.detail, wantDetail)
 		}
@@ -872,12 +873,13 @@ func TestDoctorAgentPluginInAProjectFile(t *testing.T) {
 	dir := agentProject(t)
 	shared := sharedSettings(dir)
 	writeSettings(t, shared, pluginEnabled)
+	hooks := installPlugin(t, "", shippedPluginHooks(t))
 
 	checks := claudeCodeChecks(dir)
 	if dup := checkNamed(checks, "plugin"); dup != nil {
 		t.Errorf("a duplicate warning with no hooks written: %v", dup)
 	}
-	wantStop := "not installed in any settings file read; the cairnbook plugin is enabled in " + shared + ", which carries it (doctor does not read the plugin's hooks)"
+	wantStop := "not installed in any settings file read; the cairnbook plugin is enabled in " + shared + ", and its hooks file " + hooks + " carries it"
 	for _, event := range []string{"SessionStart", "Stop"} {
 		if c := checkNamed(checks, event); c == nil || c.status != "ok" || c.detail != wantStop {
 			t.Errorf("%s is %v, want ok naming %s", event, c, shared)

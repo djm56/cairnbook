@@ -65,7 +65,7 @@ claude mcp get cairnbook
 cairnbook doctor --agent claude-code
 ```
 
-This lists the hooks in the Claude Code settings files and runs each hook once against the server, so the output shows what each hook would print. The first read of a project the server has not seen creates the project's row. `doctor` warns when a hook is not installed, and tells you to run `cairnbook enable --agent claude-code`. When the cairnbook plugin is enabled in one of the Claude Code settings files it reads, a hook that is not installed is ok, since the plugin carries it; `doctor` does not read the plugin's hooks.
+This lists the hooks in the Claude Code settings files and runs each hook once against the server, so the output shows what each hook would print. The first read of a project the server has not seen creates the project's row. `doctor` warns when a hook is not installed, and tells you to run `cairnbook enable --agent claude-code`. When the cairnbook plugin is enabled in one of the Claude Code settings files it reads, a hook that is not installed there is looked up in the plugin's installed `hooks/hooks.json`: ok when that file carries it, a warning when it does not or cannot be read. A plugin loaded with `--plugin-dir` is not recorded as installed, so with it `doctor` warns that it could not read the plugin's hooks.
 
 Restart Claude Code in the project after you change its MCP entry or its hooks.
 
