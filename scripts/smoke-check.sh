@@ -221,7 +221,7 @@ else
     # process list. The key's shape is checked first, so a value that would break the config is
     # refused without being sent.
     if [ -z "$KEY" ]; then
-      report SKIP key "CAIRNBOOK_API_KEY is not set, so no authenticated call was made"
+      report SKIP key "CAIRNBOOK_API_KEY is not set, and the script reads the key from it only, so it made no authenticated call; cairnbook doctor may still use ~/.config/cairnbook/client.env"
     else
       # A key issued before the rename starts with cairn_ and is still accepted (LegacyKeyPrefix).
       key_shape='^cairn(book)?_[A-Za-z0-9_-]+$'
@@ -251,7 +251,7 @@ else
   if [ -z "$BIN_PATH" ]; then
     report SKIP mcp "no binary to ask"
   elif [ -z "$KEY" ]; then
-    report SKIP mcp "CAIRNBOOK_API_KEY is not set, and cairnbook mcp will not start without one"
+    report SKIP mcp "CAIRNBOOK_API_KEY is not set, and the script reads the key from it only; cairnbook mcp may still start with ~/.config/cairnbook/client.env"
   else
     init='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"smoke-check","version":"1"}}}'
     inited='{"jsonrpc":"2.0","method":"notifications/initialized"}'
