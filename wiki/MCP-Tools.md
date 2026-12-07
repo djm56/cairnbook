@@ -32,7 +32,7 @@ The fifteen tools that `cairnbook mcp` serves to an agent. Eight write and seven
 - **The key.** Every call sends `Authorization: Bearer <key>`. The key comes from `CAIRNBOOK_API_KEY`, else from `~/.config/cairnbook/client.env`. The file must not be readable by other users.
 - **Start-up refusals.** `cairnbook mcp` will not start with no server (`invalid: no server: ...`) or with no key (`invalid: no API key: ...`). Both exit 1. With no project it starts, and every call is refused with the reason.
 - **The project.** The project is read once, when the session starts, from `CAIRNBOOK_PROJECT` or the nearest `.cairnbook.toml`. A fix made later is not seen until the session restarts. The refusal says so.
-- **The caller's name.** A write tool needs its `agent` argument, which is the caller's name, such as `main` or `hicks`. A blank `agent` on a write is refused as `invalid`, and the message asks for the name. A read tool takes `agent` only where it is listed below. A read that leaves `agent` out runs as the session's agent: `CAIRNBOOK_AGENT` in the environment that starts `cairnbook mcp`. So `recall` and `task_current` list that role's agent-scoped directives, and none when neither is set. `directive_list` is the exception: it lists every role when `agent` is left out. A write never falls back to `CAIRNBOOK_AGENT`; it stores the `agent` it passes.
+- **The caller's name.** A write tool needs its `agent` argument, which is the caller's own name, such as `<your-agent-name>`. Pass your own name, never an example from this page. A blank `agent` on a write is refused as `invalid`, and the message asks for the name. A read tool takes `agent` only where it is listed below. A read that leaves `agent` out runs as the session's agent: `CAIRNBOOK_AGENT` in the environment that starts `cairnbook mcp`. So `recall` and `task_current` list that role's agent-scoped directives, and none when neither is set. `directive_list` is the exception: it lists every role when `agent` is left out. A write never falls back to `CAIRNBOOK_AGENT`; it stores the `agent` it passes.
 
 ## Who may call which tool
 
@@ -80,7 +80,7 @@ The active task for this project, with its steps, its recent events, and the dir
 
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
-| `agent` | string | no | Your role, such as `main` or `reviewer`. It names the agent-scoped directives. Left out, the session's `CAIRNBOOK_AGENT` is used; with neither, none are listed. |
+| `agent` | string | no | Your own role, such as `<your-role>`. It names the agent-scoped directives. Left out, the session's `CAIRNBOOK_AGENT` is used; with neither, none are listed. |
 
 **Returns:** `task`, which is `null` when none is active. Otherwise the task, with `steps`, and `recent_events` (newest first, at most 5). Also `directives` (ranked agent, then project, then global; at most 12), `expired` (past `review_by`, left out), `omitted` (beyond the 12) and `other_active` when the project allows parallel tasks.
 
@@ -89,7 +89,7 @@ The active task for this project, with its steps, its recent events, and the dir
 **Example:**
 
 ```json
-{"name": "task_current", "arguments": {"agent": "main"}}
+{"name": "task_current", "arguments": {"agent": "<your-agent-name>"}}
 ```
 
 ### `task_start`
@@ -98,7 +98,7 @@ Start a task with its brief and an optional plan. The task is active unless `que
 
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
-| `agent` | string | yes | Your name, such as `main` |
+| `agent` | string | yes | Your own name, such as `<your-agent-name>` |
 | `title` | string | yes | The short name of the task |
 | `goal` | string | yes | What done looks like, in a sentence or two |
 | `context` | string | no | Why now, background and links |
@@ -119,7 +119,7 @@ Start a task with its brief and an optional plan. The task is active unless `que
 
 ```json
 {"name": "task_start", "arguments": {
-  "agent": "main",
+  "agent": "<your-agent-name>",
   "title": "Add the export flag",
   "goal": "The export command takes a format flag, and its default output does not change.",
   "criteria": ["The flag is documented", "The default output is unchanged"],
@@ -199,7 +199,7 @@ Change a task's status, priority, owner, next action or blockers, or edit its br
 
 ```json
 {"name": "task_update", "arguments": {
-  "agent": "main",
+  "agent": "<your-agent-name>",
   "id": "task-20261106-01",
   "status": "blocked",
   "reason": "Waiting for the operator to decide the close policy",
@@ -239,7 +239,7 @@ The keys the refusal can list are `outcome`, `summary`, `criteria`, `lessons`, `
 
 ```json
 {"name": "task_close", "arguments": {
-  "agent": "main",
+  "agent": "<your-agent-name>",
   "id": "task-20261106-01",
   "outcome": "done",
   "summary": "The flag is in, and the default output is unchanged.",
@@ -270,7 +270,7 @@ Replace the task's pending steps with this list. Started steps are kept.
 
 ```json
 {"name": "step_plan", "arguments": {
-  "agent": "main",
+  "agent": "<your-agent-name>",
   "task_id": "task-20261106-01",
   "steps": [{"title": "Add the flag", "agent": "hicks"}]
 }}
@@ -296,7 +296,7 @@ Insert one step after a given step, or at the end of the plan.
 
 ```json
 {"name": "step_add", "arguments": {
-  "agent": "main",
+  "agent": "<your-agent-name>",
   "task_id": "task-20261106-01",
   "after": {"number": 1},
   "title": "Review the change",

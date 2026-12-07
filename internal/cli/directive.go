@@ -40,7 +40,7 @@ func Directive(open Opener, args []string, stdout, stderr io.Writer) int {
 func directiveList(open Opener, args []string, stdout, stderr io.Writer) int {
 	const verb = "cairnbook directive list"
 	fl, asJSON := newFlags(verb)
-	agent := fl.String("agent", "", "a role name, such as reviewer; narrows the agent-scoped directives to it; leave it out to list every role")
+	agent := fl.String("agent", "", "a role name, such as <a-role>; narrows the agent-scoped directives to it; leave it out to list every role")
 	pos, code, done := parse(fl, args, stdout, stderr)
 	if done {
 		return code
