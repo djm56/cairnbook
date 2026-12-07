@@ -75,16 +75,8 @@ Without `--server`, the four server lines are `SKIP`, and the summary counts the
 
 - **The key comes from `CAIRNBOOK_API_KEY` for the script's own checks.** The `key` and `mcp` checks read that variable only. `cairnbook doctor` and `cairnbook mcp` also read `~/.config/cairnbook/client.env` when `CAIRNBOOK_API_KEY` is not set. So a run without the variable can show `doctor` as `PASS`, because doctor found the key in the file, and `key` and `mcp` as `SKIP`, because the script did not look there.
 - **`doctor` needs a project.** It finds one from `CAIRNBOOK_PROJECT`, or the nearest `.cairnbook.toml`, searched upward from `CLAUDE_PROJECT_DIR` when it is set and from the working directory otherwise. Run outside a project, its `project` line fails, and so the `doctor` line is `FAIL`, even when the binary, the server and the key are sound. The detail names the failing line. A broken `.cairnbook.toml` fails the same way.
-- **`doctor` without `--server` goes to the server its configuration names.** With `--server`, the script sets `CAIRNBOOK_SERVER`, so `doctor` checks the server you named. Without it, `doctor`'s reach call goes to the server from `CAIRNBOOK_SERVER` or the `server` line of `.cairnbook.toml`, and the key is sent there. Give `--server` to make the run check one server.
+- **`doctor` without `--server` goes to the server its configuration names.** With `--server`, the script sets `CAIRNBOOK_SERVER`, so `doctor` checks the server you named. Without it, `doctor`'s reach call goes to the server from `CAIRNBOOK_SERVER` or the `server` line of `.cairnbook.toml`, and the key is sent there. The script's `--help` says so too. Give `--server` to make the run check one server.
 - **Without a key, `doctor` fails.** A run with no key anywhere shows `doctor` as `FAIL` (key missing), while the `refused` check still passes. The `doctor` line then names the key, not the server.
-
-### Known gaps
-
-These are recorded for the next change to the script. They are not hidden here.
-
-- The `key` and `mcp` `SKIP` lines say `CAIRNBOOK_API_KEY` is not set. That is wrong when `~/.config/cairnbook/client.env` holds a key, which `doctor` and `cairnbook mcp` then use. The skip is still correct for the script's own check.
-- A `doctor` `FAIL` can be for the project, the key or the server. Its detail names every failing line, but the help and the header speak of the project alone.
-- The `mcp` check waits a fixed one second for the replies, so a slow host can fail it.
 
 ## `cairnbook doctor`
 
