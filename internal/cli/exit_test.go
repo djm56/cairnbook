@@ -176,3 +176,20 @@ func TestUsageErrorStaysExitTwoWithJSON(t *testing.T) {
 		t.Errorf("exit %d, stdout %q, stderr %q, calls %d; want exit 2, nothing on stdout, a message and no call", code, out, errOut, svc.calls)
 	}
 }
+
+// TestExitCodeHelpSaysUsageErrorsCarryNoObject checks that the help printed by cairnbook --help says a usage
+// error writes no JSON object, that its message is on stderr, and that exits 2 and 3 both mean the request
+// must be fixed, so a script that reads only stdout, or treats only 3 as bad input, is warned (#197).
+func TestExitCodeHelpSaysUsageErrorsCarryNoObject(t *testing.T) {
+	for _, want := range []string{
+		"A usage error (exit 2) writes no object, even with --json",
+		"read its message from stderr",
+		"Exits 2 and 3 both mean the request must be fixed",
+		"2 when the CLI refuses it before the call",
+		"3 when core refuses it",
+	} {
+		if !strings.Contains(ExitCodeHelp, want) {
+			t.Errorf("ExitCodeHelp does not say %q:\n%s", want, ExitCodeHelp)
+		}
+	}
+}

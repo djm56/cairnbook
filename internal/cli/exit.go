@@ -11,7 +11,8 @@ import (
 //
 //	0  success
 //	1  a failure with no kind: an internal failure of the server, or one raised on this machine
-//	2  a usage error, refused before any call: the message is on stderr, and nothing is on stdout
+//	2  a usage error, refused before any call: the message is on stderr, and nothing is on stdout, even with
+//	   --json. Like 3, it means the request must be fixed: 2 is the CLI's refusal, 3 is core's
 //	3  invalid: the request is malformed, a value is unknown, or there is no project or agent (core.KindInvalid)
 //	4  not_found: the task, step, learning or directive is not in the caller's project (core.KindNotFound)
 //	5  refused: a rule forbids the call now, such as a status move or the close policy (core.KindRefused)
@@ -63,6 +64,9 @@ const ExitCodeHelp = `Exit codes for task, step, event, learning, directive, rec
   3  invalid           4  not_found      5  refused
   6  operator_only     7  no_route       8  unsupported_media_type
   9  unauthenticated   10 read_only
-With --json, a failed call writes the HTTP API's error body to stdout, and nothing to stderr, e.g.
+Exits 2 and 3 both mean the request must be fixed: 2 when the CLI refuses it before the call (such as
+--limit out of range or empty --data), 3 when core refuses it (such as malformed --data).
+With --json, a call that fails writes the HTTP API's error body to stdout, and nothing to stderr, e.g.
   {"error":{"kind":"refused","message":"close policy not met: summary","missing":["summary"]}}
-"missing" is listed only for a refused close. Other commands exit 1 on a failure.`
+"missing" is listed only for a refused close. A usage error (exit 2) writes no object, even with --json:
+read its message from stderr. Other commands exit 1 on a failure.`

@@ -53,6 +53,10 @@ func agentName(fl *flag.FlagSet, flagValue string, required bool, verb string, s
 		return "", true
 	}
 	if err := core.CheckCaller(core.Caller{Agent: name}); err != nil {
+		if source != "--agent" {
+			fmt.Fprintf(stderr, "%s: the name from %s is refused: %s; fix %s or unset it\n", verb, source, Reason(err), source)
+			return "", false
+		}
 		fmt.Fprintf(stderr, "%s: the name from %s is refused: %s\n", verb, source, Reason(err))
 		return "", false
 	}
@@ -70,7 +74,7 @@ func checkEnvAgent(verb string, stderr io.Writer) bool {
 		return true
 	}
 	if err := core.CheckCaller(core.Caller{Agent: name}); err != nil {
-		fmt.Fprintf(stderr, "%s: the name from %s is refused: %s\n", verb, from, Reason(err))
+		fmt.Fprintf(stderr, "%s: the name from %s is refused: %s; fix %s or unset it, since every verb checks it, even with --agent given\n", verb, from, Reason(err), from)
 		return false
 	}
 	return true

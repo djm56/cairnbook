@@ -53,7 +53,7 @@ These are the environment variables the verbs read directly. [Install-Local](Ins
 | `CAIRNBOOK_PROJECT` | Every project-scoped verb | The project name. It wins over `.cairnbook.toml` |
 | `CAIRNBOOK_SERVER` | Every verb that calls the server | The server's base URL. It wins over the `server` line of `.cairnbook.toml` |
 | `CAIRNBOOK_API_KEY` | Every verb that calls the server | The API key. Read before `~/.config/cairnbook/client.env` |
-| `CAIRNBOOK_AGENT` | `task current`, `recall`, `prime`, `status`, `hook session-start`, `mcp` (its reads only), and every write verb | The caller's name, when `--agent` is left out. `status` and the session-start hook use it only to count the directives for that role. A value with a control character, or a space at either end, is refused by every verb with exit 2, reads included |
+| `CAIRNBOOK_AGENT` | `task current`, `recall`, `prime`, `status`, `hook session-start`, `mcp` (its reads only), and every write verb | The caller's name, when `--agent` is left out. `status` and the session-start hook use it only to count the directives for that role. A value with a control character, or a space at either end, is refused by every verb with exit 2, reads included, even when `--agent` is given. The message says to fix or unset it |
 | `CLAUDE_PROJECT_DIR` | Any verb that looks for `.cairnbook.toml`, and `init` | The directory to search from, and where `init` writes `.cairnbook.toml` |
 
 Two more are read indirectly. `HOME` gives the path of `~/.config/cairnbook/client.env`, and the cache folder of `enable`'s backups on macOS. `XDG_CACHE_HOME`, on Linux, moves that cache folder: `enable` uses it when it is set, and `~/.cache` when it is not. `XDG_CONFIG_HOME` is not read.
@@ -66,8 +66,8 @@ The verbs that take `--json` exit with the code of the error kind of a failed ca
 |---|---|---|
 | 0 | none | Success |
 | 1 | none, or `internal` | A failure with no kind: an internal failure of the server, or one raised on this machine |
-| 2 | none | A usage error, refused before any call. The message is on stderr |
-| 3 | `invalid` | The request is malformed, a value is unknown, or there is no project. A missing agent name on the CLI is exit 2, not this |
+| 2 | none | A usage error, refused before any call, such as `--limit` out of range or empty `--data`. The message is on stderr, with no JSON even with `--json`. Like 3, the request must be fixed |
+| 3 | `invalid` | The request is malformed, such as malformed `--data`, a value is unknown, or there is no project. A missing agent name on the CLI is exit 2, not this. A script that treats only 3 as bad input should treat 2 as bad input too |
 | 4 | `not_found` | The task, step, learning or directive is not in the caller's project |
 | 5 | `refused` | A rule forbids the call now: a status move, the close policy, a second active task, or a change to a closed task |
 | 6 | `operator_only` | An operator call without the operator role |
@@ -93,7 +93,7 @@ A close is a write, so it needs the caller's name: `--agent main` here, or `CAIR
 
 - With `--json`, a successful call prints the result as one line of JSON on stdout. It is the object the MCP tool returns, so the shape is the one in [MCP-Tools](MCP-Tools).
 - With `--json`, a failed call prints the HTTP API's error body as one line on stdout, and nothing on stderr: for example `{"error":{"kind":"not_found","message":"task task-20261106-09 not found"}}`. `missing` appears only for a refused close.
-- A usage error (exit 2) prints its message on stderr, with no JSON, even when `--json` is given. Issue #197 asks for this to be stated in the help.
+- A usage error (exit 2) prints its message on stderr, with no JSON, even when `--json` is given. `cairnbook --help` says so too, so a script must read stderr for it.
 - Without `--json`, the output is a short text form, not JSON.
 
 ## Verbs

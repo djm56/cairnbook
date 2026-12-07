@@ -67,7 +67,7 @@ func TestEnvAgentIsCheckedByEveryVerb(t *testing.T) {
 				}
 				var out, errOut bytes.Buffer
 				code := v.run(open, v.args, strings.NewReader(v.stdin), &out, &errOut)
-				if code != ExitUsage || opened != 0 || out.Len() != 0 || !strings.Contains(errOut.String(), identity.EnvAgent) || !strings.Contains(errOut.String(), "agent name") {
+				if code != ExitUsage || opened != 0 || out.Len() != 0 || !strings.Contains(errOut.String(), identity.EnvAgent) || !strings.Contains(errOut.String(), "agent name") || !strings.Contains(errOut.String(), "fix "+identity.EnvAgent+" or unset it") {
 					t.Errorf("exit %d, stdout %q, stderr %q, opened %d; want exit 2, nothing on stdout, the name refusal on stderr and no open",
 						code, out.String(), errOut.String(), opened)
 				}
