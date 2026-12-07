@@ -56,7 +56,7 @@ To reopen one, open a [decision issue](https://github.com/djm56/cairnbook/issues
 
 ## Settled in the contract
 
-[CONTRACT.md §9](https://github.com/djm56/cairnbook/blob/main/docs/CONTRACT.md#9-settled-here-for-review) lists the questions the design left open and how the contract answers them. Items 1 to 11 were approved by the operator on 2026-10-28. Item 12 is deferred to phase 8 ([#41](https://github.com/djm56/cairnbook/issues/41)), which Plan v1 moves to Later. Items 13 and later are Bishop's defaults, written during phase 2 and after. The operator adopted item 39 as D32 on 2026-11-07, approved item 54 on 2026-12-05, and approved every other one on 2026-12-06 except item 36, which the operator asked to change, so it is not listed until that change lands. Items 31 and 32 were withdrawn and are not listed.
+[CONTRACT.md §9](https://github.com/djm56/cairnbook/blob/main/docs/CONTRACT.md#9-settled-here-for-review) lists the questions the design left open and how the contract answers them. Items 1 to 11 were approved by the operator on 2026-10-28. Item 12 is deferred to phase 8 ([#41](https://github.com/djm56/cairnbook/issues/41)), which Plan v1 moves to Later. Items 13 and later are Bishop's defaults, written during phase 2 and after. The operator adopted item 39 as D32 on 2026-11-07, approved item 54 on 2026-12-05, and approved every other one on 2026-12-06, item 36 in the changed form the operator asked for (a move out of `blocked` keeps its reason). Items 31 and 32 were withdrawn and are not listed.
 
 1. Operator calls are part of `Service`
 2. The project is needed for reads too
@@ -94,6 +94,7 @@ Items 13 to 54, as approved (39 adopted as D32 on 2026-11-07, 54 approved on 202
 - **33.** Event on a pending step
 - **34.** A name of only spaces is no name
 - **35.** `task_current` is one snapshot
+- **36.** A move out of `blocked` writes `unblocked`, with its reason
 - **37.** A skip keeps a failure's end time
 - **38.** Reads do not move `last_seen_at`
 - **39.** A review is an `event_log` entry

@@ -146,7 +146,7 @@ type TaskList struct {
 type TaskUpdateRequest struct {
 	ID         string      `json:"id"`
 	Status     *TaskStatus `json:"status,omitempty"` // open, active, blocked or abandoned
-	Reason     string      `json:"reason,omitempty"` // required for blocked and abandoned
+	Reason     string      `json:"reason,omitempty"` // required for blocked and abandoned; optional from blocked to active
 	Priority   *Priority   `json:"priority,omitempty"`
 	Owner      *string     `json:"owner,omitempty"`
 	NextAction *string     `json:"next_action,omitempty"`
