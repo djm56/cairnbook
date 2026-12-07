@@ -177,8 +177,9 @@ func dryRunCheck(h claudeHook) check {
 }
 
 // judgeDryRun is the check for one hook's dry run, given the hook's name, its exit code, and what it printed on each
-// stream. session-start and pre-compact always print their block when they work, so printing nothing is a warning, with
-// stderr or without it. stop prints nothing when it has nothing to say, and that is ok when stderr is empty too.
+// stream. session-start, pre-compact and prompt-submit always print their block when they work (prompt-submit unless the
+// project sets track = "off"), so printing nothing is a warning, with stderr or without it. stop and pre-tool-use print
+// nothing when they have nothing to say, and that is ok when stderr is empty too.
 func judgeDryRun(arg string, code int, out, errOut []byte) check {
 	status := "ok"
 	parts := []string{fmt.Sprintf("%s: exit %d, %d bytes", arg, code, len(out))}
@@ -191,7 +192,12 @@ func judgeDryRun(arg string, code int, out, errOut []byte) check {
 	case arg == "stop" && len(out) > 0:
 		status = "fail"
 		parts = append(parts, "not one JSON object with a systemMessage")
-	case len(out) == 0 && arg != "stop":
+	case arg == "pre-tool-use" && len(out) > 0 && guardOutputOK(out):
+		parts = append(parts, "valid JSON that denies the tool: no task is active and the project sets track = \"enforce\"")
+	case arg == "pre-tool-use" && len(out) > 0:
+		status = "fail"
+		parts = append(parts, "not one JSON object with a PreToolUse deny")
+	case len(out) == 0 && arg != "stop" && arg != "pre-tool-use":
 		status = "warn"
 		parts = append(parts, "nothing printed, but the block is always printed when the hook works")
 	case len(out) == 0 && len(errOut) > 0:
@@ -207,6 +213,17 @@ func judgeDryRun(arg string, code int, out, errOut []byte) check {
 		parts = append(parts, "stderr: "+cli.Plain(firstLine(errOut)))
 	}
 	return check{name: "dry run", status: status, detail: strings.Join(parts, ", ")}
+}
+
+// guardOutputOK reports whether out is one JSON object that denies a tool for PreToolUse with a reason, which is the
+// one thing pre-tool-use prints (#299).
+func guardOutputOK(out []byte) bool {
+	var d guardDecision
+	if json.Unmarshal(out, &d) != nil {
+		return false
+	}
+	h := d.HookSpecificOutput
+	return h.HookEventName == "PreToolUse" && h.PermissionDecision == "deny" && strings.TrimSpace(h.PermissionDecisionReason) != ""
 }
 
 // stopOutputOK reports whether out is one JSON object whose systemMessage is text that is not empty. Claude Code shows

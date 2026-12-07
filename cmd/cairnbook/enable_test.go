@@ -51,8 +51,8 @@ const existingSettings = `{
 
 // allAdded and allPresent are the outcomes of a run that added every hook, and of one that found them all.
 var (
-	allAdded   = map[string]string{"SessionStart": "added", "PreCompact": "added", "Stop": "added"}
-	allPresent = map[string]string{"SessionStart": "already present", "PreCompact": "already present", "Stop": "already present"}
+	allAdded   = map[string]string{"SessionStart": "added", "PreCompact": "added", "Stop": "added", "UserPromptSubmit": "added", "PreToolUse": "added"}
+	allPresent = map[string]string{"SessionStart": "already present", "PreCompact": "already present", "Stop": "already present", "UserPromptSubmit": "already present", "PreToolUse": "already present"}
 )
 
 // enableProject makes a project with a project file, runs the commands from it, and fixes the backup clock. It
@@ -132,9 +132,11 @@ func entryJSON(matcher, cmdline string) map[string]any {
 // freshHooks is the hooks object enable writes into a file that had none.
 func freshHooks() map[string]any {
 	return map[string]any{
-		"SessionStart": []any{entryJSON("startup|resume|clear|compact", "cairnbook hook session-start")},
-		"PreCompact":   []any{entryJSON("", "cairnbook hook pre-compact")},
-		"Stop":         []any{entryJSON("", "cairnbook hook stop")},
+		"SessionStart":     []any{entryJSON("startup|resume|clear|compact", "cairnbook hook session-start")},
+		"PreCompact":       []any{entryJSON("", "cairnbook hook pre-compact")},
+		"Stop":             []any{entryJSON("", "cairnbook hook stop")},
+		"UserPromptSubmit": []any{entryJSON("", "cairnbook hook prompt-submit")},
+		"PreToolUse":       []any{entryJSON("Write|Edit|MultiEdit|NotebookEdit", "cairnbook hook pre-tool-use")},
 	}
 }
 
@@ -263,13 +265,13 @@ func TestEnableKeepsEveryOtherKeyAndEntry(t *testing.T) {
 	}
 }
 
-// TestEnableLeavesAnIdenticalEntryAlone checks a file that already registers the three hooks. It is not written:
+// TestEnableLeavesAnIdenticalEntryAlone checks a file that already registers every hook. It is not written:
 // the bytes stay as they were, nothing is backed up, and each hook is reported present. The file is compact on
 // purpose, so a rewrite would change its bytes.
 func TestEnableLeavesAnIdenticalEntryAlone(t *testing.T) {
 	dir := enableProject(t)
 	path := settingsIn(dir)
-	existing := `{"hooks":{"SessionStart":[{"matcher":"startup|resume|clear|compact","hooks":[{"type":"command","command":"cairnbook hook session-start"}]}],"PreCompact":[{"hooks":[{"type":"command","command":"cairnbook hook pre-compact"}]}],"Stop":[{"hooks":[{"type":"command","command":"cairnbook hook stop"}]}]}}`
+	existing := `{"hooks":{"SessionStart":[{"matcher":"startup|resume|clear|compact","hooks":[{"type":"command","command":"cairnbook hook session-start"}]}],"PreCompact":[{"hooks":[{"type":"command","command":"cairnbook hook pre-compact"}]}],"Stop":[{"hooks":[{"type":"command","command":"cairnbook hook stop"}]}],"UserPromptSubmit":[{"hooks":[{"type":"command","command":"cairnbook hook prompt-submit"}]}],"PreToolUse":[{"matcher":"Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"cairnbook hook pre-tool-use"}]}]}}`
 	writeSettings(t, path, existing)
 
 	code, stdout, stderr := runCmd(t, "enable", "--agent", "claude-code")

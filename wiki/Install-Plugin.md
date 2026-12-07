@@ -4,7 +4,7 @@ _Status as of 2026-11-24: M5 is merged to `main` (PR #229, merge commit d3ff98f,
 
 This guide takes a developer from a clean machine to a recorded task, with no other instruction file. Run the commands in order. Replace each placeholder in angle brackets before you run its line. The first build is the slow part.
 
-The plugin is the recommended route for Claude Code. It brings the MCP server and the three hooks, so you do not run `cairnbook enable` or `claude mcp add`. It asks for no key and no server: the key comes from `~/.config/cairnbook/client.env` and the server from the project's `.cairnbook.toml` (D36). [Connecting-Agents](Connecting-Agents) describes the route without the plugin, and section 8 here covers using both by mistake.
+The plugin is the recommended route for Claude Code. It brings the MCP server and the hooks, so you do not run `cairnbook enable` or `claude mcp add`. It asks for no key and no server: the key comes from `~/.config/cairnbook/client.env` and the server from the project's `.cairnbook.toml` (D36). [Connecting-Agents](Connecting-Agents) describes the route without the plugin, and section 8 here covers using both by mistake.
 
 ## 1. What the machine needs
 
@@ -169,7 +169,9 @@ Run these from the project folder. Start a new session with `claude` first.
 1. In a shell, `claude plugin list` lists `cairnbook@cairnbook` with its status.
 2. In the session, type `/` and look for `/cairnbook:status`, which the live check's session listed. Run it. It runs `cairnbook status` through the plugin's launcher and shows the output: the project, the server and the active task, or `task        none active` (eight spaces between `task` and `none`), as in section 7a.
 3. The session's start-up record names the plugin's server `plugin:cairnbook:cairnbook`, and in the live check it was connected. Its 15 tools are named `mcp__plugin_cairnbook_cairnbook__<tool>`. The live check did not capture `/mcp` output, so this guide does not say what `/mcp` prints. Section 7a is the check that counts.
-4. The SessionStart hook adds a block to Claude's context at the start of each session. With no active task the block is one line: `Cairnbook: no task is active in <project>.` With a task it is five lines, and the last one is `The block above is the task to continue.` You can print the same text yourself from the project folder with `cairnbook hook session-start`.
+4. The SessionStart hook adds a block to Claude's context at the start of each session. With no active task the block is two lines: `Cairnbook: no task is active in <project>.`, then what to do before work. With a task it is five lines, and the last one is `The block above is the task to continue.` You can print the same text yourself from the project folder with `cairnbook hook session-start`.
+
+5. **Auto-track (D41).** Every prompt also gets a line from `cairnbook hook prompt-submit`: the active task, or that work starts with a task. So a plain prompt, such as "create notes.md with today's date", is recorded as a task with no mention of Cairnbook. `track` in `.cairnbook.toml` sets the level: `nudge` (the default), `enforce` (also blocks edits while no task is active) or `off`. Every hook lets the work go ahead when the server cannot be read.
 
 The live check's log records the block as the output of the SessionStart hook, with exit code 0. Whether Claude Code shows the block on screen was not checked (issue #26). The Claude Code hooks reference says the output reaches Claude's context; the live check did not test that.
 
@@ -259,7 +261,7 @@ On the CLI, `CAIRNBOOK_AGENT` names you as the caller on every write that leaves
 
 ## 8. If you ran `cairnbook enable` or `claude mcp add` first
 
-The plugin and `cairnbook enable --agent claude-code` are alternatives (D34). The plugin carries the same three hooks, so keep one route.
+The plugin and `cairnbook enable --agent claude-code` are alternatives (D34). The plugin carries the same hooks, so keep one route.
 
 - **Duplicate hooks.** `cairnbook doctor --agent claude-code` warns when the plugin is enabled and cairnbook hooks are also in a settings file. Its `plugin` line names each file that holds one: the project's `.claude/settings.local.json` or `.claude/settings.json`, or the user's `~/.claude/settings.json`. Without the warning, each hook runs twice.
 - **Removing enable's hooks.** `cairnbook enable` has no flag to remove them. Edit the files that `doctor` names by hand. Under `hooks`, delete the entries whose command is `cairnbook hook session-start`, `cairnbook hook pre-compact` or `cairnbook hook stop`, and keep every other entry. Before `enable` changed a file, it copied the original to the cache folder it names when it ran. Keep that copy if you want the file back.

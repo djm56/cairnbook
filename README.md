@@ -120,8 +120,10 @@ verbs is in [CLI-Reference](https://github.com/djm56/cairnbook/wiki/CLI-Referenc
 given. A write with no agent name is refused on the CLI with exit 2. A malformed
 `CAIRNBOOK_AGENT` is refused by every verb with exit 2, reads included.
 
-**Hooks.** `cairnbook enable --agent claude-code` adds three hooks to the project's
-`.claude/settings.local.json`: `session-start`, `pre-compact` and `stop`. It keeps every
+**Hooks.** `cairnbook enable --agent claude-code` adds five hooks to the project's
+`.claude/settings.local.json`: `session-start`, `pre-compact`, `stop`, and, from D41,
+`prompt-submit` and `pre-tool-use`, which steer every prompt to a task. `track` in
+`.cairnbook.toml` sets how hard: `nudge` (the default), `enforce` or `off`. It keeps every
 other entry, and copies the original file to `cairnbook/backups/<project>` in the user's
 cache directory, outside the project, before it writes. `--dry-run` writes nothing.
 `enable` writes hooks only. It does not register the MCP server. That is done by the M5

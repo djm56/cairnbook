@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/djm56/cairnbook/internal/cli"
 	"github.com/djm56/cairnbook/internal/core"
 )
 
@@ -72,7 +73,7 @@ func TestSessionStartWithNoActiveTaskIsOneLine(t *testing.T) {
 	t.Setenv("CAIRNBOOK_PROJECT", "acme-api")
 
 	code, stdout, _ := runCmd(t, "hook", "session-start")
-	if code != 0 || stdout != "Cairnbook: no task is active in acme-api.\n" {
+	if code != 0 || stdout != "Cairnbook: no task is active in acme-api.\n"+cli.NoTaskNote+"\n" {
 		t.Errorf("exit %d, stdout %q: want the one line for no task", code, stdout)
 	}
 }
@@ -148,7 +149,7 @@ func TestPreCompactWithNoActiveTaskIsOneLine(t *testing.T) {
 	t.Setenv("CAIRNBOOK_AGENT", "")
 
 	code, stdout, stderr := runCmd(t, "hook", "pre-compact")
-	if code != 0 || stderr != "" || stdout != "Cairnbook: no task is active in acme-api.\n" {
+	if code != 0 || stderr != "" || stdout != "Cairnbook: no task is active in acme-api.\n"+cli.NoTaskNote+"\n" {
 		t.Errorf("exit %d, stdout %q, stderr %q: want 0 and the one no-task line", code, stdout, stderr)
 	}
 }
@@ -270,8 +271,8 @@ func TestHookEventsAndArguments(t *testing.T) {
 		t.Errorf("hook with no event: exit %d, stdout %q, stderr %q: want 2, no stdout and a message", code, stdout, stderr)
 	}
 	code, stdout, stderr = runCmd(t, "hook", "widget")
-	if code != 2 || stdout != "" || !strings.Contains(stderr, "use session-start, pre-compact or stop") {
-		t.Errorf("hook widget: exit %d, stdout %q, stderr %q: want 2, no stdout and the three events named", code, stdout, stderr)
+	if code != 2 || stdout != "" || !strings.Contains(stderr, "use session-start, pre-compact, stop, prompt-submit or pre-tool-use") {
+		t.Errorf("hook widget: exit %d, stdout %q, stderr %q: want 2, no stdout and the five events named", code, stdout, stderr)
 	}
 	for _, event := range hookEvents {
 		code, stdout, stderr := runCmd(t, "hook", event, "extra")

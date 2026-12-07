@@ -70,6 +70,8 @@ var claudeHooks = []claudeHook{
 	{event: "SessionStart", matcher: "startup|resume|clear|compact", cmdline: "cairnbook hook session-start"},
 	{event: "PreCompact", cmdline: "cairnbook hook pre-compact"},
 	{event: "Stop", cmdline: "cairnbook hook stop"},
+	{event: "UserPromptSubmit", cmdline: "cairnbook hook prompt-submit"},
+	{event: "PreToolUse", matcher: "Write|Edit|MultiEdit|NotebookEdit", cmdline: "cairnbook hook pre-tool-use"},
 }
 
 // hookResult is what enable found for one hook: added to the file, or already registered under its event. When it

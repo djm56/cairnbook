@@ -13,6 +13,10 @@ import (
 // one, and the sentence says so.
 const NoRoleNote = "Agent-scoped directives were not counted: no agent role is set."
 
+// NoTaskNote is the line the session-start block adds when no task is active (#299): what to do before work,
+// so the block steers the session rather than only stating that nothing is open.
+const NoTaskNote = "Before work that changes files or takes more than one step, call recall with the goal, then task_start; a question that changes nothing needs no task."
+
 // RefusedRoleNote is the sentence status prints, and the session-start block prints, when CAIRNBOOK_AGENT
 // is set but the wire form refuses it. It names the variable and the reason, so a person does not read
 // it as the variable being unset.
@@ -48,7 +52,7 @@ const PrimeOmittedCall = "cairnbook directive list"
 // variable as the reason, so the agent is not told that no role is set when one was given.
 func SessionStart(w io.Writer, project string, cur *core.TaskCurrent, role string, refused bool, pointer, omittedCall string) {
 	if cur.Task == nil {
-		fmt.Fprintf(w, "Cairnbook: no task is active in %s.\n", project)
+		fmt.Fprintf(w, "Cairnbook: no task is active in %s.\n%s\n", project, NoTaskNote)
 		return
 	}
 	// Every server-derived text goes through Plain: the block is read by a model, so a title or next
@@ -135,4 +139,10 @@ func StepWarning(w io.Writer, cur *core.TaskCurrent) error {
 	}
 	_, err = w.Write(b)
 	return err
+}
+
+// CurrentStep returns the step the session-start block names as current, for the hooks in cmd/cairnbook that
+// name it too: the active step, else the first pending one, as currentStep picks it.
+func CurrentStep(steps []core.Step) *core.Step {
+	return currentStep(steps)
 }

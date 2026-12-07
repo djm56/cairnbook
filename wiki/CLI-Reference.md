@@ -159,6 +159,8 @@ Both read through the server. An argument that is not an id, or a second argumen
 cairnbook hook session-start
 cairnbook hook pre-compact
 cairnbook hook stop
+cairnbook hook prompt-submit
+cairnbook hook pre-tool-use
 ```
 
 Output for a client's hook. Claude Code runs these; you run them by hand only to see what they print. They never block a session: a hook exits 0 even when there is nothing to say.
@@ -166,6 +168,8 @@ Output for a client's hook. Claude Code runs these; you run them by hand only to
 - `session-start` prints the active task, its steps and its directives, as a block of text. With no project it prints `no context added` and exits 0.
 - `pre-compact` prints the same block. In Claude Code, the output of this hook is not added to the agent's context. [Connecting-Agents](Connecting-Agents) explains the hooks.
 - `stop` prints a warning only when a step of the active task is active with no summary. Otherwise it prints nothing.
+- `prompt-submit` prints one paragraph for Claude Code to add to the prompt: the active task and its current step, or that work starts with `recall` and `task_start`. It prints nothing when `.cairnbook.toml` sets `track = "off"` (D41).
+- `pre-tool-use` prints a PreToolUse deny when `.cairnbook.toml` sets `track = "enforce"` and no task is active. At any other level it reads only the project file, makes no call and prints nothing. A `track` value that is not `nudge`, `enforce` or `off` is reported on stderr and taken as `nudge`.
 
 `hook --help` is an unknown event, exit 2.
 
@@ -182,7 +186,7 @@ cairnbook enable --agent pi [--dry-run]
 | `--agent <name>` | yes | `claude-code`, `opencode` or `pi`. The last two are EXPERIMENTAL |
 | `--dry-run` | no | Print what would be added, and write nothing |
 
-What each one writes is in [Connecting-Agents](Connecting-Agents#what-enable-writes). In short: `claude-code` adds three hooks to `.claude/settings.local.json` and keeps the rest of the file. It writes no MCP entry. Before it rewrites a file, it copies the original to the user's cache directory, and prints the path. A file that is not plain JSON is refused and left as it is. If the cairnbook plugin is enabled in Claude Code settings, `claude-code` names the file that enables it, adds no hooks, writes nothing and exits 0. Any other agent name is a usage error, exit 2.
+What each one writes is in [Connecting-Agents](Connecting-Agents#what-enable-writes). In short: `claude-code` adds five hooks to `.claude/settings.local.json` and keeps the rest of the file. It writes no MCP entry. Before it rewrites a file, it copies the original to the user's cache directory, and prints the path. A file that is not plain JSON is refused and left as it is. If the cairnbook plugin is enabled in Claude Code settings, `claude-code` names the file that enables it, adds no hooks, writes nothing and exits 0. Any other agent name is a usage error, exit 2.
 
 Which settings file counts for the plugin: enable reads the project's `.claude/settings.local.json`, then its `.claude/settings.json`, then the user's `~/.claude/settings.json`. The narrowest of those files that holds a `cairnbook@<marketplace>` key with a true or false value in `enabledPlugins` decides. So a `false` in the local file overrides a `true` in the user's file, and the other files are not read for that key.
 
