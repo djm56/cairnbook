@@ -2,6 +2,7 @@ package cliservice
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/djm56/cairnbook/internal/conformance"
@@ -36,19 +37,30 @@ var deferrals = []deferral{
 	{
 		name:   "identity/client_name_refused",
 		reason: "the caller's client name is not carried: the CLI names itself cairnbook-cli",
-		match:  []string{"with the client name"},
+		// The label and the failure together, for each client name the case sends: the CLI sends its own name, so
+		// nothing is refused. A crash or a wrong kind under the same label does not match (#194).
+		match: []string{
+			"with the client name claude\tcode: got no error, want invalid",
+			"with the client name  claude-code: got no error, want invalid",
+		},
 	},
 	{
 		name:   "identity/session_name_refused",
 		reason: "the caller's session is not carried: the CLI sends no session",
-		match:  []string{"with the session"},
+		// The label and the failure together, for each session the case sends: the CLI sends none, so nothing is
+		// refused (#194).
+		match: []string{
+			"with the session sess\nion: got no error, want invalid",
+			"with the session  session: got no error, want invalid",
+		},
 	},
 
 	// Permanent: D30 (#198) for this case and the next two.
 	{
 		name:   "step/empty_ref_is_invalid",
 		reason: "step add --after an empty step reference: an absent --after means last, so no flag carries an empty reference; and step update on number 0 is refused by the CLI as a usage error before the call, which carries no kind",
-		match:  []string{"an empty after reference has no flag", "a usage error, which carries no kind"},
+		// The CLI's own refusal texts, not the adapter's usage-error wrapper, which every usage error carries (#194).
+		match: []string{"an empty after reference has no flag", "the step is a number, 1 or more"},
 	},
 
 	{
@@ -111,4 +123,43 @@ func TestCLIConformance(t *testing.T) {
 	conformance.RunWith(t, func(t *testing.T) core.Service {
 		return New(t, newLocal(t))
 	}, deferred)
+}
+
+// TestDeferralsMatchTheFailureNotTheLabel checks #194: the deferrals that once matched only a case's label, or the
+// adapter's usage-error wrapper, now match the failure itself. A failure under the same label with another cause, such
+// as an error of the wrong kind, and a usage error about something else, match none of them.
+func TestDeferralsMatchTheFailureNotTheLabel(t *testing.T) {
+	cases := map[string][]string{
+		"identity/client_name_refused": {
+			"TaskCurrent with the client name claude\tcode: got error cliservice: exit status 2 (kind \"\"), want kind \"invalid\"",
+			"LearningAdd with the client name  claude-code: got error database is locked (kind \"\"), want kind \"invalid\"",
+		},
+		"identity/session_name_refused": {
+			"TaskCurrent with the session sess\nion: got error cliservice: exit status 2 (kind \"\"), want kind \"invalid\"",
+		},
+		"step/empty_ref_is_invalid": {
+			"step_update on number 0: got error cliservice: the CLI refused its arguments with a usage error, which carries no kind: cairnbook step update: --action is required (kind \"\"), want kind \"invalid\"",
+		},
+	}
+	for name, failures := range cases {
+		d, ok := deferred[name]
+		if !ok {
+			t.Fatalf("%s is not deferred", name)
+		}
+		for _, msg := range failures {
+			if matches := len(conformanceUnmatched(d.Match, msg)) == 0; matches {
+				t.Errorf("%s: the deferral %q matches a failure with another cause: %s", name, d.Match, msg)
+			}
+		}
+	}
+}
+
+// conformanceUnmatched returns msg when it contains none of match, as RunWith's rule reads a deferred failure.
+func conformanceUnmatched(match []string, msg string) []string {
+	for _, want := range match {
+		if strings.Contains(msg, want) {
+			return nil
+		}
+	}
+	return []string{msg}
 }
