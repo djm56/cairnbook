@@ -2,9 +2,9 @@
 
 _Status as of 2026-11-06: M5 (Plugin) is current. M4's exit check passed by operator ruling; sections 4 and 5 of the [hand-check guide](https://github.com/djm56/cairnbook/blob/main/docs/M4-HAND-CHECK.md) are not run. Checked against the Makefile and the code at 8b651da._
 
-There is one binary, `cairnbook`. It is the MCP server, the server, the hook helper and the command-line tool. This page covers how to build it, what the version string means, which systems it is built for, and where to put it. The Makefile has 12 targets. This page lists all 12.
+There is one binary, `cairnbook`. It is the MCP server, the server, the hook helper and the command-line tool. This page covers how to build it, what the version string means, which systems it is built for, and where to put it. The Makefile has 13 targets. This page lists all 13.
 
-Cairnbook ships no release archives yet. Until it does, you build from source. The release work is Later in the plan ([PLAN.md §3](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#3-milestones)).
+Release archives are made with `make dist` and attached to a GitHub release by the operator. The first, `v0.5.0-rc.1`, is a pre-release for the M5 exit check. Public releases for general use are Later in the plan ([PLAN.md §3](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#3-milestones)). When the [Releases page](https://github.com/djm56/cairnbook/releases) lists no release, build from source.
 
 ## The Makefile targets
 
@@ -14,6 +14,7 @@ Run `make <target>` from the root of the repository. `make` with no target runs 
 |---|---|---|
 | `build` | `go build` with the version stamped in, for this machine | `bin/cairnbook` |
 | `build-linux` | The same build for Linux, with `CGO_ENABLED=0`, for `GOARCH` set by `LINUX_ARCH` (`amd64` by default) | `bin/cairnbook-linux` |
+| `dist` | For each of Linux and macOS on `amd64` and `arm64`, a `-trimpath` build with `CGO_ENABLED=0`, packed with `LICENSE` and `README.md`. Refuses a `-dirty` or `dev` version | `dist/cairnbook-<VERSION>-<os>-<arch>.tar.gz` and `dist/cairnbook-<VERSION>-SHA256SUMS` |
 | `push` | `build-linux`, then `scp` to the home directory of `SERVER`, then runs `version` there. It installs nothing | `bin/cairnbook-linux`, and `cairnbook-linux` in the remote home directory |
 | `test` | `go test -race ./...` | none |
 | `vet` | `go vet ./...` | none |
@@ -29,6 +30,7 @@ Notes on the targets:
 
 - **`build` and `build-linux`** make the `bin/` folder first. `bin/` is git-ignored.
 - **`push`** needs `SERVER`. Without it the target stops with `Set SERVER, as in: make push SERVER=user@host`. The SSH port defaults to 22; set `SSH_PORT` to use another. Full steps, and where the file lands on the server, are in [Install-Server](Install-Server), Part 1.
+- **`dist`** is for releases. Run it on a clean checkout with the release's tag: `make dist VERSION=v0.5.0-rc.1`. It uploads nothing. Each archive is packed from `dist/stage-<VERSION>/`, which is left in place; `dist/` is git-ignored. `DIST_TARGETS` overrides the list of systems.
 - **`run`** is a convenience, for example `make run ARGS=version`.
 - **`fmt` writes files.** Run `fmt-check` when you only want to see what is unformatted.
 - **`cross` and `mutation`** are not run by the binary you use. `cross` only proves the code compiles for those systems, and `mutation` is for test quality.
