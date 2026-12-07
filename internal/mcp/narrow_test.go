@@ -25,7 +25,7 @@ type narrowEntry struct {
 // is not in this table fails the test, so a new clause is written here with the arguments it names.
 var narrowArgs = map[string]narrowEntry{
 	"task_get": {
-		clause: "narrow the read with the section argument (brief, steps, events or close); for events, page with the limit and cursor arguments. A brief over the limit cannot be narrowed further, so its text must be shortened",
+		clause: "narrow the read with the section argument (brief, steps, events or close); for events, page with the limit and cursor arguments",
 		args:   []string{"section", "limit", "cursor"},
 	},
 	"task_list": {

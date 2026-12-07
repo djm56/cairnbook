@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html/template"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -236,23 +237,27 @@ func projectSettingsHref(project string) string {
 // dashboardPage holds the figures of the dashboard. Each waiting figure carries the link to
 // the list that holds its items (DESIGN §5.5, Pages).
 type dashboardPage struct {
-	RunningCount   int
-	Running        []taskRow
-	RunningHref    string
-	Proposed       int
-	ProposedHref   string
-	Blocked        int
-	BlockedHref    string
-	Expired        int
-	ExpiredHref    string
-	Closed         int
-	Done           int
-	DonePct        string
-	CriteriaMet    int
-	CriteriaTotal  int
-	CriteriaPct    string
-	HighImpact     int
-	Monthly        []monthRow
+	RunningCount  int
+	Running       []taskRow
+	RunningHref   string
+	Proposed      int
+	ProposedHref  string
+	Blocked       int
+	BlockedHref   string
+	Expired       int
+	ExpiredHref   string
+	Closed        int
+	Done          int
+	DonePct       string
+	CriteriaMet   int
+	CriteriaTotal int
+	CriteriaPct   string
+	HighImpact    int
+	Monthly       []monthRow
+	// Profile is the six months' elevation chart: tasks closed as done, with a cairn on
+	// each month a directive was ratified. Monthly states its figures as text.
+	Profile        template.HTML
+	AnyRatified    bool
 	Active         int
 	OldestReview   string
 	OldestRatified string
@@ -261,6 +266,7 @@ type dashboardPage struct {
 // monthRow is one UTC month of the dashboard's history.
 type monthRow struct {
 	Month      string
+	Short      string
 	Closed     int
 	Done       int
 	DonePct    string
@@ -301,12 +307,16 @@ func dashboardOf(d *core.Dashboard) dashboardPage {
 	for _, t := range d.Running.Tasks {
 		p.Running = append(p.Running, taskRowOf(t))
 	}
+	points := make([]chartPoint, 0, len(d.Monthly))
 	for _, m := range d.Monthly {
 		p.Monthly = append(p.Monthly, monthRow{
-			Month: m.Month, Closed: m.Closed, Done: m.Done, DonePct: percent(m.Done, m.Closed),
-			HighImpact: m.HighImpactMistakes, Ratified: m.DirectivesRatified,
+			Month: m.Month, Short: shortMonth(m.Month), Closed: m.Closed, Done: m.Done,
+			DonePct: percent(m.Done, m.Closed), HighImpact: m.HighImpactMistakes, Ratified: m.DirectivesRatified,
 		})
+		points = append(points, chartPoint{Value: m.Done, Cairn: m.DirectivesRatified > 0})
+		p.AnyRatified = p.AnyRatified || m.DirectivesRatified > 0
 	}
+	p.Profile = elevation(points)
 	return p
 }
 
@@ -393,6 +403,21 @@ type stepRow struct {
 	Status   string
 	Attempts int
 	Summary  string
+	// Glyph names the cairn the trail draws for the step: done (grey) for a step that is
+	// over, current (Carbon) for the active one, planned (pale) for one still to come.
+	Glyph string
+}
+
+// stepGlyph is the cairn of a step's status (docs/WEB-UI-DESIGN.md, Wayfinding).
+func stepGlyph(s core.StepStatus) string {
+	switch s {
+	case core.StepActive:
+		return "current"
+	case core.StepPending:
+		return "planned"
+	default:
+		return "done"
+	}
 }
 
 // eventRow is one entry of a task's journal. A review entry carries its verdict and counts,
@@ -501,7 +526,7 @@ func taskPageOf(d, journal *core.TaskDetail) taskPage {
 		numbers[s.ID] = s.Number
 		p.Steps = append(p.Steps, stepRow{
 			Number: s.Number, Title: s.Title, Agent: s.Agent, Status: string(s.Status),
-			Attempts: s.Attempts, Summary: s.Summary,
+			Attempts: s.Attempts, Summary: s.Summary, Glyph: stepGlyph(s.Status),
 		})
 	}
 	for _, e := range journal.Events {
@@ -822,6 +847,8 @@ func directiveRowOf(b core.BrowsedDirective) directiveRow {
 type projectRow struct {
 	Name, Href, DisplayName, LastSeenAt string
 	Parallel, CloseOn                   string
+	// CloseCount is how many of the five switches are on: the meter's fill, set by class.
+	CloseCount int
 }
 
 // projectsPage is the project list, in name order.
@@ -846,7 +873,8 @@ func (u *ui) projects(w http.ResponseWriter, r *http.Request, s signedIn) {
 		out.Projects = append(out.Projects, projectRow{
 			Name: p.Name, Href: projectSettingsHref(p.Name), DisplayName: p.DisplayName,
 			LastSeenAt: stamp(p.LastSeenAt), Parallel: onOff(p.Settings.ParallelTasks),
-			CloseOn: fmt.Sprintf("%d of 5", closeSwitchesOn(p.Settings.ClosePolicy)),
+			CloseOn:    fmt.Sprintf("%d of 5", closeSwitchesOn(p.Settings.ClosePolicy)),
+			CloseCount: closeSwitchesOn(p.Settings.ClosePolicy),
 		})
 	}
 	u.render(w, http.StatusOK, "projects", view{Title: "Projects", Nav: u.navFor(ctx, s), Page: out})

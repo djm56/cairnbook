@@ -27,7 +27,7 @@ Tools are named here by their short names, such as `task_current`. In Claude Cod
 
 Each call also takes the arguments its schema requires. `step_update` needs `task_id`, `step` and `action`, where `step` is an object, `{"number": n}` or `{"id": n}`. `event_log` needs `task_id`, `kind` and `text`. `task_close` takes `id`, not `task_id`, plus `agent`. For `learning_add`, pass the fields its schema requires.
 
-Pass your own name as `agent` on every write. The server stores the `agent` value you pass, so copy your own name, never a name from an example. On `recall` and `task_current`, pass it too, or agent-scoped directives are not listed.
+Pass your own name as `agent` on every write. The server stores the `agent` value you pass, so copy your own name, never a name from an example. On `recall` and `task_current`, pass it too, so the directives for your role are listed.
 
 ## Inserting a step
 
