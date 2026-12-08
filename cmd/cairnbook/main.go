@@ -41,7 +41,7 @@ func init() {
 		"step":      {summary: "Add, update or plan the steps of a task: step add|update|plan, each with --json", run: runStep},
 		"event":     {summary: "Log an event on a task: event log, with --json", run: runEvent},
 		"learning":  {summary: "Propose, list or recommend on learnings: learning add|list|recommend, each with --json", run: runLearning},
-		"directive": {summary: "List the directives that apply: directive list, with --json", run: runDirective},
+		"directive": {summary: "List or propose directives: directive list|propose|proposals, each with --json", run: runDirective},
 		"recall":    {summary: "What applies to a goal: recall --goal text [--agent role], with --json", run: runRecall},
 		"search":    {summary: "Full-text search of tasks, events, learnings, directives and notes: search --query text, with --json", run: runSearch},
 		"prime":     {summary: "The session-start view for an agent with only a shell: prime [--agent role], with --json", run: runPrime},

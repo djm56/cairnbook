@@ -383,14 +383,14 @@ Tool names are short and unprefixed; the client adds the server prefix
 
 Plan v1 (decisions D11 and D14) sets the agent surface for M1: 13 tools plus
 the read tools `recall` and `search` (15 names). #305 (M6) adds `learning_recommend`,
-so the table below lists 16.
+and #306 adds `directive_propose` and `directive_proposal_list`, so the table below lists 18.
 Until M1, the contract and `internal/core` still carried `event_list`,
 `review_record`, `note_put` and `note_get`, and no MCP tool wrapped them. M1
 removes them, and `event_list` folds into `task_get` (`section: events`). Each
 tool also has a CLI command over the same HTTP API (`internal/cli`, built in M4), which
 is how every harness other than Claude Code reaches Cairnbook.
 
-In M1, `internal/mcp` registers the fifteen tools of the table below (sixteen from #305), each one
+In M1, `internal/mcp` registers the fifteen tools of the table below (eighteen from #306), each one
 call of the service. Each write tool takes `agent`, which is the caller's agent
 (CONTRACT §1.1). The two step tools that also name a step's assignee take it as
 `assignee` instead, because there `agent` is the caller: `step_add` and
@@ -413,11 +413,13 @@ differs from it only there).
 | `learning_list` | Learnings by status, kind, project, target, task, category or deferral, each with its newest suggested decision. |
 | `learning_recommend` | Suggest a decision on a proposed learning: accept, reject, defer or supersede, with a reason and what it cites. The status does not change; the operator decides (#305). |
 | `directive_list` | Directives that apply to this project, optionally to one agent role. Capped at 12, ranked, with `expired` and `omitted` counts (D16). |
+| `directive_propose` | Draft a directive from two or more learnings or tasks that say one thing, citing them as evidence. The operator ratifies or declines it (#306). |
+| `directive_proposal_list` | Directive proposals by status, newest first, with each one's length against the 800-character budget (#306). |
 | `recall` | Given a goal, return the directives, lessons, mistakes and similar past tasks that apply, across projects. Directives are capped at 12, ranked, with `expired` and `omitted` counts (D16). |
 | `search` | Full-text search across everything above. |
 
 Tools that do not exist on purpose: anything that changes a learning's
-status (`learning_recommend` only suggests), ratifies or retires a directive, deletes a task, or edits an event.
+status (`learning_recommend` only suggests), ratifies or retires a directive (`directive_propose` only drafts one), deletes a task, or edits an event.
 
 ### 4.1 Session start
 
@@ -765,10 +767,11 @@ than in CONTRACT.md because CONTRACT says what each call does for an MCP
 client and the CLI. This section is how the adapter reaches the server.
 
 - **Routes.** Every call is a `POST`. Agent calls go to `/v1/agent/<call>`,
-  for the 16 calls of §4. Operator calls (CONTRACT §8) go to
+  for the 18 calls of §4. Operator calls (CONTRACT §8) go to
   `/v1/operator/<call>`. The names are the snake_case tool names: `task_current`,
   `task_start` … `search`, and `learning_decide`, `directive_ratify`,
-  `directive_retire`, `directive_reaffirm`, `project_settings_set`. A path that is no call is `404`,
+  `directive_retire`, `directive_reaffirm`, `directive_proposal_decline` (#306),
+  `project_settings_set`. A path that is no call is `404`,
   with the kind `no_route` and a message that names the server base URL to
   check. A method other than `POST` is `405`, with `Allow: POST`.
 - **Request.** A JSON object with the call's fields, as the request types in
@@ -969,14 +972,15 @@ POST to one of them with no session is redirected like any form (#159).
 | GET | `/ui/p/{project}/learnings` | A project's learnings. Query: `status` (default `proposed`; `deferred` lists the proposed learnings set aside, #305), `kind`, `category`, `cursor`. | operator, viewer |
 | GET | `/ui/learnings` | Learnings across projects, from `learning_list` with `all_projects` (CONTRACT §5, item 50). Query: `status` (default `proposed`, or `deferred`), `kind`, `category`, `cursor`. | operator, viewer |
 | GET | `/ui/directives` | Directives across projects. Query: `state` (`active` by default, or `retired`), `cursor`. | operator, viewer |
-| GET | `/ui/directives/new` | Ratify form. Query: `from_learning` (optional learning id). | operator (a viewer gets `403`) |
+| GET | `/ui/directives/new` | Ratify form. Query: `from_learning` (optional learning id), or `from_proposal` (optional proposal id), which fills the form from that waiting proposal and lists its evidence (#306). | operator (a viewer gets `403`) |
 | GET | `/ui/projects` | Project list. | operator, viewer |
 | GET | `/ui/projects/{project}/settings` | A project's settings, as a form for an operator and as text for a viewer. | operator, viewer |
 | GET | `/ui/search` | M5b (#260). Search across projects through `search` (CONTRACT §6) with `all_projects`, which needs no project for these roles (CONTRACT §9 item 54). Query: `q`, `kind` (repeatable), `cursor`. A blank `q` shows the form alone. The palette of `app.js` submits here. | operator, viewer |
 | GET | `/ui/static/{file}` | The embedded files: `tokens.css` (generated from `internal/ui/tokens/tokens.json`), `app.css`, the fonts in `fonts/` and the pictures in `img/`; from #260, `app.js`. Each is served with its type. A name that is not an embedded file, a directory, or a file of another kind is `404`. | none |
 | POST | `/ui/signin` | Sign-in. Field: `key`. | none (no session yet) |
 | POST | `/ui/learnings/{id}/decide` | `LearningDecide`. Fields: `status`, `superseded_by`, `note`, `until` (for `deferred`). The action carries the page's filter query, so a failed decision shows the same list. Redirects to the learning's project page. | operator |
-| POST | `/ui/directives` | `DirectiveRatify`. The fields of CONTRACT §8, and `from_learning` when given. Redirects to `/ui/directives`. | operator |
+| POST | `/ui/directives` | `DirectiveRatify`. The fields of CONTRACT §8, and `from_learning` or `from_proposal` when given. Redirects to `/ui/directives`. | operator |
+| POST | `/ui/directives/proposals/{id}/decline` | `DirectiveProposalDecline` (CONTRACT §8, #306). Field: `note`, required: a blank note re-renders the directives page with the message. Redirects to `/ui/directives`. | operator |
 | POST | `/ui/directives/{code}/retire` | `DirectiveRetire`. Field `confirm` must be `yes`. | operator |
 | POST | `/ui/directives/{code}/reaffirm` | `DirectiveReaffirm` (CONTRACT §8). Field: `review_by`, optional. | operator |
 | POST | `/ui/projects/{project}/settings` | `ProjectSettingsSet`. Fields: `display_name`, `parallel_tasks`, and the five close-policy switches. | operator |
@@ -1254,6 +1258,16 @@ form is named.
   defaults to 90 days from today (UTC), and a retire form with a `confirm`
   checkbox. The retire form says that retiring is final, and that to keep the
   rule the operator should reaffirm it. A button leads to the ratify form.
+  From #306 a "Proposed" section comes first, listing the directive proposals
+  waiting in every project (`directive_proposal_list` with `all_projects`): each
+  one's fields, its project and agent, its evidence linked to the learnings and
+  tasks, and its length against the 800-character budget, marked when over. For
+  an operator each carries "Open in the ratify form", which fills the form from
+  it, and a decline form whose note is required. The ratify form shows a length
+  meter for any directive: the six text fields' characters against the budget,
+  updated as the operator types (`app.js`), with a warning past it that never
+  blocks the submit. The dashboard's "Proposed directives" figure links to the
+  section.
   The head and the list come from two reads, not one: the head from the dashboard
   figures, the list from `directive_browse`. At a `review_by` boundary, the
   expired count in the head and the expired flags on the rows can briefly

@@ -3,6 +3,7 @@ package core
 import (
 	"encoding/json"
 	"time"
+	"unicode/utf8"
 )
 
 // The records the Service returns (DESIGN.md §3). JSON names are what an
@@ -302,12 +303,71 @@ type Directive struct {
 	Example        string          `json:"example,omitempty"`
 	Status         DirectiveStatus `json:"status"`
 	SourceLearning *int64          `json:"source_learning,omitempty"`
+	SourceProposal *int64          `json:"source_proposal,omitempty"` // #306
 	RatifiedBy     string          `json:"ratified_by"`
 	RatifiedAt     time.Time       `json:"ratified_at"`
 	RetiredAt      *time.Time      `json:"retired_at,omitempty"`
 	// ReviewBy is the time the directive is due for review (decision D16). It is
 	// set on every active directive; a directive past it is expired.
 	ReviewBy *time.Time `json:"review_by,omitempty"`
+}
+
+// ProposalStatus is where a directive proposal stands (#306).
+type ProposalStatus string
+
+const (
+	ProposalProposed ProposalStatus = "proposed"
+	ProposalRatified ProposalStatus = "ratified"
+	ProposalDeclined ProposalStatus = "declined"
+)
+
+// DirectiveBudget is the length, in characters, a directive should stay within: the sum of
+// its title, applies_when, rule, rationale, reviewer_check and example. task_current and
+// recall give an agent up to DirectiveCap directives, so 12 at this length are about 9,600
+// characters, within the 10,000 a client takes from a hook. It is advice: nothing is
+// refused for passing it (#306).
+const DirectiveBudget = 800
+
+// DirectiveLength is the length DirectiveBudget measures, in characters (runes).
+func DirectiveLength(title, appliesWhen, rule, rationale, reviewerCheck, example string) int {
+	n := 0
+	for _, s := range []string{title, appliesWhen, rule, rationale, reviewerCheck, example} {
+		n += utf8.RuneCountInString(s)
+	}
+	return n
+}
+
+// Evidence is what a directive proposal comes from: learnings, and tasks whose close
+// lessons say the same (#306).
+type Evidence struct {
+	Learnings []int64  `json:"learnings,omitempty"`
+	Tasks     []string `json:"tasks,omitempty"`
+}
+
+// DirectiveProposal is a directive an agent drafted for the operator to ratify or decline
+// (#306). Directive is the code it became once ratified. Length is DirectiveLength of its
+// fields, and Budget is DirectiveBudget.
+type DirectiveProposal struct {
+	ID            int64          `json:"id"`
+	Project       string         `json:"project"`
+	Agent         string         `json:"agent"`
+	Scope         DirectiveScope `json:"scope"`
+	Role          string         `json:"role,omitempty"`
+	Title         string         `json:"title"`
+	AppliesWhen   string         `json:"applies_when,omitempty"`
+	Rule          string         `json:"rule"`
+	Rationale     string         `json:"rationale,omitempty"`
+	ReviewerCheck string         `json:"reviewer_check,omitempty"`
+	Example       string         `json:"example,omitempty"`
+	Evidence      Evidence       `json:"evidence"`
+	Status        ProposalStatus `json:"status"`
+	Directive     string         `json:"directive,omitempty"`
+	DecidedBy     string         `json:"decided_by,omitempty"`
+	DecidedAt     *time.Time     `json:"decided_at,omitempty"`
+	DecisionNote  string         `json:"decision_note,omitempty"`
+	CreatedAt     time.Time      `json:"created_at"`
+	Length        int            `json:"length"`
+	Budget        int            `json:"budget"`
 }
 
 // BrowsedDirective is a directive as directive_browse lists it (CONTRACT §8.1). It has

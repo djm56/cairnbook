@@ -99,9 +99,9 @@ func mustAddKey(t *testing.T, db, name string, scope auth.Scope) string {
 var writeRoutes = []string{
 	"/agent/task_start", "/agent/task_update", "/agent/task_close",
 	"/agent/step_plan", "/agent/step_add", "/agent/step_update",
-	"/agent/event_log", "/agent/learning_add", "/agent/learning_recommend",
+	"/agent/event_log", "/agent/learning_add", "/agent/learning_recommend", "/agent/directive_propose",
 	"/operator/learning_decide", "/operator/directive_ratify", "/operator/directive_retire",
-	"/operator/directive_reaffirm", "/operator/project_settings_set",
+	"/operator/directive_reaffirm", "/operator/directive_proposal_decline", "/operator/project_settings_set",
 }
 
 // operatorPrefix is the path every operator call lives under (CONTRACT §8, api.go). The
@@ -259,6 +259,18 @@ func (r routedService) DirectiveRatify(ctx context.Context, req core.DirectiveRa
 
 func (r routedService) DirectiveRetire(ctx context.Context, req core.DirectiveRetireRequest) (*core.Directive, error) {
 	return r.pick(ctx).DirectiveRetire(ctx, req)
+}
+
+func (r routedService) DirectivePropose(ctx context.Context, req core.DirectiveProposeRequest) (*core.DirectiveProposal, error) {
+	return r.pick(ctx).DirectivePropose(ctx, req)
+}
+
+func (r routedService) DirectiveProposalList(ctx context.Context, req core.DirectiveProposalListRequest) (*core.DirectiveProposalList, error) {
+	return r.pick(ctx).DirectiveProposalList(ctx, req)
+}
+
+func (r routedService) DirectiveProposalDecline(ctx context.Context, req core.DirectiveProposalDeclineRequest) (*core.DirectiveProposal, error) {
+	return r.pick(ctx).DirectiveProposalDecline(ctx, req)
 }
 
 func (r routedService) DirectiveReaffirm(ctx context.Context, req core.DirectiveReaffirmRequest) (*core.Directive, error) {

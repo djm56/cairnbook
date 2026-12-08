@@ -288,7 +288,7 @@ func TestMigration0002IndexesAndGuard(t *testing.T) {
 func TestMigrationsRecordVersions(t *testing.T) {
 	s := openTemp(t)
 	rows := migrationRows(t, s.db)
-	want := []string{"1|schema_v1|", "2|indexes_and_guards|", "3|events_project_guard|", "4|api_keys|", "5|directive_review_by|", "6|web_ui|", "7|web_ui_reads|", "8|learning_review|"}
+	want := []string{"1|schema_v1|", "2|indexes_and_guards|", "3|events_project_guard|", "4|api_keys|", "5|directive_review_by|", "6|web_ui|", "7|web_ui_reads|", "8|learning_review|", "9|directive_proposals|"}
 	if len(rows) != len(want) {
 		t.Fatalf("migration rows = %v, want %d", rows, len(want))
 	}
@@ -460,7 +460,7 @@ func TestLoadMigrationsEmbedsAll(t *testing.T) {
 	want := []struct {
 		version int
 		name    string
-	}{{1, "schema_v1"}, {2, "indexes_and_guards"}, {3, "events_project_guard"}, {4, "api_keys"}, {5, "directive_review_by"}, {6, "web_ui"}, {7, "web_ui_reads"}, {8, "learning_review"}}
+	}{{1, "schema_v1"}, {2, "indexes_and_guards"}, {3, "events_project_guard"}, {4, "api_keys"}, {5, "directive_review_by"}, {6, "web_ui"}, {7, "web_ui_reads"}, {8, "learning_review"}, {9, "directive_proposals"}}
 	if len(list) != len(want) {
 		t.Fatalf("embedded migrations = %d, want %d", len(list), len(want))
 	}

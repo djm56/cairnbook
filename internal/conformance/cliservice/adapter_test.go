@@ -13,7 +13,8 @@
 // The agent calls the CLI runs are:
 //
 //	TaskCurrent, TaskStart, TaskGet, TaskList, TaskUpdate, TaskClose, StepPlan, StepAdd, StepUpdate,
-//	EventLog, LearningAdd, LearningList, LearningRecommend, DirectiveList, Recall, Search
+//	EventLog, LearningAdd, LearningList, LearningRecommend, DirectiveList, DirectivePropose,
+//	DirectiveProposalList (one project; all_projects goes over HTTP), Recall, Search
 //
 // Three things about the CLI shape the mapping, and each is a gap the suite can show:
 //
@@ -559,6 +560,50 @@ func (s *Service) LearningRecommend(ctx context.Context, req core.LearningRecomm
 		a.flag("cite-task", t)
 	}
 	return call[core.Learning](s, ctx, a, nil)
+}
+
+// DirectivePropose runs `cairnbook directive propose` (#306).
+func (s *Service) DirectivePropose(ctx context.Context, req core.DirectiveProposeRequest) (*core.DirectiveProposal, error) {
+	a := newArgv("directive", "propose")
+	a.agent(ctx)
+	a.flag("scope", string(req.Scope))
+	if req.Role != "" {
+		a.flag("role", req.Role)
+	}
+	a.flag("title", req.Title)
+	a.flag("rule", req.Rule)
+	for name, v := range map[string]string{"applies-when": req.AppliesWhen, "rationale": req.Rationale,
+		"reviewer-check": req.ReviewerCheck, "example": req.Example} {
+		if v != "" {
+			a.flag(name, v)
+		}
+	}
+	for _, id := range req.Evidence.Learnings {
+		a.flag("evidence-learning", strconv.FormatInt(id, 10))
+	}
+	for _, t := range req.Evidence.Tasks {
+		a.flag("evidence-task", t)
+	}
+	return call[core.DirectiveProposal](s, ctx, a, nil)
+}
+
+// DirectiveProposalList runs `cairnbook directive proposals`. The CLI lists one project, so a request
+// for all projects, which only the operator and viewer roles make, goes over HTTP as the web reads do.
+func (s *Service) DirectiveProposalList(ctx context.Context, req core.DirectiveProposalListRequest) (*core.DirectiveProposalList, error) {
+	if req.AllProjects {
+		return s.Client.DirectiveProposalList(ctx, req)
+	}
+	a := newArgv("directive", "proposals")
+	for _, st := range req.Status {
+		a.flag("status", string(st))
+	}
+	if req.Limit != 0 {
+		a.flag("limit", strconv.Itoa(req.Limit))
+	}
+	if req.Cursor != "" {
+		a.flag("cursor", req.Cursor)
+	}
+	return call[core.DirectiveProposalList](s, ctx, a, nil)
 }
 
 // LearningList runs `cairnbook learning list`. The CLI lists one project at a time, so a request for all

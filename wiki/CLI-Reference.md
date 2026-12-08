@@ -20,7 +20,7 @@ The verbs of the `cairnbook` binary, one line each, as `cairnbook help` lists th
 | `step` | Add, update or plan the steps of a task: step add\|update\|plan, each with --json |
 | `event` | Log an event on a task: event log, with --json |
 | `learning` | Propose, list or recommend on learnings: learning add\|list\|recommend, each with --json |
-| `directive` | List the directives that apply: directive list, with --json |
+| `directive` | List or propose directives: directive list\|propose\|proposals, each with --json |
 | `recall` | What applies to a goal: recall --goal text [--agent role], with --json |
 | `search` | Full-text search of tasks, events, learnings, directives and notes: search --query text, with --json |
 | `prime` | The session-start view for an agent with only a shell: prime [--agent role], with --json |
@@ -298,9 +298,15 @@ Accepting, rejecting, deferring or superseding a learning is an operator decisio
 
 ```bash
 cairnbook directive list [--agent <role>] [--json]
+cairnbook directive propose --scope global|project|agent [--role <r>] --title <t> --rule <r> [--applies-when <w>] [--rationale <r>] [--reviewer-check <c>] [--example <e>] [--evidence-learning <n>]... [--evidence-task <id>]... [--agent <a>] [--json]
+cairnbook directive proposals [--status proposed|ratified|declined]... [--limit <n>] [--cursor <c>] [--json]
 ```
 
-Lists the directives that apply to this project, ranked agent, project, global, at most 12. It does not read `CAIRNBOOK_AGENT`. Without `--agent` it lists every role's agent-scoped directives. Directives are ratified in the web UI, not here.
+`directive list` lists the directives that apply to this project, ranked agent, project, global, at most 12. It does not read `CAIRNBOOK_AGENT`. Without `--agent` it lists every role's agent-scoped directives. Directives are ratified in the web UI, not here.
+
+`directive propose` drafts a directive from its evidence, the learnings and tasks it comes from, for the operator to ratify or decline in the web UI (MCP `directive_propose`). `--role` is for `--scope agent` only. Give at least one `--evidence-learning` or `--evidence-task`. The text form prints the proposal with its length against the budget of 800 characters. A proposal over the budget is kept.
+
+`directive proposals` lists this project's directive proposals, newest first, with the directive each became or the note it was declined with (MCP `directive_proposal_list`).
 
 ### `recall`
 

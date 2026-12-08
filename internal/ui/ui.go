@@ -70,6 +70,7 @@ const (
 	pathDecide   = "/ui/learnings/{id}/decide"
 	pathRetire   = "/ui/directives/{code}/retire"
 	pathReaffirm = "/ui/directives/{code}/reaffirm"
+	pathDecline  = "/ui/directives/proposals/{id}/decline"
 )
 
 // The body caps (DESIGN §5.5): a sign-in form is 4 KiB, any other form 64 KiB.
@@ -132,6 +133,7 @@ func (u *ui) routes() []route {
 		{http.MethodPost, pathDirectives, u.form(u.directiveRatify)},
 		{http.MethodPost, pathRetire, u.form(u.directiveRetire)},
 		{http.MethodPost, pathReaffirm, u.form(u.directiveReaffirm)},
+		{http.MethodPost, pathDecline, u.form(u.proposalDecline)},
 		{http.MethodPost, pathSettings, u.form(u.projectSettingsSet)},
 		{http.MethodGet, pathSignin, u.signinPage},
 		{http.MethodPost, pathSignin, u.signinPost},

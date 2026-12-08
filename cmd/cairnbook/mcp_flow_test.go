@@ -144,7 +144,7 @@ func fieldOf(t *testing.T, obj map[string]any, key string) map[string]any {
 // with a plan, its brief read back, a step started and finished, a replan, a step added to
 // the end, a review and a note in the journal, a learning proposed and listed, the
 // directives and the recall and search reads, a task list and an update, a refused close,
-// and a close. tools/list names the sixteen tools of DESIGN §4, and no other. Every call's
+// and a close. tools/list names the eighteen tools of DESIGN §4, and no other. Every call's
 // result is read and asserted, not only the fact that it succeeded.
 //
 // It runs twice: "env", with the server and project in the environment, and "toml", with
@@ -174,7 +174,7 @@ func runStdioFlow(t *testing.T) {
 	cs, finish := stdioSession(t)
 	defer finish()
 
-	// tools/list: the sixteen names, sorted, and no other tool.
+	// tools/list: the eighteen names, sorted, and no other tool.
 	listed, err := cs.ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatalf("tools/list over stdio: %v", err)
@@ -185,7 +185,7 @@ func runStdioFlow(t *testing.T) {
 	}
 	slices.Sort(names)
 	wantNames := []string{
-		"directive_list", "event_log", "learning_add", "learning_list", "learning_recommend", "recall", "search",
+		"directive_list", "directive_proposal_list", "directive_propose", "event_log", "learning_add", "learning_list", "learning_recommend", "recall", "search",
 		"step_add", "step_plan", "step_update", "task_close", "task_current", "task_get",
 		"task_list", "task_start", "task_update",
 	}

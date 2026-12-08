@@ -5,6 +5,7 @@
 <ul class="figures">
 <li><a class="figure" href="{{.RunningHref}}"><span class="figure-k">Running tasks</span><span class="figure-v">{{.RunningCount}}</span></a></li>
 <li><a class="figure{{if .Proposed}} waiting{{end}}" href="{{.ProposedHref}}"><span class="figure-k">Proposed learnings</span><span class="figure-v">{{.Proposed}}</span>{{if .Proposed}}<span class="figure-d">waiting on you</span>{{end}}</a></li>
+<li><a class="figure{{if .ProposedDirectives}} waiting{{end}}" href="{{.ProposedDirectivesHref}}"><span class="figure-k">Proposed directives</span><span class="figure-v">{{.ProposedDirectives}}</span>{{if .ProposedDirectives}}<span class="figure-d">waiting on you</span>{{end}}</a></li>
 <li><a class="figure{{if .Blocked}} alert{{end}}" href="{{.BlockedHref}}"><span class="figure-k">Blocked tasks</span><span class="figure-v">{{.Blocked}}</span></a></li>
 <li><a class="figure{{if .Expired}} alert{{end}}" href="{{.ExpiredHref}}"><span class="figure-k">Expired directives</span><span class="figure-v">{{.Expired}}</span></a></li>
 </ul>

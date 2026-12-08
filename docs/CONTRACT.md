@@ -4,9 +4,9 @@
 phase 1 exit). Item 12 is deferred by the operator. Item 39 is adopted as D32
 (operator decision, 2026-11-07). Item 54 is operator-approved (2026-12-05), and
 items 13–30 and 33–53 are operator-approved (2026-12-06), item 36 in the changed
-form the operator asked for. Items 31 and 32 are withdrawn. Items 55–58 (#305)
-are pending operator review.
-`core.Local` passes every case in `internal/conformance` (112 as of
+form the operator asked for. Items 31 and 32 are withdrawn. Items 55–61 (#305,
+#306) are pending operator review.
+`core.Local` passes every case in `internal/conformance` (117 as of
 2026-12-08), and none is deferred. The Go form is `internal/core` (`Service`,
 request and result types, errors). The conformance suite checks the behaviour
 described here.
@@ -385,6 +385,32 @@ most 12 come back (`DirectiveCap` in `internal/core`). A directive whose
 Both counts are always present, and are 0 when there is nothing to count.
 Retired directives are neither listed nor counted.
 
+### `directive_propose` — write
+
+**In:** `scope` (`global|project|agent`), `title`, `rule` (required);
+`role` (required for scope `agent`, and only for it); `applies_when`,
+`rationale`, `reviewer_check`, `example`; `evidence`, an object of
+`learnings` (ids) and `tasks` (ids), at least one and at most 20 in all.
+**Out:** the proposal: its fields, `project` (the caller's), `agent`,
+`evidence`, `status` `proposed`, `created_at`, `length` and `budget`.
+`length` is the characters (runes) of `title`, `applies_when`, `rule`,
+`rationale`, `reviewer_check` and `example` together; `budget` is 800
+(`DirectiveBudget`). A proposal over the budget is stored all the same.
+**Errors:** `invalid` for a bad scope or role, a blank title or rule, no
+evidence, more than 20, an id of the wrong form, or one named twice;
+`not_found` for a learning or task outside the caller's project; `refused`
+for a learning that is `rejected`, `retired` or `superseded`.
+Only the operator ratifies or declines it (§8, §9 item 59).
+
+### `directive_proposal_list` — read, paged
+
+**In:** `status` (list of `proposed|ratified|declined`; empty means all);
+`all_projects` (as for `learning_list`: the operator and viewer roles need no
+project with it); `limit` (default 20); `cursor`.
+**Out:** `proposals`, newest first, and `next`. A ratified proposal names its
+`directive` code; a decided one has `decided_by` and `decided_at`, and a
+declined one its `decision_note`.
+
 ## 6. Recall and search
 
 ### `recall` — read
@@ -438,7 +464,8 @@ refuse a nameless call all the same.
 | Call | In | Does |
 |---|---|---|
 | `LearningDecide` | `id`, `status` (any but `proposed`, or `deferred`), `superseded_by` (required for `superseded`), `note`, `until` (for `deferred` only) | Sets the status, `decided_by`, `decided_at` and `decision_note`. A `superseded_by` that leads back to this learning, directly or through a chain of superseded learnings, is `refused`, since it would close a cycle. `deferred` is not a stored status: the learning stays `proposed` and `deferred_until` is set to `until`, a `YYYY-MM-DD` day in UTC after today (else `invalid`), or 30 days from today without it. Only a `proposed` learning may be deferred, else `refused`. Any other decision clears `deferred_until` (§9 item 56). |
-| `DirectiveRatify` | `scope`, `project` (scope project), `agent` (scope agent), `title`, `rule` (required), `applies_when`, `rationale`, `reviewer_check`, `example`, `from_learning`, `review_by` | Creates an active directive with the next code. `review_by` is an optional calendar day, `YYYY-MM-DD` in UTC. The directive is expired from 00:00 UTC of that day, so it is due at the start of the named day, not after it; it must be after today, else `invalid`. Without it, `review_by` is 90 days after ratification (§9 item 47). With `from_learning`, that learning must be `accepted` (otherwise `refused`), and it becomes `applied`. |
+| `DirectiveRatify` | `scope`, `project` (scope project), `agent` (scope agent), `title`, `rule` (required), `applies_when`, `rationale`, `reviewer_check`, `example`, `from_learning`, `review_by` | Creates an active directive with the next code. `review_by` is an optional calendar day, `YYYY-MM-DD` in UTC. The directive is expired from 00:00 UTC of that day, so it is due at the start of the named day, not after it; it must be after today, else `invalid`. Without it, `review_by` is 90 days after ratification (§9 item 47). With `from_learning`, that learning must be `accepted` (otherwise `refused`), and it becomes `applied`. With `from_proposal` (not with `from_learning`, else `invalid`), that proposal must be `proposed` (else `refused`; unknown is `not_found`): the directive records it as `source_proposal`, the proposal becomes `ratified` with the directive, and each learning of its evidence that is `proposed` or `accepted` becomes `applied`. The fields are the ones sent, which the operator may have edited (§9 item 60). |
+| `DirectiveProposalDecline` | `id`, `note` (required) | Sets a `proposed` proposal `declined`, with `decided_by`, `decided_at` and the note. The learnings it cites do not change. A blank note is `invalid`, an unknown id `not_found`, and a proposal already decided `refused` (§9 item 60). |
 | `DirectiveRetire` | `code` | Sets `retired`, and `retired_at`. A `code` of the wrong form (not `D-` and four or more digits) is `invalid`, as for `DirectiveReaffirm`; a well-formed code with no row is `not_found`. A directive retires once: a second call for the same code is `refused`, and the first time stands. Retired directives are no longer listed. |
 | `DirectiveReaffirm` | `code`, `review_by` (optional) | Sets the `review_by` of an active directive, in place. Its rule and code do not change. A retired directive is `refused`. The rules are below. |
 | `ProjectSettingsSet` | `project`, `display_name`, `settings` (`parallel_tasks`, `close_policy`) | Replaces the project's settings, all of them: `settings` is required and must give every switch. An object with no `settings`, or missing any one switch, is `invalid`, and the message names the missing switch. The close policy has one switch per row of the table in §2 (`task_close`), except `outcome`, which is always required. A project with no row is `not_found` (see below). |
@@ -567,7 +594,9 @@ whole days, rounded down.
   descending breaking a tie. Parallel tasks can make the count higher than one per
   project.
 - `waiting.proposed_learnings` is the number of learnings with status `proposed`,
-  in every project, leaving out those deferred past now (§9 item 56). `waiting.blocked_tasks` is the number of tasks with status
+  in every project, leaving out those deferred past now (§9 item 56).
+  `waiting.proposed_directives` is the number of directive proposals with
+  status `proposed`, in every project (§9 item 59). `waiting.blocked_tasks` is the number of tasks with status
   `blocked`, in every project. `waiting.expired_directives` is the number of
   active directives that are expired (item 46).
 - `quality_30d` covers the tasks with status `done` or `failed` whose `closed_at`
@@ -872,3 +901,23 @@ only a core test checks it. An item with no check of its own is marked
 58. **No confidence score (2026-12-08, #305).** A learning carries no
     confidence figure. What a suggestion rests on is its `cites`, which the
     operator can open, not a number the agent chose. *Pending operator review.*
+59. **Directive proposals (2026-12-08, #306).** An agent drafts a directive
+    with `directive_propose` (§5) when two or more learnings, or close lessons
+    of different tasks, say one thing. A proposal has the ratify fields, the
+    scope it suggests (with `role` for scope `agent`), and its evidence: learning
+    ids and task ids of the caller's project, at least one. Proposals are
+    listed with `directive_proposal_list` and counted in
+    `waiting.proposed_directives`. *Pending operator review.*
+60. **Ratifying or declining a proposal (2026-12-08, #306).** The operator
+    ratifies a proposal through `DirectiveRatify` with `from_proposal`, sending
+    the fields as edited, or declines it with `DirectiveProposalDecline` and a
+    required note. Ratifying applies each evidence learning still `proposed` or
+    `accepted`, with a decision note naming the directive, and leaves any
+    other alone. Declining changes no learning. A proposal is decided once.
+    *Pending operator review.*
+61. **The length budget (2026-12-08, #306).** A directive should stay within
+    800 characters across its six text fields: `task_current` and `recall`
+    return up to 12 directives, and 12 × 800 is about 9,600 characters, within
+    the 10,000 a client takes from a hook. A proposal reports `length` and
+    `budget`, and the web UI's ratify form measures it as the operator edits.
+    Past the budget it warns; nothing is refused. *Pending operator review.*

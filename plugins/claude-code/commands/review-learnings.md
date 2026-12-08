@@ -1,5 +1,5 @@
 ---
-description: Review this project's proposed learnings and suggest a decision on each one. The operator still decides; this changes no status.
+description: Review this project's proposed learnings, suggest a decision on each one, and draft a directive where several say the same. The operator still decides; this changes no status.
 argument-hint: [category]
 ---
 
@@ -17,4 +17,11 @@ Review the proposed learnings of this project with the Cairnbook tools, and sugg
    - **defer**: it may hold, but only later work will show it. Say what would settle it.
 4. Call `learning_recommend` with the `id`, the `verdict`, a `reason` of one to three sentences, and `cites`: the `directives`, `learnings` and `tasks` your reason rests on. Cite only what you read in step 2.
 
-When every learning has a suggestion, list them as one line each: the id, the title, the verdict and the reason. Tell the operator to decide on the Learnings page, where each form starts on your suggestion.
+5. Look for groups: two or more learnings, or close lessons of different tasks (`recall` with the subject, or `task_get` with `section` "close"), that say one thing. Call `directive_proposal_list` with `status` ["proposed"] first, and skip a group a waiting proposal already covers. For each new group, call `directive_propose` once:
+   - `scope`: `project` unless the rule holds in every project (`global`) or for one role (`agent`, with `role`).
+   - `title`, `rule` as an instruction, `applies_when`, `rationale` naming the evidence, and `reviewer_check`.
+   - `evidence`: every learning id and task id of the group.
+   - Keep the six text fields under 800 characters together. The result's `length` says how long it is; shorten it if it is over `budget`.
+   In each grouped learning's `learning_recommend`, say it is part of the proposal, and suggest `accept`.
+
+When every learning has a suggestion, list them as one line each: the id, the title, the verdict and the reason. Then list each directive proposal: its id, title and evidence. Tell the operator to decide on the Learnings page, where each form starts on your suggestion, and on the Directives page, under Proposed, where each proposal opens in the ratify form.

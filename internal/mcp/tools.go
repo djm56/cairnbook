@@ -121,6 +121,23 @@ func register(s *Server, svc core.Service) {
 			return svc.DirectiveList(ctx, core.DirectiveListRequest{Agent: in.Agent})
 		})
 
+	addTool(s, "directive_propose",
+		"Draft a directive from two or more learnings or tasks that say the same. Cite them as evidence. The operator ratifies or declines it. Keep it under 800 characters.", true,
+		func(ctx context.Context, in directiveProposeIn) (any, error) {
+			return svc.DirectivePropose(ctx, core.DirectiveProposeRequest{
+				Scope: in.Scope, Role: in.Role, Title: in.Title, AppliesWhen: in.AppliesWhen, Rule: in.Rule,
+				Rationale: in.Rationale, ReviewerCheck: in.ReviewerCheck, Example: in.Example, Evidence: in.Evidence,
+			})
+		})
+
+	addTool(s, "directive_proposal_list",
+		"Directive proposals in this project, newest first, by status: proposed, ratified or declined. Set all_projects to see every project. Paged.", false,
+		func(ctx context.Context, in proposalListIn) (any, error) {
+			return svc.DirectiveProposalList(ctx, core.DirectiveProposalListRequest{
+				Status: in.Status, AllProjects: in.AllProjects, Limit: in.Limit, Cursor: in.Cursor,
+			})
+		})
+
 	addTool(s, "recall",
 		"For a goal: directives, lessons, mistakes and similar tasks, from all projects. Directives: this project and your agent (agent arg), ranked, at most 12; expired, omitted count the rest.", false,
 		func(ctx context.Context, in recallIn) (any, error) {
@@ -266,6 +283,26 @@ type learningListIn struct {
 	Deferred    *bool                 `json:"deferred,omitempty" jsonschema:"true lists only learnings the operator deferred; false leaves them out"`
 	Limit       int                   `json:"limit,omitempty" jsonschema:"page size, 20 by default, 100 at most"`
 	Cursor      string                `json:"cursor,omitempty" jsonschema:"the next value from the last page"`
+}
+
+type directiveProposeIn struct {
+	Agent         string              `json:"agent" jsonschema:"the calling agent's own name, such as <your-agent-name>"`
+	Scope         core.DirectiveScope `json:"scope" jsonschema:"global, project (this project) or agent (one role)"`
+	Role          string              `json:"role,omitempty" jsonschema:"for scope agent: the role it applies to, such as reviewer"`
+	Title         string              `json:"title" jsonschema:"a short title"`
+	AppliesWhen   string              `json:"applies_when,omitempty" jsonschema:"when the rule applies"`
+	Rule          string              `json:"rule" jsonschema:"the rule, as an instruction"`
+	Rationale     string              `json:"rationale,omitempty" jsonschema:"why, naming the evidence"`
+	ReviewerCheck string              `json:"reviewer_check,omitempty" jsonschema:"how a reviewer checks it was followed"`
+	Example       string              `json:"example,omitempty" jsonschema:"a short example"`
+	Evidence      core.Evidence       `json:"evidence" jsonschema:"what it comes from: learnings (ids) and tasks (ids), at least one, 20 at most"`
+}
+
+type proposalListIn struct {
+	Status      []core.ProposalStatus `json:"status,omitempty" jsonschema:"statuses to list: proposed, ratified, declined; empty lists all"`
+	AllProjects bool                  `json:"all_projects,omitempty" jsonschema:"true lists every project's proposals"`
+	Limit       int                   `json:"limit,omitempty" jsonschema:"page size, 20 by default, 100 at most"`
+	Cursor      string                `json:"cursor,omitempty" jsonschema:"the next value of the last page"`
 }
 
 type directiveListIn struct {

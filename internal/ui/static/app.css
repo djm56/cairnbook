@@ -318,6 +318,17 @@ button.large { width: 100%; min-height: 3rem; }
 .decide input, .decide select, .decide textarea { max-width: none; }
 .decide-hint { margin-left: var(--cb-space-2); font-weight: 400; color: var(--cb-graphite); }
 
+/* Directive proposals and the length meter (#306): past the budget it warns, never blocks. */
+.proposals { margin: 0 0 var(--cb-space-6); }
+.proposals > h2 { margin: 0 0 var(--cb-space-2); }
+.proposal .dir-actions > .button { justify-self: start; }
+.meter-line { font-size: var(--cb-size-14); color: var(--cb-graphite); }
+.meter-line meter { width: 10rem; vertical-align: middle; }
+.meter-line .meter-warn { display: none; }
+.meter-line.over { color: var(--cb-margin-deep); }
+.meter-line.over .meter-warn { display: inline; }
+.evidence { max-width: var(--cb-measure); color: var(--cb-ink-soft); }
+
 /* An agent's suggested decision on a learning (#305): the operator still decides. */
 .suggestion { max-width: 44rem; margin: var(--cb-space-4) 0 0; padding: var(--cb-space-3) var(--cb-space-4); border-radius: var(--cb-radius-md); box-shadow: inset 0 0 0 1px var(--cb-line); }
 .suggestion-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cb-space-1) var(--cb-space-2); margin: 0 0 var(--cb-space-2); font-size: var(--cb-size-14); color: var(--cb-graphite); }

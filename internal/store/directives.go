@@ -12,19 +12,23 @@ import (
 // scanDirective's order.
 const directiveColumns = `id, code, scope, project, agent, title, applies_when, rule,
 	rationale, reviewer_check, example, status, source_learning, ratified_by,
-	ratified_at, retired_at, review_by`
+	ratified_at, retired_at, review_by, source_proposal`
 
 // scanDirective reads one row in directiveColumns order.
 func scanDirective(r rowScanner) (DirectiveRow, error) {
 	var d DirectiveRow
 	var project, agent, appliesWhen, rationale, reviewerCheck, example sql.NullString
-	var sourceLearning sql.NullInt64
+	var sourceLearning, sourceProposal sql.NullInt64
 	var ratifiedBy, ratifiedAt, retiredAt, reviewBy sql.NullString
 	err := r.Scan(&d.ID, &d.Code, &d.Scope, &project, &agent, &d.Title, &appliesWhen,
 		&d.Rule, &rationale, &reviewerCheck, &example, &d.Status, &sourceLearning,
-		&ratifiedBy, &ratifiedAt, &retiredAt, &reviewBy)
+		&ratifiedBy, &ratifiedAt, &retiredAt, &reviewBy, &sourceProposal)
 	if err != nil {
 		return d, err
+	}
+	if sourceProposal.Valid {
+		v := sourceProposal.Int64
+		d.SourceProposal = &v
 	}
 	d.Project = nullString(project)
 	d.Agent = nullString(agent)
@@ -75,12 +79,12 @@ func InsertDirective(ctx context.Context, q Querier, d DirectiveRow) (int64, err
 	res, err := q.ExecContext(ctx, `INSERT INTO directives
 		(code, scope, project, agent, title, applies_when, rule, rationale,
 		 reviewer_check, example, status, source_learning, ratified_by, ratified_at, retired_at,
-		 review_by)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 review_by, source_proposal)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		d.Code, d.Scope, textOrNil(d.Project), textOrNil(d.Agent), d.Title,
 		textOrNil(d.AppliesWhen), d.Rule, textOrNil(d.Rationale), textOrNil(d.ReviewerCheck),
 		textOrNil(d.Example), d.Status, d.SourceLearning, textOrNil(d.RatifiedBy),
-		timeOrNil(d.RatifiedAt), timeOrNil(d.RetiredAt), timeOrNil(d.ReviewBy))
+		timeOrNil(d.RatifiedAt), timeOrNil(d.RetiredAt), timeOrNil(d.ReviewBy), d.SourceProposal)
 	if err != nil {
 		return 0, fmt.Errorf("store: insert directive %s: %w", d.Code, err)
 	}

@@ -239,23 +239,26 @@ func projectSettingsHref(project string) string {
 // dashboardPage holds the figures of the dashboard. Each waiting figure carries the link to
 // the list that holds its items (DESIGN §5.5, Pages).
 type dashboardPage struct {
-	RunningCount  int
-	Running       []taskRow
-	RunningHref   string
-	Proposed      int
-	ProposedHref  string
-	Blocked       int
-	BlockedHref   string
-	Expired       int
-	ExpiredHref   string
-	Closed        int
-	Done          int
-	DonePct       string
-	CriteriaMet   int
-	CriteriaTotal int
-	CriteriaPct   string
-	HighImpact    int
-	Monthly       []monthRow
+	RunningCount int
+	Running      []taskRow
+	RunningHref  string
+	Proposed     int
+	ProposedHref string
+	// ProposedDirectives counts the directive proposals waiting (#306).
+	ProposedDirectives     int
+	ProposedDirectivesHref string
+	Blocked                int
+	BlockedHref            string
+	Expired                int
+	ExpiredHref            string
+	Closed                 int
+	Done                   int
+	DonePct                string
+	CriteriaMet            int
+	CriteriaTotal          int
+	CriteriaPct            string
+	HighImpact             int
+	Monthly                []monthRow
 	// Profile is the six months' elevation chart: tasks closed as done, with a cairn on
 	// each month a directive was ratified. Monthly states its figures as text.
 	Profile        template.HTML
@@ -292,6 +295,7 @@ func dashboardOf(d *core.Dashboard) dashboardPage {
 	p := dashboardPage{
 		RunningCount: d.Running.Count, RunningHref: "/ui/tasks?status=active",
 		Proposed: d.Waiting.ProposedLearnings, ProposedHref: "/ui/learnings",
+		ProposedDirectives: d.Waiting.ProposedDirectives, ProposedDirectivesHref: "/ui/directives#proposed",
 		Blocked: d.Waiting.BlockedTasks, BlockedHref: "/ui/tasks?status=blocked",
 		Expired: d.Waiting.ExpiredDirectives, ExpiredHref: "/ui/directives",
 		Closed: d.Quality.Closed, Done: d.Quality.Done, DonePct: percent(d.Quality.Done, d.Quality.Closed),
@@ -980,7 +984,7 @@ type directiveRow struct {
 	Code, Scope, State, Title                   string
 	AppliesWhen, Rule, Rationale, ReviewerCheck string
 	Example, ReviewBy, RatifiedBy, RatifiedAt   string
-	RetiredAt, SourceLearning                   string
+	RetiredAt, SourceLearning, SourceProposal   string
 	// Actions is set for an operator on a directive that is not retired. ReaffirmBy is the day
 	// its reaffirm form offers.
 	Actions    bool
@@ -991,6 +995,8 @@ type directiveRow struct {
 // Operator is set for an operator's key: an active directive then carries the reaffirm and
 // retire forms, and the page links to the ratify form.
 type directivesPage struct {
+	// Proposals are the directive proposals waiting on the operator, from every project (#306).
+	Proposals      []proposalView
 	State          string
 	StateOptions   []option
 	Operator       bool
@@ -1030,6 +1036,13 @@ func (u *ui) renderDirectives(w http.ResponseWriter, r *http.Request, s signedIn
 		u.pageError(ctx, w, r, s, err)
 		return
 	}
+	props, err := u.cfg.Service.DirectiveProposalList(ctx, core.DirectiveProposalListRequest{
+		Status: []core.ProposalStatus{core.ProposalProposed}, AllProjects: true, Limit: 100,
+	})
+	if err != nil {
+		u.pageError(ctx, w, r, s, err)
+		return
+	}
 	operator := s.Key.Scope == auth.ScopeOperator
 	out := directivesPage{
 		State:        state,
@@ -1042,6 +1055,9 @@ func (u *ui) renderDirectives(w http.ResponseWriter, r *http.Request, s signedIn
 	}
 	if d.Directives.OldestAgeDays != nil {
 		out.OldestRatified = fmt.Sprintf("%d days ago", *d.Directives.OldestAgeDays)
+	}
+	for _, p := range props.Proposals {
+		out.Proposals = append(out.Proposals, proposalViewOf(p, operator, f))
 	}
 	for _, b := range browse.Directives {
 		row := directiveRowOf(b)
@@ -1059,6 +1075,63 @@ func (u *ui) renderDirectives(w http.ResponseWriter, r *http.Request, s signedIn
 		code = f.Status
 	}
 	u.render(w, code, "directives", view{Title: "Directives", Nav: u.navFor(ctx, s), Notice: f.Message, Page: out})
+}
+
+// proposalView is a directive proposal on the directives page and the ratify form (#306). Length
+// and Budget are the meter; Over is set past the budget, which warns and never blocks. RatifyHref
+// opens the ratify form filled in from it, and DeclineAction is its decline form's action; both
+// are set for an operator only. Note is the decline note typed before a failed decline.
+type proposalView struct {
+	ID                                  int64
+	Project, ProjectHref, Agent, Scope  string
+	Title, AppliesWhen, Rule, Rationale string
+	ReviewerCheck, Example, Created     string
+	Evidence                            []citeLink
+	Length, Budget                      int
+	Over                                bool
+	RatifyHref, DeclineAction, Note     string
+}
+
+// proposalTarget is the failed-form target of proposal id's decline form.
+func proposalTarget(id int64) string {
+	return "p-" + strconv.FormatInt(id, 10)
+}
+
+// proposalViewOf converts a proposal to its view. operator sets the forms; f is the failed
+// decline, if any, whose note the form keeps.
+func proposalViewOf(p core.DirectiveProposal, operator bool, f failed) proposalView {
+	v := proposalView{
+		ID: p.ID, Project: p.Project, ProjectHref: projectLearningsHref(p.Project), Agent: p.Agent,
+		Scope: string(p.Scope), Title: p.Title, AppliesWhen: p.AppliesWhen, Rule: p.Rule,
+		Rationale: p.Rationale, ReviewerCheck: p.ReviewerCheck, Example: p.Example,
+		Created: stamp(p.CreatedAt), Length: p.Length, Budget: p.Budget, Over: p.Length > p.Budget,
+	}
+	switch p.Scope {
+	case core.ScopeProject:
+		v.Scope = "project " + p.Project
+	case core.ScopeAgent:
+		v.Scope = "agent " + p.Role
+	}
+	base := projectLearningsHref(p.Project)
+	for _, id := range p.Evidence.Learnings {
+		href := ""
+		if base != "" {
+			href = base + "?status=all#l-" + strconv.FormatInt(id, 10)
+		}
+		v.Evidence = append(v.Evidence, citeLink{Label: "learning #" + strconv.FormatInt(id, 10), Href: href})
+	}
+	for _, t := range p.Evidence.Tasks {
+		v.Evidence = append(v.Evidence, citeLink{Label: t, Href: taskHref(p.Project, t)})
+	}
+	if operator {
+		id := strconv.FormatInt(p.ID, 10)
+		v.RatifyHref = pathRatify + "?from_proposal=" + id
+		v.DeclineAction = "/ui/directives/proposals/" + id + "/decline"
+		if f.active() && f.Target == proposalTarget(p.ID) {
+			v.Note = f.Draft["note"]
+		}
+	}
+	return v
 }
 
 // defaultReviewBy is the day a reaffirm form offers: 90 days from today, in UTC (DESIGN §5.5).
@@ -1083,6 +1156,9 @@ func directiveRowOf(b core.BrowsedDirective) directiveRow {
 	}
 	if d.ReviewBy != nil {
 		row.ReviewBy = d.ReviewBy.UTC().Format("2006-01-02")
+	}
+	if d.SourceProposal != nil {
+		row.SourceProposal = strconv.FormatInt(*d.SourceProposal, 10)
 	}
 	if d.SourceLearning != nil {
 		row.SourceLearning = strconv.FormatInt(*d.SourceLearning, 10)

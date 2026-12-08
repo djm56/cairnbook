@@ -38,12 +38,15 @@ var expectedRoutes = []expectedRoute{
 	{RouteLearningList, accessRead, false},
 	{RouteLearningRecommend, accessWrite, false},
 	{RouteDirectiveList, accessRead, false},
+	{RouteDirectivePropose, accessWrite, false},
+	{RouteProposalList, accessRead, false},
 	{RouteRecall, accessRead, false},
 	{RouteSearch, accessRead, false},
 	{RouteLearningDecide, accessWrite, true},
 	{RouteDirectiveRatify, accessWrite, true},
 	{RouteDirectiveRetire, accessWrite, true},
 	{RouteDirectiveReaffirm, accessWrite, true},
+	{RouteProposalDecline, accessWrite, true},
 	{RouteProjectSettingsSet, accessWrite, true},
 }
 
@@ -89,7 +92,7 @@ func TestRouteMarksMatchTheExpectedTable(t *testing.T) {
 			t.Errorf("%s: marked as an operator write, but it is a read that a viewer may make", route)
 		}
 	}
-	if want := 5; len(operatorRoutes) != want {
+	if want := 6; len(operatorRoutes) != want {
 		t.Errorf("operatorRoutes has %d routes, want %d (CONTRACT §8)", len(operatorRoutes), want)
 	}
 	if want := 4; len(uiReadRoutes) != want {

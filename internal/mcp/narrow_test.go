@@ -32,6 +32,10 @@ var narrowArgs = map[string]narrowEntry{
 		clause: "narrow the list with the status argument, or page with the limit and cursor arguments",
 		args:   []string{"status", "limit", "cursor"},
 	},
+	"directive_proposal_list": {
+		clause: "narrow the list with the status argument, or page with the limit and cursor arguments",
+		args:   []string{"status", "limit", "cursor"},
+	},
 	"learning_list": {
 		clause: "narrow the list with the status, kind or target arguments, or page with the limit and cursor arguments",
 		args:   []string{"status", "kind", "target", "limit", "cursor"},
@@ -58,8 +62,8 @@ var narrowArgs = map[string]narrowEntry{
 // edited clause, or a tool added with paging and no clause, fails here.
 func TestNarrowClauseNamesOnlyArgumentsTheSchemaHas(t *testing.T) {
 	schemas := toolSchemas(t)
-	if len(schemas) != 16 {
-		t.Fatalf("the server lists %d tools, want the sixteen of DESIGN.md §4", len(schemas))
+	if len(schemas) != 18 {
+		t.Fatalf("the server lists %d tools, want the eighteen of DESIGN.md §4", len(schemas))
 	}
 	generic := narrowClause("no-such-tool")
 	for name := range narrowArgs {

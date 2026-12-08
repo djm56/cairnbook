@@ -2,7 +2,7 @@
 
 _Status as of 2026-11-06: M5 (Plugin) is current. M4's exit check passed by operator ruling; sections 4 and 5 of the [hand-check guide](https://github.com/djm56/cairnbook/blob/main/docs/M4-HAND-CHECK.md) are not run. Checked against the code at 8b651da: the tool names and the parameter lists come from `internal/mcp/tools.go`, and the results from `internal/core`._
 
-The sixteen tools that `cairnbook mcp` serves to an agent. Nine write and seven read. The table below lists them, one line each. Each tool has its own section after the table, with its parameters, its result, its limits and an example call. [Connecting-Agents](Connecting-Agents) shows how to register `cairnbook mcp` with a client.
+The eighteen tools that `cairnbook mcp` serves to an agent. Ten write and eight read. The table below lists them, one line each. Each tool has its own section after the table, with its parameters, its result, its limits and an example call. [Connecting-Agents](Connecting-Agents) shows how to register `cairnbook mcp` with a client.
 
 <!-- The table between the markers is read by internal/mcp/docs_drift_test.go. Keep the markers, and keep the first column as one tool name in backticks. -->
 <!-- cairnbook-mcp-tools:begin -->
@@ -22,6 +22,8 @@ The sixteen tools that `cairnbook mcp` serves to an agent. Nine write and seven 
 | `learning_list` | Learnings in this project by status, kind, target, task, category or deferral, newest first, each with its newest suggested decision. Set all_projects to see every project. Paged. |
 | `learning_recommend` | Suggest a decision on a proposed learning: accept, reject, defer or supersede, with a reason and what it cites. The status does not change; the operator decides. |
 | `directive_list` | Directives for this project, ranked agent, project, global; at most 12. expired: past review_by, left out. omitted: beyond the 12. agent: one role, or empty for every role. |
+| `directive_propose` | Draft a directive from two or more learnings or tasks that say the same, citing them as evidence. The operator ratifies or declines it. |
+| `directive_proposal_list` | Directive proposals in this project, newest first, by status: proposed, ratified or declined. Set all_projects to see every project. Paged. |
 | `recall` | For a goal: directives, lessons, mistakes and similar tasks, from all projects. Directives: this project and your agent (agent arg), ranked, at most 12; expired, omitted count the rest. |
 | `search` | Full-text search over tasks, events, learnings, directives, lessons and mistakes. Plain words only. Paged. |
 <!-- cairnbook-mcp-tools:end -->
@@ -41,9 +43,9 @@ The key decides the role. The client cannot choose it.
 
 | Key scope | Tools it can call | What it cannot do |
 |---|---|---|
-| `agent` | All 16 | Operator decisions, and the dashboard and browse reads, which are web UI routes and not MCP tools |
-| `operator` | All 16 | The same as `agent`, plus the operator decisions, which are web UI routes and not MCP tools |
-| `viewer` | The 7 reads: `task_current`, `task_get`, `task_list`, `learning_list`, `directive_list`, `recall`, `search` | Every write tool, which is refused with `read_only` |
+| `agent` | All 18 | Operator decisions, and the dashboard and browse reads, which are web UI routes and not MCP tools |
+| `operator` | All 18 | The same as `agent`, plus the operator decisions, which are web UI routes and not MCP tools |
+| `viewer` | The 8 reads: `task_current`, `task_get`, `task_list`, `learning_list`, `directive_list`, `directive_proposal_list`, `recall`, `search` | Every write tool, which is refused with `read_only` |
 
 The five operator decisions, `learning_decide`, `directive_ratify`, `directive_retire`, `directive_reaffirm` and `project_settings_set`, are not MCP tools. Learnings are accepted or rejected, and directives ratified, in the web UI. Agents can only propose.
 
@@ -473,6 +475,62 @@ The directives that apply to this project, ranked agent, then project, then glob
 
 ```json
 {"name": "directive_list", "arguments": {"agent": "reviewer"}}
+```
+
+### `directive_propose`
+
+Draft a directive for the operator to ratify or decline, from evidence: learnings of this project, and tasks whose close lessons say the same. Use it when two or more of them say one thing; a single learning is decided on its own. On the Directives page the operator opens the proposal in the ratify form, filled in, and may edit it. Ratifying makes the directive and marks each evidence learning that is still proposed or accepted as `applied`. Declining keeps the operator's note and leaves the learnings alone. The plugin's `/cairnbook:review-learnings` command looks for such groups.
+
+| Parameter | Type | Required | Notes |
+|---|---|---|---|
+| `agent` | string | yes | Your name |
+| `scope` | string | yes | `global`, `project` (this project) or `agent` (one role) |
+| `role` | string | for `agent` | The role it applies to, such as `reviewer`. Only with scope `agent` |
+| `title` | string | yes | A short title |
+| `applies_when` | string | no | When the rule applies |
+| `rule` | string | yes | The rule, as an instruction |
+| `rationale` | string | no | Why, naming the evidence |
+| `reviewer_check` | string | no | How a reviewer checks it was followed |
+| `example` | string | no | A short example |
+| `evidence` | object | yes | `learnings` (ids) and `tasks` (ids) of this project: at least one, 20 at most. A rejected, retired or superseded learning is refused |
+
+**Returns:** the proposal, with `status` `proposed`, `length` and `budget`. `length` is the characters of the six text fields together; `budget` is 800. Every directive that applies reaches each session, up to 12, so 800 keeps twelve of them near 10,000 characters. A proposal over the budget is kept, and the ratify form shows it in warning.
+
+**Who:** `agent` or `operator`.
+
+**Example:**
+
+```json
+{"name": "directive_propose", "arguments": {
+  "agent": "reviewer",
+  "scope": "project",
+  "title": "Check text contrast with a tool",
+  "applies_when": "A change sets a text or background colour.",
+  "rule": "Check the contrast ratio with a tool, not by eye, and give the ratio in the step summary.",
+  "rationale": "Two tasks shipped text below 4.5:1 after a visual check.",
+  "evidence": {"learnings": [6, 9], "tasks": ["task-20261207-03", "task-20261207-06"]}
+}}
+```
+
+### `directive_proposal_list`
+
+Directive proposals in this project, newest first. Set `all_projects` to see every project.
+
+| Parameter | Type | Required | Notes |
+|---|---|---|---|
+| `status` | array of string | no | Any of `proposed`, `ratified`, `declined`. Left out lists all |
+| `all_projects` | boolean | no | `true` lists every project's proposals |
+| `limit` | integer | no | 20 by default, 100 at most |
+| `cursor` | string | no | The `next` value of the last page |
+
+**Returns:** `proposals` and `next` when there is another page. A ratified proposal names its `directive`; a decided one has `decided_by`, `decided_at` and, when declined, `decision_note`.
+
+**Who:** any key.
+
+**Example:**
+
+```json
+{"name": "directive_proposal_list", "arguments": {"status": ["proposed"]}}
 ```
 
 ### `recall`

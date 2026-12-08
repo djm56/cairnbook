@@ -229,6 +229,21 @@ func (c *Client) DirectiveRetire(ctx context.Context, req core.DirectiveRetireRe
 	return post[core.Directive](ctx, c, api.RouteDirectiveRetire, req)
 }
 
+// DirectivePropose sends the directive_propose call (#306).
+func (c *Client) DirectivePropose(ctx context.Context, req core.DirectiveProposeRequest) (*core.DirectiveProposal, error) {
+	return post[core.DirectiveProposal](ctx, c, api.RouteDirectivePropose, req)
+}
+
+// DirectiveProposalList sends the directive_proposal_list call (#306).
+func (c *Client) DirectiveProposalList(ctx context.Context, req core.DirectiveProposalListRequest) (*core.DirectiveProposalList, error) {
+	return post[core.DirectiveProposalList](ctx, c, api.RouteProposalList, req)
+}
+
+// DirectiveProposalDecline sends the directive_proposal_decline operator call (#306).
+func (c *Client) DirectiveProposalDecline(ctx context.Context, req core.DirectiveProposalDeclineRequest) (*core.DirectiveProposal, error) {
+	return post[core.DirectiveProposal](ctx, c, api.RouteProposalDecline, req)
+}
+
 // DirectiveReaffirm sends the directive_reaffirm operator call.
 func (c *Client) DirectiveReaffirm(ctx context.Context, req core.DirectiveReaffirmRequest) (*core.Directive, error) {
 	return post[core.Directive](ctx, c, api.RouteDirectiveReaffirm, req)
