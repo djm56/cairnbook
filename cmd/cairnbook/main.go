@@ -40,7 +40,7 @@ func init() {
 		"task":      {summary: "Read or write a task: task current|get|list|start|update|close, each with --json", run: runTask},
 		"step":      {summary: "Add, update or plan the steps of a task: step add|update|plan, each with --json", run: runStep},
 		"event":     {summary: "Log an event on a task: event log, with --json", run: runEvent},
-		"learning":  {summary: "Propose a learning or list them: learning add|list, each with --json", run: runLearning},
+		"learning":  {summary: "Propose, list or recommend on learnings: learning add|list|recommend, each with --json", run: runLearning},
 		"directive": {summary: "List the directives that apply: directive list, with --json", run: runDirective},
 		"recall":    {summary: "What applies to a goal: recall --goal text [--agent role], with --json", run: runRecall},
 		"search":    {summary: "Full-text search of tasks, events, learnings, directives and notes: search --query text, with --json", run: runSearch},

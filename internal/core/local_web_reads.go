@@ -265,7 +265,8 @@ func (l *Local) Dashboard(ctx context.Context) (*Dashboard, error) {
 			out.Running.Tasks = append(out.Running.Tasks, taskSummaryFromRow(r))
 		}
 
-		if out.Waiting.ProposedLearnings, err = store.CountLearningsByStatus(ctx, q, string(LearningProposed)); err != nil {
+		// A learning deferred past now is not waiting (#305).
+		if out.Waiting.ProposedLearnings, err = store.CountWaitingLearnings(ctx, q, now); err != nil {
 			return err
 		}
 		if out.Waiting.BlockedTasks, err = store.CountTasksByStatus(ctx, q, string(TaskBlocked)); err != nil {

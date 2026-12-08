@@ -382,14 +382,15 @@ Tool names are short and unprefixed; the client adds the server prefix
 `agent`. Output is compact JSON or short text, designed to be read by a model.
 
 Plan v1 (decisions D11 and D14) sets the agent surface for M1: 13 tools plus
-the read tools `recall` and `search` (15 names). The table below lists all 15.
+the read tools `recall` and `search` (15 names). #305 (M6) adds `learning_recommend`,
+so the table below lists 16.
 Until M1, the contract and `internal/core` still carried `event_list`,
 `review_record`, `note_put` and `note_get`, and no MCP tool wrapped them. M1
 removes them, and `event_list` folds into `task_get` (`section: events`). Each
 tool also has a CLI command over the same HTTP API (`internal/cli`, built in M4), which
 is how every harness other than Claude Code reaches Cairnbook.
 
-In M1, `internal/mcp` registers the fifteen tools of the table below, each one
+In M1, `internal/mcp` registers the fifteen tools of the table below (sixteen from #305), each one
 call of the service. Each write tool takes `agent`, which is the caller's agent
 (CONTRACT §1.1). The two step tools that also name a step's assignee take it as
 `assignee` instead, because there `agent` is the caller: `step_add` and
@@ -409,13 +410,14 @@ differs from it only there).
 | `step_update` | Start, finish, fail or skip a step; record an attempt and a summary. Also writes the matching event. |
 | `event_log` | Append a journal event. |
 | `learning_add` | Propose a finding, pattern or agent note. |
-| `learning_list` | Learnings by status, kind, project or target. |
+| `learning_list` | Learnings by status, kind, project, target, task, category or deferral, each with its newest suggested decision. |
+| `learning_recommend` | Suggest a decision on a proposed learning: accept, reject, defer or supersede, with a reason and what it cites. The status does not change; the operator decides (#305). |
 | `directive_list` | Directives that apply to this project, optionally to one agent role. Capped at 12, ranked, with `expired` and `omitted` counts (D16). |
 | `recall` | Given a goal, return the directives, lessons, mistakes and similar past tasks that apply, across projects. Directives are capped at 12, ranked, with `expired` and `omitted` counts (D16). |
 | `search` | Full-text search across everything above. |
 
 Tools that do not exist on purpose: anything that changes a learning's
-status, ratifies or retires a directive, deletes a task, or edits an event.
+status (`learning_recommend` only suggests), ratifies or retires a directive, deletes a task, or edits an event.
 
 ### 4.1 Session start
 
@@ -763,7 +765,7 @@ than in CONTRACT.md because CONTRACT says what each call does for an MCP
 client and the CLI. This section is how the adapter reaches the server.
 
 - **Routes.** Every call is a `POST`. Agent calls go to `/v1/agent/<call>`,
-  for the 15 calls of §4. Operator calls (CONTRACT §8) go to
+  for the 16 calls of §4. Operator calls (CONTRACT §8) go to
   `/v1/operator/<call>`. The names are the snake_case tool names: `task_current`,
   `task_start` … `search`, and `learning_decide`, `directive_ratify`,
   `directive_retire`, `directive_reaffirm`, `project_settings_set`. A path that is no call is `404`,
@@ -964,8 +966,8 @@ POST to one of them with no session is redirected like any form (#159).
 | GET | `/ui/` | Dashboard: the figures of CONTRACT §8.1. | operator, viewer |
 | GET | `/ui/tasks` | Tasks across projects. Query: `project` (optional), `status` (repeatable), `cursor`. Each row names the task's lesson, mistake and learning counts, leaving out a count of zero. | operator, viewer |
 | GET | `/ui/p/{project}/tasks/{task_id}` | One task: brief, steps, journal, reviews and close record. A closed task shows its close record before the journal, and its header links to it with the lesson and mistake counts. "Learnings from this task" lists the learnings proposed with it, from `learning_list` with `task_id`, each linked to its project's learnings page (#303). | operator, viewer |
-| GET | `/ui/p/{project}/learnings` | A project's learnings. Query: `status` (default `proposed`), `kind`, `cursor`. | operator, viewer |
-| GET | `/ui/learnings` | Learnings across projects, from `learning_list` with `all_projects` (CONTRACT §5, item 50). Query: `status` (default `proposed`), `kind`, `cursor`. | operator, viewer |
+| GET | `/ui/p/{project}/learnings` | A project's learnings. Query: `status` (default `proposed`; `deferred` lists the proposed learnings set aside, #305), `kind`, `category`, `cursor`. | operator, viewer |
+| GET | `/ui/learnings` | Learnings across projects, from `learning_list` with `all_projects` (CONTRACT §5, item 50). Query: `status` (default `proposed`, or `deferred`), `kind`, `category`, `cursor`. | operator, viewer |
 | GET | `/ui/directives` | Directives across projects. Query: `state` (`active` by default, or `retired`), `cursor`. | operator, viewer |
 | GET | `/ui/directives/new` | Ratify form. Query: `from_learning` (optional learning id). | operator (a viewer gets `403`) |
 | GET | `/ui/projects` | Project list. | operator, viewer |
@@ -973,7 +975,7 @@ POST to one of them with no session is redirected like any form (#159).
 | GET | `/ui/search` | M5b (#260). Search across projects through `search` (CONTRACT §6) with `all_projects`, which needs no project for these roles (CONTRACT §9 item 54). Query: `q`, `kind` (repeatable), `cursor`. A blank `q` shows the form alone. The palette of `app.js` submits here. | operator, viewer |
 | GET | `/ui/static/{file}` | The embedded files: `tokens.css` (generated from `internal/ui/tokens/tokens.json`), `app.css`, the fonts in `fonts/` and the pictures in `img/`; from #260, `app.js`. Each is served with its type. A name that is not an embedded file, a directory, or a file of another kind is `404`. | none |
 | POST | `/ui/signin` | Sign-in. Field: `key`. | none (no session yet) |
-| POST | `/ui/learnings/{id}/decide` | `LearningDecide`. Fields: `status`, `superseded_by`, `note`. Redirects to the learning's project page. | operator |
+| POST | `/ui/learnings/{id}/decide` | `LearningDecide`. Fields: `status`, `superseded_by`, `note`, `until` (for `deferred`). The action carries the page's filter query, so a failed decision shows the same list. Redirects to the learning's project page. | operator |
 | POST | `/ui/directives` | `DirectiveRatify`. The fields of CONTRACT §8, and `from_learning` when given. Redirects to `/ui/directives`. | operator |
 | POST | `/ui/directives/{code}/retire` | `DirectiveRetire`. Field `confirm` must be `yes`. | operator |
 | POST | `/ui/directives/{code}/reaffirm` | `DirectiveReaffirm` (CONTRACT §8). Field: `review_by`, optional. | operator |
@@ -1228,7 +1230,15 @@ form is named.
   `rejected`, `superseded`), `superseded_by` (a learning id, required for
   `superseded`), and `note`. The UI requires a non-blank `note` for all three.
   This is a UI rule. The contract does not require it. The form starts with no
-  `status` chosen, so each decision is a deliberate choice (#303).
+  `status` chosen, so each decision is a deliberate choice (#303). From #305 the
+  form also offers `deferred`, with an `until` day (30 days ahead by default), and
+  a learning shows its category, linked to its list, and its newest suggested
+  decision: the verdict, the agent, the reason and links to what it cites. When
+  there is one, the form starts on that decision with the reason as the note, so
+  the operator confirms or changes it. The keys `a`, `r` and `d` choose accepted,
+  rejected or deferred in the focused card's form, or the first one, and move to
+  the note; nothing is sent until the operator submits. The status filter's
+  `proposed` leaves out learnings deferred past now, and `deferred` lists them.
 - **Learnings across projects** (`/ui/learnings`). The rows of the project page,
   each with its project, from `learning_list` with `all_projects` (CONTRACT §5 and
   item 50). It needs no project and creates no row. The dashboard's proposed

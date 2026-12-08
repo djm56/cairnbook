@@ -64,7 +64,7 @@ The design and the contract are in the repository. This wiki summarises them, an
 - [Upgrade](Upgrade): upgrading a running server or a local install, and rolling back.
 - [Binaries](Binaries): every Makefile target, version strings, supported systems and where the binary goes.
 - [CLI-Reference](CLI-Reference): the 19 verbs of `cairnbook`, plus `help` and `version`, with their flags, environment and exit codes.
-- [MCP-Tools](MCP-Tools): the 15 tools `cairnbook mcp` serves, one section each.
+- [MCP-Tools](MCP-Tools): the 16 tools `cairnbook mcp` serves, one section each.
 - [Install-Plugin](Install-Plugin): installing the Claude Code plugin from a marketplace or a local checkout, checking it, and recording a first task.
 - [Connecting-Agents](Connecting-Agents): Claude Code, opencode (experimental), pi (experimental), and the hooks.
 - [Operations](Operations): keys and roles, backup, restore, logs and common tasks.

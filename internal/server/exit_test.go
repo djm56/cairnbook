@@ -99,7 +99,7 @@ func mustAddKey(t *testing.T, db, name string, scope auth.Scope) string {
 var writeRoutes = []string{
 	"/agent/task_start", "/agent/task_update", "/agent/task_close",
 	"/agent/step_plan", "/agent/step_add", "/agent/step_update",
-	"/agent/event_log", "/agent/learning_add",
+	"/agent/event_log", "/agent/learning_add", "/agent/learning_recommend",
 	"/operator/learning_decide", "/operator/directive_ratify", "/operator/directive_retire",
 	"/operator/directive_reaffirm", "/operator/project_settings_set",
 }
@@ -231,6 +231,10 @@ func (r routedService) LearningAdd(ctx context.Context, req core.LearningAddRequ
 
 func (r routedService) LearningList(ctx context.Context, req core.LearningListRequest) (*core.LearningList, error) {
 	return r.pick(ctx).LearningList(ctx, req)
+}
+
+func (r routedService) LearningRecommend(ctx context.Context, req core.LearningRecommendRequest) (*core.Learning, error) {
+	return r.pick(ctx).LearningRecommend(ctx, req)
 }
 
 func (r routedService) DirectiveList(ctx context.Context, req core.DirectiveListRequest) (*core.DirectiveList, error) {

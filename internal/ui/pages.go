@@ -611,11 +611,30 @@ type learningRow struct {
 	Kind, Title, Body, Target, Rationale, Example string
 	Status, DecidedBy, DecidedAt, DecisionNote    string
 	TaskID, TaskHref                              string
+	// Category and CategoryHref name the learning's category and the page filtered to it;
+	// DeferredUntil is the day a deferral ends, "" when it is not deferred (#305).
+	Category, CategoryHref, DeferredUntil string
+	// Suggestion is the newest suggested decision an agent made, if any (#305).
+	Suggestion *suggestionView
 	// Href is the learning on its project's learnings page, filtered to its status; it is set
 	// on the task page's list (#303).
 	Href       string
 	Ratifiable bool
 	Decide     *decideForm
+}
+
+// suggestionView is an agent's suggested decision on a learning, as the page shows it (#305).
+// Decision is the operator's decision it maps to: accepted, rejected, deferred or superseded.
+type suggestionView struct {
+	Verdict, Decision, Agent, At, Reason string
+	SupersededBy, SupersededHref         string
+	Cites                                []citeLink
+}
+
+// citeLink is one thing a suggestion cites: a directive, a learning or a task. Href is "" when
+// the page has nowhere to link it.
+type citeLink struct {
+	Label, Href string
 }
 
 // decideForm is the decide form of one proposed learning. Its values are the defaults, or the
@@ -625,6 +644,13 @@ type decideForm struct {
 	ID                         int64
 	Project                    string
 	Status, SupersededBy, Note string
+	// Until is the day a deferral ends, and MinUntil the first day it may be (#305).
+	Until, MinUntil string
+	// Suggested is set when the form starts on an agent's suggested decision (#305).
+	Suggested bool
+	// Action is where the form posts. It carries the page's filter, so a failed decision shows
+	// the same list again; a deferred learning is only on the deferred list (#305).
+	Action string
 }
 
 // learningsPage is a list of learnings, one project's or every project's, with its filters.
@@ -634,6 +660,7 @@ type learningsPage struct {
 	Operator      bool
 	StatusOptions []option
 	KindOptions   []option
+	Category      string
 	Learnings     []learningRow
 	Next          string
 	FormAction    string
@@ -700,7 +727,20 @@ func lessonRowsOf(ls []core.Lesson) []lessonRow {
 // learningHref is learning l on its project's learnings page, filtered to its status, so the
 // page lists it: "/ui/p/acme/learnings?status=accepted#l-9".
 func learningHref(l core.Learning) string {
-	return projectLearningsHref(l.Project) + "?status=" + url.QueryEscape(string(l.Status)) + "#l-" + strconv.FormatInt(l.ID, 10)
+	status := string(l.Status)
+	if deferred(l, time.Now()) {
+		status = statusDeferred
+	}
+	return projectLearningsHref(l.Project) + "?status=" + url.QueryEscape(status) + "#l-" + strconv.FormatInt(l.ID, 10)
+}
+
+// statusDeferred is the learnings page's filter for proposed learnings whose deferral has not
+// ended yet. It is a filter, not a stored status: a deferred learning stays proposed (#305).
+const statusDeferred = "deferred"
+
+// deferred reports whether l is proposed and deferred past now.
+func deferred(l core.Learning, now time.Time) bool {
+	return l.Status == core.LearningProposed && l.DeferredUntil != nil && l.DeferredUntil.After(now)
 }
 
 // projectLearnings lists one project's learnings. The project is checked first.
@@ -741,9 +781,18 @@ func (u *ui) learningsList(ctx context.Context, w http.ResponseWriter, r *http.R
 		status = string(core.LearningProposed)
 	}
 	req := core.LearningListRequest{AllProjects: all, Cursor: q.Get("cursor"), Limit: pageSize}
-	if status != "all" {
+	switch status {
+	case "all":
+	case string(core.LearningProposed), statusDeferred:
+		// proposed lists the learnings waiting now; deferred, the ones set aside (#305).
+		d := status == statusDeferred
+		req.Status = []core.LearningStatus{core.LearningProposed}
+		req.Deferred = &d
+	default:
 		req.Status = []core.LearningStatus{core.LearningStatus(status)}
 	}
+	category := strings.TrimSpace(q.Get("category"))
+	req.Category = category
 	kind := q.Get("kind")
 	if kind != "" {
 		req.Kind = []core.LearningKind{core.LearningKind(kind)}
@@ -760,18 +809,21 @@ func (u *ui) learningsList(ctx context.Context, w http.ResponseWriter, r *http.R
 	operator := s.Key.Scope == auth.ScopeOperator
 	out := learningsPage{
 		Project: project, AllProjects: all, Operator: operator,
-		StatusOptions: optionsOf(status, "", "proposed", "accepted", "rejected", "applied",
-			"retired", "superseded", "all"),
+		StatusOptions: optionsOf(status, "", "proposed", statusDeferred, "accepted", "rejected",
+			"applied", "retired", "superseded", "all"),
+		Category:    category,
 		KindOptions: optionsOf(kind, "any kind", "", "finding", "pattern", "agent-note"),
 		Next:        pageHref(r, base, list.Next),
 		FormAction:  base,
 	}
 	for _, l := range list.Learnings {
 		row := learningRowOf(l)
+		row.CategoryHref = categoryHref(base, l.Category)
 		if operator {
 			row.Ratifiable = l.Status == core.LearningAccepted
 			if l.Status == core.LearningProposed {
-				row.Decide = decideFormOf(l.ID, project, f)
+				row.Decide = decideFormOf(l, project, f)
+				row.Decide.Action = decideAction(l.ID, filterQuery(status, kind, category))
 			}
 		}
 		out.Learnings = append(out.Learnings, row)
@@ -783,19 +835,120 @@ func (u *ui) learningsList(ctx context.Context, w http.ResponseWriter, r *http.R
 	u.render(w, code, "learnings", view{Title: "Learnings", Nav: u.navFor(ctx, s), Notice: f.Message, Page: out})
 }
 
-// decideFormOf returns the decide form of learning id. The form shows the typed values when the
-// failed decision was for this learning, and the defaults otherwise. No decision is chosen by
-// default, so each one is a deliberate choice (#303).
-func decideFormOf(id int64, project string, f failed) *decideForm {
-	d := &decideForm{ID: id, Project: project}
-	if f.active() && f.Target == strconv.FormatInt(id, 10) {
-		if v := f.Draft["status"]; v != "" {
-			d.Status = v
-		}
+// decideFormOf returns the decide form of learning l. The form shows the typed values when the
+// failed decision was for this learning. Otherwise it starts on the newest suggested decision,
+// with its reason as the note, so the operator confirms or changes it (#305); with no
+// suggestion no decision is chosen, so each one is a deliberate choice (#303).
+func decideFormOf(l core.Learning, project string, f failed) *decideForm {
+	now := time.Now().UTC()
+	d := &decideForm{
+		ID: l.ID, Project: project,
+		Until:    now.AddDate(0, 0, core.DeferDays).Format("2006-01-02"),
+		MinUntil: now.AddDate(0, 0, 1).Format("2006-01-02"),
+	}
+	if f.active() && f.Target == strconv.FormatInt(l.ID, 10) {
+		d.Status = f.Draft["status"]
 		d.SupersededBy = f.Draft["superseded_by"]
 		d.Note = f.Draft["note"]
+		if v := f.Draft["until"]; v != "" {
+			d.Until = v
+		}
+		return d
+	}
+	if r := l.Recommendation; r != nil {
+		d.Status = decisionOf(r.Verdict)
+		d.Suggested = d.Status != ""
+		if r.SupersededBy != nil {
+			d.SupersededBy = strconv.FormatInt(*r.SupersededBy, 10)
+		}
+		d.Note = r.Reason
 	}
 	return d
+}
+
+// decideAction is the decide form's action for learning id, with the page's filter query.
+func decideAction(id int64, query string) string {
+	a := "/ui/learnings/" + strconv.FormatInt(id, 10) + "/decide"
+	if query != "" {
+		a += "?" + query
+	}
+	return a
+}
+
+// filterQuery is a learnings page's filter as a query, the default status left out.
+func filterQuery(status, kind, category string) string {
+	v := url.Values{}
+	if status != string(core.LearningProposed) {
+		v.Set("status", status)
+	}
+	if kind != "" {
+		v.Set("kind", kind)
+	}
+	if category != "" {
+		v.Set("category", category)
+	}
+	return v.Encode()
+}
+
+// decisionOf is the operator's decision a suggestion maps to, or "" for one it does not know.
+func decisionOf(v core.Suggestion) string {
+	switch v {
+	case core.SuggestAccept:
+		return string(core.LearningAccepted)
+	case core.SuggestReject:
+		return string(core.LearningRejected)
+	case core.SuggestDefer:
+		return statusDeferred
+	case core.SuggestSupersede:
+		return string(core.LearningSuperseded)
+	}
+	return ""
+}
+
+// categoryHref is the learnings page at base filtered to category c, over every status, or ""
+// when there is no category or no page.
+func categoryHref(base, c string) string {
+	if c == "" || base == "" {
+		return ""
+	}
+	return base + "?status=all&category=" + url.QueryEscape(c)
+}
+
+// suggestionOf converts a learning's newest suggestion to its view, or nil when it has none.
+func suggestionOf(l core.Learning) *suggestionView {
+	r := l.Recommendation
+	if r == nil {
+		return nil
+	}
+	base := projectLearningsHref(l.Project)
+	learningLink := func(id int64) string {
+		if base == "" {
+			return ""
+		}
+		return base + "?status=all#l-" + strconv.FormatInt(id, 10)
+	}
+	v := &suggestionView{
+		Verdict: string(r.Verdict), Decision: decisionOf(r.Verdict),
+		Agent: r.Agent, At: stamp(r.At), Reason: r.Reason,
+	}
+	if r.SupersededBy != nil {
+		v.SupersededBy = "#" + strconv.FormatInt(*r.SupersededBy, 10)
+		v.SupersededHref = learningLink(*r.SupersededBy)
+	}
+	for _, c := range r.Cites.Directives {
+		href := ""
+		if core.ValidDirectiveCode(c) {
+			href = "/ui/directives#d-" + c
+		}
+		v.Cites = append(v.Cites, citeLink{Label: c, Href: href})
+	}
+	for _, id := range r.Cites.Learnings {
+		v.Cites = append(v.Cites, citeLink{Label: "#" + strconv.FormatInt(id, 10), Href: learningLink(id)})
+	}
+	for _, t := range r.Cites.Tasks {
+		v.Cites = append(v.Cites, citeLink{Label: t, Href: taskHref(l.Project, t)})
+	}
+	return v
 }
 
 // learningRowOf converts a learning to a row.
@@ -806,7 +959,17 @@ func learningRowOf(l core.Learning) learningRow {
 		Rationale: l.Rationale, Example: l.Example, Status: string(l.Status),
 		DecidedBy: l.DecidedBy, DecidedAt: stampPtr(l.DecidedAt), DecisionNote: l.DecisionNote,
 		TaskID: l.TaskID, TaskHref: taskHref(l.Project, l.TaskID),
+		Category: l.Category, Suggestion: suggestionOf(l),
+		DeferredUntil: deferredUntil(l),
 	}
+}
+
+// deferredUntil is the day l's deferral ends, or "" when it is not deferred now.
+func deferredUntil(l core.Learning) string {
+	if !deferred(l, time.Now()) {
+		return ""
+	}
+	return l.DeferredUntil.UTC().Format("2006-01-02")
 }
 
 // ---- directives ----

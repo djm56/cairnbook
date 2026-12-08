@@ -40,6 +40,7 @@ const (
 	RouteEventLog           = "/agent/event_log"
 	RouteLearningAdd        = "/agent/learning_add"
 	RouteLearningList       = "/agent/learning_list"
+	RouteLearningRecommend  = "/agent/learning_recommend"
 	RouteDirectiveList      = "/agent/directive_list"
 	RouteRecall             = "/agent/recall"
 	RouteSearch             = "/agent/search"
@@ -156,6 +157,7 @@ var routeAccess = map[string]access{
 	RouteEventLog:           accessWrite,
 	RouteLearningAdd:        accessWrite,
 	RouteLearningList:       accessRead,
+	RouteLearningRecommend:  accessWrite,
 	RouteDirectiveList:      accessRead,
 	RouteRecall:             accessRead,
 	RouteSearch:             accessRead,
@@ -311,6 +313,7 @@ func Handler(svc core.Service, caller CallerFunc, onFailure FailureHook) http.Ha
 	handle(RouteEventLog, call(caller, onFailure, specOf(RouteEventLog), svc.EventLog))
 	handle(RouteLearningAdd, call(caller, onFailure, specOf(RouteLearningAdd), svc.LearningAdd))
 	handle(RouteLearningList, call(caller, onFailure, specOf(RouteLearningList), svc.LearningList))
+	handle(RouteLearningRecommend, call(caller, onFailure, specOf(RouteLearningRecommend), svc.LearningRecommend))
 	handle(RouteDirectiveList, call(caller, onFailure, specOf(RouteDirectiveList), svc.DirectiveList))
 	handle(RouteRecall, call(caller, onFailure, specOf(RouteRecall), svc.Recall))
 	handle(RouteSearch, call(caller, onFailure, specOf(RouteSearch), svc.Search))

@@ -5,12 +5,14 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 )
 
 // learningColumns is the column list of every learning read, in scanLearning's
 // order.
 const learningColumns = `id, project, task_id, agent, kind, title, body, target,
-	rationale, example, status, superseded_by, decided_by, decided_at, decision_note, created_at`
+	rationale, example, status, superseded_by, decided_by, decided_at, decision_note, created_at,
+	category, deferred_until`
 
 // LearningFilter narrows ListLearnings. Project scopes the list to one project
 // unless AllProjects is set (CONTRACT §5). Statuses and Kinds are lists, and
@@ -24,20 +26,26 @@ type LearningFilter struct {
 	Kinds       []string
 	Target      string
 	TaskID      string
-	Before      *int64
-	Limit       int
+	// Category, when set, matches exactly (#305).
+	Category string
+	// Deferred, when set, keeps only the learnings deferred past Now (true), or only those
+	// that are not (false). Now is required with it (#305).
+	Deferred *bool
+	Now      time.Time
+	Before   *int64
+	Limit    int
 }
 
 // scanLearning reads one row in learningColumns order.
 func scanLearning(r rowScanner) (LearningRow, error) {
 	var l LearningRow
-	var taskID, target, rationale, example, decidedBy, decisionNote sql.NullString
+	var taskID, target, rationale, example, decidedBy, decisionNote, category sql.NullString
 	var supersededBy sql.NullInt64
-	var decidedAt sql.NullString
+	var decidedAt, deferredUntil sql.NullString
 	var created string
 	err := r.Scan(&l.ID, &l.Project, &taskID, &l.Agent, &l.Kind, &l.Title, &l.Body,
 		&target, &rationale, &example, &l.Status, &supersededBy, &decidedBy,
-		&decidedAt, &decisionNote, &created)
+		&decidedAt, &decisionNote, &created, &category, &deferredUntil)
 	if err != nil {
 		return l, err
 	}
@@ -57,6 +65,10 @@ func scanLearning(r rowScanner) (LearningRow, error) {
 	if l.CreatedAt, err = parseTime(created); err != nil {
 		return l, fmt.Errorf("learning %d created_at: %w", l.ID, err)
 	}
+	l.Category = nullString(category)
+	if l.DeferredUntil, err = nullTime(deferredUntil); err != nil {
+		return l, fmt.Errorf("learning %d deferred_until: %w", l.ID, err)
+	}
 	return l, nil
 }
 
@@ -67,12 +79,14 @@ func scanLearning(r rowScanner) (LearningRow, error) {
 func InsertLearning(ctx context.Context, q Querier, l LearningRow) (int64, error) {
 	res, err := q.ExecContext(ctx, `INSERT INTO learnings
 		(project, task_id, agent, kind, title, body, target, rationale, example,
-		 status, superseded_by, decided_by, decided_at, decision_note, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 status, superseded_by, decided_by, decided_at, decision_note, created_at,
+		 category, deferred_until)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		l.Project, textOrNil(l.TaskID), l.Agent, l.Kind, l.Title, l.Body,
 		textOrNil(l.Target), textOrNil(l.Rationale), textOrNil(l.Example), l.Status,
 		l.SupersededBy, textOrNil(l.DecidedBy), timeOrNil(l.DecidedAt),
-		textOrNil(l.DecisionNote), formatTime(l.CreatedAt))
+		textOrNil(l.DecisionNote), formatTime(l.CreatedAt),
+		textOrNil(l.Category), timeOrNil(l.DeferredUntil))
 	if err != nil {
 		return 0, fmt.Errorf("store: insert learning: %w", err)
 	}
@@ -119,7 +133,7 @@ func GetLearningAnyProject(ctx context.Context, q Querier, id int64) (LearningRo
 }
 
 // UpdateLearning writes the mutable columns of the learning whose id matches l:
-// status, superseded_by, decided_by, decided_at and decision_note. Core reads the
+// status, superseded_by, decided_by, decided_at, decision_note and deferred_until. Core reads the
 // row first, inside the same transaction, and passes the whole row back. The
 // match is on id alone, because an operator decision is made across projects.
 // It returns ErrNotFound (wrapped) when no row matches. Status changes are
@@ -128,9 +142,9 @@ func GetLearningAnyProject(ctx context.Context, q Querier, id int64) (LearningRo
 // Write function: call it through WithTx.
 func UpdateLearning(ctx context.Context, q Querier, l LearningRow) error {
 	res, err := q.ExecContext(ctx, `UPDATE learnings SET status = ?, superseded_by = ?,
-		decided_by = ?, decided_at = ?, decision_note = ? WHERE id = ?`,
+		decided_by = ?, decided_at = ?, decision_note = ?, deferred_until = ? WHERE id = ?`,
 		l.Status, l.SupersededBy, textOrNil(l.DecidedBy), timeOrNil(l.DecidedAt),
-		textOrNil(l.DecisionNote), l.ID)
+		textOrNil(l.DecisionNote), timeOrNil(l.DeferredUntil), l.ID)
 	if err != nil {
 		return fmt.Errorf("store: update learning %d: %w", l.ID, err)
 	}
@@ -171,6 +185,18 @@ func ListLearnings(ctx context.Context, q Querier, f LearningFilter) ([]Learning
 		query += ` AND task_id = ?`
 		args = append(args, f.TaskID)
 	}
+	if f.Category != "" {
+		query += ` AND category = ?`
+		args = append(args, f.Category)
+	}
+	if f.Deferred != nil {
+		if *f.Deferred {
+			query += ` AND deferred_until > ?`
+		} else {
+			query += ` AND (deferred_until IS NULL OR deferred_until <= ?)`
+		}
+		args = append(args, formatTime(f.Now))
+	}
 	if f.Before != nil {
 		query += ` AND id < ?`
 		args = append(args, *f.Before)
@@ -199,4 +225,80 @@ func ListLearnings(ctx context.Context, q Querier, f LearningFilter) ([]Learning
 		out = out[:f.Limit]
 	}
 	return out, more, nil
+}
+
+// InsertRecommendation writes an agent's recommendation on a learning and returns its id
+// (#305). The newest row is the learning's recommendation; older rows are kept.
+//
+// Write function: call it through WithTx.
+func InsertRecommendation(ctx context.Context, q Querier, r RecommendationRow) (int64, error) {
+	res, err := q.ExecContext(ctx, `INSERT INTO learning_recommendations
+		(learning_id, agent, verdict, superseded_by, reason, cites, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		r.LearningID, r.Agent, r.Verdict, r.SupersededBy, r.Reason, r.Cites, formatTime(r.CreatedAt))
+	if err != nil {
+		return 0, fmt.Errorf("store: insert recommendation: %w", err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, fmt.Errorf("store: insert recommendation: last id: %w", err)
+	}
+	return id, nil
+}
+
+// LatestRecommendations returns the newest recommendation of each learning in ids that has
+// one, by learning id (#305). An empty ids gives an empty map.
+//
+// Read function: call it on s, or inside a transaction.
+func LatestRecommendations(ctx context.Context, q Querier, ids []int64) (map[int64]RecommendationRow, error) {
+	out := map[int64]RecommendationRow{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	rows, err := q.QueryContext(ctx, `SELECT r.id, r.learning_id, r.agent, r.verdict, r.superseded_by,
+		r.reason, r.cites, r.created_at FROM learning_recommendations r
+		WHERE r.learning_id IN (`+placeholders(len(ids))+`)
+		AND r.id = (SELECT MAX(id) FROM learning_recommendations WHERE learning_id = r.learning_id)`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("store: latest recommendations: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var r RecommendationRow
+		var supersededBy sql.NullInt64
+		var created string
+		if err := rows.Scan(&r.ID, &r.LearningID, &r.Agent, &r.Verdict, &supersededBy, &r.Reason, &r.Cites, &created); err != nil {
+			return nil, fmt.Errorf("store: latest recommendations: %w", err)
+		}
+		if supersededBy.Valid {
+			v := supersededBy.Int64
+			r.SupersededBy = &v
+		}
+		if r.CreatedAt, err = parseTime(created); err != nil {
+			return nil, fmt.Errorf("store: recommendation %d created_at: %w", r.ID, err)
+		}
+		out[r.LearningID] = r
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: latest recommendations: %w", err)
+	}
+	return out, nil
+}
+
+// CountWaitingLearnings counts the proposed learnings in every project that are not
+// deferred past now: the dashboard's waiting count (#305, CONTRACT §8.1).
+//
+// Read function: call it on s, or inside a transaction.
+func CountWaitingLearnings(ctx context.Context, q Querier, now time.Time) (int, error) {
+	var n int
+	err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM learnings WHERE status = 'proposed'
+		AND (deferred_until IS NULL OR deferred_until <= ?)`, formatTime(now)).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("store: count waiting learnings: %w", err)
+	}
+	return n, nil
 }

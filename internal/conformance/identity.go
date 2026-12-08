@@ -56,6 +56,9 @@ var agentCalls = []call{
 	{"LearningList", false, func(ctx context.Context, s core.Service) error {
 		return ignore(s.LearningList(ctx, core.LearningListRequest{}))
 	}},
+	{"LearningRecommend", true, func(ctx context.Context, s core.Service) error {
+		return ignore(s.LearningRecommend(ctx, core.LearningRecommendRequest{ID: 1, Verdict: core.SuggestAccept, Reason: "r"}))
+	}},
 	{"DirectiveList", false, func(ctx context.Context, s core.Service) error {
 		return ignore(s.DirectiveList(ctx, core.DirectiveListRequest{}))
 	}},

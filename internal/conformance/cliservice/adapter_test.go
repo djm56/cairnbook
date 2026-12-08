@@ -13,7 +13,7 @@
 // The agent calls the CLI runs are:
 //
 //	TaskCurrent, TaskStart, TaskGet, TaskList, TaskUpdate, TaskClose, StepPlan, StepAdd, StepUpdate,
-//	EventLog, LearningAdd, LearningList, DirectiveList, Recall, Search
+//	EventLog, LearningAdd, LearningList, LearningRecommend, DirectiveList, Recall, Search
 //
 // Three things about the CLI shape the mapping, and each is a gap the suite can show:
 //
@@ -533,6 +533,31 @@ func (s *Service) LearningAdd(ctx context.Context, req core.LearningAddRequest) 
 	if req.Example != "" {
 		a.text("example", req.Example)
 	}
+	if req.Category != "" {
+		a.flag("category", req.Category)
+	}
+	return call[core.Learning](s, ctx, a, nil)
+}
+
+// LearningRecommend runs `cairnbook learning recommend` (#305).
+func (s *Service) LearningRecommend(ctx context.Context, req core.LearningRecommendRequest) (*core.Learning, error) {
+	a := newArgv("learning", "recommend")
+	a.agent(ctx)
+	a.flag("id", strconv.FormatInt(req.ID, 10))
+	a.flag("verdict", string(req.Verdict))
+	a.text("reason", req.Reason)
+	if req.SupersededBy != nil {
+		a.flag("superseded-by", strconv.FormatInt(*req.SupersededBy, 10))
+	}
+	for _, d := range req.Cites.Directives {
+		a.flag("cite-directive", d)
+	}
+	for _, id := range req.Cites.Learnings {
+		a.flag("cite-learning", strconv.FormatInt(id, 10))
+	}
+	for _, t := range req.Cites.Tasks {
+		a.flag("cite-task", t)
+	}
 	return call[core.Learning](s, ctx, a, nil)
 }
 
@@ -551,6 +576,15 @@ func (s *Service) LearningList(ctx context.Context, req core.LearningListRequest
 	}
 	if req.Target != "" {
 		a.flag("target", req.Target)
+	}
+	if req.TaskID != "" {
+		a.flag("task-id", req.TaskID)
+	}
+	if req.Category != "" {
+		a.flag("category", req.Category)
+	}
+	if req.Deferred != nil {
+		a.flag("deferred", strconv.FormatBool(*req.Deferred))
 	}
 	if req.Limit != 0 {
 		a.flag("limit", strconv.Itoa(req.Limit))

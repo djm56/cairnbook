@@ -194,6 +194,11 @@ func (c *Client) LearningList(ctx context.Context, req core.LearningListRequest)
 	return post[core.LearningList](ctx, c, api.RouteLearningList, req)
 }
 
+// LearningRecommend sends the learning_recommend call (#305).
+func (c *Client) LearningRecommend(ctx context.Context, req core.LearningRecommendRequest) (*core.Learning, error) {
+	return post[core.Learning](ctx, c, api.RouteLearningRecommend, req)
+}
+
 // DirectiveList sends the directive_list call.
 func (c *Client) DirectiveList(ctx context.Context, req core.DirectiveListRequest) (*core.DirectiveList, error) {
 	return post[core.DirectiveList](ctx, c, api.RouteDirectiveList, req)

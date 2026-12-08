@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 
 	"github.com/djm56/cairnbook/internal/core"
@@ -22,7 +23,7 @@ import (
 // failed (ExitCodeFor), 2 for a usage error.
 func Learning(open Opener, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "cairnbook learning: name what to do: cairnbook learning add|list")
+		fmt.Fprintln(stderr, "cairnbook learning: name what to do: cairnbook learning add|list|recommend")
 		return 2
 	}
 	verb, rest := args[0], args[1:]
@@ -31,8 +32,10 @@ func Learning(open Opener, args []string, stdin io.Reader, stdout, stderr io.Wri
 		return learningAdd(open, rest, stdin, stdout, stderr)
 	case "list":
 		return learningList(open, rest, stdout, stderr)
+	case "recommend":
+		return learningRecommend(open, rest, stdin, stdout, stderr)
 	}
-	fmt.Fprintf(stderr, "cairnbook learning: unknown verb %q: use cairnbook learning add|list\n", verb)
+	fmt.Fprintf(stderr, "cairnbook learning: unknown verb %q: use cairnbook learning add|list|recommend\n", verb)
 	return 2
 }
 
@@ -56,6 +59,7 @@ func learningAdd(open Opener, args []string, stdin io.Reader, stdout, stderr io.
 	target := fl.String("target", "", "what it would change: a file, a rule or an agent; - reads standard input")
 	rationale := fl.String("rationale", "", "why it is proposed; - reads standard input")
 	example := fl.String("example", "", "an example; - reads standard input")
+	category := fl.String("category", "", "an optional label: lower case words joined by hyphens, such as brief-writing")
 	pos, code, done := parse(fl, args, stdout, stderr)
 	if done {
 		return code
@@ -81,7 +85,7 @@ func learningAdd(open Opener, args []string, stdin io.Reader, stdout, stderr io.
 		return 2
 	}
 	in := &inputs{stdin: stdin}
-	req := core.LearningAddRequest{TaskID: *taskID, Kind: core.LearningKind(*kind)}
+	req := core.LearningAddRequest{TaskID: *taskID, Kind: core.LearningKind(*kind), Category: *category}
 	var err error
 	if req.Title, err = in.text("title", *title); err != nil {
 		return usageErr(stderr, verb, err)
@@ -130,6 +134,8 @@ func learningList(open Opener, args []string, stdout, stderr io.Writer) int {
 	fl.Var(&kinds, "kind", "a kind to list: finding, pattern or agent-note; repeat for more; leave it out to list all")
 	target := fl.String("target", "", "only the learnings with this target")
 	task := fl.String("task-id", "", "only the learnings proposed with this task id")
+	category := fl.String("category", "", "only the learnings with this category")
+	deferred := fl.String("deferred", "", "true lists only the learnings the operator deferred; false leaves them out")
 	limit := fl.Int("limit", 0, "the page size: 20 by default, 100 at most; leave it out for the default")
 	cursor := fl.String("cursor", "", "the next value from the last page")
 	pos, code, done := parse(fl, args, stdout, stderr)
@@ -149,13 +155,22 @@ func learningList(open Opener, args []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 	}
+	req := core.LearningListRequest{
+		Status: statuses.vals, Kind: kinds.vals, Target: *target, TaskID: *task, Category: *category, Limit: *limit, Cursor: *cursor,
+	}
+	if given(fl, "deferred") {
+		v, err := strconv.ParseBool(*deferred)
+		if err != nil {
+			fmt.Fprintf(stderr, "%s: --deferred is true or false, not %q\n", verb, *deferred)
+			return 2
+		}
+		req.Deferred = &v
+	}
 	s, err := open()
 	if err != nil {
 		return fail(stdout, stderr, verb, *asJSON, err)
 	}
-	list, err := s.Svc.LearningList(s.Ctx, core.LearningListRequest{
-		Status: statuses.vals, Kind: kinds.vals, Target: *target, TaskID: *task, Limit: *limit, Cursor: *cursor,
-	})
+	list, err := s.Svc.LearningList(s.Ctx, req)
 	if err != nil {
 		return fail(stdout, stderr, verb, *asJSON, err)
 	}
@@ -214,7 +229,92 @@ func writeLearning(w io.Writer, l *core.Learning) {
 	field(w, "body", l.Body)
 	field(w, "rationale", l.Rationale)
 	field(w, "example", l.Example)
+	field(w, "category", l.Category)
+	if l.DeferredUntil != nil {
+		fmt.Fprintf(w, "%-11s %s\n", "deferred", l.DeferredUntil.UTC().Format("2006-01-02"))
+	}
+	if r := l.Recommendation; r != nil {
+		line := string(r.Verdict)
+		if r.SupersededBy != nil {
+			line += fmt.Sprintf(" by %d", *r.SupersededBy)
+		}
+		field(w, "suggested", line+", by "+r.Agent)
+		field(w, "reason", r.Reason)
+	}
 	fmt.Fprintf(w, "%-11s %s\n", "created", stamp(l.CreatedAt))
+}
+
+// learningRecommend is `cairnbook learning recommend --id n --verdict v --reason r [--superseded-by n]
+// [--cite-directive code]... [--cite-learning id]... [--cite-task id]... --agent a [--json]`: a
+// suggested decision on a proposed learning of the project (#305, learning_recommend). The status does
+// not change. --reason takes - to read standard input.
+func learningRecommend(open Opener, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	const verb = "cairnbook learning recommend"
+	const example = "cairnbook learning recommend --id 7 --verdict accept --reason r"
+	fl, asJSON := newFlags(verb)
+	agent := fl.String("agent", "", agentHelp)
+	id := fl.Int64("id", 0, "the id of a proposed learning in this project")
+	verdict := fl.String("verdict", "", "accept, reject, defer or supersede")
+	reason := fl.String("reason", "", "why, naming what it rests on; - reads standard input")
+	supersededBy := fl.Int64("superseded-by", 0, "for supersede: the learning that replaces this one")
+	dirs := listFlag[string]{name: "cite-directive"}
+	fl.Var(&dirs, "cite-directive", "a directive the reason rests on, such as D-0001; repeat for more")
+	tasks := listFlag[string]{name: "cite-task"}
+	fl.Var(&tasks, "cite-task", "a task the reason rests on, by its id; repeat for more")
+	learnings := listFlag[string]{name: "cite-learning"}
+	fl.Var(&learnings, "cite-learning", "a learning the reason rests on, by its id; repeat for more")
+	pos, code, done := parse(fl, args, stdout, stderr)
+	if done {
+		return code
+	}
+	if len(pos) > 0 {
+		fmt.Fprintf(stderr, "%s: takes no positional argument, got %q: give the learning with --id\n", verb, pos)
+		return 2
+	}
+	if *id < 1 {
+		fmt.Fprintf(stderr, "%s: --id is required, a learning id: %s\n", verb, example)
+		return 2
+	}
+	if !given(fl, "verdict") || !given(fl, "reason") {
+		fmt.Fprintf(stderr, "%s: --verdict and --reason are required: %s\n", verb, example)
+		return 2
+	}
+	name, ok := agentName(fl, *agent, true, verb, stderr)
+	if !ok {
+		return 2
+	}
+	req := core.LearningRecommendRequest{ID: *id, Verdict: core.Suggestion(*verdict)}
+	if given(fl, "superseded-by") {
+		v := *supersededBy
+		req.SupersededBy = &v
+	}
+	var err error
+	if req.Reason, err = (&inputs{stdin: stdin}).text("reason", *reason); err != nil {
+		return usageErr(stderr, verb, err)
+	}
+	req.Cites.Directives = dirs.vals
+	req.Cites.Tasks = tasks.vals
+	for _, v := range learnings.vals {
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || n < 1 {
+			fmt.Fprintf(stderr, "%s: --cite-learning takes a learning id, a whole number, not %q\n", verb, v)
+			return 2
+		}
+		req.Cites.Learnings = append(req.Cites.Learnings, n)
+	}
+	s, err := open()
+	if err != nil {
+		return fail(stdout, stderr, verb, *asJSON, err)
+	}
+	l, err := s.Svc.LearningRecommend(withAgent(s.Ctx, name), req)
+	if err != nil {
+		return fail(stdout, stderr, verb, *asJSON, err)
+	}
+	if *asJSON {
+		return writeJSON(stdout, stderr, verb, l)
+	}
+	writeLearning(stdout, l)
+	return 0
 }
 
 // writeLearningList prints one line per learning, newest first: its id, status, kind, title, and

@@ -1,12 +1,13 @@
 # Cairnbook — Contract
 
-**Status as of 2026-12-06.** Items 1–11 of §9 are operator-approved (2026-10-28,
+**Status as of 2026-12-08.** Items 1–11 of §9 are operator-approved (2026-10-28,
 phase 1 exit). Item 12 is deferred by the operator. Item 39 is adopted as D32
 (operator decision, 2026-11-07). Item 54 is operator-approved (2026-12-05), and
 items 13–30 and 33–53 are operator-approved (2026-12-06), item 36 in the changed
-form the operator asked for. Items 31 and 32 are withdrawn. No §9 item is pending.
-`core.Local` passes every case in `internal/conformance` (107 as of
-2026-12-07), and none is deferred. The Go form is `internal/core` (`Service`,
+form the operator asked for. Items 31 and 32 are withdrawn. Items 55–58 (#305)
+are pending operator review.
+`core.Local` passes every case in `internal/conformance` (112 as of
+2026-12-08), and none is deferred. The Go form is `internal/core` (`Service`,
 request and result types, errors). The conformance suite checks the behaviour
 described here.
 
@@ -336,7 +337,7 @@ There is no call that edits or deletes an event.
 ### `learning_add` — write
 
 **In:** `kind` (`finding|pattern|agent-note`), `title`, `body` (required);
-`task_id`, `target`, `rationale`, `example`.
+`task_id`, `target`, `rationale`, `example`, `category` (§9 item 57).
 **Out:** the learning, always with status `proposed`. No agent call changes
 it.
 **Errors:** `invalid`; `not_found` for an unknown `task_id`.
@@ -346,8 +347,26 @@ it.
 **In:** `status`, `kind` (lists; empty means all); `all_projects` (by
 default only the caller's project; for the operator and viewer roles with
 `all_projects`, no project is needed, see item 50); `target`; `task_id` (only
-the learnings proposed with that task, #303); `limit` (default 20); `cursor`.
-**Out:** `learnings`, newest first, and `next`.
+the learnings proposed with that task, #303); `category` (§9 item 57);
+`deferred` (true: only proposed learnings deferred past now; false: none of
+those; absent: no filter; §9 item 56); `limit` (default 20); `cursor`.
+**Out:** `learnings`, newest first, and `next`. Each learning carries its
+`category` and `deferred_until` when set, and its newest `recommendation`
+(below) when an agent has made one.
+
+### `learning_recommend` — write
+
+**In:** `id`, `verdict` (`accept|reject|defer|supersede`), `reason` (required,
+at most 2000 characters); `superseded_by` (required for `supersede`, and only
+for it); `cites`, an object of `directives` (codes), `learnings` (ids) and
+`tasks` (ids), at most 20 in all.
+**Out:** the learning, with this suggestion as its `recommendation`:
+`verdict`, `superseded_by`, `reason`, `cites`, `agent` and `at`.
+**Errors:** `invalid` for a bad verdict, a missing reason, a `superseded_by`
+with any other verdict or one naming this learning, or bad cites; `not_found`
+for a learning outside the caller's project, or an unknown `superseded_by`;
+`refused` for a learning that is not `proposed`.
+The status does not change: only `LearningDecide` changes it (§9 item 55).
 
 ### `directive_list` — read
 
@@ -418,7 +437,7 @@ refuse a nameless call all the same.
 
 | Call | In | Does |
 |---|---|---|
-| `LearningDecide` | `id`, `status` (any but `proposed`), `superseded_by` (required for `superseded`), `note` | Sets the status, `decided_by`, `decided_at` and `decision_note`. A `superseded_by` that leads back to this learning, directly or through a chain of superseded learnings, is `refused`, since it would close a cycle. |
+| `LearningDecide` | `id`, `status` (any but `proposed`, or `deferred`), `superseded_by` (required for `superseded`), `note`, `until` (for `deferred` only) | Sets the status, `decided_by`, `decided_at` and `decision_note`. A `superseded_by` that leads back to this learning, directly or through a chain of superseded learnings, is `refused`, since it would close a cycle. `deferred` is not a stored status: the learning stays `proposed` and `deferred_until` is set to `until`, a `YYYY-MM-DD` day in UTC after today (else `invalid`), or 30 days from today without it. Only a `proposed` learning may be deferred, else `refused`. Any other decision clears `deferred_until` (§9 item 56). |
 | `DirectiveRatify` | `scope`, `project` (scope project), `agent` (scope agent), `title`, `rule` (required), `applies_when`, `rationale`, `reviewer_check`, `example`, `from_learning`, `review_by` | Creates an active directive with the next code. `review_by` is an optional calendar day, `YYYY-MM-DD` in UTC. The directive is expired from 00:00 UTC of that day, so it is due at the start of the named day, not after it; it must be after today, else `invalid`. Without it, `review_by` is 90 days after ratification (§9 item 47). With `from_learning`, that learning must be `accepted` (otherwise `refused`), and it becomes `applied`. |
 | `DirectiveRetire` | `code` | Sets `retired`, and `retired_at`. A `code` of the wrong form (not `D-` and four or more digits) is `invalid`, as for `DirectiveReaffirm`; a well-formed code with no row is `not_found`. A directive retires once: a second call for the same code is `refused`, and the first time stands. Retired directives are no longer listed. |
 | `DirectiveReaffirm` | `code`, `review_by` (optional) | Sets the `review_by` of an active directive, in place. Its rule and code do not change. A retired directive is `refused`. The rules are below. |
@@ -548,7 +567,7 @@ whole days, rounded down.
   descending breaking a tie. Parallel tasks can make the count higher than one per
   project.
 - `waiting.proposed_learnings` is the number of learnings with status `proposed`,
-  in every project. `waiting.blocked_tasks` is the number of tasks with status
+  in every project, leaving out those deferred past now (§9 item 56). `waiting.blocked_tasks` is the number of tasks with status
   `blocked`, in every project. `waiting.expired_directives` is the number of
   active directives that are expired (item 46).
 - `quality_30d` covers the tasks with status `done` or `failed` whose `closed_at`
@@ -828,3 +847,28 @@ only a core test checks it. An item with no check of its own is marked
     web UI's search page (DESIGN §5.5, `/ui/search`) can read through it. An
     agent's `search` is unchanged, and a search without `all_projects` still
     needs a project. *Operator-approved (2026-12-05).*
+55. **Suggested decisions on learnings (2026-12-08, #305).** An agent may
+    suggest a decision on a proposed learning of its own project with
+    `learning_recommend` (§5): accept, reject, defer, or supersede by another
+    learning, with a reason and the directives, learnings and tasks it rests on.
+    Each suggestion is a new row in `learning_recommendations`, so the history
+    is kept; `learning_list` shows the newest. A suggestion never changes the
+    status: the operator still decides with `LearningDecide`, and the web UI's
+    decide form starts on the newest suggestion with its reason as the note.
+    *Pending operator review.*
+56. **Deferring a learning (2026-12-08, #305).** `LearningDecide` with status
+    `deferred` keeps the learning `proposed` and sets `deferred_until`, by
+    default 30 days from today. It is a decision, not a stored status, so the
+    learnings table and its CHECK constraint are unchanged. A deferred learning
+    is left out of `waiting.proposed_learnings` and of the UI's proposed list
+    until its day, and `learning_list` with `deferred` true lists those set
+    aside. On its day it is proposed again with nothing more to do. Any other
+    decision clears `deferred_until`. *Pending operator review.*
+57. **A learning's category (2026-12-08, #305).** `learning_add` takes an
+    optional `category`: lowercase letters and digits in words joined by
+    hyphens, at most 40 characters, such as `ui-tables`. `learning_list`
+    filters by it, and the UI links each category to its list. It groups
+    related learnings; it is not a closed list. *Pending operator review.*
+58. **No confidence score (2026-12-08, #305).** A learning carries no
+    confidence figure. What a suggestion rests on is its `cites`, which the
+    operator can open, not a number the agent chose. *Pending operator review.*

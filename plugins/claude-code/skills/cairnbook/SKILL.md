@@ -49,6 +49,8 @@ The operator decides on every learning, so each one must be worth deciding on:
 4. **Check before you propose.** Call `directive_list`, and `learning_list` with `status` ["proposed", "accepted"], or `search` for the subject. If a directive already says it, propose nothing. If a learning already says it, propose nothing new: name that learning's id in a lesson or in your summary instead.
 5. **Raise lessons that repeat.** At close, compare your lessons with the lessons and mistakes `recall` returned at the start. When one of yours says the same as one from an earlier task, propose it as a "pattern" or an "agent-note", and name every task it came from in `rationale`, for example "seen in task-20261207-03 and task-20261207-06".
 
+**Suggesting a decision.** When the operator asks you to review learnings (the `/cairnbook:review-learnings` command), call `learning_recommend` on each proposed learning with a `verdict` (accept, reject, defer or supersede), a short `reason`, and the `cites` it rests on. It changes no status: the operator decides. A `category`, a short lowercase name such as "ui-tables", groups related learnings; pass one to `learning_add` when the subject has an obvious one.
+
 ## Inserting a step
 
 Call `step_add` with `task_id`, `title` and `after`. `after` is `{"number": n}` for the step to insert after. `{"number": 0}` puts the new step first. Leave `after` out to add the step at the end. `assignee` names the agent the step is for.

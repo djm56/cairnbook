@@ -112,6 +112,21 @@
       if (closeHelp()) e.preventDefault();
       return;
     }
+    // a, r, d choose accepted, rejected or deferred in the decide form of the focused card, or
+    // the first one, and move to its note (#305). Nothing is sent: the operator still submits.
+    var pick = { a: "accepted", r: "rejected", d: "deferred" }[e.key];
+    if (pick && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(document.activeElement)) {
+      var card = document.activeElement && document.activeElement.closest && document.activeElement.closest("article");
+      var form = (card && card.querySelector("form.decide")) || document.querySelector("form.decide");
+      var sel = form && form.querySelector('select[name="status"]');
+      if (sel) {
+        e.preventDefault();
+        sel.value = pick;
+        var note = form.querySelector('textarea[name="note"]');
+        if (note) note.focus();
+      }
+      return;
+    }
     if (e.key === "?" && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(document.activeElement)) {
       e.preventDefault();
       if (help && help.classList.contains("drawer")) closeHelp();

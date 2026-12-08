@@ -2,7 +2,7 @@
 
 _Status as of 2026-11-06: M5 (Plugin) is current. M4's exit check passed by operator ruling; sections 4 and 5 of the [hand-check guide](https://github.com/djm56/cairnbook/blob/main/docs/M4-HAND-CHECK.md) are not run. Checked against the code at 8b651da: the tool names and the parameter lists come from `internal/mcp/tools.go`, and the results from `internal/core`._
 
-The fifteen tools that `cairnbook mcp` serves to an agent. Eight write and seven read. The table below lists them, one line each. Each tool has its own section after the table, with its parameters, its result, its limits and an example call. [Connecting-Agents](Connecting-Agents) shows how to register `cairnbook mcp` with a client.
+The sixteen tools that `cairnbook mcp` serves to an agent. Nine write and seven read. The table below lists them, one line each. Each tool has its own section after the table, with its parameters, its result, its limits and an example call. [Connecting-Agents](Connecting-Agents) shows how to register `cairnbook mcp` with a client.
 
 <!-- The table between the markers is read by internal/mcp/docs_drift_test.go. Keep the markers, and keep the first column as one tool name in backticks. -->
 <!-- cairnbook-mcp-tools:begin -->
@@ -19,7 +19,8 @@ The fifteen tools that `cairnbook mcp` serves to an agent. Eight write and seven
 | `step_update` | Start, finish, fail or skip a step. finish, fail and skip need a summary. assignee reassigns the step. |
 | `event_log` | Append a journal event: note, blocked, unblocked, handoff, decision, review or custom. A review needs data with verdict, critical and warnings. |
 | `learning_add` | Propose a finding, pattern or agent note. It is stored as proposed; the operator decides what happens to it. |
-| `learning_list` | Learnings in this project by status, kind, target or task, newest first. Set all_projects to see every project. Paged. |
+| `learning_list` | Learnings in this project by status, kind, target, task, category or deferral, newest first, each with its newest suggested decision. Set all_projects to see every project. Paged. |
+| `learning_recommend` | Suggest a decision on a proposed learning: accept, reject, defer or supersede, with a reason and what it cites. The status does not change; the operator decides. |
 | `directive_list` | Directives for this project, ranked agent, project, global; at most 12. expired: past review_by, left out. omitted: beyond the 12. agent: one role, or empty for every role. |
 | `recall` | For a goal: directives, lessons, mistakes and similar tasks, from all projects. Directives: this project and your agent (agent arg), ranked, at most 12; expired, omitted count the rest. |
 | `search` | Full-text search over tasks, events, learnings, directives, lessons and mistakes. Plain words only. Paged. |
@@ -40,8 +41,8 @@ The key decides the role. The client cannot choose it.
 
 | Key scope | Tools it can call | What it cannot do |
 |---|---|---|
-| `agent` | All 15 | Operator decisions, and the dashboard and browse reads, which are web UI routes and not MCP tools |
-| `operator` | All 15 | The same as `agent`, plus the operator decisions, which are web UI routes and not MCP tools |
+| `agent` | All 16 | Operator decisions, and the dashboard and browse reads, which are web UI routes and not MCP tools |
+| `operator` | All 16 | The same as `agent`, plus the operator decisions, which are web UI routes and not MCP tools |
 | `viewer` | The 7 reads: `task_current`, `task_get`, `task_list`, `learning_list`, `directive_list`, `recall`, `search` | Every write tool, which is refused with `read_only` |
 
 The five operator decisions, `learning_decide`, `directive_ratify`, `directive_retire`, `directive_reaffirm` and `project_settings_set`, are not MCP tools. Learnings are accepted or rejected, and directives ratified, in the web UI. Agents can only propose.
@@ -379,6 +380,7 @@ Propose a finding, a pattern or an agent note. It is stored as `proposed`. The o
 | `target` | string | no | What it would change: a file, a rule or an agent |
 | `rationale` | string | no | Why it is proposed |
 | `example` | string | no | An example |
+| `category` | string | no | A short group name: lowercase words joined by hyphens, at most 40 characters, such as `ui-tables` |
 
 **Returns:** the learning, with `status` `proposed`.
 
@@ -408,10 +410,12 @@ Learnings in this project, newest first. Set `all_projects` to see every project
 | `all_projects` | boolean | no | `true` lists every project's learnings |
 | `target` | string | no | Only the learnings with this target |
 | `task_id` | string | no | Only the learnings proposed with this task id |
+| `category` | string | no | Only the learnings in this category |
+| `deferred` | boolean | no | `true` lists only the proposed learnings the operator deferred, until their day; `false` leaves them out. Left out, no filter |
 | `limit` | integer | no | 20 by default, 100 at most |
 | `cursor` | string | no | The `next` value of the last page |
 
-**Returns:** `learnings` and `next` when there is another page.
+**Returns:** `learnings` and `next` when there is another page. A learning carries `category` and `deferred_until` when set, and `recommendation`, the newest suggested decision, when an agent has made one.
 
 **Who:** any key.
 
@@ -419,6 +423,38 @@ Learnings in this project, newest first. Set `all_projects` to see every project
 
 ```json
 {"name": "learning_list", "arguments": {"status": ["proposed"], "kind": ["finding"], "limit": 20}}
+```
+
+### `learning_recommend`
+
+Suggest a decision on a proposed learning of this project. The suggestion is kept with the learning, and the newest one is shown on the Learnings page, where the operator's decide form starts on it. The status does not change: only the operator decides. The plugin's `/cairnbook:review-learnings` command runs this over every proposed learning.
+
+| Parameter | Type | Required | Notes |
+|---|---|---|---|
+| `agent` | string | yes | Your name |
+| `id` | integer | yes | The learning |
+| `verdict` | string | yes | `accept`, `reject`, `defer` or `supersede` |
+| `superseded_by` | integer | for `supersede` | The learning that says the same or more. Only with `supersede` |
+| `reason` | string | yes | Why, in one to three sentences. 2000 characters at most |
+| `cites` | object | no | What the reason rests on: `directives` (codes), `learnings` (ids) and `tasks` (ids), 20 in all at most |
+
+**Returns:** the learning, with this suggestion as `recommendation`.
+
+**Errors:** `refused` when the learning is not `proposed`; `not_found` for a learning in another project or an unknown `superseded_by`; `invalid` for a bad verdict or cites, or a missing reason.
+
+**Who:** `agent` or `operator`.
+
+**Example:**
+
+```json
+{"name": "learning_recommend", "arguments": {
+  "agent": "reviewer",
+  "id": 12,
+  "verdict": "supersede",
+  "superseded_by": 9,
+  "reason": "Learning 9 says the same about the export flags, with an example.",
+  "cites": {"learnings": [9]}
+}}
 ```
 
 ### `directive_list`

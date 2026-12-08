@@ -55,7 +55,12 @@ func (l *Local) LearningDecide(ctx context.Context, req LearningDecideRequest) (
 	if err != nil {
 		return nil, err
 	}
+	if req.Status == LearningDeferred {
+		return l.learningDefer(ctx, c, req)
+	}
 	switch {
+	case req.Until != "":
+		return nil, Invalid("until is set only when the status is deferred")
 	case req.Status == LearningProposed:
 		return nil, Invalid("a decision cannot return a learning to proposed")
 	case !validLearningStatus(req.Status):
@@ -95,6 +100,64 @@ func (l *Local) LearningDecide(ctx context.Context, req LearningDecideRequest) (
 		now := l.now()
 		row.Status = string(req.Status)
 		row.SupersededBy = req.SupersededBy
+		row.DecidedBy = c.Agent
+		row.DecidedAt = &now
+		row.DecisionNote = req.Note
+		// A decision ends any deferral (#305).
+		row.DeferredUntil = nil
+		if err := store.UpdateLearning(ctx, q, row); err != nil {
+			return err
+		}
+		out = learningFromRow(row)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DeferDays is how long a deferral lasts when learning_decide with status deferred names no
+// until (#305).
+const DeferDays = 30
+
+// learningDefer defers a proposed learning (#305, CONTRACT §8): it stays proposed, and
+// deferred_until is set to the start of the until day in UTC, or DeferDays from now. The
+// decision fields record who deferred it, when and why. A learning that is not proposed is
+// refused, since there is nothing to put off. Deferring again moves the day.
+func (l *Local) learningDefer(ctx context.Context, c Caller, req LearningDecideRequest) (*Learning, error) {
+	if req.SupersededBy != nil {
+		return nil, Invalid("superseded_by is set only when the status is superseded")
+	}
+	var until *time.Time
+	if req.Until != "" {
+		day, err := time.Parse(reviewByLayout, req.Until)
+		if err != nil {
+			return nil, Invalid("until %q is not a date: give YYYY-MM-DD, a day in UTC", req.Until)
+		}
+		until = &day
+	}
+	var out Learning
+	err := l.st.WithTx(ctx, func(q store.Querier) error {
+		row, err := store.GetLearningAnyProject(ctx, q, req.ID)
+		if errors.Is(err, store.ErrNotFound) {
+			return NotFound("learning %d not found", req.ID)
+		}
+		if err != nil {
+			return err
+		}
+		if row.Status != string(LearningProposed) {
+			return Refused("learning %d is %s: only a proposed learning is deferred", row.ID, row.Status)
+		}
+		now := l.now()
+		end := now.AddDate(0, 0, DeferDays)
+		if until != nil {
+			if !until.After(now) {
+				return Invalid("until %s is not in the future: give a day after today", req.Until)
+			}
+			end = *until
+		}
+		row.DeferredUntil = &end
 		row.DecidedBy = c.Agent
 		row.DecidedAt = &now
 		row.DecisionNote = req.Note

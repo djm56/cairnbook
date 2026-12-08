@@ -11,7 +11,7 @@ import (
 func TestLearningsShowStatusAsAWord(t *testing.T) {
 	page := learningsPage{AllProjects: true, Operator: true, Learnings: []learningRow{
 		{ID: 7, Project: "acme-api", Kind: "finding", Title: "Proposed one", Status: "proposed",
-			Decide: &decideForm{ID: 7, Status: "accepted"}},
+			Decide: &decideForm{ID: 7, Status: "accepted", Action: "/ui/learnings/7/decide"}},
 		{ID: 8, Project: "acme-api", Kind: "pattern", Title: "Accepted one", Status: "accepted", Ratifiable: true},
 	}}
 	body := renderPage(t, "learnings", view{Title: "Learnings", Nav: &navView{CSRF: "c"}, Page: page})

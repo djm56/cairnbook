@@ -229,7 +229,10 @@ func (u *ui) learningDecide(w http.ResponseWriter, r *http.Request, s signedIn) 
 	if project != "" && !core.ValidProjectName(project) {
 		project = ""
 	}
-	draft := map[string]string{"status": f.Get("status"), "superseded_by": f.Get("superseded_by"), "note": f.Get("note")}
+	draft := map[string]string{
+		"status": f.Get("status"), "superseded_by": f.Get("superseded_by"),
+		"note": f.Get("note"), "until": f.Get("until"),
+	}
 	again := func(status int, msg string) {
 		u.renderLearnings(w, r, s, project, failed{
 			Status: status, Message: msg, Target: strconv.FormatInt(id, 10), Draft: draft,
@@ -240,6 +243,10 @@ func (u *ui) learningDecide(w http.ResponseWriter, r *http.Request, s signedIn) 
 		return
 	}
 	req := core.LearningDecideRequest{ID: id, Status: core.LearningStatus(f.Get("status")), Note: f.Get("note")}
+	if req.Status == core.LearningDeferred {
+		// The until field is only for a deferral; the form sends it with every decision (#305).
+		req.Until = strings.TrimSpace(f.Get("until"))
+	}
 	if sb := strings.TrimSpace(f.Get("superseded_by")); sb != "" {
 		v, ok := parseID(sb)
 		if !ok {

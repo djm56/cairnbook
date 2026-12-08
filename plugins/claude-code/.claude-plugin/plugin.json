@@ -1,6 +1,6 @@
 {
   "name": "cairnbook",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Task state, learnings, directives and recall for coding agents, through the cairnbook MCP server and its Claude Code hooks. The API key and the server come from the machine and the project, not from this plugin.",
   "author": {
     "name": "Donovan Maidens"

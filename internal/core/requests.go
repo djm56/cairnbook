@@ -247,6 +247,9 @@ type LearningAddRequest struct {
 	Target    string       `json:"target,omitempty"`
 	Rationale string       `json:"rationale,omitempty"`
 	Example   string       `json:"example,omitempty"`
+	// Category is an optional short label, lower case words joined by hyphens, such as
+	// brief-writing (#305).
+	Category string `json:"category,omitempty"`
 }
 
 type LearningListRequest struct {
@@ -258,8 +261,13 @@ type LearningListRequest struct {
 	Target      string `json:"target,omitempty"`
 	// TaskID lists only the learnings proposed with this task_id (#303).
 	TaskID string `json:"task_id,omitempty"`
-	Limit  int    `json:"limit,omitempty"` // default 20
-	Cursor string `json:"cursor,omitempty"`
+	// Category lists only the learnings with this category (#305).
+	Category string `json:"category,omitempty"`
+	// Deferred, when set, lists only the learnings deferred past now (true), or only
+	// those that are not (false) (#305).
+	Deferred *bool  `json:"deferred,omitempty"`
+	Limit    int    `json:"limit,omitempty"` // default 20
+	Cursor   string `json:"cursor,omitempty"`
 }
 
 type LearningList struct {
@@ -455,9 +463,22 @@ type DashboardDirectives struct {
 
 type LearningDecideRequest struct {
 	ID           int64          `json:"id"`
-	Status       LearningStatus `json:"status"`                  // anything but proposed
+	Status       LearningStatus `json:"status"`                  // anything but proposed, or deferred
 	SupersededBy *int64         `json:"superseded_by,omitempty"` // required for superseded
 	Note         string         `json:"note,omitempty"`
+	// Until is the day a deferral ends, YYYY-MM-DD in UTC, for status deferred only. It must
+	// be after today; empty is DeferDays from today (#305).
+	Until string `json:"until,omitempty"`
+}
+
+// LearningRecommendRequest is an agent's suggested decision on a proposed learning of its
+// project (#305). It never changes the learning's status.
+type LearningRecommendRequest struct {
+	ID           int64      `json:"id"`
+	Verdict      Suggestion `json:"verdict"`
+	SupersededBy *int64     `json:"superseded_by,omitempty"` // required for supersede
+	Reason       string     `json:"reason"`
+	Cites        Cites      `json:"cites,omitempty"`
 }
 
 // DirectiveRatifyRequest creates an active directive. When FromLearning is
