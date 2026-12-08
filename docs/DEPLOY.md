@@ -176,15 +176,23 @@ fresh host:
    install -d -m 0700 -o cairnbook -g cairnbook /var/lib/cairnbook
    ```
 
-3. **Install the unit and start it.** On loopback the server may start with no key; it
-   prints `no active API key` and refuses every call with 401 until one exists:
+3. **Install the unit and its proxy override, and start it.** The override,
+   [deploy/cairnbook-behind-proxy.conf](deploy/cairnbook-behind-proxy.conf), adds
+   `--behind-proxy` (below says why). From a checkout, the two files are in `docs/deploy/`.
+   Without one, download them for the release you installed, with `V` set to its tag:
+   `curl -fLO https://raw.githubusercontent.com/djm56/cairnbook/$V/docs/deploy/cairnbook.service`,
+   and the same for `cairnbook-behind-proxy.conf`. On loopback the server may start with
+   no key; it prints `no active API key` and refuses every call with 401 until one exists:
 
    ```bash
    install -m 0644 docs/deploy/cairnbook.service /etc/systemd/system/cairnbook.service
+   install -D -m 0644 docs/deploy/cairnbook-behind-proxy.conf /etc/systemd/system/cairnbook.service.d/cairnbook-behind-proxy.conf
    systemctl daemon-reload
    systemctl enable --now cairnbook
    systemctl status cairnbook
    ```
+
+   The journal's listening line should show `behind_proxy=true`.
 
 4. **Make the first key**, as the service user (see [Keys](#keys)):
 
@@ -196,10 +204,10 @@ fresh host:
 
 On this path the web UI needs `--behind-proxy`, and the shipped unit does not pass it.
 Without the flag the UI refuses every form, sign-in included, because its origin check
-expects `http://` while the browser sends the `https://` origin. Add the override below
-with `systemctl edit cairnbook`, then run `systemctl daemon-reload` and
-`systemctl restart cairnbook`. The journal's listening line should then show
-`behind_proxy=true`. The `127.0.0.1` address is the one the shipped unit listens on:
+expects `http://` while the browser sends the `https://` origin. Step 3 installs the
+override that adds it. Its text is below; `systemctl edit cairnbook` can add the same
+lines instead of the file, followed by `systemctl daemon-reload` and
+`systemctl restart cairnbook`. The `127.0.0.1` address is the one the shipped unit listens on:
 
 ```ini
 [Service]
@@ -207,11 +215,7 @@ ExecStart=
 ExecStart=/usr/local/bin/cairnbook serve --db /var/lib/cairnbook/cairnbook.db --addr 127.0.0.1:8788 --behind-proxy
 ```
 
-The same override ships as [deploy/cairnbook-behind-proxy.conf](deploy/cairnbook-behind-proxy.conf).
-To install it as a file instead of with `systemctl edit`, run
-`install -D -m 0644 docs/deploy/cairnbook-behind-proxy.conf /etc/systemd/system/cairnbook.service.d/cairnbook-behind-proxy.conf`,
-then run the same `systemctl daemon-reload` and `systemctl restart cairnbook`. Use the file
-for this setup only. The flag makes the session cookie `Secure` and the expected origin
+Use the override for this setup only. The flag makes the session cookie `Secure` and the expected origin
 `https`, which breaks a plain-HTTP setup such as the SSH tunnel below.
 
 If the proxy is **not on this host**, the server must listen on a non-loopback address
@@ -248,7 +252,7 @@ The web UI at `/ui/` adds these things to check. DESIGN.md §5.5 sets each one.
 - **Behind a proxy the cookie is `Secure`, but only when `--behind-proxy` is given.**
   The server sets the flag from that option, so the cookie is `__Secure-cairnbook_ui`, and
   a browser keeps it only for an https page. The shipped unit does not give the flag, so
-  setup (b) adds it: with the same-host override that follows its step 5, or with the override for
+  setup (b) adds it: with the same-host override installed in its step 3, or with the override for
   a proxy on another host. Open the UI at the proxy's https
   address. Over plain `http` the browser refuses the cookie, and sign-in does not stick.
 - **Rate-limit `POST /ui/signin` at the proxy or the firewall, per client address.**

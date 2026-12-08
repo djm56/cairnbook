@@ -13,7 +13,7 @@ If you only want Cairnbook on one developer machine, read [Install-Local](Instal
 - [ ] The binary at `/usr/local/bin/cairnbook`.
 - [ ] A service user `cairnbook`, a state directory `/var/lib/cairnbook` and a backup folder `/var/backups/cairnbook`, both mode 0700 and owned by `cairnbook`.
 - [ ] A first operator key, made as the `cairnbook` user.
-- [ ] Setup (a), TLS by certificate files, or setup (b), behind a reverse proxy. Pick one.
+- [ ] Setup (a), TLS by certificate files, or setup (b), behind a reverse proxy. Pick one. Setup (b) also needs a DNS name pointing at the server, and ports 80 and 443 open.
 - [ ] The systemd unit installed, with the override for your setup, and the service running.
 - [ ] A firewall rule that lets clients reach the port, and nothing else. The docs do not name a firewall tool.
 - [ ] `curl` to `/healthz` answers `{"status":"ok"}` from another machine.
@@ -26,7 +26,7 @@ If you only want Cairnbook on one developer machine, read [Install-Local](Instal
 **The two setups.** Choose one before you start. It decides how the server listens.
 
 - **Setup (a): TLS by files.** `cairnbook serve` listens on a non-loopback address, and reads a certificate and a private key. Use it when nothing sits in front of the server.
-- **Setup (b): behind a proxy.** `cairnbook serve` stays on `127.0.0.1:8788`, and a proxy such as Caddy, nginx or Apache terminates TLS and forwards to it. Use it when a proxy is already there. The default unit is set up for this.
+- **Setup (b): behind a proxy.** `cairnbook serve` stays on `127.0.0.1:8788`, and a proxy such as Apache, Caddy or nginx terminates TLS and forwards to it. Use it for a server on the internet with a DNS name: the proxy gets a free certificate from Let's Encrypt. Part 3b walks through it with Apache.
 
 Each setup has its own order of steps, because the server refuses to start in some states. [DEPLOY.md, Why the order matters](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#why-the-order-matters) lists those refusals.
 
@@ -51,7 +51,7 @@ tar -xzf cairnbook-$V-linux-$A.tar.gz
 sudo install -m 0755 cairnbook-$V-linux-$A/cairnbook /usr/local/bin/cairnbook
 ```
 
-The `sha256sum` line prints `OK` beside the archive. Stop if it prints anything else, and install nothing. The folder `~/cairnbook-$V` can be deleted once the binary is installed.
+The `sha256sum` line prints `OK` beside the archive. Stop if it prints anything else, and install nothing. Keep the folder `~/cairnbook-$V`: Part 3 downloads the unit files into it.
 
 ### Option B: build on the server
 
@@ -139,19 +139,16 @@ The server reads the certificate once, at start. When a certificate renews, the 
 
 ### Step 3: The unit, with the setup (a) override
 
-Install the unit file. Its full text is in [docs/deploy/cairnbook.service](https://github.com/djm56/cairnbook/blob/main/docs/deploy/cairnbook.service), and [DEPLOY.md, The systemd unit](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#the-systemd-unit) shows it. The server may have no checkout, so copy the file to the server first, from the checkout on your machine:
+Download the unit file for your release into the folder from Part 1, with the same `V`, and install it:
 
 ```bash
-scp docs/deploy/cairnbook.service <user>@<host>:
+V=v0.5.0-rc.1
+cd ~/cairnbook-$V
+curl -fLO https://raw.githubusercontent.com/djm56/cairnbook/$V/docs/deploy/cairnbook.service
+sudo install -m 0644 cairnbook.service /etc/systemd/system/cairnbook.service
 ```
 
-Then, on the server, install it from the home directory the copy went to:
-
-```bash
-sudo install -m 0644 /home/you/cairnbook.service /etc/systemd/system/cairnbook.service
-```
-
-When you connect as root, the copy is in root's home directory, so use `~/cairnbook.service` from a root shell. If the commands run from a checkout on the server, `docs/deploy/cairnbook.service` in that checkout works in place of the copy.
+If you built the binary (options B and C), use `docs/deploy/cairnbook.service` from your checkout instead, copied to the server. [DEPLOY.md, The systemd unit](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#the-systemd-unit) explains each line of it.
 
 Then add the override. `systemctl edit` opens an editor, and reloads systemd when you save. The override replaces `ExecStart` with the address clients reach, and the certificate files:
 
@@ -183,75 +180,106 @@ Open the port to the clients only, not to the whole internet. The docs do not na
 
 ## Part 3b: Setup (b), behind a reverse proxy
 
-Run these in this order on a fresh host. Parts 1 and 2 come first.
+Run these in this order. Parts 1 and 2 come first. This part puts the proxy on the same host as the server, which is the usual case. The steps use Apache with a free certificate from Let's Encrypt; [DEPLOY.md, Setup (b)](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#setup-b-behind-a-reverse-proxy) has Caddy and nginx configurations to use in step 3 instead.
 
-### Step 1: The unit, on loopback
+### Step 1: The name and the ports
 
-The shipped unit listens on `127.0.0.1:8788`, so only processes on this host reach the server. Install it and start it. A loopback server may start with no key. It prints `no active API key` and refuses every call with 401 until a key exists. Copy the file to the server first, as Part 3a, step 3 shows (`scp docs/deploy/cairnbook.service <user>@<host>:` from your checkout), then:
+Before you start:
+
+- **A DNS name for the server**, such as `cairnbook.example.net`, with an `A` record (and an `AAAA` record for IPv6) pointing at the server's public address. Check it from any machine with `dig +short cairnbook.example.net`; it should print the server's address. Let's Encrypt checks the name in step 4, so it must resolve first.
+- **Ports 80 and 443 open** to the internet. Let's Encrypt uses port 80, and clients use 443. With `ufw`, that is `sudo ufw allow 80,443/tcp`. Do not open port 8788: the server listens only on `127.0.0.1`.
+
+### Step 2: The unit and its proxy override
+
+The server runs as a systemd unit, `cairnbook.service`, which listens on `127.0.0.1:8788`. A second file, a systemd drop-in, adds `--behind-proxy`. Without that flag the web UI refuses every form, sign-in included, because the proxy speaks `https` to the browser and plain `http` to the server.
+
+Download both files for your release into the folder from Part 1. Use the same `V` as in Part 1:
 
 ```bash
-sudo install -m 0644 /home/you/cairnbook.service /etc/systemd/system/cairnbook.service
-sudo systemctl daemon-reload
-sudo systemctl enable --now cairnbook
-sudo systemctl status cairnbook
+V=v0.5.0-rc.1
+cd ~/cairnbook-$V
+curl -fLO https://raw.githubusercontent.com/djm56/cairnbook/$V/docs/deploy/cairnbook.service
+curl -fLO https://raw.githubusercontent.com/djm56/cairnbook/$V/docs/deploy/cairnbook-behind-proxy.conf
 ```
 
-### Step 2: The first key
+If you built the binary (options B and C), use `docs/deploy/cairnbook.service` and `docs/deploy/cairnbook-behind-proxy.conf` from your checkout instead, copied to the server.
+
+Install them, then start the server:
+
+```bash
+sudo install -m 0644 cairnbook.service /etc/systemd/system/cairnbook.service
+sudo install -D -m 0644 cairnbook-behind-proxy.conf /etc/systemd/system/cairnbook.service.d/cairnbook-behind-proxy.conf
+sudo systemctl daemon-reload
+sudo systemctl enable --now cairnbook
+sudo systemctl status cairnbook --no-pager
+sudo journalctl -u cairnbook -n 5 --no-pager
+```
+
+**You should see** `active (running)`, and in the journal a listening line with `behind_proxy=true` and a warning that there is `no active API key`. That warning is expected: on loopback the server starts with no key, and refuses every call with 401 until step 3 makes one.
+
+### Step 3: The first key
+
+Make the operator key, as the service user. The command adds the key to the database the server is using, and prints it once:
 
 ```bash
 sudo -u cairnbook /usr/local/bin/cairnbook key add --db /var/lib/cairnbook/cairnbook.db --name ops --scope operator
 ```
 
-**You should see** the key once, as in setup (a), step 1.
+**You should see** the key on stdout, one line starting `cairnbook_`, and on stderr `cairnbook key add: the key is shown once above`. Copy it into your password manager now. It signs you in to the web UI. Agents get their own keys later ([Operations](Operations)). The server picks the key up at once; it needs no restart.
 
-### Step 3: The proxy
+### Step 4: Apache and the certificate
 
-Configure the proxy to terminate TLS and forward to `http://127.0.0.1:8788`, then reload it. [DEPLOY.md, Setup (b)](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#setup-b-behind-a-reverse-proxy) has working Caddy, nginx and Apache configurations. Each one:
-
-- keeps the `Host` header unchanged. The web UI refuses a form whose `Origin` does not match `Host`, so a rewritten `Host` makes every sign-in fail with "The form could not be verified."
-- caps the request body at 1 MiB.
-- does not log the `Authorization` header, which carries the key.
-
-Rate-limit `POST /ui/signin` at the proxy or the firewall, per client address. The server has no rate limit on sign-in of its own.
-
-### Step 4: The `--behind-proxy` override
-
-Without `--behind-proxy` the web UI refuses every form, because its origin check expects `http://` while the browser sends `https://`. The shipped unit does not pass the flag. Add the override:
+Set `DOMAIN` to the name from step 1, then install Apache and certbot if the host does not have them (the commands are for Debian and Ubuntu), and enable the modules the site needs:
 
 ```bash
-sudo systemctl edit cairnbook
+DOMAIN=cairnbook.example.net
+sudo apt install apache2 certbot python3-certbot-apache
+sudo a2enmod proxy proxy_http headers ssl
 ```
 
-```ini
-[Service]
-ExecStart=
-ExecStart=/usr/local/bin/cairnbook serve --db /var/lib/cairnbook/cairnbook.db --addr 127.0.0.1:8788 --behind-proxy
-```
-
-The same override ships as [docs/deploy/cairnbook-behind-proxy.conf](https://github.com/djm56/cairnbook/blob/main/docs/deploy/cairnbook-behind-proxy.conf), a systemd drop-in. Use the file for this setup only. The flag makes the session cookie `Secure`, so the browser keeps it only on an `https` page. To use the file instead of the inline override, copy it to the server from your checkout, then install it as a drop-in:
+Write the site. It forwards everything to the server, keeps the `Host` header (the web UI refuses a form whose origin does not match it), caps a request at 1 MiB, and logs no `Authorization` header, which carries the key:
 
 ```bash
-scp docs/deploy/cairnbook-behind-proxy.conf <user>@<host>:
-sudo install -d -m 0755 /etc/systemd/system/cairnbook.service.d
-sudo install -m 0644 /home/you/cairnbook-behind-proxy.conf /etc/systemd/system/cairnbook.service.d/cairnbook-behind-proxy.conf
+sudo tee /etc/apache2/sites-available/$DOMAIN.conf >/dev/null <<EOF
+<VirtualHost *:80>
+    ServerName $DOMAIN
+
+    ProxyPreserveHost On
+    ProxyRequests Off
+    ProxyPass        / http://127.0.0.1:8788/
+    ProxyPassReverse / http://127.0.0.1:8788/
+    RequestHeader set X-Forwarded-Proto "https"
+    LimitRequestBody 1048576
+
+    ErrorLog  \${APACHE_LOG_DIR}/cairnbook-error.log
+    CustomLog \${APACHE_LOG_DIR}/cairnbook-access.log combined
+</VirtualHost>
+EOF
+sudo a2ensite $DOMAIN
+sudo apache2ctl configtest && sudo systemctl reload apache2
 ```
 
-Use one or the other, not both. Then restart. Use `restart`, not `start`: `start` does nothing to a unit that is already running:
+`configtest` should print `Syntax OK`. Then get the certificate:
 
 ```bash
-sudo systemctl daemon-reload
-sudo systemctl restart cairnbook
+sudo certbot --apache -d $DOMAIN
 ```
 
-**You should see** `behind_proxy=true` in the log line in Part 5, step 2.
+The first time, certbot asks for an email address and for you to agree to Let's Encrypt's terms. It then adds an `https` site, `$DOMAIN-le-ssl.conf`, with the same lines, and a redirect from `http` to `https`. It renews the certificate by itself. The server needs no restart on renewal, because Apache holds the certificate.
+
+### Step 5: Check it from another machine
+
+On your own machine, not the server:
+
+```bash
+curl -sS https://cairnbook.example.net/healthz
+```
+
+**You should see** `{"status":"ok"}`. Then open `https://cairnbook.example.net/ui/` and sign in with the key from step 3. A `curl` from the server itself to its own public name can time out behind NAT; check from another machine.
 
 ### A proxy on another host
 
-When the proxy is not on this server, the server must listen on a non-loopback address with `--behind-proxy`. That needs a key before it starts, so the order changes: make the state directory, then the key, then install the unit and the override with `--addr <address>:8788` (the LAN address the proxy reaches), then `daemon-reload` and `restart`. The override and the order are in [DEPLOY.md, Setup (b)](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#setup-b-behind-a-reverse-proxy). The server then warns on each start that its port must be reachable only from the proxy, so firewall the port to the proxy's address.
-
-### Step 5: The firewall
-
-For setup (b) on this host, the port stays on loopback, and the public port is the proxy's (443). If the proxy is on another host, allow port 8788 from that host only.
+When the proxy is not on this server, the server must listen on an address the proxy reaches, with `--behind-proxy`. Such a server refuses to start with no key, so make the key first: Part 2, then step 3's `key add`, then step 2 with the drop-in changed to `--addr <address>:8788`, the LAN address the proxy reaches. Firewall port 8788 to the proxy's address only. [DEPLOY.md, Setup (b)](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#setup-b-behind-a-reverse-proxy) has the override.
 
 ## Part 4: Ports, addresses and the refusals
 
@@ -286,22 +314,42 @@ Run these after the server starts.
 
    Setup (a) shows `tls=true`. Setup (b) shows `behind_proxy=true`. `active_keys` counts the keys active when the server started, so it can read `0` after a key was added while it ran. `cairnbook key list` shows the keys as they are now.
 
-3. **`/healthz` answers from another machine.** Use the `https://` address for setup (a) or the proxy's address for setup (b):
+3. **`/healthz` answers from another machine.** For setup (a), the server's own address and port:
 
    ```bash
    curl -sS https://<host>:8788/healthz
+   ```
+
+   For setup (b), the proxy's name, with no port:
+
+   ```bash
+   curl -sS https://cairnbook.example.net/healthz
    ```
 
    **You should see** `{"status":"ok"}`. Do not use `curl -k`. A certificate error is a fault to fix, not to skip. `/healthz` shows no version. Use `cairnbook version` on the server for that.
 
 4. **A client reaches the server.** On a client with a key, from the project folder, run `cairnbook doctor`. Its `reach` line should read `ok`. [Checks](Checks) explains the operator check.
 
-5. **The web UI signs in.** Open `https://<host>/ui/` in a browser, or the proxy's address, and sign in with the operator key from Part 3. A viewer key can read every page but change nothing. An agent key is refused at sign-in.
+5. **The web UI signs in.** Open `https://<host>:8788/ui/` for setup (a), or `https://cairnbook.example.net/ui/` for setup (b), and sign in with the operator key from Part 3. A viewer key can read every page but change nothing. An agent key is refused at sign-in.
 
 ## Part 6: After the install
 
-- **Agent keys.** Make one key per client, with `--scope agent`. [Operations](Operations) covers keys, roles and rotation.
-- **Backups.** Schedule `cairnbook backup` and check that a copy restores. The folder `/var/backups/cairnbook` was made in Part 2. DEPLOY.md has the cron line and the cautions: [Backup](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#backup) and [Restore](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#restore). [Operations](Operations) summarises them.
+- **More keys.** Make one agent key per machine that runs agents, and a viewer key for anyone who only reads the web UI. Each prints once:
+
+  ```bash
+  sudo -u cairnbook /usr/local/bin/cairnbook key add --db /var/lib/cairnbook/cairnbook.db --name agent-laptop --scope agent
+  sudo -u cairnbook /usr/local/bin/cairnbook key add --db /var/lib/cairnbook/cairnbook.db --name viewer --scope viewer
+  ```
+
+  The agent key goes on its machine, as [Install-Plugin](Install-Plugin), section 3, shows. [Operations](Operations) covers roles, listing and revoking.
+- **Backups.** Copy this line into `/etc/cron.d/cairnbook-backup`, to back up every night at 02:30 into the folder made in Part 2:
+
+  ```cron
+  30 2 * * * cairnbook /usr/local/bin/cairnbook backup --db /var/lib/cairnbook/cairnbook.db "/var/backups/cairnbook/cairnbook-$(date -u +\%Y\%m\%dT\%H\%M\%SZ).db"
+  ```
+
+  Nothing deletes old copies, so prune them yourself. Check once that a copy restores, on a scratch path: [DEPLOY.md, Backup](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#backup) and [Restore](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#restore) have the cautions.
+- **Sign-in attempts (setup b).** The server does not rate-limit `POST /ui/signin`. A key has 256 random bits, so guessing one is not the risk, but a flood of attempts is. Limit it per client address at the proxy or the firewall if the server is on the internet. These guides give no configuration for it.
 - **Upgrades.** Read [Upgrade](Upgrade) before you replace the binary. A newer build changes the database when it starts, and the older build cannot open that database again.
 - **Logs.** `journalctl -u cairnbook`. The server never logs a header, a body or a key.
 
