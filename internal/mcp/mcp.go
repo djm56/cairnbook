@@ -69,7 +69,7 @@ const Instructions = `This project keeps its work in Cairnbook. Record all work 
 - Propose what the next agent should know with learning_add as you find it, with the task_id: kind "finding" (a fact about this code, its tools or setup), "pattern" (a way of working to repeat) or "agent-note" (advice for one role, named in target). The operator accepts or rejects each one.
 - Each learning holds one fact, still true after your task; work still to do goes in the close summary, not a learning. Check directive_list and learning_list first, and propose nothing a directive or learning already says.
 - Close the task with task_close when its goal is met. If the close is refused, supply each item its missing list names and close again. For each close lesson that applies beyond this task, also call learning_add. When a lesson repeats one recall returned from an earlier task, propose it as a pattern or agent-note naming every task it came from.
-- After the close, call learning_recommend on each proposed learning your task's work confirmed, contradicted or replaced, citing the task. Never on a learning proposed in the same task.
+- After the close, unless .cairnbook.toml sets review = "manual", call learning_recommend on each proposed learning your task's work confirmed, contradicted or replaced, citing the task. Never on a learning proposed in the same task.
 - A question that changes nothing needs no task.
 - Pass your own name as agent on every write. Never copy a name from an example.`
 

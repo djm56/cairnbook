@@ -467,7 +467,10 @@ that task. When any are left it prints them, up to 10, as PostToolUse
 `additionalContext`, asking the agent to call `learning_recommend` on each one
 its work confirmed, contradicted or replaced, citing the task. The agent never
 suggests a decision on its own task's learnings. It fails open as the others do,
-and makes only reads.
+and makes only reads. `review` in `.cairnbook.toml` is `auto` (the default) or
+`manual`; at `manual` the hook reads only the project file and prints nothing, and
+learnings get suggestions only from `/cairnbook:review-learnings`. A value that is
+neither is reported on stderr and taken as `auto`.
 
 What Claude Code does with each hook's output follows the hooks reference,
 https://code.claude.com/docs/en/hooks.md:

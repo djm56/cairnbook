@@ -124,7 +124,8 @@ given. A write with no agent name is refused on the CLI with exit 2. A malformed
 `.claude/settings.local.json`: `session-start`, `pre-compact`, `stop`, and, from D41,
 `prompt-submit` and `pre-tool-use`, which steer every prompt to a task, and
 `post-close`, which asks the agent that closed a task to suggest decisions on the
-proposed learnings its work touched (#312). `track` in
+proposed learnings its work touched (#312). `review = "manual"` in
+`.cairnbook.toml` turns that off. `track` in
 `.cairnbook.toml` sets how hard: `nudge` (the default), `enforce` or `off`. It keeps every
 other entry, and copies the original file to `cairnbook/backups/<project>` in the user's
 cache directory, outside the project, before it writes. `--dry-run` writes nothing.

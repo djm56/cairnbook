@@ -11,6 +11,7 @@ import (
 
 	"github.com/djm56/cairnbook/internal/cli"
 	"github.com/djm56/cairnbook/internal/core"
+	"github.com/djm56/cairnbook/internal/identity"
 )
 
 // hookStdin is what post-close reads the client's event from. It is a variable so a test can hand it an event.
@@ -43,6 +44,9 @@ type closeContext struct {
 // proposed learnings that are not deferred, have no suggested decision, and were not proposed with that task. When
 // some are left, it asks the agent to suggest a decision on each one its work touched, citing the task.
 //
+// review = "manual" in .cairnbook.toml turns it off: it reads only the project file, makes no call and prints
+// nothing. A review value it cannot read is reported on stderr and taken as "auto".
+//
 // It fails open like the other hooks: once its arguments are right it exits 0, and anything that goes wrong (no
 // event, no project, no server, a close that did not happen, a panic) prints nothing on stdout and the reason on
 // stderr. Its calls are reads.
@@ -62,6 +66,17 @@ func runCloseHook(args []string, stdin io.Reader, stdout, stderr io.Writer) (cod
 		fmt.Fprintf(stderr, "cairnbook hook %s: %s: %s\n", event, nothing, fmt.Sprintf(format, a...))
 		return 0
 	}
+	wd, err := workDir()
+	if err != nil {
+		return fail("the working directory: %v", err)
+	}
+	review, err := identity.ResolveReview(wd)
+	if err != nil {
+		fmt.Fprintf(stderr, "cairnbook hook %s: %s; taken as review = \"auto\"\n", event, reason(err))
+	}
+	if review == identity.ReviewManual {
+		return 0
+	}
 	raw, err := io.ReadAll(io.LimitReader(stdin, 1<<20))
 	if err != nil {
 		return fail("reading the event: %v", err)
@@ -73,10 +88,6 @@ func runCloseHook(args []string, stdin io.Reader, stdout, stderr io.Writer) (cod
 	id := strings.TrimSpace(ev.ToolInput.ID)
 	if id == "" {
 		return fail("the event names no task id")
-	}
-	wd, err := workDir()
-	if err != nil {
-		return fail("the working directory: %v", err)
 	}
 	t, err := dial(wd, hookTimeout)
 	if err != nil {

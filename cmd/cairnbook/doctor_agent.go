@@ -171,6 +171,13 @@ func dryRunChecks() []check {
 // cannot reach the server prints nothing.
 func dryRunCheck(h claudeHook) check {
 	arg := strings.TrimPrefix(h.cmdline, "cairnbook hook ")
+	if arg == "post-close" {
+		// post-close reads a task_close event on stdin. The dry run has none to give, so it hands it an empty
+		// object rather than let it wait on doctor's own stdin. It then checks only that the hook runs.
+		old := hookStdin
+		hookStdin = strings.NewReader("{}")
+		defer func() { hookStdin = old }()
+	}
 	var stdout, stderr bytes.Buffer
 	code := runHook([]string{arg}, &stdout, &stderr)
 	return judgeDryRun(arg, code, stdout.Bytes(), stderr.Bytes())
@@ -197,6 +204,10 @@ func judgeDryRun(arg string, code int, out, errOut []byte) check {
 	case arg == "pre-tool-use" && len(out) > 0:
 		status = "fail"
 		parts = append(parts, "not one JSON object with a PreToolUse deny")
+	case arg == "post-close":
+		// It runs only after task_close, and the dry run gives it no close, so what it prints is not judged.
+		parts = append(parts, "it runs only after task_close; the dry run gives it no close, so only the exit is checked")
+		errOut = nil
 	case len(out) == 0 && arg != "stop" && arg != "pre-tool-use":
 		status = "warn"
 		parts = append(parts, "nothing printed, but the block is always printed when the hook works")

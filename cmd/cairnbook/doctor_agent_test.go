@@ -682,6 +682,13 @@ func TestDoctorDryRunWithNoServer(t *testing.T) {
 			}
 			continue
 		}
+		if strings.HasPrefix(c.detail, "post-close:") {
+			// The dry run gives post-close no task to read, so it stops before any call; only its exit is checked.
+			if c.status != "ok" || !strings.Contains(c.detail, "only the exit is checked") {
+				t.Errorf("dry run %d is %s %q, want ok with only the exit checked", i, c.status, c.detail)
+			}
+			continue
+		}
 		if c.status != "warn" || !strings.Contains(c.detail, "nothing printed") || !strings.Contains(c.detail, "stderr: ") {
 			t.Errorf("dry run %d is %s %q, want a warning that says why on stderr", i, c.status, c.detail)
 		}

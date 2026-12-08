@@ -9,4 +9,4 @@ Work the task loop:
 3. For each step, call {prefix}step_update to start it, do the work, then {prefix}step_update to finish it with a summary. Log decisions and blockers with {prefix}event_log.
 4. When something is worth keeping, call {prefix}learning_add.
 5. Close the task with {prefix}task_close. If it is refused, supply what it lists.
-6. After the close, call {prefix}learning_recommend on each proposed learning your work confirmed, contradicted or replaced, citing the task. Never on a learning proposed in the same task.
+6. After the close, unless .cairnbook.toml sets review = "manual", call {prefix}learning_recommend on each proposed learning your work confirmed, contradicted or replaced, citing the task. Never on a learning proposed in the same task.

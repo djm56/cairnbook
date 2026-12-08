@@ -16,7 +16,7 @@ Tools are named here by their short names, such as `task_current`. In Claude Cod
 - **Stop.** The stop hook writes a warning when a step is active with no summary. The hooks reference does not say that the warning reaches your context, so finish each step with a summary yourself.
 - **Every prompt.** A line is added to each prompt: the active task and its current step, or that no task is active. Record the prompt's work on the active task, or start one first with `recall` and `task_start`. A question that changes nothing needs no task.
 - **An edit refused.** In a project with `track = "enforce"`, a file edit is denied while no task is active. Start the task, then make the edit again.
-- **After a close.** When `task_close` succeeds and the project has proposed learnings with no suggested decision, a list of them is added to your context, leaving out those proposed in the task you closed. See "Suggesting a decision" below.
+- **After a close.** When `task_close` succeeds and the project has proposed learnings with no suggested decision, a list of them is added to your context, leaving out those proposed in the task you closed. See "Suggesting a decision" below. A project whose `.cairnbook.toml` sets `review = "manual"` gets no list.
 - **No block.** If the block is missing, the hook did not run or could not read the task. Call `task_current`.
 - **Omitted directives.** If the block says directives were omitted, call `directive_list` for all of them.
 
@@ -52,7 +52,7 @@ The operator decides on every learning, so each one must be worth deciding on:
 
 **Suggesting a decision.** When the operator asks you to review learnings (the `/cairnbook:review-learnings` command), call `learning_recommend` on each proposed learning with a `verdict` (accept, reject, defer or supersede), a short `reason`, and the `cites` it rests on. It changes no status: the operator decides.
 
-At close, review the proposed learnings your task's work affected: one it confirmed, contradicted or replaced gets a `learning_recommend`, with the closed task in `cites`. Skip the ones your work did not touch. Never suggest a decision on a learning you proposed in the same task: the operator wants a second view, not your own again. When two or more learnings or close lessons say one thing, draft a directive with `directive_propose`: the ratify fields, and `evidence` naming every learning and task. Keep its text under 800 characters; the result says its length against that budget. A `category`, a short lowercase name such as "ui-tables", groups related learnings; pass one to `learning_add` when the subject has an obvious one.
+At close, unless `.cairnbook.toml` sets `review = "manual"`, review the proposed learnings your task's work affected: one it confirmed, contradicted or replaced gets a `learning_recommend`, with the closed task in `cites`. Skip the ones your work did not touch. Never suggest a decision on a learning you proposed in the same task: the operator wants a second view, not your own again. When two or more learnings or close lessons say one thing, draft a directive with `directive_propose`: the ratify fields, and `evidence` naming every learning and task. Keep its text under 800 characters; the result says its length against that budget. A `category`, a short lowercase name such as "ui-tables", groups related learnings; pass one to `learning_add` when the subject has an obvious one.
 
 ## Inserting a step
 

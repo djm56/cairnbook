@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"strings"
 	"testing"
 
@@ -147,3 +148,62 @@ func TestPostCloseIsSilent(t *testing.T) {
 		t.Errorf("post-close extra: exit %d, stderr %q: want 2 and a message", code, stderr)
 	}
 }
+
+// TestPostCloseFollowsTheReviewSetting checks review in .cairnbook.toml (#312): "manual" prints nothing and makes no call,
+// "auto" asks as with no key, and any other value is reported on stderr and taken as "auto".
+func TestPostCloseFollowsTheReviewSetting(t *testing.T) {
+	var seen []string
+	local, url := newServer(t, &seen)
+	earlier := seedClosedTask(t, local, "acme-api", "Earlier task")
+	addLearning(t, local, earlier, "Waiting for a suggestion")
+	closed := seedClosedTask(t, local, "acme-api", "This task")
+	for _, c := range []struct {
+		value, stderr string
+		asks          bool
+	}{
+		{"manual", "", false},
+		{"auto", "", true},
+		{"sometimes", `taken as review = "auto"`, true},
+	} {
+		t.Run(c.value, func(t *testing.T) {
+			dir := agentProject(t)
+			writeFile(t, dir, ".cairnbook.toml", "project = \"acme-api\"\nserver = \""+url+"\"\nreview = \""+c.value+"\"\n")
+			setCloseEvent(t, `{"tool_input":{"id":"`+closed+`"}}`)
+			seen = nil
+			code, stdout, stderr := runCmd(t, "hook", "post-close")
+			if code != 0 || !strings.Contains(stderr, c.stderr) || (c.stderr == "" && stderr != "") {
+				t.Fatalf("exit %d, stderr %q: want 0 and %q", code, stderr, c.stderr)
+			}
+			if asks := strings.Contains(stdout, "Waiting for a suggestion"); asks != c.asks {
+				t.Errorf("review = %q: asked %v, want %v:\n%s", c.value, asks, c.asks, stdout)
+			}
+			if !c.asks && len(seen) != 0 {
+				t.Errorf("review = %q made calls %v, want none", c.value, seen)
+			}
+		})
+	}
+}
+
+// TestDoctorDryRunOfPostCloseNeedsNoStdin checks that doctor's dry run hands post-close an event of its own, so it never
+// waits on doctor's stdin, and passes it on exit 0 whatever it printed on stderr.
+func TestDoctorDryRunOfPostCloseNeedsNoStdin(t *testing.T) {
+	_, url := newServer(t, nil)
+	closeHookProject(t, url, "task-unused")
+	r := &watchedReader{}
+	hookStdin = r
+	c := dryRunCheck(claudeHook{event: "PostToolUse", matcher: closeToolMatcher, cmdline: "cairnbook hook post-close"})
+	if c.status != "ok" || !strings.Contains(c.detail, "post-close: exit 0") {
+		t.Errorf("dry run of post-close: %+v, want ok with exit 0", c)
+	}
+	if r.read {
+		t.Error("the dry run read the real stdin, which waits on a terminal")
+	}
+	if hookStdin != r {
+		t.Error("the dry run did not put stdin back")
+	}
+}
+
+// watchedReader stands in for a terminal's stdin, and records whether it was read.
+type watchedReader struct{ read bool }
+
+func (w *watchedReader) Read([]byte) (int, error) { w.read = true; return 0, io.EOF }
