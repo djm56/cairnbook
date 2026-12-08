@@ -271,7 +271,7 @@ func TestHookEventsAndArguments(t *testing.T) {
 		t.Errorf("hook with no event: exit %d, stdout %q, stderr %q: want 2, no stdout and a message", code, stdout, stderr)
 	}
 	code, stdout, stderr = runCmd(t, "hook", "widget")
-	if code != 2 || stdout != "" || !strings.Contains(stderr, "use session-start, pre-compact, stop, prompt-submit or pre-tool-use") {
+	if code != 2 || stdout != "" || !strings.Contains(stderr, "use session-start, pre-compact, stop, prompt-submit, pre-tool-use or post-close") {
 		t.Errorf("hook widget: exit %d, stdout %q, stderr %q: want 2, no stdout and the five events named", code, stdout, stderr)
 	}
 	for _, event := range hookEvents {

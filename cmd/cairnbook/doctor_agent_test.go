@@ -69,6 +69,7 @@ func TestDoctorAgentFindsEachLocation(t *testing.T) {
 		{name: "Stop", status: "ok", detail: "installed in " + user + ", no matcher"},
 		{name: "UserPromptSubmit", status: "warn", detail: "not installed in any settings file read: run cairnbook enable --agent claude-code"},
 		{name: "PreToolUse", status: "warn", detail: "not installed in any settings file read: run cairnbook enable --agent claude-code"},
+		{name: "PostToolUse", status: "warn", detail: "not installed in any settings file read: run cairnbook enable --agent claude-code"},
 	}
 	if got := claudeCodeChecks(dir); !reflect.DeepEqual(got, want) {
 		t.Errorf("checks %v, want %v", got, want)

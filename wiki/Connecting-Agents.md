@@ -42,6 +42,7 @@ The hooks:
 | `Stop` | none | `cairnbook hook stop` | Prints a warning when a step of the active task is active with no summary. Otherwise it prints nothing |
 | `UserPromptSubmit` | none | `cairnbook hook prompt-submit` | Adds one paragraph to every prompt: the active task and its current step, or that work starts with `recall` and `task_start`. Quiet at `track = "off"` (D41) |
 | `PreToolUse` | `Write\|Edit\|MultiEdit\|NotebookEdit` | `cairnbook hook pre-tool-use` | At `track = "enforce"` only, denies the edit while no task is active, and tells Claude to start one. Otherwise it prints nothing and makes no call (D41) |
+| `PostToolUse` | `mcp__(plugin_cairnbook_)?cairnbook__task_close` | `cairnbook hook post-close` | After a task closes, lists the project's proposed learnings with no suggested decision, leaving out those proposed in that task, and asks Claude to call `learning_recommend` on each one its work touched. Prints nothing when none are waiting (#312) |
 
 A hook never blocks the session. It exits 0 even when it has nothing to say. The one block a hook can make is the `enforce` edit guard, and it too lets the edit go ahead when the server cannot be read.
 

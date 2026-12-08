@@ -72,7 +72,12 @@ var claudeHooks = []claudeHook{
 	{event: "Stop", cmdline: "cairnbook hook stop"},
 	{event: "UserPromptSubmit", cmdline: "cairnbook hook prompt-submit"},
 	{event: "PreToolUse", matcher: "Write|Edit|MultiEdit|NotebookEdit", cmdline: "cairnbook hook pre-tool-use"},
+	{event: "PostToolUse", matcher: closeToolMatcher, cmdline: "cairnbook hook post-close"},
 }
+
+// closeToolMatcher matches task_close under both names Claude Code gives it: mcp__cairnbook__task_close when enable
+// registers the server, and mcp__plugin_cairnbook_cairnbook__task_close when the plugin does.
+const closeToolMatcher = "mcp__(plugin_cairnbook_)?cairnbook__task_close"
 
 // hookResult is what enable found for one hook: added to the file, or already registered under its event. When it
 // was already there, matcher is the matcher of the entry that runs it, and differs is set when the hook names a

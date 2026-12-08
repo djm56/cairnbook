@@ -160,7 +160,7 @@ The full list of verbs and flags that use them is in [CLI-Reference](CLI-Referen
 
 ## 9. Connect the client
 
-`cairnbook enable --agent claude-code` installs five hooks into `.claude/settings.local.json`. It keeps every other entry in the file. `--dry-run` prints what it would add and writes nothing:
+`cairnbook enable --agent claude-code` installs six hooks into `.claude/settings.local.json`. It keeps every other entry in the file. `--dry-run` prints what it would add and writes nothing:
 
 ```bash
 cairnbook enable --agent claude-code --dry-run

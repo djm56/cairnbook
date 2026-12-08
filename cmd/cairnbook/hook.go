@@ -25,7 +25,8 @@ type hookWriter func(w io.Writer, t *target, cur *core.TaskCurrent) error
 
 // runHook is the sub-command `cairnbook hook <event>`: the output a client's hook reads (DESIGN.md §4.1 and
 // §5.2). session-start and pre-compact print the same block. stop prints a warning only when a step is
-// active with no summary (D15).
+// active with no summary (D15). post-close asks the agent that closed a task to suggest decisions on the
+// proposed learnings its work touched (#312).
 func runHook(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprintln(stderr, "cairnbook hook: name the event, as cairnbook hook session-start")
@@ -40,8 +41,10 @@ func runHook(args []string, stdout, stderr io.Writer) int {
 		return runTrackHook(args[0], "no context added", identity.TrackNudge, args[1:], stdout, stderr, writePromptNudge)
 	case "pre-tool-use":
 		return runTrackHook(args[0], "the tool is allowed", identity.TrackEnforce, args[1:], stdout, stderr, writeEditGuard)
+	case "post-close":
+		return runCloseHook(args[1:], hookStdin, stdout, stderr)
 	}
-	fmt.Fprintf(stderr, "cairnbook hook: unknown event %q: use session-start, pre-compact, stop, prompt-submit or pre-tool-use\n", args[0])
+	fmt.Fprintf(stderr, "cairnbook hook: unknown event %q: use session-start, pre-compact, stop, prompt-submit, pre-tool-use or post-close\n", args[0])
 	return 2
 }
 

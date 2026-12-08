@@ -51,6 +51,17 @@
           }
         ]
       }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "mcp__(plugin_cairnbook_)?cairnbook__task_close",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/bin/cairnbook-launch hook post-close"
+          }
+        ]
+      }
     ]
   }
 }
