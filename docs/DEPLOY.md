@@ -24,7 +24,23 @@ active API key.
 ## Install the binary
 
 Both setups need `cairnbook` at `/usr/local/bin/cairnbook` before anything else, because the
-key and the unit both run it. From a checkout, `make build` writes `bin/cairnbook`:
+key and the unit both run it.
+
+From a release, with no Go and no checkout: download `cairnbook-<version>-linux-amd64.tar.gz`
+(or `-linux-arm64` when `uname -m` prints `aarch64`) and `cairnbook-<version>-SHA256SUMS` from
+the [Releases page](https://github.com/djm56/cairnbook/releases) into one folder on the server,
+then:
+
+```bash
+sha256sum -c --ignore-missing cairnbook-<version>-SHA256SUMS
+tar -xzf cairnbook-<version>-linux-amd64.tar.gz
+install -m 0755 cairnbook-<version>-linux-amd64/cairnbook /usr/local/bin/cairnbook
+```
+
+Stop if `sha256sum` prints anything but `OK` for the archive. [Install-Server](https://github.com/djm56/cairnbook/wiki/Install-Server),
+Part 1, option A, gives the download commands.
+
+From a checkout, `make build` writes `bin/cairnbook`:
 
 ```bash
 install -m 0755 bin/cairnbook /usr/local/bin/cairnbook

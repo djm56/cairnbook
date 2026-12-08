@@ -9,7 +9,7 @@ If you only want Cairnbook on one developer machine, read [Install-Local](Instal
 ## Quick checklist
 
 - [ ] A Linux server with systemd, root or sudo access, and SSH to it. The live run used Ubuntu 24.04. Other distributions are not tested.
-- [ ] A `cairnbook` binary for the server's CPU: `amd64` by default, or `arm64` (step 1).
+- [ ] A `cairnbook` binary for the server's CPU: `amd64` by default, or `arm64`, downloaded from a release or built (Part 1).
 - [ ] The binary at `/usr/local/bin/cairnbook`.
 - [ ] A service user `cairnbook`, a state directory `/var/lib/cairnbook` and a backup folder `/var/backups/cairnbook`, both mode 0700 and owned by `cairnbook`.
 - [ ] A first operator key, made as the `cairnbook` user.
@@ -21,7 +21,7 @@ If you only want Cairnbook on one developer machine, read [Install-Local](Instal
 
 ## Before you start
 
-**The binary.** Build it on the server, or build it on another machine and copy it. Part 1 does both. In either case the server ends up with one file at `/usr/local/bin/cairnbook`.
+**The binary.** Download it from a release, build it on the server, or build it on another machine and copy it. Part 1 covers all three. In each case the server ends up with one file at `/usr/local/bin/cairnbook`.
 
 **The two setups.** Choose one before you start. It decides how the server listens.
 
@@ -36,7 +36,24 @@ Each setup has its own order of steps, because the server refuses to start in so
 
 Both setups need the binary at `/usr/local/bin/cairnbook` before anything else, because the key and the unit both run it.
 
-### Option A: build on the server
+### Option A: download a release
+
+Use this when the [Releases page](https://github.com/djm56/cairnbook/releases) lists a release. It needs no Go and no checkout. On the server, set `V` to the release's tag, and `A` to `arm64` if `uname -m` prints `aarch64`:
+
+```bash
+V=v0.5.0-rc.1
+A=amd64
+mkdir -p ~/cairnbook-$V && cd ~/cairnbook-$V
+curl -fLO https://github.com/djm56/cairnbook/releases/download/$V/cairnbook-$V-linux-$A.tar.gz
+curl -fLO https://github.com/djm56/cairnbook/releases/download/$V/cairnbook-$V-SHA256SUMS
+sha256sum -c --ignore-missing cairnbook-$V-SHA256SUMS
+tar -xzf cairnbook-$V-linux-$A.tar.gz
+sudo install -m 0755 cairnbook-$V-linux-$A/cairnbook /usr/local/bin/cairnbook
+```
+
+The `sha256sum` line prints `OK` beside the archive. Stop if it prints anything else, and install nothing. The folder `~/cairnbook-$V` can be deleted once the binary is installed.
+
+### Option B: build on the server
 
 On a checkout of the repository on the server, with Go 1.26 or later:
 
@@ -48,7 +65,7 @@ sudo install -m 0755 bin/cairnbook /usr/local/bin/cairnbook
 
 `make build` writes `bin/cairnbook` in the checkout.
 
-### Option B: build on another machine and copy it
+### Option C: build on another machine and copy it
 
 On your machine, from the checkout:
 
@@ -76,7 +93,7 @@ Use the full path, not `~/cairnbook-linux`. In a root shell, such as one from `s
 /usr/local/bin/cairnbook version
 ```
 
-which prints `cairnbook <hash>`. A binary made with a plain `go build` prints `cairnbook dev`; use `make build` or `make build-linux`, which stamp the hash. [Binaries](Binaries) explains the version strings.
+which prints `cairnbook <version>` for a release (option A), such as `cairnbook v0.5.0-rc.1`, and `cairnbook <hash>` for a build (options B and C). A binary made with a plain `go build` prints `cairnbook dev`; use `make build` or `make build-linux`, which stamp the hash. [Binaries](Binaries) explains the version strings.
 
 ## Part 2: The service user, the state directory and the backup folder
 
