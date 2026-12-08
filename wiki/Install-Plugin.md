@@ -12,9 +12,9 @@ The plugin is the recommended route for Claude Code. It brings the MCP server an
   - **Go 1.26.** The version is the one in [go.mod](https://github.com/djm56/cairnbook/blob/main/go.mod), which declares `go 1.26.0` and `toolchain go1.26.10`. No C toolchain is needed.
   - **git.** To clone the repository. `make build` reads the version from git.
 - **Claude Code.** The one-line install in section 5a needs 2.1.275 or later, the version the [Claude Code plugin docs](https://code.claude.com/docs/en/discover-plugins) give for `/plugin install` with `--marketplace`. The live check ran 2.1.311. Check your version with `claude --version`. CI validates the plugin with Claude Code 2.1.326; that is a check on the repository, and you do not need that version.
-- **A server the machine can reach.** Either one you run on this machine (section 3 starts it on loopback), or a shared server whose operator gives you its URL and an agent key.
+- **A server the machine can reach.** Usually a shared server whose operator gives you its URL and an agent key (section 3a). Or one you run on this machine (section 3b).
 - **A project folder.** Any folder you want Cairnbook to record. Use a project folder, not the clone of this repository. Section 4 writes its `.cairnbook.toml`.
-- **An agent key.** Section 3 makes one on a local server. On a shared server, the operator gives you one.
+- **An agent key.** On a shared server, the operator gives you one. Section 3b makes one for a server on this machine.
 
 ## 2. Install `cairnbook`
 
@@ -67,9 +67,23 @@ Expect `cairnbook` followed by a short commit hash. If the hash ends in `-dirty`
 
 `command -v cairnbook` prints a path. If it prints nothing, add `~/.local/bin` to your PATH and open a new terminal. The plugin's launcher also looks in `~/.local/bin`, so the plugin finds `cairnbook` either way. Your shell needs the PATH for the `cairnbook` commands in this guide. The launcher runs the first `cairnbook` on PATH, so section 8 covers what to do when you update the checkout.
 
-## 3. Make the key and start a server
+## 3. The key, and the server
 
-Keys are made on the server. This section sets up a server on this machine. On a shared server, skip the key and server lines, and store the key the operator gave you with the block below.
+Pick 3a or 3b.
+
+### 3a. A shared server (the usual case)
+
+The server's operator gives you two things: its URL, such as `https://cairnbook.example.net`, and an agent key for this machine. [Install-Server](Install-Server) sets up such a server; its Part 6 makes the agent key. Check that the machine reaches the server:
+
+```bash
+curl -sS https://cairnbook.example.net/healthz
+```
+
+Expect `{"status":"ok"}`. Then store the key, below.
+
+### 3b. A server on this machine
+
+For trying Cairnbook alone, with no shared server. Make a database and an agent key:
 
 ```bash
 mkdir -p ~/cairnbook-data
@@ -77,17 +91,6 @@ cairnbook key add --db ~/cairnbook-data/cairnbook.db --name laptop --scope agent
 ```
 
 The key prints once. Copy it now. A name is never reused, so a second run with `laptop` fails. The web UI needs an operator key (`--scope operator`); this guide does not.
-
-Store the key in a file only you can read. Paste the key at the prompt, so it stays out of your shell history:
-
-```bash
-mkdir -p -m 700 ~/.config/cairnbook && chmod 700 ~/.config/cairnbook
-printf 'API key: ' >&2; read -rs K; echo >&2
-[ -n "$K" ] && (umask 077 && set -C && printf 'CAIRNBOOK_API_KEY=%s\n' "$K" > ~/.config/cairnbook/client.env); unset K
-ls -l ~/.config/cairnbook/client.env
-```
-
-The file holds one line, `CAIRNBOOK_API_KEY=cairnbook_...`. The `ls` line should show `-rw-------`. An empty paste writes nothing, so run the block again. If the write fails because the file exists, the file already holds a key: check it before you replace the key. Do not put the key in `.cairnbook.toml` or in an MCP entry.
 
 Start the server in a second terminal, and leave it running there:
 
@@ -101,21 +104,34 @@ Back in the first terminal, check that it answers:
 curl -sS http://127.0.0.1:8788/healthz
 ```
 
-Expect `{"status":"ok"}`. The server listens on `127.0.0.1:8788`. Stop it later with Ctrl-C in its terminal.
+Expect `{"status":"ok"}`. The server listens on `127.0.0.1:8788`, which is its URL for section 4. Stop it later with Ctrl-C in its terminal. Then store the key, below.
+
+### Store the key
+
+Store the agent key in a file only you can read. Paste the key at the prompt, so it stays out of your shell history:
+
+```bash
+mkdir -p -m 700 ~/.config/cairnbook && chmod 700 ~/.config/cairnbook
+printf 'API key: ' >&2; read -rs K; echo >&2
+[ -n "$K" ] && (umask 077 && set -C && printf 'CAIRNBOOK_API_KEY=%s\n' "$K" > ~/.config/cairnbook/client.env); unset K
+ls -l ~/.config/cairnbook/client.env
+```
+
+The file holds one line, `CAIRNBOOK_API_KEY=cairnbook_...`. The `ls` line should show `-rw-------`. An empty paste writes nothing, so run the block again. If the write fails because the file exists, the file already holds a key: check it before you replace the key. Do not put the key in `.cairnbook.toml` or in an MCP entry.
 
 ## 4. Point the project at the server
 
-In the project folder, not the clone:
+In the project folder, not the clone, with the server's URL from section 3:
 
 ```bash
 cd <project>
-cairnbook init --project <name> --server http://127.0.0.1:8788
+cairnbook init --project <name> --server https://cairnbook.example.net
 cairnbook doctor
 ```
 
-The project name is lowercase letters and digits in hyphen-separated groups, at most 64 characters. `cairnbook init` writes `.cairnbook.toml` and does not contact the server. The file holds no key, so commit it. On a shared server, use its URL in place of `http://127.0.0.1:8788`.
+The project name is lowercase letters and digits in hyphen-separated groups, at most 64 characters. `cairnbook init` writes `.cairnbook.toml` and does not contact the server. The file holds no key, so commit it. For a server on this machine (3b), the URL is `http://127.0.0.1:8788`.
 
-`cairnbook doctor` prints five lines, `binary`, `project`, `server`, `key` and `reach`. Each should say `ok`. The `reach` line calls the server, so the server in section 3 must be running. If a line says `fail`, [Install-Local](Install-Local) section 6 says what each line checks.
+`cairnbook doctor` prints five lines, `binary`, `project`, `server`, `key` and `reach`. Each should say `ok`. The `reach` line calls the server, so it must be running. If a line says `fail`, [Install-Local](Install-Local) section 6 says what each line checks.
 
 ## 5. Install the plugin
 
