@@ -256,8 +256,10 @@ type LearningListRequest struct {
 	// caller's.
 	AllProjects bool   `json:"all_projects,omitempty"`
 	Target      string `json:"target,omitempty"`
-	Limit       int    `json:"limit,omitempty"` // default 20
-	Cursor      string `json:"cursor,omitempty"`
+	// TaskID lists only the learnings proposed with this task_id (#303).
+	TaskID string `json:"task_id,omitempty"`
+	Limit  int    `json:"limit,omitempty"` // default 20
+	Cursor string `json:"cursor,omitempty"`
 }
 
 type LearningList struct {

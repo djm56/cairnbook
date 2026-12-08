@@ -23,6 +23,7 @@ type LearningFilter struct {
 	Statuses    []string
 	Kinds       []string
 	Target      string
+	TaskID      string
 	Before      *int64
 	Limit       int
 }
@@ -165,6 +166,10 @@ func ListLearnings(ctx context.Context, q Querier, f LearningFilter) ([]Learning
 	if f.Target != "" {
 		query += ` AND target = ?`
 		args = append(args, f.Target)
+	}
+	if f.TaskID != "" {
+		query += ` AND task_id = ?`
+		args = append(args, f.TaskID)
 	}
 	if f.Before != nil {
 		query += ` AND id < ?`

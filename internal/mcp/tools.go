@@ -99,10 +99,10 @@ func register(s *Server, svc core.Service) {
 		})
 
 	addTool(s, "learning_list",
-		"Learnings in this project by status, kind or target, newest first. Set all_projects to see every project. Paged.", false,
+		"Learnings in this project by status, kind, target or task, newest first. Set all_projects to see every project. Paged.", false,
 		func(ctx context.Context, in learningListIn) (any, error) {
 			return svc.LearningList(ctx, core.LearningListRequest{
-				Status: in.Status, Kind: in.Kind, AllProjects: in.AllProjects, Target: in.Target,
+				Status: in.Status, Kind: in.Kind, AllProjects: in.AllProjects, Target: in.Target, TaskID: in.TaskID,
 				Limit: in.Limit, Cursor: in.Cursor,
 			})
 		})
@@ -243,6 +243,7 @@ type learningListIn struct {
 	Kind        []core.LearningKind   `json:"kind,omitempty" jsonschema:"kinds to list; empty lists all"`
 	AllProjects bool                  `json:"all_projects,omitempty" jsonschema:"true lists every project's learnings"`
 	Target      string                `json:"target,omitempty" jsonschema:"only learnings with this target"`
+	TaskID      string                `json:"task_id,omitempty" jsonschema:"only learnings proposed with this task_id"`
 	Limit       int                   `json:"limit,omitempty" jsonschema:"page size, 20 by default, 100 at most"`
 	Cursor      string                `json:"cursor,omitempty" jsonschema:"the next value from the last page"`
 }

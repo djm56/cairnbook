@@ -132,7 +132,7 @@ func (l *Local) LearningList(ctx context.Context, req LearningListRequest) (*Lea
 	}
 	rows, more, err := store.ListLearnings(ctx, l.st, store.LearningFilter{
 		Project: c.Project, AllProjects: req.AllProjects, Statuses: statuses,
-		Kinds: kinds, Target: req.Target, Before: before, Limit: size,
+		Kinds: kinds, Target: req.Target, TaskID: req.TaskID, Before: before, Limit: size,
 	})
 	if err != nil {
 		return nil, err

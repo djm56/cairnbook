@@ -2,7 +2,7 @@
 <div class="page-head">
 <p class="meta"><span class="pill pill-{{.Status}}">{{.Status}}</span> <span class="pill">{{.Priority}}</span> <span class="id">{{.ID}} · {{.Project}}{{with .Owner}} · {{.}}{{end}}</span></p>
 <h1>{{.Title}}</h1>
-{{with .CloseCounts}}<p class="meta"><a href="#close">Close record: {{.}}</a></p>{{end}}
+{{if or .HasClose .Learnings}}<p class="meta">{{if .HasClose}}<a href="#close">Close record{{with .CloseCounts}}: {{.}}{{end}}</a>{{end}}{{if and .HasClose .Learnings}} · {{end}}{{with .LearningsCount}}<a href="#learnings">{{.}}</a>{{end}}</p>{{end}}
 </div>
 
 <div class="task-grid">
@@ -22,7 +22,7 @@
 {{else}}<p class="muted">No step is planned.</p>{{end}}
 </section>
 
-{{if .HasClose}}{{template "close-record" .}}{{end}}
+{{if .HasClose}}{{template "close-record" .}}{{template "task-learnings" .}}{{end}}
 
 <section class="card" aria-labelledby="journal">
 <h2 id="journal">Journal</h2>
@@ -50,7 +50,7 @@
 </table>{{end}}
 </section>
 
-{{if not .HasClose}}{{template "close-record" .}}{{end}}
+{{if not .HasClose}}{{template "task-learnings" .}}{{template "close-record" .}}{{end}}
 </div>
 
 <aside class="task-aside" aria-label="Task facts">
@@ -74,7 +74,12 @@
 </aside>
 </div>
 {{end}}{{end}}
-{{define "help"}}<p>One task: its steps as a trail, with the current step marked, the journal newest first, the brief and, once closed, the close record.</p>{{end}}
+{{define "help"}}<p>One task: its steps as a trail, with the current step marked, the journal newest first, the brief and, once closed, the close record.</p><p>Learnings from this task are what its agents proposed to keep. Decide on each one on the learnings page.</p>{{end}}
+{{define "task-learnings"}}{{if .Learnings}}<section class="card" aria-labelledby="learnings">
+<h2 id="learnings">Learnings from this task</h2>
+<ul class="plain">{{range .Learnings}}<li><span class="pill pill-{{.Status}}">{{.Status}}</span> <span class="pill pill-kind">{{.Kind}}</span> <span class="id">#{{.ID}}</span> <a href="{{.Href}}">{{.Title}}</a></li>
+{{end}}</ul>
+</section>{{end}}{{end}}
 {{define "close-record"}}<section class="card" aria-labelledby="close">
 <h2 id="close">Close record</h2>
 {{if .HasClose}}

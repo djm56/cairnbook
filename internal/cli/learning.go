@@ -129,6 +129,7 @@ func learningList(open Opener, args []string, stdout, stderr io.Writer) int {
 	kinds := listFlag[core.LearningKind]{name: "kind"}
 	fl.Var(&kinds, "kind", "a kind to list: finding, pattern or agent-note; repeat for more; leave it out to list all")
 	target := fl.String("target", "", "only the learnings with this target")
+	task := fl.String("task-id", "", "only the learnings proposed with this task id")
 	limit := fl.Int("limit", 0, "the page size: 20 by default, 100 at most; leave it out for the default")
 	cursor := fl.String("cursor", "", "the next value from the last page")
 	pos, code, done := parse(fl, args, stdout, stderr)
@@ -153,7 +154,7 @@ func learningList(open Opener, args []string, stdout, stderr io.Writer) int {
 		return fail(stdout, stderr, verb, *asJSON, err)
 	}
 	list, err := s.Svc.LearningList(s.Ctx, core.LearningListRequest{
-		Status: statuses.vals, Kind: kinds.vals, Target: *target, Limit: *limit, Cursor: *cursor,
+		Status: statuses.vals, Kind: kinds.vals, Target: *target, TaskID: *task, Limit: *limit, Cursor: *cursor,
 	})
 	if err != nil {
 		return fail(stdout, stderr, verb, *asJSON, err)

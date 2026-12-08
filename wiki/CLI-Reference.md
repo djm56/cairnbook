@@ -280,13 +280,13 @@ cairnbook event log <task-id> --kind note|blocked|unblocked|handoff|decision|rev
 
 ```bash
 cairnbook learning add --kind finding|pattern|agent-note --title <t> --body <b> [--target <t>] [--rationale <r>] [--example <e>] [--task-id <id>] [--agent <a>] [--json]
-cairnbook learning list [--status <s>]... [--kind <k>]... [--target <t>] [--limit <n>] [--cursor <c>] [--json]
+cairnbook learning list [--status <s>]... [--kind <k>]... [--target <t>] [--task-id <id>] [--limit <n>] [--cursor <c>] [--json]
 ```
 
 | Subcommand | What it does | Flags |
 |---|---|---|
 | `add` | Propose a learning. It is stored as `proposed` | `--kind` (required), `--title` and `--body` (required), `--target`, `--rationale`, `--example`, `--task-id`, `--agent`, `--json` |
-| `list` | The learnings of this project | `--status` (repeat: `proposed`, `accepted`, `rejected`, `applied`, `retired` or `superseded`), `--kind` (repeat: `finding`, `pattern` or `agent-note`), `--target`, `--limit` (20 by default, 100 at most), `--cursor`, `--json` |
+| `list` | The learnings of this project | `--status` (repeat: `proposed`, `accepted`, `rejected`, `applied`, `retired` or `superseded`), `--kind` (repeat: `finding`, `pattern` or `agent-note`), `--target`, `--task-id`, `--limit` (20 by default, 100 at most), `--cursor`, `--json` |
 
 `learning list` lists one project. It has no `--all-projects` flag, by decision D31. The MCP tool `learning_list` does take `all_projects`.
 
