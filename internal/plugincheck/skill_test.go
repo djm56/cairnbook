@@ -298,3 +298,32 @@ func TestSkillNamesEachRequiredField(t *testing.T) {
 		t.Errorf("the skill does not say to pass agent on every write, which every write's schema requires")
 	}
 }
+
+// TestSkillStatesTheLearningRules checks the rules that keep learnings worth deciding on (#304): one fact each, still
+// true after the task, work still to do kept out, a check of directives and learnings first, and lessons that repeat
+// across tasks raised as a learning that names every task. The server's instructions carry the short form.
+func TestSkillStatesTheLearningRules(t *testing.T) {
+	_, body, ok := splitFrontmatter(readSkill(t))
+	if !ok {
+		t.Fatalf("%s has no frontmatter", skillFile)
+	}
+	for _, want := range []string{
+		"**One fact per learning.**",
+		"**A finding must still be true after your task.**",
+		"**Work still to do is not a learning.**",
+		"**Check before you propose.**",
+		"`directive_list`",
+		"`learning_list`",
+		"**Raise lessons that repeat.**",
+		"name every task it came from in `rationale`",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the skill's learnings section lacks %q", want)
+		}
+	}
+	for _, want := range []string{"one fact", "still true after your task", "close summary", "directive_list and learning_list first", "naming every task it came from"} {
+		if !strings.Contains(cairnbookmcp.Instructions, want) {
+			t.Errorf("the server instructions lack %q", want)
+		}
+	}
+}

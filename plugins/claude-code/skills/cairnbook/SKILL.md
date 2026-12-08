@@ -41,6 +41,14 @@ A close record's lessons are this task's debrief. A learning is what reaches the
 
 Pass `task_id`, so the learning links back to the task. At close, also call `learning_add` for each lesson that applies beyond this task. The lesson stays in the close as well. A lesson that only explains this task's own slip needs no learning.
 
+The operator decides on every learning, so each one must be worth deciding on:
+
+1. **One fact per learning.** If the title needs "and", split it into two learnings.
+2. **A finding must still be true after your task.** Record the state your task leaves, not the state it found. "index.html has no footer" is wrong once your task has added one.
+3. **Work still to do is not a learning.** "No rendered check has been run" belongs in the close summary, or in a task of its own.
+4. **Check before you propose.** Call `directive_list`, and `learning_list` with `status` ["proposed", "accepted"], or `search` for the subject. If a directive already says it, propose nothing. If a learning already says it, propose nothing new: name that learning's id in a lesson or in your summary instead.
+5. **Raise lessons that repeat.** At close, compare your lessons with the lessons and mistakes `recall` returned at the start. When one of yours says the same as one from an earlier task, propose it as a "pattern" or an "agent-note", and name every task it came from in `rationale`, for example "seen in task-20261207-03 and task-20261207-06".
+
 ## Inserting a step
 
 Call `step_add` with `task_id`, `title` and `after`. `after` is `{"number": n}` for the step to insert after. `{"number": 0}` puts the new step first. Leave `after` out to add the step at the end. `assignee` names the agent the step is for.

@@ -67,7 +67,8 @@ const Instructions = `This project keeps its work in Cairnbook. Record all work 
 - Before work that changes files or takes more than one step, call task_current. If a task is active, record the work on it. If none is, call recall with the goal, then task_start with a title, goal, criteria and a plan in steps.
 - Start each step with step_update (action "start") before the work, and finish it with step_update (action "finish") and a summary after. Log decisions and blockers with event_log.
 - Propose what the next agent should know with learning_add as you find it, with the task_id: kind "finding" (a fact about this code, its tools or setup), "pattern" (a way of working to repeat) or "agent-note" (advice for one role, named in target). The operator accepts or rejects each one.
-- Close the task with task_close when its goal is met. If the close is refused, supply each item its missing list names and close again. For each close lesson that applies beyond this task, also call learning_add.
+- Each learning holds one fact, still true after your task; work still to do goes in the close summary, not a learning. Check directive_list and learning_list first, and propose nothing a directive or learning already says.
+- Close the task with task_close when its goal is met. If the close is refused, supply each item its missing list names and close again. For each close lesson that applies beyond this task, also call learning_add. When a lesson repeats one recall returned from an earlier task, propose it as a pattern or agent-note naming every task it came from.
 - A question that changes nothing needs no task.
 - Pass your own name as agent on every write. Never copy a name from an example.`
 
