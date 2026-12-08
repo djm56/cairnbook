@@ -42,6 +42,7 @@ The hooks:
 | `Stop` | none | `cairnbook hook stop` | Prints a warning when a step of the active task is active with no summary. Otherwise it prints nothing |
 | `UserPromptSubmit` | none | `cairnbook hook prompt-submit` | Adds one paragraph to every prompt: the active task and its current step, or that work starts with `recall` and `task_start`. Quiet at `track = "off"` (D41) |
 | `PreToolUse` | `Write\|Edit\|MultiEdit\|NotebookEdit` | `cairnbook hook pre-tool-use` | At `track = "enforce"` only, denies the edit while no task is active, and tells Claude to start one. Otherwise it prints nothing and makes no call (D41) |
+| `PostToolUse` | `mcp__(plugin_cairnbook_)?cairnbook__task_close` | `cairnbook hook post-close` | After a task closes, lists the project's proposed learnings with no suggested decision, leaving out those proposed in that task, and asks Claude to call `learning_recommend` on each one its work touched. Prints nothing when none are waiting, or when `.cairnbook.toml` sets `review = "manual"` (#312) |
 
 A hook never blocks the session. It exits 0 even when it has nothing to say. The one block a hook can make is the `enforce` edit guard, and it too lets the edit go ahead when the server cannot be read.
 
@@ -51,6 +52,13 @@ Set how strongly the hooks steer Claude with `track` in `.cairnbook.toml` (D41):
 track = "nudge"   # the default: a line on every prompt; nothing is blocked
 # track = "enforce"   # also denies Write, Edit, MultiEdit and NotebookEdit while no task is active
 # track = "off"       # the prompt and edit hooks stay quiet
+```
+
+Set when learnings are reviewed with `review` in the same file (#312):
+
+```toml
+review = "auto"     # the default: after each close, the agent is asked to suggest decisions on the waiting learnings its work touched
+# review = "manual"   # no review at close; run /cairnbook:review-learnings when you want one
 ```
 
 Every hook fails open: if the server is slow or down, the prompt and the edit go ahead.

@@ -69,6 +69,7 @@ func TestDoctorAgentFindsEachLocation(t *testing.T) {
 		{name: "Stop", status: "ok", detail: "installed in " + user + ", no matcher"},
 		{name: "UserPromptSubmit", status: "warn", detail: "not installed in any settings file read: run cairnbook enable --agent claude-code"},
 		{name: "PreToolUse", status: "warn", detail: "not installed in any settings file read: run cairnbook enable --agent claude-code"},
+		{name: "PostToolUse", status: "warn", detail: "not installed in any settings file read: run cairnbook enable --agent claude-code"},
 	}
 	if got := claudeCodeChecks(dir); !reflect.DeepEqual(got, want) {
 		t.Errorf("checks %v, want %v", got, want)
@@ -678,6 +679,13 @@ func TestDoctorDryRunWithNoServer(t *testing.T) {
 			// At the default track, nudge, pre-tool-use returns before any call, so it has no server to miss.
 			if c.status != "ok" || !strings.Contains(c.detail, "nothing printed") {
 				t.Errorf("dry run %d is %s %q, want ok with nothing printed", i, c.status, c.detail)
+			}
+			continue
+		}
+		if strings.HasPrefix(c.detail, "post-close:") {
+			// The dry run gives post-close no task to read, so it stops before any call; only its exit is checked.
+			if c.status != "ok" || !strings.Contains(c.detail, "only the exit is checked") {
+				t.Errorf("dry run %d is %s %q, want ok with only the exit checked", i, c.status, c.detail)
 			}
 			continue
 		}

@@ -266,6 +266,46 @@ func ResolveTrack(workDir string) (Track, error) {
 	return TrackNudge, core.Invalid("%s has track = %v: use \"nudge\", \"enforce\" or \"off\"", path, tf.Track)
 }
 
+// Review is when the agent that closes a task is asked to suggest decisions on the project's waiting learnings (#312).
+type Review string
+
+const (
+	// ReviewAuto asks at every close: the post-close hook lists the learnings waiting. It is the default.
+	ReviewAuto Review = "auto"
+	// ReviewManual keeps the post-close hook quiet. Learnings get suggestions only when someone runs
+	// /cairnbook:review-learnings.
+	ReviewManual Review = "manual"
+)
+
+// reviewFile is the part of .cairnbook.toml that ResolveReview reads.
+type reviewFile struct {
+	Review any `toml:"review"`
+}
+
+// ResolveReview returns the review setting of the project a call from workDir is in: the review key of the nearest
+// .cairnbook.toml. No key, and no project file, give ReviewAuto. A value that is not auto or manual, or a file that is
+// not valid TOML, is an error, returned with ReviewAuto, the value a hook falls back to.
+func ResolveReview(workDir string) (Review, error) {
+	path, found, err := nearestFile(workDir)
+	if err != nil || !found {
+		return ReviewAuto, err
+	}
+	var rf reviewFile
+	if _, err := toml.DecodeFile(path, &rf); err != nil {
+		return ReviewAuto, core.Invalid("%s is not valid TOML: %v", path, err)
+	}
+	switch v := rf.Review.(type) {
+	case nil:
+		return ReviewAuto, nil
+	case string:
+		switch Review(v) {
+		case ReviewAuto, ReviewManual:
+			return Review(v), nil
+		}
+	}
+	return ReviewAuto, core.Invalid("%s has review = %v: use \"auto\" or \"manual\"", path, rf.Review)
+}
+
 // noServerKey is the KindInvalid error for a .cairnbook.toml with no server key, or an
 // empty one. The text names the key to set and the command that writes it.
 func noServerKey(path string) *core.Error {

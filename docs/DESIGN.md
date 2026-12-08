@@ -457,6 +457,21 @@ and taken as `nudge`. Both hooks fail open as `session-start` does. `cairnbook m
 also sends the task loop as its server instructions (`internal/mcp`, `Instructions`),
 and the session-start block with no task adds the line `NoTaskNote`.
 
+Issue #312 adds the at-close review. `post-close` runs on `PostToolUse`, matched on
+`mcp__(plugin_cairnbook_)?cairnbook__task_close`, so it fires for the tool under
+the plugin's name and under `claude mcp add`'s. It reads the task id from the
+event's `tool_input` and checks with `task_get` that the task is closed, so a
+refused close asks for nothing. It then lists the project's proposed learnings
+that are not deferred, have no suggested decision, and were not proposed with
+that task. When any are left it prints them, up to 10, as PostToolUse
+`additionalContext`, asking the agent to call `learning_recommend` on each one
+its work confirmed, contradicted or replaced, citing the task. The agent never
+suggests a decision on its own task's learnings. It fails open as the others do,
+and makes only reads. `review` in `.cairnbook.toml` is `auto` (the default) or
+`manual`; at `manual` the hook reads only the project file and prints nothing, and
+learnings get suggestions only from `/cairnbook:review-learnings`. A value that is
+neither is reported on stderr and taken as `auto`.
+
 What Claude Code does with each hook's output follows the hooks reference,
 https://code.claude.com/docs/en/hooks.md:
 
@@ -547,7 +562,7 @@ any other backend. A behaviour exists when the conformance suite says so.
 | `cairnbook status` | The project, the server in use and the active task, for a terminal. Built in M1. |
 | `cairnbook export <task>` | A task as Markdown (`export task [id]`, built in M1). `export project` prints every task of the project, built in M4 (D22). |
 | `cairnbook key add/list/revoke` | API keys for server mode, in the server's database (`--db`). Built in M2 (§8). `add` prints the key once; `list` shows names, scopes and times; `revoke` takes a name. |
-| `cairnbook enable --agent <name>` | Built in M4 (#85). For `claude-code`, it adds the hooks (`session-start`, matched on `startup`, `resume`, `clear` and `compact`; `pre-compact`; `stop`; and, from D41, `prompt-submit` and `pre-tool-use`, matched on `Write|Edit|MultiEdit|NotebookEdit`) to the project's `.claude/settings.local.json`, and writes no MCP registration: that comes through the M5 plugin or `claude mcp add`. D34 (2026-11-17) adds that when the cairnbook plugin is enabled in Claude Code settings, enable says so and adds none of the hooks; that check is built (issue #193) and not released yet. enable names the settings file that enables the plugin, adds no hooks and writes nothing, and exits 0; a settings file that is malformed or unreadable counts as not enabled. For `opencode` and `pi`, which are EXPERIMENTAL, it also writes the MCP registration and the task-loop instructions. Before it writes an existing file, it copies the original to `cairnbook/backups/<project>` in the user's cache directory (`os.UserCacheDir`, outside the project), as a file of mode 0600 in a directory made 0700. `--dry-run` writes nothing. |
+| `cairnbook enable --agent <name>` | Built in M4 (#85). For `claude-code`, it adds the hooks (`session-start`, matched on `startup`, `resume`, `clear` and `compact`; `pre-compact`; `stop`; and, from D41, `prompt-submit` and `pre-tool-use`, matched on `Write|Edit|MultiEdit|NotebookEdit`; and, from #312, `post-close` on `PostToolUse`, matched on `task_close`) to the project's `.claude/settings.local.json`, and writes no MCP registration: that comes through the M5 plugin or `claude mcp add`. D34 (2026-11-17) adds that when the cairnbook plugin is enabled in Claude Code settings, enable says so and adds none of the hooks; that check is built (issue #193) and not released yet. enable names the settings file that enables the plugin, adds no hooks and writes nothing, and exits 0; a settings file that is malformed or unreadable counts as not enabled. For `opencode` and `pi`, which are EXPERIMENTAL, it also writes the MCP registration and the task-loop instructions. Before it writes an existing file, it copies the original to `cairnbook/backups/<project>` in the user's cache directory (`os.UserCacheDir`, outside the project), as a file of mode 0600 in a directory made 0700. `--dry-run` writes nothing. |
 | `cairnbook backup --db <file> <out>` | A consistent copy of the server's database to a new file, mode 0600, while the server runs. Built in M2 (#74). §5.2.1. |
 | `cairnbook restore --db <file> <backup>` | Replaces the database from a backup, behind a typed confirmation at a terminal. The old database is moved aside, never deleted. Built in M2 (#74). §5.2.1. |
 | `cairnbook import bishop-memory` | One-time migration from a bishop-memory database (PLAN.md §5). Planned, M6. |
@@ -1409,7 +1424,8 @@ plugins/claude-code/
                                (D37); if neither has it, exits 127 with one line
                                naming the install command
   hooks/hooks.json             registers the same hooks as cairnbook enable (D15,
-                               and D41's prompt-submit and pre-tool-use):
+                               D41's prompt-submit and pre-tool-use, and
+                               #312's post-close):
                                SessionStart → cairnbook hook session-start;
                                PreCompact and Stop → cairnbook hook pre-compact
                                and stop (D15). The hooks reference says

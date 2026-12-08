@@ -39,6 +39,7 @@ func TestEnableRenamesTheOldHookCommands(t *testing.T) {
 		// The prompt and tool hooks are new (#299), so no old command names them.
 		"UserPromptSubmit": "added",
 		"PreToolUse":       "added",
+		"PostToolUse":      "added",
 	}
 	if got := outcomes(stdout); !reflect.DeepEqual(got, want) {
 		t.Errorf("outcomes %v, want %v", got, want)
@@ -150,7 +151,7 @@ func TestEnableRemovesTheOldHookBesideTheNewOne(t *testing.T) {
 	if got := decodeJSON(t, readBytes(t, settingsIn(dir))); !reflect.DeepEqual(got, map[string]any{"hooks": freshHooks()}) {
 		t.Errorf("settings file holds %v, want one new entry per event and no old command", got)
 	}
-	want := map[string]string{"SessionStart": "old entry removed", "PreCompact": "old entry removed", "Stop": "old entry removed", "UserPromptSubmit": "added", "PreToolUse": "added"}
+	want := map[string]string{"SessionStart": "old entry removed", "PreCompact": "old entry removed", "Stop": "old entry removed", "UserPromptSubmit": "added", "PreToolUse": "added", "PostToolUse": "added"}
 	if got := outcomes(stdout); !reflect.DeepEqual(got, want) {
 		t.Errorf("outcomes %v, want %v", got, want)
 	}
