@@ -25,7 +25,7 @@ The labels are defined in [labels.json](https://github.com/djm56/cairnbook/blob/
 | `area:plugin` | Claude Code plugin and marketplace. |
 | `area:server` | HTTP server and API keys: `cairnbook serve`. |
 | `area:ui` | Web UI pages embedded in the binary. |
-| `area:migration` | Import from bishop-memory. |
+| `area:migration` | Import from bishop-memory (Later, D42). |
 | `area:review` | Triage and grading loop. |
 | `area:clients` | Other clients: OpenCode and pi. |
 | `area:release` | Release archives, the Homebrew tap and plugin tags. |

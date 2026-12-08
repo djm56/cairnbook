@@ -64,8 +64,11 @@ check a reviewer can run (§3).
 
 ```
 M1 Server-mode MCP → M2 Server → M3 Web UI + dashboard → M4 Hooks + CLI
-  → M5 Plugin → M6 Import → M7 Pilot → M8 Roll-out → Later
+  → M5 Plugin → M6 Learnings review → M7 Pilot → M8 Roll-out → Later
 ```
+
+M6 was the import from bishop-memory until 2026-12-08. The import moved to
+Later, and M6 now holds the learnings review and auto-track (D42).
 
 This order replaces the phase order adopted as D10 on 2026-10-27 (see §8).
 Bishop's crew pack (bishop-harness) is deferred until after roll-out (see
@@ -146,10 +149,10 @@ the only thing that moves the status line (§9).
 | M4 Hooks + CLI | New | `cairnbook hook pre-compact` and `stop`; `cairnbook enable --agent claude-code` (OpenCode and Pi files embedded but marked experimental); `cairnbook doctor --agent`; `cairnbook export project`; `internal/cli`: `task`, `step`, `event`, `learning`, `directive`, `recall`, `search`, `prime` with `--json`; conformance suite runs through the CLI | On Claude Code a task started before `/compact` continues correctly after it with no user prompt beyond one neutral `continue` ([M4-HAND-CHECK.md](M4-HAND-CHECK.md) step 3.8); an agent with only bash completes and closes a task through the CLI |
 | M5 Plugin | Phase 4 | `plugins/claude-code/`, skill text with the task loop and the hook reminders, `/cairnbook:init`, `/cairnbook:status`, `cairnbook-launch`, local marketplace, `claude plugin validate` in CI, internal install guide with confirmed tool names | A new developer on a clean machine installs and records a task in 10 minutes from the guide, with no other instruction file |
 | M5b Web UI: Carbon 3 | New (D39) | Restyle every M3 page in Carbon 3 (Trailhead), the design in the Cairnbook Carbon design system and its clickable prototype: Carbon 3 tokens, embedded fonts and haze pictures, dashboard charts drawn on the server as SVG, a server-side search page `/ui/search`, and one first-party script for the `⌘K` palette, the `?` help drawer and tooltips (D40); the rules in [WEB-UI-DESIGN.md](WEB-UI-DESIGN.md). No store or API change; the one core and CONTRACT change is §9 item 54, which lets `search` with `all_projects` run for the operator and viewer with no project, for the search page (#260). Runs beside M5 and closes before M7 | The M3 exit-check test passes unchanged; the operator runs the M3 flow on the central server in the new UI, at desktop and phone width, once with JavaScript on and once with it off; a viewer key sees every page and gets 403 on every action; every page passes the header tests with the new CSP |
-| M6 Import | Phase 7 | `cairnbook import bishop-memory --db --dry-run`; mapping per PLAN.md §5.1 minus the reviews table (verdicts become `review` events); idempotent; counts report | Dry run on a copy maps every mission, step, event, finding, directive, criterion, lesson, mistake and deliverable, or names each skip; counts match; history visible on the dashboard |
+| M6 Learnings review | Phase 7, renamed (D42) | Suggested decisions on proposed learnings, deferral and categories, directive proposals with a length budget, and the at-close review (#307: #303 to #306, #312); auto-track, with the `track` setting and the prompt and edit hooks (#299, D41). The import from bishop-memory moved to Later (D42) | In a live run on `cairnbook-test`, the operator works through the proposed learnings by agreeing with or overriding each suggestion, and ratifies one directive drafted from a repeated lesson (#307); with the plugin installed and `track` left at `nudge`, a plain prompt that changes a file records a Cairnbook task without being asked (#299) |
 | M7 Pilot | New | One pilot project, two developers, one operator; daily review of findings; weekly look at the dashboard with a teammate | Two weeks of real tasks; every finding decided within 48 hours; five directives ratified; a teammate can answer 'what is running' from the dashboard alone |
-| M8 Roll-out | Cut-over (§5.3) | `.cairnbook.toml` in every active project; operator keys to the people who rule on findings, viewer keys to the people who only read; harnesses move between tasks; bishop-memory read-only, then archived | No harness writes to bishop-memory; backups verified by a restore to a scratch server |
-| Later | Phases 8–10, Postgres | Scheduled review loop; per-harness plugins; public releases; Postgres store; documentation ingestion | Opened only after M8 |
+| M8 Roll-out | Cut-over (§5.3) | `.cairnbook.toml` in every active project; operator keys to the people who rule on findings, viewer keys to the people who only read; harnesses move between tasks; bishop-memory read-only, then archived, with its history left there (D42) | No harness writes to bishop-memory; backups verified by a restore to a scratch server |
+| Later | Phases 8–10, Postgres | Scheduled review loop; per-harness plugins; public releases; Postgres store; documentation ingestion; the optional import from bishop-memory (§5, D42) | Opened only after M8 |
 
 ### Scope of v1
 
@@ -167,7 +170,7 @@ needs.
 | MCP adapter (server mode) and CLI with `--json` | | |
 | Hooks: session-start, pre-compact, stop; `cairnbook enable --agent` | | |
 | `cairnbook init`, `status`, `doctor`, `key`, `backup`, `export task`, `export project` | | |
-| Import from bishop-memory | | |
+| | | Import from bishop-memory (Later, D42) |
 
 Tool surface after the cuts: `task_current`, `task_start`, `task_get`,
 `task_list`, `task_update`, `task_close`, `step_plan`, `step_add`,
@@ -217,6 +220,10 @@ depends on `cairnbook`; keep `workspace/` for scratch and QA evidence, and keep
 
 ## 5. Migration from bishop-memory
 
+Deferred (D42). Cairnbook starts clean, and nothing is imported in v1. The
+mapping below stays as the design for an import, if the operator asks for one
+later.
+
 ### 5.1 Mapping
 
 | bishop-memory | Cairnbook |
@@ -251,8 +258,8 @@ harness. The import reads a copy.
 The cut-over is milestone M8 (Roll-out). Before it:
 
 1. A new test project uses Cairnbook from M2, once `cairnbook serve` runs (D19).
-2. After M6, the history is imported into a Cairnbook server, and the import is
-   repeated (it is idempotent) until cut-over.
+2. No history is imported (D42). bishop-memory keeps its history, read-only
+   after cut-over, and Cairnbook starts clean.
 
 In M8:
 
@@ -292,14 +299,14 @@ From what went well and badly in bishop-memory:
 
 - **Rebuilding more than needed.** Version 1 is the scope of M1 to M8 in §3: a
   central server, the web UI and dashboard, hooks and the CLI, the plugin, the
-  import, and the pilot and roll-out. The review loop is Later. Anything not in
+  learnings review, and the pilot and roll-out. The import is Later (D42). The review loop is Later. Anything not in
   DESIGN.md §4 waits for a reason.
 - **Losing hard-won behaviour.** bishop-memory's tests encode bugs already
   found: the mission-id extraction rule, the unknown-status warning, the
-  N/A grade, the FK guards in grade rebuilds. M6 and Later go through those
-  tests and carry each one that still applies.
+  N/A grade, the FK guards in grade rebuilds. Later work, the import included,
+  goes through those tests and carry each one that still applies.
 - **Two systems at once.** Until cut-over the operator watches two services.
-  Keep the overlap short by moving harnesses soon after M6.
+  Keep the overlap short by moving harnesses soon after the pilot (M7).
 - **Plugin facts change.** Tool naming for plugin servers and the subagent
   wildcard form are inferred, not documented. M5 confirms them live. Re-read
   the Claude Code plugin pages before M5 and before any public release (Later).
@@ -564,6 +571,17 @@ that is not a numbered decision here, and the table says what.
   never blocks a prompt or a tool. Blocking the `Stop` hook waits until its
   loop guard is confirmed. Built in M6. *Why: a plain prompt with the plugin
   installed often did no Cairnbook work, since the skill only suggests the loop.*
+
+**Operator decision, 2026-12-08: D42.**
+
+- **D42. Cairnbook starts clean; the bishop-memory import moves to Later.**
+  Nothing is imported from bishop-memory in v1. M6 is renamed M6 Learnings
+  review and holds the work it already carried: the learnings review (#307)
+  and auto-track (#299, D41). The import epic (#29) and its issues (#89, #90)
+  move to Later, and the mapping in §5.1 stays as their design. In M8,
+  bishop-memory is set read-only and archived with its history in place.
+  *Why: the operator wants Cairnbook to be a clean environment; the history may
+  be imported at a later stage.*
 
 ## 9. Project management
 
