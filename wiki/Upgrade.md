@@ -8,7 +8,7 @@ Upgrade the server before its clients. [DESIGN.md §5.4](https://github.com/djm5
 
 ## Quick version: a server under systemd
 
-Run as root, unless a line says `sudo -u cairnbook`. The new binary is the file you built or copied in [Install-Server](Install-Server), Part 1. Use its full path. The example below uses `/home/you/cairnbook-linux`, where `you` is your SSH user.
+Run as root, unless a line says `sudo -u cairnbook`. The new binary is the file you downloaded, built or copied in [Install-Server](Install-Server), Part 1. Use its full path. The example below uses `/home/you/cairnbook-linux`, where `you` is your SSH user. A release downloaded with option A is at `/home/you/cairnbook-<version>/cairnbook-<version>-linux-<arch>/cairnbook`.
 
 ```bash
 STAMP=$(date -u +%Y%m%dT%H%M%SZ)
