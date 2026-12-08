@@ -165,6 +165,7 @@ func Cases() []Case {
 	all = append(all, eventCases...)
 	all = append(all, closeCases...)
 	all = append(all, learningCases...)
+	all = append(all, reviewCases...)
 	all = append(all, directiveCapCases...)
 	all = append(all, searchCases...)
 	all = append(all, webCases...)

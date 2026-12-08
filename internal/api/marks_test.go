@@ -36,6 +36,7 @@ var expectedRoutes = []expectedRoute{
 	{RouteEventLog, accessWrite, false},
 	{RouteLearningAdd, accessWrite, false},
 	{RouteLearningList, accessRead, false},
+	{RouteLearningRecommend, accessWrite, false},
 	{RouteDirectiveList, accessRead, false},
 	{RouteRecall, accessRead, false},
 	{RouteSearch, accessRead, false},

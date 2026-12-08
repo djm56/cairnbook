@@ -58,8 +58,8 @@ var narrowArgs = map[string]narrowEntry{
 // edited clause, or a tool added with paging and no clause, fails here.
 func TestNarrowClauseNamesOnlyArgumentsTheSchemaHas(t *testing.T) {
 	schemas := toolSchemas(t)
-	if len(schemas) != 15 {
-		t.Fatalf("the server lists %d tools, want the fifteen of DESIGN.md §4", len(schemas))
+	if len(schemas) != 16 {
+		t.Fatalf("the server lists %d tools, want the sixteen of DESIGN.md §4", len(schemas))
 	}
 	generic := narrowClause("no-such-tool")
 	for name := range narrowArgs {

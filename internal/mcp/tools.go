@@ -7,7 +7,7 @@ import (
 	"github.com/djm56/cairnbook/internal/core"
 )
 
-// register adds the fifteen tools of DESIGN.md §4 to s, each one call of svc. The
+// register adds the sixteen tools of DESIGN.md §4 to s, each one call of svc. The
 // eight write tools take the caller's agent as "agent" (CONTRACT §1.1). The step
 // tools name the step's assignee "assignee", since "agent" is the caller there.
 func register(s *Server, svc core.Service) {
@@ -94,7 +94,15 @@ func register(s *Server, svc core.Service) {
 		func(ctx context.Context, in learningAddIn) (any, error) {
 			return svc.LearningAdd(ctx, core.LearningAddRequest{
 				TaskID: in.TaskID, Kind: in.Kind, Title: in.Title, Body: in.Body,
-				Target: in.Target, Rationale: in.Rationale, Example: in.Example,
+				Target: in.Target, Rationale: in.Rationale, Example: in.Example, Category: in.Category,
+			})
+		})
+
+	addTool(s, "learning_recommend",
+		"Suggest a decision on a proposed learning: accept, reject, defer, or supersede by another. Give the reason and cite what it rests on. The status does not change; the operator decides.", true,
+		func(ctx context.Context, in learningRecommendIn) (any, error) {
+			return svc.LearningRecommend(ctx, core.LearningRecommendRequest{
+				ID: in.ID, Verdict: in.Verdict, SupersededBy: in.SupersededBy, Reason: in.Reason, Cites: in.Cites,
 			})
 		})
 
@@ -102,7 +110,7 @@ func register(s *Server, svc core.Service) {
 		"Learnings in this project by status, kind, target or task, newest first. Set all_projects to see every project. Paged.", false,
 		func(ctx context.Context, in learningListIn) (any, error) {
 			return svc.LearningList(ctx, core.LearningListRequest{
-				Status: in.Status, Kind: in.Kind, AllProjects: in.AllProjects, Target: in.Target, TaskID: in.TaskID,
+				Status: in.Status, Kind: in.Kind, AllProjects: in.AllProjects, Target: in.Target, TaskID: in.TaskID, Category: in.Category, Deferred: in.Deferred,
 				Limit: in.Limit, Cursor: in.Cursor,
 			})
 		})
@@ -236,6 +244,16 @@ type learningAddIn struct {
 	Target    string            `json:"target,omitempty" jsonschema:"what it would change: a file, a rule or an agent"`
 	Rationale string            `json:"rationale,omitempty" jsonschema:"why"`
 	Example   string            `json:"example,omitempty" jsonschema:"an example"`
+	Category  string            `json:"category,omitempty" jsonschema:"an optional label: lower case words joined by hyphens, such as brief-writing"`
+}
+
+type learningRecommendIn struct {
+	Agent        string          `json:"agent" jsonschema:"the calling agent's own name, such as <your-agent-name>"`
+	ID           int64           `json:"id" jsonschema:"the id of a proposed learning in this project"`
+	Verdict      core.Suggestion `json:"verdict" jsonschema:"accept, reject, defer or supersede"`
+	SupersededBy *int64          `json:"superseded_by,omitempty" jsonschema:"for supersede: the learning that replaces this one"`
+	Reason       string          `json:"reason" jsonschema:"why, in a few sentences, naming what it rests on"`
+	Cites        core.Cites      `json:"cites,omitempty" jsonschema:"what the reason rests on: directives (codes such as D-0001), learnings (ids) and tasks (ids)"`
 }
 
 type learningListIn struct {
@@ -244,6 +262,8 @@ type learningListIn struct {
 	AllProjects bool                  `json:"all_projects,omitempty" jsonschema:"true lists every project's learnings"`
 	Target      string                `json:"target,omitempty" jsonschema:"only learnings with this target"`
 	TaskID      string                `json:"task_id,omitempty" jsonschema:"only learnings proposed with this task_id"`
+	Category    string                `json:"category,omitempty" jsonschema:"only learnings with this category"`
+	Deferred    *bool                 `json:"deferred,omitempty" jsonschema:"true lists only learnings the operator deferred; false leaves them out"`
 	Limit       int                   `json:"limit,omitempty" jsonschema:"page size, 20 by default, 100 at most"`
 	Cursor      string                `json:"cursor,omitempty" jsonschema:"the next value from the last page"`
 }

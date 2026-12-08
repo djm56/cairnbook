@@ -19,7 +19,7 @@ The verbs of the `cairnbook` binary, one line each, as `cairnbook help` lists th
 | `task` | Read or write a task: task current\|get\|list\|start\|update\|close, each with --json |
 | `step` | Add, update or plan the steps of a task: step add\|update\|plan, each with --json |
 | `event` | Log an event on a task: event log, with --json |
-| `learning` | Propose a learning or list them: learning add\|list, each with --json |
+| `learning` | Propose, list or recommend on learnings: learning add\|list\|recommend, each with --json |
 | `directive` | List the directives that apply: directive list, with --json |
 | `recall` | What applies to a goal: recall --goal text [--agent role], with --json |
 | `search` | Full-text search of tasks, events, learnings, directives and notes: search --query text, with --json |
@@ -279,18 +279,20 @@ cairnbook event log <task-id> --kind note|blocked|unblocked|handoff|decision|rev
 ### `learning`
 
 ```bash
-cairnbook learning add --kind finding|pattern|agent-note --title <t> --body <b> [--target <t>] [--rationale <r>] [--example <e>] [--task-id <id>] [--agent <a>] [--json]
-cairnbook learning list [--status <s>]... [--kind <k>]... [--target <t>] [--task-id <id>] [--limit <n>] [--cursor <c>] [--json]
+cairnbook learning add --kind finding|pattern|agent-note --title <t> --body <b> [--target <t>] [--rationale <r>] [--example <e>] [--category <c>] [--task-id <id>] [--agent <a>] [--json]
+cairnbook learning list [--status <s>]... [--kind <k>]... [--target <t>] [--task-id <id>] [--category <c>] [--deferred true|false] [--limit <n>] [--cursor <c>] [--json]
+cairnbook learning recommend --id <n> --verdict accept|reject|defer|supersede --reason <r>|- [--superseded-by <n>] [--cite-directive <code>]... [--cite-learning <n>]... [--cite-task <id>]... [--agent <a>] [--json]
 ```
 
 | Subcommand | What it does | Flags |
 |---|---|---|
-| `add` | Propose a learning. It is stored as `proposed` | `--kind` (required), `--title` and `--body` (required), `--target`, `--rationale`, `--example`, `--task-id`, `--agent`, `--json` |
-| `list` | The learnings of this project | `--status` (repeat: `proposed`, `accepted`, `rejected`, `applied`, `retired` or `superseded`), `--kind` (repeat: `finding`, `pattern` or `agent-note`), `--target`, `--task-id`, `--limit` (20 by default, 100 at most), `--cursor`, `--json` |
+| `add` | Propose a learning. It is stored as `proposed` | `--kind` (required), `--title` and `--body` (required), `--target`, `--rationale`, `--example`, `--category` (lowercase words joined by hyphens, such as `ui-tables`), `--task-id`, `--agent`, `--json` |
+| `list` | The learnings of this project, each with its newest suggested decision | `--status` (repeat: `proposed`, `accepted`, `rejected`, `applied`, `retired` or `superseded`), `--kind` (repeat: `finding`, `pattern` or `agent-note`), `--target`, `--task-id`, `--category`, `--deferred` (`true`: only those the operator deferred, until their day; `false`: leave them out), `--limit` (20 by default, 100 at most), `--cursor`, `--json` |
+| `recommend` | Suggest a decision on a proposed learning. The status does not change | `--id` and `--verdict` (required), `--reason` (required; `-` reads it from stdin), `--superseded-by` (required for `supersede`, only with it), `--cite-directive`, `--cite-learning` and `--cite-task` (repeat), `--agent`, `--json` |
 
 `learning list` lists one project. It has no `--all-projects` flag, by decision D31. The MCP tool `learning_list` does take `all_projects`.
 
-Accepting or rejecting a learning is an operator decision, and is made in the web UI. The CLI cannot do it.
+Accepting, rejecting, deferring or superseding a learning is an operator decision, and is made in the web UI. The CLI cannot do it; `learning recommend` only suggests one, and the web UI's decide form starts on the newest suggestion.
 
 ### `directive`
 

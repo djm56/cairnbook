@@ -63,6 +63,10 @@ var clientCalls = map[string]func(context.Context, *client.Client) error{
 		_, err := c.LearningList(ctx, core.LearningListRequest{})
 		return err
 	},
+	"LearningRecommend": func(ctx context.Context, c *client.Client) error {
+		_, err := c.LearningRecommend(ctx, core.LearningRecommendRequest{})
+		return err
+	},
 	"DirectiveList": func(ctx context.Context, c *client.Client) error {
 		_, err := c.DirectiveList(ctx, core.DirectiveListRequest{})
 		return err

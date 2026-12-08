@@ -161,6 +161,23 @@ type LearningRow struct {
 	DecidedAt    *time.Time
 	DecisionNote string
 	CreatedAt    time.Time
+	// Category is the agent's optional label, and DeferredUntil the end of an operator's
+	// deferral (#305). Both are empty or nil when not set.
+	Category      string
+	DeferredUntil *time.Time
+}
+
+// RecommendationRow is one row of learning_recommendations (#305): an agent's suggested
+// decision on a learning. Cites is the stored JSON object.
+type RecommendationRow struct {
+	ID           int64
+	LearningID   int64
+	Agent        string
+	Verdict      string
+	SupersededBy *int64
+	Reason       string
+	Cites        string
+	CreatedAt    time.Time
 }
 
 // ReaffirmationRow is one row of directive_reaffirmations (CONTRACT §8, D26): one call of

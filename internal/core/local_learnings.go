@@ -2,6 +2,10 @@ package core
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"regexp"
+	"unicode/utf8"
 
 	"github.com/djm56/cairnbook/internal/store"
 )
@@ -34,7 +38,167 @@ func learningFromRow(r store.LearningRow) Learning {
 		Rationale: r.Rationale, Example: r.Example, Status: LearningStatus(r.Status),
 		SupersededBy: r.SupersededBy, DecidedBy: r.DecidedBy, DecidedAt: r.DecidedAt,
 		DecisionNote: r.DecisionNote, CreatedAt: r.CreatedAt,
+		Category: r.Category, DeferredUntil: r.DeferredUntil,
 	}
+}
+
+// The bounds of a learning's category and of a recommendation (#305).
+const (
+	maxCategoryRunes = 40
+	maxReasonRunes   = 2000
+	maxCites         = 20
+)
+
+// categoryPattern is the form of a category: lower case words of letters and digits, joined
+// by single hyphens, such as brief-writing.
+var categoryPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+
+// taskIDPattern is the form of a task id, as task_start makes them: task-20261207-06.
+var taskIDPattern = regexp.MustCompile(`^task-[0-9]{8}-[0-9]{2,}$`)
+
+// checkCategory returns invalid for a category of the wrong form, and nil for "" or a good one.
+func checkCategory(c string) error {
+	if c == "" {
+		return nil
+	}
+	if utf8.RuneCountInString(c) > maxCategoryRunes || !categoryPattern.MatchString(c) {
+		return Invalid("category %q is not one: use lower case words joined by hyphens, %d characters at most, such as brief-writing", c, maxCategoryRunes)
+	}
+	return nil
+}
+
+// validSuggestion reports whether v is one of the four suggested decisions.
+func validSuggestion(v Suggestion) bool {
+	switch v {
+	case SuggestAccept, SuggestReject, SuggestDefer, SuggestSupersede:
+		return true
+	}
+	return false
+}
+
+// recommendationFromRow converts a stored recommendation. A cites value that does not parse is
+// read as no cites: it was written by this package, so that would be a fault in the data, and the
+// recommendation's verdict and reason still stand.
+func recommendationFromRow(r store.RecommendationRow) *Recommendation {
+	out := &Recommendation{
+		Verdict: Suggestion(r.Verdict), SupersededBy: r.SupersededBy, Reason: r.Reason,
+		Agent: r.Agent, At: r.CreatedAt,
+	}
+	_ = json.Unmarshal([]byte(r.Cites), &out.Cites)
+	return out
+}
+
+// withRecommendations sets the newest recommendation on each learning of ls that has one.
+func withRecommendations(ctx context.Context, q store.Querier, ls []Learning) error {
+	ids := make([]int64, 0, len(ls))
+	for _, l := range ls {
+		ids = append(ids, l.ID)
+	}
+	recs, err := store.LatestRecommendations(ctx, q, ids)
+	if err != nil {
+		return err
+	}
+	for i := range ls {
+		if r, ok := recs[ls[i].ID]; ok {
+			ls[i].Recommendation = recommendationFromRow(r)
+		}
+	}
+	return nil
+}
+
+// LearningRecommend records an agent's suggested decision on a proposed learning of its own
+// project (#305, CONTRACT §5). It never changes the learning's status: only the operator's
+// learning_decide does. A newer recommendation replaces the older one as the learning's, and
+// the older one is kept. It returns the learning with the new recommendation.
+func (l *Local) LearningRecommend(ctx context.Context, req LearningRecommendRequest) (*Learning, error) {
+	c, err := callerFor(ctx, true)
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case !validSuggestion(req.Verdict):
+		return nil, Invalid("unknown verdict %q: use accept, reject, defer or supersede", req.Verdict)
+	case req.Verdict == SuggestSupersede && req.SupersededBy == nil:
+		return nil, Invalid("a supersede verdict needs superseded_by: the learning that replaces this one")
+	case req.Verdict != SuggestSupersede && req.SupersededBy != nil:
+		return nil, Invalid("superseded_by is set only with the verdict supersede")
+	case req.SupersededBy != nil && *req.SupersededBy == req.ID:
+		return nil, Invalid("a learning cannot be superseded by itself")
+	case blank(req.Reason):
+		return nil, Invalid("a recommendation needs a reason: say why, and cite what it rests on")
+	case utf8.RuneCountInString(req.Reason) > maxReasonRunes:
+		return nil, Invalid("the reason is %d characters: keep it to %d", utf8.RuneCountInString(req.Reason), maxReasonRunes)
+	}
+	if err := checkCites(req.Cites); err != nil {
+		return nil, err
+	}
+	cites, err := json.Marshal(req.Cites)
+	if err != nil {
+		return nil, err
+	}
+	var out Learning
+	err = l.st.WithTx(ctx, func(q store.Querier) error {
+		now := l.now()
+		if _, err := ensureProject(ctx, q, c.Project, now); err != nil {
+			return err
+		}
+		row, err := store.GetLearning(ctx, q, c.Project, req.ID)
+		if errors.Is(err, store.ErrNotFound) {
+			return NotFound("learning %d not found in project %s", req.ID, c.Project)
+		}
+		if err != nil {
+			return err
+		}
+		if row.Status != string(LearningProposed) {
+			return Refused("learning %d is %s: only a proposed learning takes a recommendation", row.ID, row.Status)
+		}
+		if req.SupersededBy != nil {
+			if _, err := store.GetLearning(ctx, q, c.Project, *req.SupersededBy); errors.Is(err, store.ErrNotFound) {
+				return NotFound("superseded_by names learning %d, which is not in project %s", *req.SupersededBy, c.Project)
+			} else if err != nil {
+				return err
+			}
+		}
+		rec := store.RecommendationRow{
+			LearningID: row.ID, Agent: c.Agent, Verdict: string(req.Verdict),
+			SupersededBy: req.SupersededBy, Reason: req.Reason, Cites: string(cites), CreatedAt: now,
+		}
+		if rec.ID, err = store.InsertRecommendation(ctx, q, rec); err != nil {
+			return err
+		}
+		out = learningFromRow(row)
+		out.Recommendation = recommendationFromRow(rec)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// checkCites returns invalid when cites names a directive code, a learning id or a task id of the
+// wrong form, or more than maxCites of any one. What it names is not looked up: a cite is the
+// agent's evidence, and the operator follows it.
+func checkCites(c Cites) error {
+	if len(c.Directives) > maxCites || len(c.Learnings) > maxCites || len(c.Tasks) > maxCites {
+		return Invalid("cites names more than %d of one kind: cite what the recommendation rests on", maxCites)
+	}
+	for _, d := range c.Directives {
+		if !ValidDirectiveCode(d) {
+			return Invalid("cites.directives: %q is not a directive code, such as D-0001", d)
+		}
+	}
+	for _, id := range c.Learnings {
+		if id < 1 {
+			return Invalid("cites.learnings: %d is not a learning id", id)
+		}
+	}
+	for _, t := range c.Tasks {
+		if !taskIDPattern.MatchString(t) {
+			return Invalid("cites.tasks: %q is not a task id, such as task-20261207-06", t)
+		}
+	}
+	return nil
 }
 
 // LearningAdd records a finding, pattern or agent note. It is always proposed:
@@ -56,6 +220,9 @@ func (l *Local) LearningAdd(ctx context.Context, req LearningAddRequest) (*Learn
 	if blank(req.Body) {
 		return nil, Invalid("a learning needs a body")
 	}
+	if err := checkCategory(req.Category); err != nil {
+		return nil, err
+	}
 	var out Learning
 	err = l.st.WithTx(ctx, func(q store.Querier) error {
 		now := l.now()
@@ -71,7 +238,7 @@ func (l *Local) LearningAdd(ctx context.Context, req LearningAddRequest) (*Learn
 			Project: c.Project, TaskID: req.TaskID, Agent: c.Agent,
 			Kind: string(req.Kind), Title: req.Title, Body: req.Body,
 			Target: req.Target, Rationale: req.Rationale, Example: req.Example,
-			Status: string(LearningProposed), CreatedAt: now,
+			Status: string(LearningProposed), CreatedAt: now, Category: req.Category,
 		}
 		id, err := store.InsertLearning(ctx, q, row)
 		if err != nil {
@@ -117,6 +284,9 @@ func (l *Local) LearningList(ctx context.Context, req LearningListRequest) (*Lea
 		}
 		kinds = append(kinds, string(k))
 	}
+	if err := checkCategory(req.Category); err != nil {
+		return nil, err
+	}
 	size, err := pageSize(req.Limit, 20)
 	if err != nil {
 		return nil, err
@@ -132,7 +302,8 @@ func (l *Local) LearningList(ctx context.Context, req LearningListRequest) (*Lea
 	}
 	rows, more, err := store.ListLearnings(ctx, l.st, store.LearningFilter{
 		Project: c.Project, AllProjects: req.AllProjects, Statuses: statuses,
-		Kinds: kinds, Target: req.Target, TaskID: req.TaskID, Before: before, Limit: size,
+		Kinds: kinds, Target: req.Target, TaskID: req.TaskID, Category: req.Category,
+		Deferred: req.Deferred, Now: l.now(), Before: before, Limit: size,
 	})
 	if err != nil {
 		return nil, err
@@ -140,6 +311,9 @@ func (l *Local) LearningList(ctx context.Context, req LearningListRequest) (*Lea
 	out := &LearningList{Learnings: []Learning{}}
 	for _, r := range rows {
 		out.Learnings = append(out.Learnings, learningFromRow(r))
+	}
+	if err := withRecommendations(ctx, l.st, out.Learnings); err != nil {
+		return nil, err
 	}
 	if more && len(rows) > 0 {
 		out.Next = encodeCursor(rows[len(rows)-1].ID)

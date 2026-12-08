@@ -6,10 +6,11 @@
 <form method="get" action="{{.FormAction}}" class="filter">
 <label>Status <select name="status">{{range .StatusOptions}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
 <label>Kind <select name="kind">{{range .KindOptions}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+<label>Category <input type="text" name="category" value="{{.Category}}" placeholder="any" size="14" pattern="[a-z0-9]+(-[a-z0-9]+)*"></label>
 <button type="submit" class="quiet">Filter</button>
 </form>
 {{range .Learnings}}<article class="card entry" aria-labelledby="l-{{.ID}}">
-<p class="meta"><span class="pill pill-{{.Status}}">{{.Status}}</span><span class="pill pill-kind">{{.Kind}}</span><span class="id">#{{.ID}}</span>{{if .Project}}<span class="id">{{if .ProjectHref}}<a href="{{.ProjectHref}}">{{.Project}}</a>{{else}}{{.Project}}{{end}}</span>{{end}}</p>
+<p class="meta"><span class="pill pill-{{.Status}}">{{.Status}}</span><span class="pill pill-kind">{{.Kind}}</span>{{with .DeferredUntil}}<span class="pill pill-deferred">deferred until {{.}}</span>{{end}}{{if .Category}}{{if .CategoryHref}}<a class="pill pill-category" href="{{.CategoryHref}}">{{.Category}}</a>{{else}}<span class="pill pill-category">{{.Category}}</span>{{end}}{{end}}<span class="id">#{{.ID}}</span>{{if .Project}}<span class="id">{{if .ProjectHref}}<a href="{{.ProjectHref}}">{{.Project}}</a>{{else}}{{.Project}}{{end}}</span>{{end}}</p>
 <h2 id="l-{{.ID}}">{{.Title}}</h2>
 <div class="pre entry-body">{{.Body}}</div>
 <dl class="facts">
@@ -20,18 +21,25 @@
 {{if .DecidedBy}}<dt>Decided</dt><dd><span class="id">{{.DecidedBy}}</span> · <span class="id">{{.DecidedAt}}</span></dd>{{end}}
 {{with .DecisionNote}}<dt>Decision note</dt><dd><div class="pre">{{.}}</div></dd>{{end}}
 </dl>
-{{with .Decide}}<form method="post" action="/ui/learnings/{{.ID}}/decide" class="decide">
+{{with .Suggestion}}<aside class="suggestion" aria-label="Suggested decision">
+<p class="suggestion-head"><span class="pill pill-suggest-{{.Verdict}}">suggests {{.Verdict}}</span>{{if .SupersededBy}} by {{if .SupersededHref}}<a class="id" href="{{.SupersededHref}}">{{.SupersededBy}}</a>{{else}}<span class="id">{{.SupersededBy}}</span>{{end}}{{end}} · <span class="id">{{.Agent}}</span> · <span class="id">{{.At}}</span></p>
+<div class="pre">{{.Reason}}</div>
+{{with .Cites}}<p class="cites">Cites {{range $i, $c := .}}{{if $i}}, {{end}}{{if $c.Href}}<a class="id" href="{{$c.Href}}">{{$c.Label}}</a>{{else}}<span class="id">{{$c.Label}}</span>{{end}}{{end}}</p>{{end}}
+</aside>{{end}}
+{{with .Decide}}<form method="post" action="{{.Action}}" class="decide">
 <input type="hidden" name="csrf" value="{{$.Nav.CSRF}}">
 <input type="hidden" name="project" value="{{.Project}}">
-<p class="decide-title">Your decision</p>
+<p class="decide-title">Your decision{{if .Suggested}} <span class="decide-hint">starts on the suggestion; change it if you disagree</span>{{end}}</p>
 <div class="decide-row">
 <label>Decision <select name="status" required>
 <option value=""{{if not .Status}} selected{{end}} disabled>Choose a decision</option>
 <option value="accepted"{{if eq .Status "accepted"}} selected{{end}}>accepted</option>
 <option value="rejected"{{if eq .Status "rejected"}} selected{{end}}>rejected</option>
 <option value="superseded"{{if eq .Status "superseded"}} selected{{end}}>superseded</option>
+<option value="deferred"{{if eq .Status "deferred"}} selected{{end}}>deferred</option>
 </select></label>
 <label class="for-superseded">Superseded by, a learning id (for superseded) <input type="text" name="superseded_by" value="{{.SupersededBy}}" inputmode="numeric"></label>
+<label class="for-deferred">Deferred until (for deferred) <input type="date" name="until" value="{{.Until}}" min="{{.MinUntil}}"></label>
 </div>
 <label>Note, required <textarea name="note" rows="2" required>{{.Note}}</textarea></label>
 <button type="submit">Record decision</button>
@@ -42,4 +50,4 @@
 {{end}}
 {{with .Next}}<p><a class="button quiet" href="{{.}}">Next page</a></p>{{end}}
 {{end}}{{end}}
-{{define "help"}}<p>Agents propose what is worth keeping. Decide on each one with a note: the next operator reads it beside the learning.</p><p>An accepted learning can be ratified as a directive.</p>{{end}}
+{{define "help"}}<p>Agents propose what is worth keeping. Decide on each one with a note: the next operator reads it beside the learning.</p><p>An accepted learning can be ratified as a directive.</p><p>When an agent has suggested a decision, the form starts on it with the agent's reason as the note. Deferred sets a learning aside until a day you choose, 30 days by default; it stays proposed and comes back to the list then.</p><p>Keys: <kbd>a</kbd> accept, <kbd>r</kbd> reject, <kbd>d</kbd> defer, in the card you are in or the first one.</p>{{end}}

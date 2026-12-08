@@ -22,12 +22,12 @@ import (
 // clientName is the name the test MCP client gives itself at initialisation.
 const clientName = "test-client"
 
-// wantTools are the fifteen tools of DESIGN.md §4, by name. The operator calls
+// wantTools are the sixteen tools of DESIGN.md §4, by name. The operator calls
 // are not among them, and must not be.
 var wantTools = []string{
 	"task_current", "task_start", "task_get", "task_list", "task_update", "task_close",
 	"step_plan", "step_add", "step_update", "event_log",
-	"learning_add", "learning_list", "directive_list", "recall", "search",
+	"learning_add", "learning_list", "learning_recommend", "directive_list", "recall", "search",
 }
 
 // newService serves a real core.Local over the api handlers on an httptest server
@@ -162,7 +162,7 @@ func TestEveryToolIsListedWithItsSchema(t *testing.T) {
 
 // TestTaskFlowReachesEveryTool runs a small task through the server: start with a
 // plan, work a step, log a review, insert and replan steps, record a learning,
-// refuse a close, then close. Every one of the fifteen tools is called, and each
+// refuse a close, then close. Every one of the sixteen tools is called, and each
 // result is checked against the state the flow should have made.
 func TestTaskFlowReachesEveryTool(t *testing.T) {
 	svc, _ := newService(t)
@@ -260,8 +260,19 @@ func TestTaskFlowReachesEveryTool(t *testing.T) {
 		"body": "The limit could live in the router.",
 	})
 	learnings := mustCall(t, cs, "learning_list", map[string]any{"status": []string{"proposed"}})
-	if list, _ := learnings["learnings"].([]any); len(list) != 1 {
-		t.Errorf("learning_list = %v, want the one proposed learning", learnings)
+	list, _ := learnings["learnings"].([]any)
+	if len(list) != 1 {
+		t.Fatalf("learning_list = %v, want the one proposed learning", learnings)
+	}
+
+	// A recommendation on it comes back on the learning, and its status stays proposed (#305).
+	id := list[0].(map[string]any)["id"]
+	rec := mustCall(t, cs, "learning_recommend", map[string]any{
+		"agent": "reviewer", "id": id, "verdict": "accept", "reason": "It holds one fact, still true.",
+		"cites": map[string]any{"tasks": []string{taskID}},
+	})
+	if r, _ := rec["recommendation"].(map[string]any); rec["status"] != "proposed" || r["verdict"] != "accept" || r["agent"] != "reviewer" {
+		t.Errorf("learning_recommend = %v, want the learning, proposed, with an accept from reviewer", rec)
 	}
 
 	// No directive is ratified here, so the lists are present and empty.

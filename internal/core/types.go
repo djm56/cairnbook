@@ -213,6 +213,39 @@ const (
 	LearningSuperseded LearningStatus = "superseded"
 )
 
+// LearningDeferred is a decision, not a status: learning_decide with it keeps the learning
+// proposed and sets deferred_until (#305, CONTRACT §8). No learning is stored with it.
+const LearningDeferred LearningStatus = "deferred"
+
+// Suggestion is an agent's suggested decision on a proposed learning (#305). It is not a
+// review event's Verdict.
+type Suggestion string
+
+const (
+	SuggestAccept    Suggestion = "accept"
+	SuggestReject    Suggestion = "reject"
+	SuggestDefer     Suggestion = "defer"
+	SuggestSupersede Suggestion = "supersede"
+)
+
+// Cites names what a recommendation rests on: directive codes, learning ids and task ids.
+type Cites struct {
+	Directives []string `json:"directives,omitempty"`
+	Learnings  []int64  `json:"learnings,omitempty"`
+	Tasks      []string `json:"tasks,omitempty"`
+}
+
+// Recommendation is the newest suggested decision an agent made on a learning (#305). It
+// never changes the learning's status: only the operator's learning_decide does.
+type Recommendation struct {
+	Verdict      Suggestion `json:"verdict"`
+	SupersededBy *int64     `json:"superseded_by,omitempty"`
+	Reason       string     `json:"reason"`
+	Cites        Cites      `json:"cites"`
+	Agent        string     `json:"agent"`
+	At           time.Time  `json:"at"`
+}
+
 type Learning struct {
 	ID           int64          `json:"id"`
 	Project      string         `json:"project"`
@@ -230,6 +263,14 @@ type Learning struct {
 	DecidedAt    *time.Time     `json:"decided_at,omitempty"`
 	DecisionNote string         `json:"decision_note,omitempty"`
 	CreatedAt    time.Time      `json:"created_at"`
+	// Category is the agent's optional label (#305).
+	Category string `json:"category,omitempty"`
+	// DeferredUntil is set while an operator's deferral lasts: the learning stays proposed
+	// and is left out of the dashboard's waiting count until then (#305).
+	DeferredUntil *time.Time `json:"deferred_until,omitempty"`
+	// Recommendation is the newest suggested decision, on the reads that return it:
+	// learning_list and learning_recommend (#305).
+	Recommendation *Recommendation `json:"recommendation,omitempty"`
 }
 
 type DirectiveScope string

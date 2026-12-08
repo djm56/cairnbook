@@ -31,6 +31,7 @@ type Agent interface {
 
 	LearningAdd(ctx context.Context, req LearningAddRequest) (*Learning, error)
 	LearningList(ctx context.Context, req LearningListRequest) (*LearningList, error)
+	LearningRecommend(ctx context.Context, req LearningRecommendRequest) (*Learning, error)
 	DirectiveList(ctx context.Context, req DirectiveListRequest) (*DirectiveList, error)
 
 	Recall(ctx context.Context, req RecallRequest) (*RecallResult, error)
@@ -102,6 +103,9 @@ func (Unimplemented) LearningAdd(context.Context, LearningAddRequest) (*Learning
 	return nil, ErrNotImplemented
 }
 func (Unimplemented) LearningList(context.Context, LearningListRequest) (*LearningList, error) {
+	return nil, ErrNotImplemented
+}
+func (Unimplemented) LearningRecommend(context.Context, LearningRecommendRequest) (*Learning, error) {
 	return nil, ErrNotImplemented
 }
 func (Unimplemented) DirectiveList(context.Context, DirectiveListRequest) (*DirectiveList, error) {

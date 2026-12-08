@@ -144,17 +144,6 @@ func CountTasksByStatus(ctx context.Context, q Querier, status string) (int, err
 	return n, nil
 }
 
-// CountLearningsByStatus returns how many learnings in every project have status.
-//
-// Read function: call it on s, or inside a read transaction.
-func CountLearningsByStatus(ctx context.Context, q Querier, status string) (int, error) {
-	var n int
-	if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM learnings WHERE status = ?`, status).Scan(&n); err != nil {
-		return 0, fmt.Errorf("store: count learnings %s: %w", status, err)
-	}
-	return n, nil
-}
-
 // DirectiveTotals are the figures the dashboard takes from the active directives.
 type DirectiveTotals struct {
 	// Active counts the directives with status active, expired ones included.
