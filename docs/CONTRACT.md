@@ -345,8 +345,8 @@ it.
 
 **In:** `status`, `kind` (lists; empty means all); `all_projects` (by
 default only the caller's project; for the operator and viewer roles with
-`all_projects`, no project is needed, see item 50); `target`; `limit` (default 20);
-`cursor`.
+`all_projects`, no project is needed, see item 50); `target`; `task_id` (only
+the learnings proposed with that task, #303); `limit` (default 20); `cursor`.
 **Out:** `learnings`, newest first, and `next`.
 
 ### `directive_list` — read

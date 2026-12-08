@@ -313,6 +313,39 @@ func TestReadsDoNotMoveLastSeenAt(t *testing.T) {
 func ptr[V any](v V) *V { return &v }
 
 // mustLearning adds a learning and fails the test on error.
+// TestLearningListByTask checks learning_list's task_id filter (#303): only the learnings proposed
+// with that task come back, newest first, and an unknown task id lists none.
+func TestLearningListByTask(t *testing.T) {
+	s, _ := openLocal(t)
+	ctx := agent("acme-api", "main")
+	res, err := s.TaskStart(ctx, core.TaskStartRequest{Title: "t", Goal: "g", Steps: []core.StepInput{{Title: "one"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := res.ID
+	a := mustLearning(ctx, t, s, core.LearningAddRequest{Kind: core.LearningFinding, Title: "a", Body: "b", TaskID: id})
+	mustLearning(ctx, t, s, core.LearningAddRequest{Kind: core.LearningPattern, Title: "no task", Body: "b"})
+	b := mustLearning(ctx, t, s, core.LearningAddRequest{Kind: core.LearningAgentNote, Title: "b", Body: "b", TaskID: id})
+	got, err := s.LearningList(ctx, core.LearningListRequest{TaskID: id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []int64
+	for _, l := range got.Learnings {
+		ids = append(ids, l.ID)
+	}
+	if !slices.Equal(ids, []int64{b.ID, a.ID}) {
+		t.Errorf("task %s = %v, want [%d %d]", id, ids, b.ID, a.ID)
+	}
+	none, err := s.LearningList(ctx, core.LearningListRequest{TaskID: "task-20000101-01"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(none.Learnings) != 0 {
+		t.Errorf("an unknown task lists %d learnings, want none", len(none.Learnings))
+	}
+}
+
 func mustLearning(ctx context.Context, t *testing.T, s *core.Local, req core.LearningAddRequest) *core.Learning {
 	t.Helper()
 	l, err := s.LearningAdd(ctx, req)

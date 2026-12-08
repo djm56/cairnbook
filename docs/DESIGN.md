@@ -962,10 +962,10 @@ POST to one of them with no session is redirected like any form (#159).
 | GET | `/ui/signin` | Sign-in page. A signed-in browser is sent to `/ui/`. | none |
 | GET | `/ui/signout` | Ends the session and clears the cookie, then redirects to `/ui/signin`. | any session |
 | GET | `/ui/` | Dashboard: the figures of CONTRACT §8.1. | operator, viewer |
-| GET | `/ui/tasks` | Tasks across projects. Query: `project` (optional), `status` (repeatable), `cursor`. | operator, viewer |
-| GET | `/ui/p/{project}/tasks/{task_id}` | One task: brief, steps, journal, reviews and close record. A closed task shows its close record before the journal, and its header links to it with the lesson and mistake counts. | operator, viewer |
-| GET | `/ui/p/{project}/learnings` | A project's learnings. Query: `status` (default `proposed`), `kind`, `cursor`. Below them, the lessons and mistakes recorded at close by the ten most recently closed tasks; a task that recorded none is left out (#299). | operator, viewer |
-| GET | `/ui/learnings` | Learnings across projects, from `learning_list` with `all_projects` (CONTRACT §5, item 50). Query: `status` (default `proposed`), `kind`, `cursor`. Below them, the close lessons as on a project's page, across projects. | operator, viewer |
+| GET | `/ui/tasks` | Tasks across projects. Query: `project` (optional), `status` (repeatable), `cursor`. Each row names the task's lesson, mistake and learning counts, leaving out a count of zero. | operator, viewer |
+| GET | `/ui/p/{project}/tasks/{task_id}` | One task: brief, steps, journal, reviews and close record. A closed task shows its close record before the journal, and its header links to it with the lesson and mistake counts. "Learnings from this task" lists the learnings proposed with it, from `learning_list` with `task_id`, each linked to its project's learnings page (#303). | operator, viewer |
+| GET | `/ui/p/{project}/learnings` | A project's learnings. Query: `status` (default `proposed`), `kind`, `cursor`. | operator, viewer |
+| GET | `/ui/learnings` | Learnings across projects, from `learning_list` with `all_projects` (CONTRACT §5, item 50). Query: `status` (default `proposed`), `kind`, `cursor`. | operator, viewer |
 | GET | `/ui/directives` | Directives across projects. Query: `state` (`active` by default, or `retired`), `cursor`. | operator, viewer |
 | GET | `/ui/directives/new` | Ratify form. Query: `from_learning` (optional learning id). | operator (a viewer gets `403`) |
 | GET | `/ui/projects` | Project list. | operator, viewer |
@@ -1227,7 +1227,8 @@ form is named.
   with status `proposed` carries a decide form: `status` (one of `accepted`,
   `rejected`, `superseded`), `superseded_by` (a learning id, required for
   `superseded`), and `note`. The UI requires a non-blank `note` for all three.
-  This is a UI rule. The contract does not require it.
+  This is a UI rule. The contract does not require it. The form starts with no
+  `status` chosen, so each decision is a deliberate choice (#303).
 - **Learnings across projects** (`/ui/learnings`). The rows of the project page,
   each with its project, from `learning_list` with `all_projects` (CONTRACT §5 and
   item 50). It needs no project and creates no row. The dashboard's proposed
