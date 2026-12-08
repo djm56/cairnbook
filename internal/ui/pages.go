@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/djm56/cairnbook/internal/auth"
@@ -326,9 +328,9 @@ func dashboardOf(d *core.Dashboard) dashboardPage {
 type taskRow struct {
 	ID, Project, Title, Status, Priority, UpdatedAt string
 	Href                                            string
-	// CloseCounts is "4 lessons · 2 mistakes" for a closed task whose close record was read, and
-	// "" otherwise (#299).
-	CloseCounts string
+	// Counts is "4 lessons · 2 mistakes · 3 learnings": the close record's counts for a closed task
+	// (#299), and the learnings proposed with the task (#303). A count of zero is left out.
+	Counts string
 }
 
 // taskRowOf converts a task summary to a row.
@@ -392,11 +394,14 @@ func (u *ui) tasks(w http.ResponseWriter, r *http.Request, s signedIn) {
 	}
 	for _, t := range page.Tasks {
 		row := taskRowOf(t)
+		var counts string
 		if closed(t.Status) {
 			if d, err := u.closeRecord(r, s, t.Project, t.ID); err == nil {
-				row.CloseCounts = closeCounts(len(d.Lessons), len(d.Mistakes))
+				counts = closeCounts(len(d.Lessons), len(d.Mistakes))
 			}
 		}
+		learnings := countOf(len(u.taskLearnings(r, s, t.Project, t.ID)), "learning", "learnings")
+		row.Counts = countLine(counts, learnings)
 		out.Tasks = append(out.Tasks, row)
 	}
 	u.render(w, http.StatusOK, "tasks", view{Title: "Tasks", Nav: u.navFor(ctx, s), Page: out})
@@ -476,6 +481,10 @@ type taskPage struct {
 	Mistakes                                    []mistakeRow
 	Deliverables                                []fileRow
 	LearningsHref                               string
+	// Learnings are the learnings proposed with this task, newest first, and LearningsCount is
+	// "4 learnings" for them, or "" for none (#303).
+	Learnings      []learningRow
+	LearningsCount string
 }
 
 // task shows one task of the project named in the path. The project and the id are checked
@@ -507,6 +516,12 @@ func (u *ui) task(w http.ResponseWriter, r *http.Request, s signedIn) {
 	out := taskPageOf(detail, journal)
 	out.EventsNext = pageHref(r, r.URL.Path, journal.Next)
 	out.LearningsHref = projectLearningsHref(project)
+	for _, l := range u.taskLearnings(r, s, project, id) {
+		row := learningRowOf(l)
+		row.Href = learningHref(l)
+		out.Learnings = append(out.Learnings, row)
+	}
+	out.LearningsCount = countOf(len(out.Learnings), "learning", "learnings")
 	u.render(w, http.StatusOK, "task", view{Title: id, Nav: u.navFor(pctx, s), Page: out})
 }
 
@@ -596,8 +611,11 @@ type learningRow struct {
 	Kind, Title, Body, Target, Rationale, Example string
 	Status, DecidedBy, DecidedAt, DecisionNote    string
 	TaskID, TaskHref                              string
-	Ratifiable                                    bool
-	Decide                                        *decideForm
+	// Href is the learning on its project's learnings page, filtered to its status; it is set
+	// on the task page's list (#303).
+	Href       string
+	Ratifiable bool
+	Decide     *decideForm
 }
 
 // decideForm is the decide form of one proposed learning. Its values are the defaults, or the
@@ -619,20 +637,7 @@ type learningsPage struct {
 	Learnings     []learningRow
 	Next          string
 	FormAction    string
-	// Closes are the lessons and mistakes of the latest closed tasks, read from their close records
-	// (#299). They are not learnings: they show what agents recorded, and nothing is decided on them.
-	Closes []closeLessons
 }
-
-// closeLessons is one closed task's lessons and mistakes, for the learnings page.
-type closeLessons struct {
-	TaskID, TaskHref, Title, Project, Status, ClosedAt string
-	Lessons                                            []lessonRow
-	Mistakes                                           []mistakeRow
-}
-
-// closeLessonTasks is how many of the latest closed tasks the learnings page reads for their lessons.
-const closeLessonTasks = 10
 
 // closed reports whether a task of status st has a close record.
 func closed(st core.TaskStatus) bool {
@@ -644,18 +649,46 @@ func (u *ui) closeRecord(r *http.Request, s signedIn, project, id string) (*core
 	return u.cfg.Service.TaskGet(readerCtx(r, s, project), core.TaskGetRequest{ID: id, Section: core.SectionClose})
 }
 
-// closeCounts is the count line of a close record: "1 lesson · 2 mistakes".
-func closeCounts(lessons, mistakes int) string {
-	plural := func(n int, one, many string) string {
-		if n == 1 {
-			return "1 " + one
-		}
-		return strconv.Itoa(n) + " " + many
+// countOf is "1 lesson" or "3 lessons", and "" for none.
+func countOf(n int, one, many string) string {
+	switch n {
+	case 0:
+		return ""
+	case 1:
+		return "1 " + one
 	}
-	return plural(lessons, "lesson", "lessons") + " · " + plural(mistakes, "mistake", "mistakes")
+	return strconv.Itoa(n) + " " + many
 }
 
-// lessonRowsOf and mistakeRowsOf convert a close record's lessons and mistakes to rows.
+// countLine joins the counts that are not "" with " · ": "1 lesson · 4 learnings" (#303).
+func countLine(counts ...string) string {
+	var parts []string
+	for _, c := range counts {
+		if c != "" {
+			parts = append(parts, c)
+		}
+	}
+	return strings.Join(parts, " · ")
+}
+
+// closeCounts is the count line of a close record: "1 lesson · 2 mistakes". A count of zero is
+// left out, so a close with neither gives "".
+func closeCounts(lessons, mistakes int) string {
+	return countLine(countOf(lessons, "lesson", "lessons"), countOf(mistakes, "mistake", "mistakes"))
+}
+
+// taskLearnings reads the learnings proposed with task id in project, newest first (#303). A failed
+// read gives none: the list is extra to the page, so it never fails it. One page of at most 100 is
+// read, which is plenty for one task.
+func (u *ui) taskLearnings(r *http.Request, s signedIn, project, id string) []core.Learning {
+	list, err := u.cfg.Service.LearningList(readerCtx(r, s, project), core.LearningListRequest{TaskID: id, Limit: 100})
+	if err != nil {
+		return nil
+	}
+	return list.Learnings
+}
+
+// lessonRowsOf converts a close record's lessons to rows.
 func lessonRowsOf(ls []core.Lesson) []lessonRow {
 	var rows []lessonRow
 	for _, l := range ls {
@@ -664,37 +697,10 @@ func lessonRowsOf(ls []core.Lesson) []lessonRow {
 	return rows
 }
 
-func mistakeRowsOf(ms []core.Mistake) []mistakeRow {
-	var rows []mistakeRow
-	for _, m := range ms {
-		rows = append(rows, mistakeRow{Agent: m.Agent, Mistake: m.Mistake, Impact: string(m.Impact), Correction: m.Correction, Prevention: m.Prevention})
-	}
-	return rows
-}
-
-// closeLessonsOf reads the lessons and mistakes of the latest closed tasks: of project, or of every
-// project when project is "". A task whose close cannot be read, or that recorded neither, is left
-// out. A failed browse gives no list: the section is extra to the learnings, so it never fails the page.
-func (u *ui) closeLessonsOf(ctx context.Context, r *http.Request, s signedIn, project string) []closeLessons {
-	page, err := u.cfg.Service.TaskBrowse(ctx, core.TaskBrowseRequest{
-		Project: project, Status: []core.TaskStatus{core.TaskDone, core.TaskFailed}, Limit: closeLessonTasks,
-	})
-	if err != nil {
-		return nil
-	}
-	var out []closeLessons
-	for _, t := range page.Tasks {
-		d, err := u.closeRecord(r, s, t.Project, t.ID)
-		if err != nil || (len(d.Lessons) == 0 && len(d.Mistakes) == 0) {
-			continue
-		}
-		out = append(out, closeLessons{
-			TaskID: t.ID, TaskHref: taskHref(t.Project, t.ID), Title: t.Title, Project: t.Project,
-			Status: string(t.Status), ClosedAt: stampPtr(d.Task.ClosedAt),
-			Lessons: lessonRowsOf(d.Lessons), Mistakes: mistakeRowsOf(d.Mistakes),
-		})
-	}
-	return out
+// learningHref is learning l on its project's learnings page, filtered to its status, so the
+// page lists it: "/ui/p/acme/learnings?status=accepted#l-9".
+func learningHref(l core.Learning) string {
+	return projectLearningsHref(l.Project) + "?status=" + url.QueryEscape(string(l.Status)) + "#l-" + strconv.FormatInt(l.ID, 10)
 }
 
 // projectLearnings lists one project's learnings. The project is checked first.
@@ -770,7 +776,6 @@ func (u *ui) learningsList(ctx context.Context, w http.ResponseWriter, r *http.R
 		}
 		out.Learnings = append(out.Learnings, row)
 	}
-	out.Closes = u.closeLessonsOf(ctx, r, s, project)
 	code := http.StatusOK
 	if f.active() {
 		code = f.Status
@@ -779,9 +784,10 @@ func (u *ui) learningsList(ctx context.Context, w http.ResponseWriter, r *http.R
 }
 
 // decideFormOf returns the decide form of learning id. The form shows the typed values when the
-// failed decision was for this learning, and the defaults otherwise.
+// failed decision was for this learning, and the defaults otherwise. No decision is chosen by
+// default, so each one is a deliberate choice (#303).
 func decideFormOf(id int64, project string, f failed) *decideForm {
-	d := &decideForm{ID: id, Project: project, Status: "accepted"}
+	d := &decideForm{ID: id, Project: project}
 	if f.active() && f.Target == strconv.FormatInt(id, 10) {
 		if v := f.Draft["status"]; v != "" {
 			d.Status = v

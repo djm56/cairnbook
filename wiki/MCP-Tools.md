@@ -19,7 +19,7 @@ The fifteen tools that `cairnbook mcp` serves to an agent. Eight write and seven
 | `step_update` | Start, finish, fail or skip a step. finish, fail and skip need a summary. assignee reassigns the step. |
 | `event_log` | Append a journal event: note, blocked, unblocked, handoff, decision, review or custom. A review needs data with verdict, critical and warnings. |
 | `learning_add` | Propose a finding, pattern or agent note. It is stored as proposed; the operator decides what happens to it. |
-| `learning_list` | Learnings in this project by status, kind or target, newest first. Set all_projects to see every project. Paged. |
+| `learning_list` | Learnings in this project by status, kind, target or task, newest first. Set all_projects to see every project. Paged. |
 | `directive_list` | Directives for this project, ranked agent, project, global; at most 12. expired: past review_by, left out. omitted: beyond the 12. agent: one role, or empty for every role. |
 | `recall` | For a goal: directives, lessons, mistakes and similar tasks, from all projects. Directives: this project and your agent (agent arg), ranked, at most 12; expired, omitted count the rest. |
 | `search` | Full-text search over tasks, events, learnings, directives, lessons and mistakes. Plain words only. Paged. |
@@ -407,6 +407,7 @@ Learnings in this project, newest first. Set `all_projects` to see every project
 | `kind` | array of string | no | Any of `finding`, `pattern`, `agent-note`. Left out lists all |
 | `all_projects` | boolean | no | `true` lists every project's learnings |
 | `target` | string | no | Only the learnings with this target |
+| `task_id` | string | no | Only the learnings proposed with this task id |
 | `limit` | integer | no | 20 by default, 100 at most |
 | `cursor` | string | no | The `next` value of the last page |
 
