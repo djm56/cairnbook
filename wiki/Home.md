@@ -1,6 +1,6 @@
 # Cairnbook
 
-_Status as of 2026-11-06: M5 (Plugin) is current. The exit checks for M1 (the MCP stdio flow test), M2 (the live run, #19) and M3 (the web UI exit-check test) have passed. M4 (hooks and CLI) passed its /compact hand check by operator ruling, recorded 2026-11-06; sections 4 and 5 of the [hand-check guide](https://github.com/djm56/cairnbook/blob/main/docs/M4-HAND-CHECK.md) have not been run, and #206 is open. Phases 0 to 2 are done. Live progress is on the [milestones](https://github.com/djm56/cairnbook/milestones) and the [Cairnbook Roadmap board](https://github.com/djm56/cairnbook/projects)._
+_Status as of 2026-12-08: M5 (Plugin) is current. The M5b web UI (Carbon 3) is built and runs on the central server; the operator's check is next. The learnings review is on `main`: suggested decisions, deferral, directive proposals and the at-close review (#305, #306, #312). The exit checks for M1, M2 and M3 have passed, and M4's passed by operator ruling on 2026-11-06. Live progress is on the [milestones](https://github.com/djm56/cairnbook/milestones) and the [Cairnbook Roadmap board](https://github.com/djm56/cairnbook/projects)._
 
 Cairnbook is an operating record for coding agents. An agent records the task it is on, the steps it takes, what happened and what it learned. The next agent reads that back before it starts. An operator turns the best lessons into rules that every agent follows.
 
@@ -9,9 +9,11 @@ A cairn is a pile of stones left on a trail for whoever comes next: each stone r
 ## What Cairnbook does
 
 - **Task state.** The current task, its brief, its steps and a journal. A new session continues where the last one stopped.
-- **Learning.** Agents propose findings, patterns and notes about agents. The operator accepts or rejects each one. Accepted findings can become directives, which are rules agents read before they work.
+- **Learning.** Agents propose findings, patterns and notes about agents. Agents suggest a decision on each, at close or on request; the operator accepts, rejects or defers it. Where two or more say one thing, an agent drafts a directive and the operator ratifies it: a rule agents read before they work. See [Learnings-Review](Learnings-Review).
 - **Recall.** Before a task starts, Cairnbook returns the directives, lessons and similar past tasks that apply.
-- **Review.** A web page to follow tasks, decide on findings and ratify directives. Scheduled review agents are optional and come later.
+- **Review.** A web UI to follow tasks, decide on learnings and ratify directives. See [Web-UI](Web-UI). Scheduled review agents are optional and come later.
+
+![The dashboard](https://raw.githubusercontent.com/djm56/cairnbook/main/docs/images/ui/dashboard.png)
 
 Cairnbook is one binary, `cairnbook`. It uses SQLite with full-text search. Clients talk to one central server, `cairnbook serve`, over HTTP with an API key. The operator decides: agents can only propose.
 
@@ -26,6 +28,7 @@ Pick the goal you have.
 | Upgrade a server or a local install that is already running | [Upgrade](Upgrade) |
 | Install the Claude Code plugin, the recommended route for Claude Code | [Install-Plugin](Install-Plugin) |
 | Connect Claude Code, opencode or pi | [Connecting-Agents](Connecting-Agents) |
+| See the web UI, or decide on learnings and directives | [Web-UI](Web-UI), [Learnings-Review](Learnings-Review) |
 | Check that an install works, or find out why a check failed | [Checks](Checks), and [Troubleshooting](Troubleshooting) |
 | Look up a command, flag, tool or exit code | [CLI-Reference](CLI-Reference), [MCP-Tools](MCP-Tools), [Binaries](Binaries) |
 | Work on the code | [Getting-Started](Getting-Started) |
@@ -53,11 +56,15 @@ The design and the contract are in the repository. This wiki summarises them, an
 - **M2, Server:** exit check passed on 2026-11-02 (live run, #19).
 - **M3, Web UI and dashboard:** exit check passed (web UI exit-check test, recorded 2026-11-03).
 - **M4, Hooks and CLI:** exit check passed by operator ruling (the /compact hand check, recorded 2026-11-06). Sections 4 and 5 of the guide are not run, and #206 (the hook text) was open under M5 and closed 2026-11-21 with PR #229.
-- **M5, Plugin:** current. The Claude Code plugin is on `main` and is the recommended route for Claude Code. [Connecting-Agents](Connecting-Agents) describes the route without it.
+- **M5, Plugin:** current. The Claude Code plugin (0.6.0) is on `main` and is the recommended route for Claude Code. [Connecting-Agents](Connecting-Agents) describes the route without it.
+- **M5b, Web UI: Carbon 3:** built, and running on the central server. The operator's check ([M5B-UI-CHECK.md](https://github.com/djm56/cairnbook/blob/main/docs/M5B-UI-CHECK.md)) is next.
+- **Learnings review (#305, #306, #312):** on `main`. See [Learnings-Review](Learnings-Review).
 - **M6 to M8, and Later:** planned. See the [Roadmap](Roadmap).
 
 ## Pages
 
+- [Web-UI](Web-UI): every page of the web UI, with screenshots.
+- [Learnings-Review](Learnings-Review): how learnings become directives, from proposal to ratifying.
 - [Quick-Start](Quick-Start): the shortest correct path on one machine, with a "you should see" line for each step.
 - [Install-Local](Install-Local): the developer install in detail: prerequisites, files, environment variables and checks.
 - [Install-Server](Install-Server): a server other machines reach, with TLS by files or behind a proxy.
