@@ -47,8 +47,8 @@
     },
     {
       "key": "M6",
-      "title": "M6 Import",
-      "description": "Exit: Dry run on a copy maps every mission, step, event, finding, directive, criterion, lesson, mistake and deliverable, or names each skip; counts match; history visible on the dashboard.\n\nPlan: https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table"
+      "title": "M6 Learnings review",
+      "description": "Exit: In a live run on `cairnbook-test`, the operator works through the proposed learnings by agreeing with or overriding each suggestion, and ratifies one directive drafted from a repeated lesson (#307); with the plugin installed and `track` left at `nudge`, a plain prompt that changes a file records a Cairnbook task without being asked (#299). The import from bishop-memory moved to Later (D42).\n\nPlan: https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table"
     },
     {
       "key": "M7",
@@ -561,32 +561,32 @@
     {
       "key": "p7-epic",
       "phase": 7,
-      "mkey": "M6",
+      "mkey": "Later",
       "area": "area:migration",
-      "title": "M6 Import",
-      "milestone": "M6 Import",
-      "labels": ["type:epic", "m6", "area:migration"],
-      "body": "**Work.** `cairnbook import bishop-memory --db <path> [--dry-run]`. Reads the bishop-memory SQLite file directly; never reads harness Markdown. The mapping is in PLAN §5.1, with the reviewer verdicts carried as `review` events. Idempotent: running it twice changes nothing the second time. Reports counts for each table, read and written, and every row it could not map.\n\n**Exit check.** A dry run against a copy of the live bishop-memory database maps every mission, step, event, finding, directive, criterion, lesson, mistake, deliverable and grade, or names each one it skipped and why. Counts are checked against the source. The operator reviews the result in the web UI.\n\n## Child issues\n\n<!-- children-start -->\n_No child issues yet._\n<!-- children-end -->\n\n<!-- children: m6-mapping,m6-counts -->\n\n**Source.** [docs/PLAN.md §3](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p7-epic -->"
+      "title": "Later: import from bishop-memory",
+      "milestone": "Later",
+      "labels": ["type:epic", "later", "area:migration"],
+      "body": "**Work.** `cairnbook import bishop-memory --db <path> [--dry-run]`. Reads the bishop-memory SQLite file directly; never reads harness Markdown. The mapping is in PLAN §5.1, with the reviewer verdicts carried as `review` events. Idempotent: running it twice changes nothing the second time. Reports counts for each table, read and written, and every row it could not map.\n\n**Exit check.** A dry run against a copy of the live bishop-memory database maps every mission, step, event, finding, directive, criterion, lesson, mistake, deliverable and grade, or names each one it skipped and why. Counts are checked against the source. The operator reviews the result in the web UI.\n\n**Deferred (D42).** Cairnbook starts clean. This import is optional and waits until the operator asks for it.\n\n## Child issues\n\n<!-- children-start -->\n_No child issues yet._\n<!-- children-end -->\n\n<!-- children: m6-mapping,m6-counts -->\n\n**Source.** [docs/PLAN.md §3](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: p7-epic -->"
     },
     {
       "key": "m6-mapping",
-      "mkey": "M6",
+      "mkey": "Later",
       "phase": null,
       "area": "area:migration",
       "title": "Mapping update: reviewer verdicts to `review` events; `patterns` and `service_records` to learnings kinds",
-      "milestone": "M6 Import",
-      "labels": ["type:task", "m6", "area:migration"],
-      "body": "**Work.** The import mapping: reviewer verdicts become `review` events, and `patterns` and `service_records` map to learnings kinds (PLAN §5.1).\n\n**Exit.** Part of M6's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M6](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m6-mapping -->"
+      "milestone": "Later",
+      "labels": ["type:task", "later", "area:migration"],
+      "body": "**Work.** The import mapping: reviewer verdicts become `review` events, and `patterns` and `service_records` map to learnings kinds (PLAN §5.1).\n\n**Exit.** Part of the import's exit check; see the epic (Later, D42).\n\nSource: [docs/PLAN.md §5](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#5-migration-from-bishop-memory)\n\n<!-- cairn-roadmap: m6-mapping -->"
     },
     {
       "key": "m6-counts",
-      "mkey": "M6",
+      "mkey": "Later",
       "phase": null,
       "area": "area:migration",
       "title": "Counts report compared to source in the exit check",
-      "milestone": "M6 Import",
-      "labels": ["type:task", "m6", "area:migration"],
-      "body": "**Work.** A counts report, compared to the source, as the M6 exit check requires.\n\n**Exit.** Part of M6's exit check; see the epic.\n\nSource: [docs/PLAN.md §3, M6](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m6-counts -->"
+      "milestone": "Later",
+      "labels": ["type:task", "later", "area:migration"],
+      "body": "**Work.** A counts report, compared to the source, as the import's exit check requires.\n\n**Exit.** Part of the import's exit check; see the epic (Later, D42).\n\nSource: [docs/PLAN.md §5](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#5-migration-from-bishop-memory)\n\n<!-- cairn-roadmap: m6-counts -->"
     },
     {
       "key": "m7-pilot-decision",
@@ -656,7 +656,7 @@
       "title": "bishop-memory set read-only, then archived; nightly jobs off",
       "milestone": "M8 Roll-out",
       "labels": ["type:task", "m8", "area:migration"],
-      "body": "**Work.** bishop-memory is set read-only, then archived, and its nightly jobs are switched off.\n\n**Exit.** Part of M8's exit check; see the milestone table.\n\nSource: [docs/PLAN.md §3, M8](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m8-bishop-memory -->"
+      "body": "**Work.** bishop-memory is set read-only, then archived with its history in place (nothing is imported, D42), and its nightly jobs are switched off.\n\n**Exit.** Part of M8's exit check; see the milestone table.\n\nSource: [docs/PLAN.md §3, M8](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#milestone-table)\n\n<!-- cairn-roadmap: m8-bishop-memory -->"
     },
     {
       "key": "p8-epic",

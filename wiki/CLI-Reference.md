@@ -31,7 +31,7 @@ The verbs of the `cairnbook` binary, one line each, as `cairnbook help` lists th
 | `restore` | Replace the server's database from a backup, after a typed confirmation: restore --db <file> <backup> |
 <!-- cairnbook-cli-verbs:end -->
 
-The table has 21 rows, one for each entry in the binary's dispatch table: 19 verbs, plus `help` and `version`. `import` is planned for M6 and is not a verb yet: `cairnbook import` is an unknown command.
+The table has 21 rows, one for each entry in the binary's dispatch table: 19 verbs, plus `help` and `version`. `import` is deferred to Later (D42) and is not a verb: `cairnbook import` is an unknown command.
 
 ## Conventions
 

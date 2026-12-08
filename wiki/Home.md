@@ -58,8 +58,8 @@ The design and the contract are in the repository. This wiki summarises them, an
 - **M4, Hooks and CLI:** exit check passed by operator ruling (the /compact hand check, recorded 2026-11-06). Sections 4 and 5 of the guide are not run, and #206 (the hook text) was open under M5 and closed 2026-11-21 with PR #229.
 - **M5, Plugin:** current. The Claude Code plugin (0.6.0) is on `main` and is the recommended route for Claude Code. [Connecting-Agents](Connecting-Agents) describes the route without it.
 - **M5b, Web UI: Carbon 3:** built, and running on the central server. The operator's check ([M5B-UI-CHECK.md](https://github.com/djm56/cairnbook/blob/main/docs/M5B-UI-CHECK.md)) is next.
-- **Learnings review (#305, #306, #312):** on `main`. See [Learnings-Review](Learnings-Review).
-- **M6 to M8, and Later:** planned. See the [Roadmap](Roadmap).
+- **M6, Learnings review (#307, #299):** built and on `main`. The operator's live run is next. See [Learnings-Review](Learnings-Review).
+- **M7, M8 and Later:** planned. The import from bishop-memory is in Later (D42): Cairnbook starts clean. See the [Roadmap](Roadmap).
 
 ## Pages
 

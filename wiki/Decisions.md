@@ -48,6 +48,8 @@ D1 to D10 were adopted on 2026-10-27, D11 to D19 on 2026-10-30 (D19 from issue #
 
 - **D41. Auto-track.** The prompt hook (`cairnbook hook prompt-submit`) and the edit guard (`cairnbook hook pre-tool-use`) join the three hooks. `cairnbook mcp` sends the task loop as its server instructions. `track` in `.cairnbook.toml` is `nudge` (the default: a line on every prompt), `enforce` (also denies a file-changing tool while no task is active) or `off`. Every hook fails open. Operator decision, 2026-12-07 (issue [#299](https://github.com/djm56/cairnbook/issues/299)). [PLAN §8](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#8-decisions).
 
+- **D42. Cairnbook starts clean.** Nothing is imported from bishop-memory in v1. M6 is renamed M6 Learnings review, holding the learnings review (#307) and auto-track (#299). The import (#29, #89, #90) moves to Later, with PLAN §5.1 as its design; in M8, bishop-memory is archived with its history in place. Operator decision, 2026-12-08. [PLAN §8](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#8-decisions)
+
 To reopen one, open a [decision issue](https://github.com/djm56/cairnbook/issues/new?template=decision.yml). The form asks which decision it touches, the options with their costs, and a recommendation.
 
 ## Pending operator approval

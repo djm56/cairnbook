@@ -21,7 +21,7 @@ Install and update a test server: [docs/QUICK-INSTALL.md](docs/QUICK-INSTALL.md)
 | M4 Hooks + CLI | Done | Passed by operator ruling 2026-11-06 | Claude Code hooks, CLI verbs with `--json` |
 | M5 Plugin | Current | Not passed | Plugin tree, skill text, CI validate and install guide (#25) merged to main 2026-11-21 (PR #229); live check (#26) done 2026-11-17 for the tool names and session start, not for the marketplace install or PreCompact; the exit check (install guide section 7a) not yet run |
 | M5b Web UI: Carbon 3 | Opened 2026-12-04 | Not passed | Restyle of the M3 web UI in Carbon 3, beside M5 (D39); one progressive script (D40); epic #251 |
-| M6 Import | Planned | Not passed | `cairnbook import bishop-memory`; no code yet |
+| M6 Learnings review | Built | Not passed | Suggestions, deferral, directive proposals, the at-close review (#307) and auto-track (#299); the import moved to Later (D42) |
 | M7 Pilot | Planned | Not passed | Two weeks of real use; operator decisions first |
 | M8 Roll-out | Planned | Not passed | Every project moves; bishop-memory goes read-only |
 | Later | Later | Opens after M8 | Review loop, per-harness plugins, public releases |
@@ -38,7 +38,7 @@ Install and update a test server: [docs/QUICK-INSTALL.md](docs/QUICK-INSTALL.md)
 **Next**
 
 - M5 carry-over fixes. #218 (must be fixed before M7, operator ruling) is fixed by the pull request from branch m5-read-agent: MCP reads carry the `agent` argument, or `CAIRNBOOK_AGENT` when it is left out.
-- M6 Import: the command, its mapping (#89) and its counts report (#90), under epic #29.
+- M6 Learnings review: the operator's live run on `cairnbook-test` for #307 and #299. The Bishop import (#29, #89, #90) moved to Later on 2026-12-08 (D42).
 - M7 and M8 after that, once their operator decisions are in.
 
 **Waiting on the operator**
@@ -86,22 +86,18 @@ Left before the exit check passes:
 - **Exit check:** "The M3 exit-check test passes unchanged; the operator runs the M3 flow on the central server in the new UI, at desktop and phone width, once with JavaScript on and once with it off; a viewer key sees every page and gets 403 on every action; every page passes the header tests with the new CSP." (PLAN §3)
 - **Next action:** CONTRACT §9 item 54 (search across projects for the UI) was approved by the operator on 2026-12-05, and #262 is merged. The operator merges #263 to #268 in that order (the exit-check guide, #269, is already in #268's branch), then runs `docs/M5B-UI-CHECK.md` on the central server and pastes the results back.
 
-### M6 Import (planned)
+### M6 Learnings review (built)
 
-- **Goal:** `cairnbook import bishop-memory --db <copy> [--dry-run]` reads the SQLite database, never Markdown, follows the mapping in PLAN §5.1, is idempotent, and prints a counts report.
-- **Status:** Planned. Not started. 3 issues open, 0 closed. The binary has no `import` verb (wiki/CLI-Reference.md:34 lists it as planned).
-- **Exit check:** "Dry run on a copy maps every mission, step, event, finding, directive, criterion, lesson, mistake and deliverable, or names each skip; counts match; history visible on the dashboard." (PLAN §3)
-- **Next action:** Settle the grades conflict (below) with the operator. Then file issues for the command, its idempotence and its dry run.
+- **Goal:** The Learnings page helps the operator decide: each proposed learning arrives with a suggested decision and its evidence, and repeated lessons become directive proposals (#307). Every session with the plugin records its work as a task without being asked (#299, D41).
+- **Status:** Built and on `main` (#303 to #306, #312, and the auto-track pull requests), in plugin 0.6.0 and the draft release `v0.5.0-rc.1`. Renamed from M6 Import on 2026-12-08 (D42).
+- **Exit check:** "In a live run on `cairnbook-test`, the operator works through the proposed learnings by agreeing with or overriding each suggestion, and ratifies one directive drafted from a repeated lesson (#307); with the plugin installed and `track` left at `nudge`, a plain prompt that changes a file records a Cairnbook task without being asked (#299)." (PLAN §3)
+- **Next action:** The operator updates a Mac to the new binary and plugin 0.6.0, then runs the live check.
 
 **Detail**
 
-Open issues (3): #29 epic, #89 mapping update (reviewer verdicts to `review` events; `patterns` and `service_records` to learnings kinds), #90 counts report compared to source.
+Open issues (2): #307 the learnings review, #299 auto-track. Blocking the `Stop` hook waits until its loop guard is confirmed (D41).
 
-Left before the exit check passes:
-
-1. The command has no code and no child issue; epic #29 describes it.
-2. Idempotence and dry-run have no child issue; epic #29 states them.
-3. Grades conflict: epic #29 includes grades, while PLAN §5.1 moves them to Later. Operator decision.
+The import from bishop-memory (#29 epic, #89 mapping, #90 counts report) moved to Later (D42). Cairnbook starts clean; PLAN §5.1 stays as the import's design if the operator asks for it.
 
 ### M7 Pilot (planned)
 
