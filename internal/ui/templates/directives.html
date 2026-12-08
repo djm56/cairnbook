@@ -11,6 +11,31 @@
 {{with .OldestRatified}}<div class="figure"><dt class="figure-k">Earliest ratified</dt><dd class="figure-t">{{.}}</dd></div>{{end}}
 </dl>
 </section>
+{{if .Proposals}}<section class="proposals" aria-labelledby="proposed">
+<h2 id="proposed">Proposed</h2>
+<p class="muted">Drafted by agents from their evidence. {{if .Operator}}Open one in the ratify form to edit and ratify it, or decline it with a note.{{else}}An operator ratifies or declines each one.{{end}}</p>
+{{range .Proposals}}<article class="card dir proposal" aria-labelledby="p-{{.ID}}">
+<p class="meta"><span class="pill pill-proposed">proposal #{{.ID}}</span><span class="pill pill-kind">{{.Scope}}</span><span class="id">{{if .ProjectHref}}<a href="{{.ProjectHref}}">{{.Project}}</a>{{else}}{{.Project}}{{end}}</span><span class="id">{{.Agent}} · {{.Created}}</span></p>
+<h3 id="p-{{.ID}}">{{.Title}}</h3>
+<div class="pre rule">{{.Rule}}</div>
+<dl class="facts">
+{{with .AppliesWhen}}<dt>Applies when</dt><dd><div class="pre">{{.}}</div></dd>{{end}}
+{{with .Rationale}}<dt>Rationale</dt><dd><div class="pre">{{.}}</div></dd>{{end}}
+{{with .ReviewerCheck}}<dt>Reviewer check</dt><dd><div class="pre">{{.}}</div></dd>{{end}}
+{{with .Example}}<dt>Example</dt><dd><div class="pre example">{{.}}</div></dd>{{end}}
+<dt>Evidence</dt><dd>{{range $i, $c := .Evidence}}{{if $i}}, {{end}}{{if $c.Href}}<a class="id" href="{{$c.Href}}">{{$c.Label}}</a>{{else}}<span class="id">{{$c.Label}}</span>{{end}}{{end}}</dd>
+<dt>Length</dt><dd><span class="meter-line{{if .Over}} over{{end}}">{{.Length}} / {{.Budget}} characters{{if .Over}}, over the budget{{end}}</span></dd>
+</dl>
+{{if .RatifyHref}}<div class="dir-actions">
+<a class="button" href="{{.RatifyHref}}">Open in the ratify form</a>
+<form method="post" action="{{.DeclineAction}}" class="inline-form">
+<input type="hidden" name="csrf" value="{{$.Nav.CSRF}}">
+<label>Note, required to decline <input type="text" name="note" value="{{.Note}}" required></label>
+<button type="submit" class="quiet">Decline</button>
+</form>
+</div>{{end}}
+</article>
+{{end}}</section>{{end}}
 <form method="get" action="/ui/directives" class="filter">
 <label>Show <select name="state">{{range .StateOptions}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
 <button type="submit" class="quiet">Filter</button>
@@ -25,7 +50,7 @@
 {{with .Rationale}}<dt>Rationale</dt><dd><div class="pre">{{.}}</div></dd>{{end}}
 {{with .ReviewerCheck}}<dt>Reviewer check</dt><dd><div class="pre">{{.}}</div></dd>{{end}}
 {{with .Example}}<dt>Example</dt><dd><div class="pre example">{{.}}</div></dd>{{end}}
-<dt>Ratified</dt><dd><span class="id">{{.RatifiedBy}}</span> · <span class="id">{{.RatifiedAt}}</span>{{with .SourceLearning}} · from learning {{.}}{{end}}</dd>
+<dt>Ratified</dt><dd><span class="id">{{.RatifiedBy}}</span> · <span class="id">{{.RatifiedAt}}</span>{{with .SourceLearning}} · from learning {{.}}{{end}}{{with .SourceProposal}} · from proposal {{.}}{{end}}</dd>
 {{with .ReviewBy}}<dt>Review by</dt><dd class="id">{{.}}</dd>{{end}}
 {{with .RetiredAt}}<dt>Retired</dt><dd class="id">{{.}}</dd>{{end}}
 </dl>
@@ -47,4 +72,4 @@
 </div>
 {{with .Next}}<p><a class="button quiet" href="{{.}}">Next page</a></p>{{end}}
 {{end}}{{end}}
-{{define "help"}}<p>The rules agents read first. Each has a scope and a review date. After that date it shows as expired, and still applies, until you reaffirm or retire it.</p>{{end}}
+{{define "help"}}<p>The rules agents read first. Each has a scope and a review date. After that date it shows as expired, and still applies, until you reaffirm or retire it.</p><p>Proposed directives are drafts agents made from two or more learnings or tasks. Ratifying one applies the learnings it cites; declining keeps your note and leaves them alone. Every directive reaches each session, so keep each one within 800 characters.</p>{{end}}

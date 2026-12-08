@@ -97,6 +97,26 @@
     term.addEventListener("blur", function () { term.classList.remove("tip-hidden"); });
   });
 
+  // ---- the ratify form's length meter (#306): the six text fields, in characters ----
+  var meter = document.querySelector("form.ratify .meter-line");
+  if (meter) {
+    var form = meter.closest("form");
+    var budget = parseInt(meter.getAttribute("data-budget"), 10) || 0;
+    var names = ["title", "applies_when", "rule", "rationale", "reviewer_check", "example"];
+    var count = function () {
+      var n = 0;
+      names.forEach(function (name) {
+        var el = form.elements[name];
+        if (el) n += Array.from(el.value).length;
+      });
+      meter.querySelector(".meter-n").textContent = String(n);
+      var bar = meter.querySelector("meter");
+      if (bar) bar.value = n;
+      meter.classList.toggle("over", budget > 0 && n > budget);
+    };
+    form.addEventListener("input", count);
+  }
+
   document.addEventListener("keydown", function (e) {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === "k" || e.key === "K")) {
       e.preventDefault();

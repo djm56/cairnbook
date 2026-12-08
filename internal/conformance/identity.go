@@ -62,6 +62,14 @@ var agentCalls = []call{
 	{"DirectiveList", false, func(ctx context.Context, s core.Service) error {
 		return ignore(s.DirectiveList(ctx, core.DirectiveListRequest{}))
 	}},
+	{"DirectivePropose", true, func(ctx context.Context, s core.Service) error {
+		return ignore(s.DirectivePropose(ctx, core.DirectiveProposeRequest{
+			Scope: core.ScopeProject, Title: "t", Rule: "r", Evidence: core.Evidence{Learnings: []int64{1}},
+		}))
+	}},
+	{"DirectiveProposalList", false, func(ctx context.Context, s core.Service) error {
+		return ignore(s.DirectiveProposalList(ctx, core.DirectiveProposalListRequest{}))
+	}},
 	{"Recall", false, func(ctx context.Context, s core.Service) error {
 		return ignore(s.Recall(ctx, core.RecallRequest{Goal: "g"}))
 	}},
@@ -83,6 +91,9 @@ var operatorCalls = []call{
 	}},
 	{"DirectiveReaffirm", true, func(ctx context.Context, s core.Service) error {
 		return ignore(s.DirectiveReaffirm(ctx, core.DirectiveReaffirmRequest{Code: "D-0001"}))
+	}},
+	{"DirectiveProposalDecline", true, func(ctx context.Context, s core.Service) error {
+		return ignore(s.DirectiveProposalDecline(ctx, core.DirectiveProposalDeclineRequest{ID: 1, Note: "n"}))
 	}},
 	{"ProjectSettingsSet", true, func(ctx context.Context, s core.Service) error {
 		return ignore(s.ProjectSettingsSet(ctx, core.ProjectSettingsRequest{Project: projA, Settings: core.DefaultSettings().AsInput()}))

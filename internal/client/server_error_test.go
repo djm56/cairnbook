@@ -91,6 +91,18 @@ var clientCalls = map[string]func(context.Context, *client.Client) error{
 		_, err := c.DirectiveRetire(ctx, core.DirectiveRetireRequest{})
 		return err
 	},
+	"DirectivePropose": func(ctx context.Context, c *client.Client) error {
+		_, err := c.DirectivePropose(ctx, core.DirectiveProposeRequest{})
+		return err
+	},
+	"DirectiveProposalList": func(ctx context.Context, c *client.Client) error {
+		_, err := c.DirectiveProposalList(ctx, core.DirectiveProposalListRequest{})
+		return err
+	},
+	"DirectiveProposalDecline": func(ctx context.Context, c *client.Client) error {
+		_, err := c.DirectiveProposalDecline(ctx, core.DirectiveProposalDeclineRequest{})
+		return err
+	},
 	"DirectiveReaffirm": func(ctx context.Context, c *client.Client) error {
 		_, err := c.DirectiveReaffirm(ctx, core.DirectiveReaffirmRequest{})
 		return err

@@ -2,10 +2,12 @@
 <p class="crumb"><a href="/ui/directives">Directives</a> · new</p>
 <h1>Ratify a directive</h1>
 </div>
-<p class="lede">Write the rule as you want agents to read it.{{with .FromLearning}} From learning {{.}}. The learning must be accepted; it becomes applied when the directive is made.{{end}}</p>
+<p class="lede">Write the rule as you want agents to read it.{{with .FromLearning}} From learning {{.}}. The learning must be accepted; it becomes applied when the directive is made.{{end}}{{with .FromProposal}} From proposal {{.}}: edit anything before you ratify. Each learning it cites that is still proposed or accepted becomes applied.{{end}}</p>
+{{with .Proposal}}<p class="evidence">Proposed by <span class="id">{{.Agent}}</span> in <span class="id">{{.Project}}</span>, from {{range $i, $c := .Evidence}}{{if $i}}, {{end}}{{if $c.Href}}<a class="id" href="{{$c.Href}}">{{$c.Label}}</a>{{else}}<span class="id">{{$c.Label}}</span>{{end}}{{end}}.</p>{{end}}
 <form method="post" action="/ui/directives" class="card ratify">
 <input type="hidden" name="csrf" value="{{$.Nav.CSRF}}">
 {{with .FromLearning}}<input type="hidden" name="from_learning" value="{{.}}">{{end}}
+{{with .FromProposal}}<input type="hidden" name="from_proposal" value="{{.}}">{{end}}
 <fieldset class="scopes"><legend>Scope</legend><div class="scope-cards">
 {{range .ScopeOptions}}<label class="scope-card"><input type="radio" name="scope" value="{{.Value}}"{{if .Selected}} checked{{end}}><b>{{.Value}}</b><span>{{if eq .Value "global"}}Every project, every agent.{{else if eq .Value "project"}}One project.{{else}}One agent role, such as reviewer.{{end}}</span></label>
 {{end}}</div></fieldset>
@@ -19,8 +21,9 @@
 <label>Rationale <textarea name="rationale" rows="3">{{.Rationale}}</textarea></label>
 <label>Reviewer check <textarea name="reviewer_check" rows="2">{{.ReviewerCheck}}</textarea></label>
 <label>Example <textarea name="example" rows="3">{{.Example}}</textarea></label>
+<p class="meter-line{{if .Over}} over{{end}}" data-budget="{{.Budget}}" aria-live="polite"><meter min="0" max="{{.Budget}}" high="{{.Budget}}" value="{{.Length}}"></meter> <span class="meter-n">{{.Length}}</span> / {{.Budget}} characters<span class="meter-warn">: over the budget. Every directive reaches each session; a shorter rule costs less context.</span></p>
 <label>Review by, a day in UTC, blank for 90 days from today <input type="date" name="review_by" value="{{.ReviewBy}}"></label>
-<p class="form-foot"><button type="submit">Ratify</button> <a class="button quiet" href="/ui/directives">Cancel</a></p>
+<p class="form-foot"><button type="submit">Ratify directive</button> <a class="button quiet" href="/ui/directives">Cancel</a></p>
 </form>
 {{end}}{{end}}
-{{define "help"}}<p>Write the rule as you want agents to read it, word for word. A global directive names no project or agent.</p><p>Leave the review date blank for 90 days from today.</p>{{end}}
+{{define "help"}}<p>Write the rule as you want agents to read it, word for word. A global directive names no project or agent.</p><p>Leave the review date blank for 90 days from today.</p><p>The meter counts the title, rule, applies when, rationale, reviewer check and example together. Past 800 characters it warns; it never stops you.</p>{{end}}

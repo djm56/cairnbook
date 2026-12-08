@@ -33,6 +33,8 @@ type Agent interface {
 	LearningList(ctx context.Context, req LearningListRequest) (*LearningList, error)
 	LearningRecommend(ctx context.Context, req LearningRecommendRequest) (*Learning, error)
 	DirectiveList(ctx context.Context, req DirectiveListRequest) (*DirectiveList, error)
+	DirectivePropose(ctx context.Context, req DirectiveProposeRequest) (*DirectiveProposal, error)
+	DirectiveProposalList(ctx context.Context, req DirectiveProposalListRequest) (*DirectiveProposalList, error)
 
 	Recall(ctx context.Context, req RecallRequest) (*RecallResult, error)
 	Search(ctx context.Context, req SearchRequest) (*SearchResult, error)
@@ -46,6 +48,7 @@ type Operator interface {
 	DirectiveRatify(ctx context.Context, req DirectiveRatifyRequest) (*Directive, error)
 	DirectiveRetire(ctx context.Context, req DirectiveRetireRequest) (*Directive, error)
 	DirectiveReaffirm(ctx context.Context, req DirectiveReaffirmRequest) (*Directive, error)
+	DirectiveProposalDecline(ctx context.Context, req DirectiveProposalDeclineRequest) (*DirectiveProposal, error)
 	ProjectSettingsSet(ctx context.Context, req ProjectSettingsRequest) (*Project, error)
 }
 
@@ -109,6 +112,15 @@ func (Unimplemented) LearningRecommend(context.Context, LearningRecommendRequest
 	return nil, ErrNotImplemented
 }
 func (Unimplemented) DirectiveList(context.Context, DirectiveListRequest) (*DirectiveList, error) {
+	return nil, ErrNotImplemented
+}
+func (Unimplemented) DirectivePropose(context.Context, DirectiveProposeRequest) (*DirectiveProposal, error) {
+	return nil, ErrNotImplemented
+}
+func (Unimplemented) DirectiveProposalList(context.Context, DirectiveProposalListRequest) (*DirectiveProposalList, error) {
+	return nil, ErrNotImplemented
+}
+func (Unimplemented) DirectiveProposalDecline(context.Context, DirectiveProposalDeclineRequest) (*DirectiveProposal, error) {
 	return nil, ErrNotImplemented
 }
 func (Unimplemented) Recall(context.Context, RecallRequest) (*RecallResult, error) {

@@ -266,6 +266,9 @@ func (l *Local) Dashboard(ctx context.Context) (*Dashboard, error) {
 		}
 
 		// A learning deferred past now is not waiting (#305).
+		if out.Waiting.ProposedDirectives, err = store.CountProposedDirectives(ctx, q); err != nil {
+			return err
+		}
 		if out.Waiting.ProposedLearnings, err = store.CountWaitingLearnings(ctx, q, now); err != nil {
 			return err
 		}

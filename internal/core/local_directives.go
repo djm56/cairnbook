@@ -50,7 +50,7 @@ func directiveFromRow(r store.DirectiveRow) Directive {
 		ID: r.ID, Code: r.Code, Scope: DirectiveScope(r.Scope), Project: r.Project,
 		Agent: r.Agent, Title: r.Title, AppliesWhen: r.AppliesWhen, Rule: r.Rule,
 		Rationale: r.Rationale, ReviewerCheck: r.ReviewerCheck, Example: r.Example,
-		Status: DirectiveStatus(r.Status), SourceLearning: r.SourceLearning,
+		Status: DirectiveStatus(r.Status), SourceLearning: r.SourceLearning, SourceProposal: r.SourceProposal,
 		RatifiedBy: r.RatifiedBy, RetiredAt: r.RetiredAt, ReviewBy: r.ReviewBy,
 	}
 	if r.RatifiedAt != nil {

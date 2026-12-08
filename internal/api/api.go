@@ -42,12 +42,15 @@ const (
 	RouteLearningList       = "/agent/learning_list"
 	RouteLearningRecommend  = "/agent/learning_recommend"
 	RouteDirectiveList      = "/agent/directive_list"
+	RouteDirectivePropose   = "/agent/directive_propose"
+	RouteProposalList       = "/agent/directive_proposal_list"
 	RouteRecall             = "/agent/recall"
 	RouteSearch             = "/agent/search"
 	RouteLearningDecide     = "/operator/learning_decide"
 	RouteDirectiveRatify    = "/operator/directive_ratify"
 	RouteDirectiveRetire    = "/operator/directive_retire"
 	RouteDirectiveReaffirm  = "/operator/directive_reaffirm"
+	RouteProposalDecline    = "/operator/directive_proposal_decline"
 	RouteProjectSettingsSet = "/operator/project_settings_set"
 	// The web UI's reads (CONTRACT §8.1). They sit under /operator/ for grouping only: an
 	// operator or a viewer key may make them, and an agent key is refused.
@@ -159,12 +162,15 @@ var routeAccess = map[string]access{
 	RouteLearningList:       accessRead,
 	RouteLearningRecommend:  accessWrite,
 	RouteDirectiveList:      accessRead,
+	RouteDirectivePropose:   accessWrite,
+	RouteProposalList:       accessRead,
 	RouteRecall:             accessRead,
 	RouteSearch:             accessRead,
 	RouteLearningDecide:     accessWrite,
 	RouteDirectiveRatify:    accessWrite,
 	RouteDirectiveRetire:    accessWrite,
 	RouteDirectiveReaffirm:  accessWrite,
+	RouteProposalDecline:    accessWrite,
 	RouteProjectSettingsSet: accessWrite,
 	RouteProjectList:        accessRead,
 	RouteTaskBrowse:         accessRead,
@@ -220,6 +226,7 @@ var operatorRoutes = map[string]bool{
 	RouteDirectiveRatify:    true,
 	RouteDirectiveRetire:    true,
 	RouteDirectiveReaffirm:  true,
+	RouteProposalDecline:    true,
 	RouteProjectSettingsSet: true,
 }
 
@@ -322,6 +329,9 @@ func Handler(svc core.Service, caller CallerFunc, onFailure FailureHook) http.Ha
 	handle(RouteDirectiveRatify, call(caller, onFailure, specOf(RouteDirectiveRatify), svc.DirectiveRatify))
 	handle(RouteDirectiveRetire, call(caller, onFailure, specOf(RouteDirectiveRetire), svc.DirectiveRetire))
 	handle(RouteDirectiveReaffirm, call(caller, onFailure, specOf(RouteDirectiveReaffirm), svc.DirectiveReaffirm))
+	handle(RouteDirectivePropose, call(caller, onFailure, specOf(RouteDirectivePropose), svc.DirectivePropose))
+	handle(RouteProposalList, call(caller, onFailure, specOf(RouteProposalList), svc.DirectiveProposalList))
+	handle(RouteProposalDecline, call(caller, onFailure, specOf(RouteProposalDecline), svc.DirectiveProposalDecline))
 	handle(RouteProjectSettingsSet, call(caller, onFailure, specOf(RouteProjectSettingsSet), svc.ProjectSettingsSet))
 
 	handle(RouteProjectList, call(caller, onFailure, specOf(RouteProjectList), svc.ProjectList))

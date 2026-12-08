@@ -167,4 +167,4 @@ Give each client its own agent key, made on the server:
 cairnbook key add --db <file> --name <client-name> --scope agent
 ```
 
-The client reads the key from `CAIRNBOOK_API_KEY` or from `~/.config/cairnbook/client.env`, as [Install-Local](Install-Local) describes. An agent key makes the 16 tools' calls and the CLI's verbs, and it cannot reach the operator routes. A viewer key can call the seven read tools and nothing else. An operator key can make every agent call, and also makes the decisions in the web UI. Use an agent key for an agent.
+The client reads the key from `CAIRNBOOK_API_KEY` or from `~/.config/cairnbook/client.env`, as [Install-Local](Install-Local) describes. An agent key makes the 18 tools' calls and the CLI's verbs, and it cannot reach the operator routes. A viewer key can call the eight read tools and nothing else. An operator key can make every agent call, and also makes the decisions in the web UI. Use an agent key for an agent.

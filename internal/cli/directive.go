@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 
 	"github.com/djm56/cairnbook/internal/core"
@@ -21,14 +22,19 @@ import (
 // failed (ExitCodeFor), 2 for a usage error.
 func Directive(open Opener, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "cairnbook directive: name what to do: cairnbook directive list")
+		fmt.Fprintln(stderr, "cairnbook directive: name what to do: cairnbook directive list|propose|proposals")
 		return 2
 	}
 	verb, rest := args[0], args[1:]
-	if verb == "list" {
+	switch verb {
+	case "list":
 		return directiveList(open, rest, stdout, stderr)
+	case "propose":
+		return directivePropose(open, rest, stdout, stderr)
+	case "proposals":
+		return directiveProposals(open, rest, stdout, stderr)
 	}
-	fmt.Fprintf(stderr, "cairnbook directive: unknown verb %q: use cairnbook directive list\n", verb)
+	fmt.Fprintf(stderr, "cairnbook directive: unknown verb %q: use cairnbook directive list|propose|proposals\n", verb)
 	return 2
 }
 
@@ -93,5 +99,131 @@ func writeDirectiveList(w io.Writer, list *core.DirectiveList) {
 	}
 	if list.Omitted > 0 {
 		fmt.Fprintf(w, "omitted     %d beyond the cap of %d\n", list.Omitted, core.DirectiveCap)
+	}
+}
+
+// directivePropose is `cairnbook directive propose --scope s [--role r] --title t --rule r
+// [--applies-when w] [--rationale r] [--reviewer-check c] [--example e] [--evidence-learning id]...
+// [--evidence-task id]... --agent a [--json]`: a directive drafted from its evidence, for the operator to
+// ratify or decline (#306, directive_propose).
+func directivePropose(open Opener, args []string, stdout, stderr io.Writer) int {
+	const verb = "cairnbook directive propose"
+	const example = "cairnbook directive propose --scope project --title t --rule r --evidence-learning 6 --evidence-learning 9"
+	fl, asJSON := newFlags(verb)
+	agent := fl.String("agent", "", agentHelp)
+	scope := fl.String("scope", "", "global, project (this project) or agent (one role)")
+	role := fl.String("role", "", "for --scope agent: the role it applies to")
+	title := fl.String("title", "", "a short title")
+	appliesWhen := fl.String("applies-when", "", "when the rule applies")
+	rule := fl.String("rule", "", "the rule, as an instruction")
+	rationale := fl.String("rationale", "", "why, naming the evidence")
+	reviewerCheck := fl.String("reviewer-check", "", "how a reviewer checks it was followed")
+	ex := fl.String("example", "", "a short example")
+	learnings := listFlag[string]{name: "evidence-learning"}
+	fl.Var(&learnings, "evidence-learning", "a learning it comes from, by its id; repeat for more")
+	tasks := listFlag[string]{name: "evidence-task"}
+	fl.Var(&tasks, "evidence-task", "a task whose lessons it comes from, by its id; repeat for more")
+	pos, code, done := parse(fl, args, stdout, stderr)
+	if done {
+		return code
+	}
+	if len(pos) > 0 {
+		fmt.Fprintf(stderr, "%s: takes no positional argument, got %q\n", verb, pos)
+		return 2
+	}
+	if !given(fl, "scope") || !given(fl, "title") || !given(fl, "rule") {
+		fmt.Fprintf(stderr, "%s: --scope, --title and --rule are required: %s\n", verb, example)
+		return 2
+	}
+	name, ok := agentName(fl, *agent, true, verb, stderr)
+	if !ok {
+		return 2
+	}
+	req := core.DirectiveProposeRequest{
+		Scope: core.DirectiveScope(*scope), Role: *role, Title: *title, AppliesWhen: *appliesWhen,
+		Rule: *rule, Rationale: *rationale, ReviewerCheck: *reviewerCheck, Example: *ex,
+		Evidence: core.Evidence{Tasks: tasks.vals},
+	}
+	for _, v := range learnings.vals {
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || n < 1 {
+			fmt.Fprintf(stderr, "%s: --evidence-learning takes a learning id, a whole number, not %q\n", verb, v)
+			return 2
+		}
+		req.Evidence.Learnings = append(req.Evidence.Learnings, n)
+	}
+	s, err := open()
+	if err != nil {
+		return fail(stdout, stderr, verb, *asJSON, err)
+	}
+	p, err := s.Svc.DirectivePropose(withAgent(s.Ctx, name), req)
+	if err != nil {
+		return fail(stdout, stderr, verb, *asJSON, err)
+	}
+	if *asJSON {
+		return writeJSON(stdout, stderr, verb, p)
+	}
+	writeProposalLine(stdout, *p)
+	return 0
+}
+
+// directiveProposals is `cairnbook directive proposals [--status s]... [--limit n] [--cursor c]
+// [--json]`: the project's directive proposals, newest first (#306, directive_proposal_list). It lists
+// one project, as learning list does.
+func directiveProposals(open Opener, args []string, stdout, stderr io.Writer) int {
+	const verb = "cairnbook directive proposals"
+	fl, asJSON := newFlags(verb)
+	statuses := listFlag[string]{name: "status"}
+	fl.Var(&statuses, "status", "proposed, ratified or declined; repeat for more; leave it out to list all")
+	limit := fl.Int("limit", 0, "page size, 20 by default, 100 at most")
+	cursor := fl.String("cursor", "", "the next value of the last page")
+	pos, code, done := parse(fl, args, stdout, stderr)
+	if done {
+		return code
+	}
+	if len(pos) > 0 {
+		fmt.Fprintf(stderr, "%s: takes no positional argument, got %q\n", verb, pos)
+		return 2
+	}
+	req := core.DirectiveProposalListRequest{Limit: *limit, Cursor: *cursor}
+	for _, st := range statuses.vals {
+		req.Status = append(req.Status, core.ProposalStatus(st))
+	}
+	s, err := open()
+	if err != nil {
+		return fail(stdout, stderr, verb, *asJSON, err)
+	}
+	list, err := s.Svc.DirectiveProposalList(s.Ctx, req)
+	if err != nil {
+		return fail(stdout, stderr, verb, *asJSON, err)
+	}
+	if *asJSON {
+		return writeJSON(stdout, stderr, verb, list)
+	}
+	if len(list.Proposals) == 0 {
+		fmt.Fprintln(stdout, emptyLine("proposals"))
+	}
+	for _, p := range list.Proposals {
+		writeProposalLine(stdout, p)
+	}
+	if list.Next != "" {
+		fmt.Fprintf(stdout, "next        %s\n", list.Next)
+	}
+	return 0
+}
+
+// writeProposalLine prints one proposal: its id, status, scope, title and length against the budget,
+// then its rule, and the directive it became or the note it was declined with.
+func writeProposalLine(w io.Writer, p core.DirectiveProposal) {
+	fmt.Fprintf(w, "  %d  %s  %s  %s  (%d/%d characters)\n", p.ID, Plain(string(p.Status)), Plain(string(p.Scope)),
+		Plain(p.Title), p.Length, p.Budget)
+	if rule := Plain(p.Rule); rule != "" {
+		fmt.Fprintf(w, "          %s\n", rule)
+	}
+	if p.Directive != "" {
+		fmt.Fprintf(w, "          ratified as %s\n", FoldLine(p.Directive))
+	}
+	if note := Plain(p.DecisionNote); note != "" && p.Status == core.ProposalDeclined {
+		fmt.Fprintf(w, "          declined: %s\n", note)
 	}
 }

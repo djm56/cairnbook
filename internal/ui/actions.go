@@ -26,6 +26,9 @@ const (
 	msgSupersededBy  = "superseded_by is the id of the learning that replaces this one: a whole number."
 	msgLearningID    = "from_learning is the id of an accepted learning: a whole number."
 	msgLearningNone  = "from_learning names no learning: give the id of an accepted learning, or clear the field."
+	msgProposalID    = "from_proposal is the id of a directive proposal: a whole number."
+	msgProposalNone  = "from_proposal names no proposal waiting to be decided: open one from the Directives page."
+	msgDeclineNote   = "Declining a proposal needs a note: say why, for the agent that proposed it."
 	msgConfirmNeeded = "Retiring a directive is final. Tick the box to confirm. To keep the rule, reaffirm the directive instead."
 	msgSwitchNeeded  = "Each switch is on or off."
 )
@@ -49,13 +52,19 @@ func (f failed) active() bool {
 // ratifyKeys are the fields of the ratify form, in the order the form shows them (CONTRACT §8).
 var ratifyKeys = []string{
 	"scope", "project", "agent", "title", "rule", "applies_when", "rationale",
-	"reviewer_check", "example", "review_by", "from_learning",
+	"reviewer_check", "example", "review_by", "from_learning", "from_proposal",
 }
 
 // ratifyPage is the ratify form. FromLearning is the learning the directive comes from, when the
 // form was reached from one.
 type ratifyPage struct {
-	FromLearning                                string
+	FromLearning string
+	// FromProposal is the directive proposal the form was opened from, and Proposal its view, for
+	// its evidence (#306). Length and Budget start the form's length meter.
+	FromProposal                                string
+	Proposal                                    *proposalView
+	Length, Budget                              int
+	Over                                        bool
 	ScopeOptions                                []option
 	Project, Agent, Title, Rule, AppliesWhen    string
 	Rationale, ReviewerCheck, Example, ReviewBy string
@@ -127,6 +136,10 @@ func coreMessage(err error) string {
 // field and names the learning on the form. The form does not check that the learning is accepted:
 // core refuses a ratify from one that is not (CONTRACT §8), and the refusal re-renders the form.
 func (u *ui) ratifyForm(w http.ResponseWriter, r *http.Request, s signedIn) {
+	if fp := r.URL.Query().Get("from_proposal"); fp != "" {
+		u.ratifyFromProposal(w, r, s, fp)
+		return
+	}
 	fl := r.URL.Query().Get("from_learning")
 	if fl != "" {
 		if _, ok := parseID(fl); !ok {
@@ -146,11 +159,21 @@ func (u *ui) renderRatify(w http.ResponseWriter, r *http.Request, s signedIn, f 
 		scope = string(core.ScopeGlobal)
 	}
 	out := ratifyPage{
-		FromLearning: d["from_learning"],
+		FromLearning: d["from_learning"], FromProposal: d["from_proposal"],
+		Budget: core.DirectiveBudget,
+		Length: core.DirectiveLength(d["title"], d["applies_when"], d["rule"], d["rationale"],
+			d["reviewer_check"], d["example"]),
 		ScopeOptions: optionsOf(scope, "", "global", "project", "agent"),
 		Project:      d["project"], Agent: d["agent"], Title: d["title"], Rule: d["rule"],
 		AppliesWhen: d["applies_when"], Rationale: d["rationale"], ReviewerCheck: d["reviewer_check"],
 		Example: d["example"], ReviewBy: d["review_by"],
+	}
+	out.Over = out.Length > out.Budget
+	if id, ok := parseID(out.FromProposal); ok {
+		if p, err := u.findProposal(readerCtx(r, s, ""), id); err == nil && p != nil {
+			v := proposalViewOf(*p, false, failed{})
+			out.Proposal = &v
+		}
 	}
 	code := http.StatusOK
 	if f.active() {
@@ -189,6 +212,15 @@ func (u *ui) directiveRatify(w http.ResponseWriter, r *http.Request, s signedIn)
 		}
 		req.FromLearning = &id
 	}
+	if fp := f.Get("from_proposal"); fp != "" {
+		id, ok := parseID(fp)
+		if !ok {
+			delete(draft, "from_proposal")
+			again(http.StatusBadRequest, msgProposalID)
+			return
+		}
+		req.FromProposal = &id
+	}
 	ctx := readerCtx(r, s, "")
 	if req.Scope == core.ScopeProject && core.ValidProjectName(req.Project) {
 		if _, err := u.project(ctx, req.Project); err != nil {
@@ -206,6 +238,10 @@ func (u *ui) directiveRatify(w http.ResponseWriter, r *http.Request, s signedIn)
 		// is checked above, so a not_found here is the learning.
 		if req.FromLearning != nil && core.KindOf(err) == core.KindNotFound {
 			again(http.StatusBadRequest, msgLearningNone)
+			return
+		}
+		if req.FromProposal != nil && core.KindOf(err) == core.KindNotFound {
+			again(http.StatusBadRequest, msgProposalNone)
 			return
 		}
 		u.failedAction(w, r, s, err, again)
@@ -307,6 +343,91 @@ func (u *ui) directiveReaffirm(w http.ResponseWriter, r *http.Request, s signedI
 	}
 	req := core.DirectiveReaffirmRequest{Code: code, ReviewBy: reviewBy}
 	if _, err := u.cfg.Service.DirectiveReaffirm(operatorCtx(r, s), req); err != nil {
+		u.failedAction(w, r, s, err, again)
+		return
+	}
+	http.Redirect(w, r, pathDirectives, http.StatusSeeOther)
+}
+
+// ratifyFromProposal opens the ratify form filled in from directive proposal fp (#306). The
+// operator may edit every field before ratifying. A proposal that is not waiting, or not there,
+// shows the empty form with a message.
+func (u *ui) ratifyFromProposal(w http.ResponseWriter, r *http.Request, s signedIn, fp string) {
+	id, ok := parseID(fp)
+	if !ok {
+		u.renderRatify(w, r, s, failed{Status: http.StatusBadRequest, Message: msgProposalID})
+		return
+	}
+	p, err := u.findProposal(readerCtx(r, s, ""), id)
+	if err != nil {
+		u.pageError(readerCtx(r, s, ""), w, r, s, err)
+		return
+	}
+	if p == nil {
+		u.renderRatify(w, r, s, failed{Status: http.StatusNotFound, Message: msgProposalNone})
+		return
+	}
+	d := map[string]string{
+		"scope": string(p.Scope), "title": p.Title, "rule": p.Rule, "applies_when": p.AppliesWhen,
+		"rationale": p.Rationale, "reviewer_check": p.ReviewerCheck, "example": p.Example,
+		"from_proposal": strconv.FormatInt(p.ID, 10),
+	}
+	switch p.Scope {
+	case core.ScopeProject:
+		d["project"] = p.Project
+	case core.ScopeAgent:
+		d["agent"] = p.Role
+	}
+	u.renderRatify(w, r, s, failed{Draft: d})
+}
+
+// findProposal returns the waiting directive proposal id, from every project, or nil when no
+// proposal of that id is waiting. There is no read of one proposal, so it pages the list.
+func (u *ui) findProposal(ctx context.Context, id int64) (*core.DirectiveProposal, error) {
+	req := core.DirectiveProposalListRequest{
+		Status: []core.ProposalStatus{core.ProposalProposed}, AllProjects: true, Limit: 100,
+	}
+	for {
+		list, err := u.cfg.Service.DirectiveProposalList(ctx, req)
+		if err != nil {
+			return nil, err
+		}
+		for i := range list.Proposals {
+			if list.Proposals[i].ID == id {
+				return &list.Proposals[i], nil
+			}
+		}
+		if list.Next == "" {
+			return nil, nil
+		}
+		req.Cursor = list.Next
+	}
+}
+
+// proposalDecline declines a directive proposal with the operator's note (#306; CONTRACT §8). The
+// note is required: without it the directives page is re-rendered with the message and the typed
+// values. Success redirects to the directives page.
+func (u *ui) proposalDecline(w http.ResponseWriter, r *http.Request, s signedIn) {
+	id, ok := parseID(r.PathValue("id"))
+	if !ok {
+		u.pageFail(readerCtx(r, s, ""), w, s, http.StatusNotFound, msgNotFound)
+		return
+	}
+	note := r.PostForm.Get("note")
+	again := func(status int, msg string) {
+		u.renderDirectives(w, r, s, failed{
+			Status: status, Message: msg, Target: proposalTarget(id), Draft: map[string]string{"note": note},
+		})
+	}
+	if strings.TrimSpace(note) == "" {
+		again(http.StatusBadRequest, msgDeclineNote)
+		return
+	}
+	if _, err := u.cfg.Service.DirectiveProposalDecline(operatorCtx(r, s), core.DirectiveProposalDeclineRequest{ID: id, Note: note}); err != nil {
+		if core.KindOf(err) == core.KindNotFound {
+			again(http.StatusNotFound, msgProposalNone)
+			return
+		}
 		u.failedAction(w, r, s, err, again)
 		return
 	}

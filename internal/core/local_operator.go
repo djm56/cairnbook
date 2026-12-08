@@ -239,6 +239,9 @@ func (l *Local) DirectiveRatify(ctx context.Context, req DirectiveRatifyRequest)
 	default:
 		return nil, Invalid("unknown scope %q: use global, project or agent", req.Scope)
 	}
+	if req.FromLearning != nil && req.FromProposal != nil {
+		return nil, Invalid("give from_learning or from_proposal, not both")
+	}
 	if blank(req.Title) {
 		return nil, Invalid("a directive needs a title")
 	}
@@ -289,6 +292,20 @@ func (l *Local) DirectiveRatify(ctx context.Context, req DirectiveRatifyRequest)
 				return err
 			}
 		}
+		var proposal *store.ProposalRow
+		if req.FromProposal != nil {
+			p, err := store.GetProposal(ctx, q, *req.FromProposal)
+			if errors.Is(err, store.ErrNotFound) {
+				return NotFound("directive proposal %d not found", *req.FromProposal)
+			}
+			if err != nil {
+				return err
+			}
+			if p.Status != string(ProposalProposed) {
+				return Refused("directive proposal %d is %s: only a proposed one can be ratified", p.ID, p.Status)
+			}
+			proposal = &p
+		}
 		code, err := store.NextDirectiveCode(ctx, q)
 		if err != nil {
 			return err
@@ -310,11 +327,19 @@ func (l *Local) DirectiveRatify(ctx context.Context, req DirectiveRatifyRequest)
 			id := *req.FromLearning
 			row.SourceLearning = &id
 		}
+		if proposal != nil {
+			row.SourceProposal = &proposal.ID
+		}
 		id, err := store.InsertDirective(ctx, q, row)
 		if err != nil {
 			return err
 		}
 		row.ID = id
+		if proposal != nil {
+			if err := ratifyProposal(ctx, q, *proposal, id, code, c.Agent, now); err != nil {
+				return err
+			}
+		}
 		out = directiveFromRow(row)
 		return nil
 	})

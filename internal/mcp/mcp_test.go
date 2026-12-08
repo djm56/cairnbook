@@ -22,12 +22,13 @@ import (
 // clientName is the name the test MCP client gives itself at initialisation.
 const clientName = "test-client"
 
-// wantTools are the sixteen tools of DESIGN.md §4, by name. The operator calls
+// wantTools are the eighteen tools of DESIGN.md §4, by name. The operator calls
 // are not among them, and must not be.
 var wantTools = []string{
 	"task_current", "task_start", "task_get", "task_list", "task_update", "task_close",
 	"step_plan", "step_add", "step_update", "event_log",
-	"learning_add", "learning_list", "learning_recommend", "directive_list", "recall", "search",
+	"learning_add", "learning_list", "learning_recommend", "directive_list",
+	"directive_propose", "directive_proposal_list", "recall", "search",
 }
 
 // newService serves a real core.Local over the api handlers on an httptest server
@@ -162,7 +163,7 @@ func TestEveryToolIsListedWithItsSchema(t *testing.T) {
 
 // TestTaskFlowReachesEveryTool runs a small task through the server: start with a
 // plan, work a step, log a review, insert and replan steps, record a learning,
-// refuse a close, then close. Every one of the sixteen tools is called, and each
+// refuse a close, then close. Every one of the eighteen tools is called, and each
 // result is checked against the state the flow should have made.
 func TestTaskFlowReachesEveryTool(t *testing.T) {
 	svc, _ := newService(t)
@@ -273,6 +274,20 @@ func TestTaskFlowReachesEveryTool(t *testing.T) {
 	})
 	if r, _ := rec["recommendation"].(map[string]any); rec["status"] != "proposed" || r["verdict"] != "accept" || r["agent"] != "reviewer" {
 		t.Errorf("learning_recommend = %v, want the learning, proposed, with an accept from reviewer", rec)
+	}
+
+	// A directive proposal drafted from it is listed as proposed, with its length and the
+	// budget (#306).
+	prop := mustCall(t, cs, "directive_propose", map[string]any{
+		"agent": "main", "scope": "project", "title": "Limit in the router",
+		"rule": "Keep rate limits in the router.", "evidence": map[string]any{"learnings": []any{id}},
+	})
+	if prop["status"] != "proposed" || prop["budget"] != float64(800) || prop["length"] == float64(0) {
+		t.Errorf("directive_propose = %v, want a proposed proposal with its length and the budget 800", prop)
+	}
+	props := mustCall(t, cs, "directive_proposal_list", map[string]any{"status": []string{"proposed"}})
+	if list, _ := props["proposals"].([]any); len(list) != 1 {
+		t.Errorf("directive_proposal_list = %v, want the one proposal", props)
 	}
 
 	// No directive is ratified here, so the lists are present and empty.

@@ -210,6 +210,22 @@ type DirectiveRow struct {
 	RatifiedAt     *time.Time
 	RetiredAt      *time.Time
 	ReviewBy       *time.Time // nil only on a retired row from before schema v5
+	SourceProposal *int64     // the directive proposal it was ratified from (#306)
+}
+
+// ProposalRow is one row of directive_proposals (#306). EvidenceLearnings and EvidenceTasks
+// are the stored JSON arrays. DirectiveID is set once the proposal is ratified.
+type ProposalRow struct {
+	ID                                int64
+	Project, Agent, Scope, Role       string
+	Title, AppliesWhen, Rule          string
+	Rationale, ReviewerCheck, Example string
+	EvidenceLearnings, EvidenceTasks  string
+	Status                            string
+	DirectiveID                       *int64
+	DecidedBy, DecisionNote           string
+	DecidedAt                         *time.Time
+	CreatedAt                         time.Time
 }
 
 // NoteRow is one row of notes (DESIGN §3.5). TaskID is "" for a note that is

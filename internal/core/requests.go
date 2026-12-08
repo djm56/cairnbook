@@ -428,6 +428,8 @@ type DashboardWaiting struct {
 	ProposedLearnings int `json:"proposed_learnings"`
 	BlockedTasks      int `json:"blocked_tasks"`
 	ExpiredDirectives int `json:"expired_directives"`
+	// ProposedDirectives is the number of directive proposals still waiting (#306).
+	ProposedDirectives int `json:"proposed_directives"`
 }
 
 // DashboardQuality is the tasks closed in the 30 days before now (done or failed), with
@@ -484,7 +486,11 @@ type LearningRecommendRequest struct {
 // DirectiveRatifyRequest creates an active directive. When FromLearning is
 // set, that learning must be accepted, and becomes applied.
 type DirectiveRatifyRequest struct {
-	FromLearning  *int64         `json:"from_learning,omitempty"`
+	FromLearning *int64 `json:"from_learning,omitempty"`
+	// FromProposal names the directive proposal this ratifies (#306). The fields above and
+	// below are the directive as ratified, which the operator may have edited. Not with
+	// FromLearning.
+	FromProposal  *int64         `json:"from_proposal,omitempty"`
 	Scope         DirectiveScope `json:"scope"`
 	Project       string         `json:"project,omitempty"` // required for scope project
 	Agent         string         `json:"agent,omitempty"`   // required for scope agent
@@ -498,6 +504,43 @@ type DirectiveRatifyRequest struct {
 	// 00:00 UTC of that day, so it is due at the start of the day, not after it. It
 	// must be after today. Empty means 90 days from ratification.
 	ReviewBy string `json:"review_by,omitempty"`
+}
+
+// DirectiveProposeRequest is an agent's draft of a directive from a group of evidence (#306).
+// The fields are the ratify fields; Role is the agent role for scope agent. Evidence names
+// the learnings and tasks the rule comes from, at least one.
+type DirectiveProposeRequest struct {
+	Scope         DirectiveScope `json:"scope"`
+	Role          string         `json:"role,omitempty"`
+	Title         string         `json:"title"`
+	AppliesWhen   string         `json:"applies_when,omitempty"`
+	Rule          string         `json:"rule"`
+	Rationale     string         `json:"rationale,omitempty"`
+	ReviewerCheck string         `json:"reviewer_check,omitempty"`
+	Example       string         `json:"example,omitempty"`
+	Evidence      Evidence       `json:"evidence"`
+}
+
+// DirectiveProposalListRequest lists directive proposals, newest first (#306). An empty
+// Status lists every status. AllProjects is as for learning_list.
+type DirectiveProposalListRequest struct {
+	Status      []ProposalStatus `json:"status,omitempty"`
+	AllProjects bool             `json:"all_projects,omitempty"`
+	Limit       int              `json:"limit,omitempty"`
+	Cursor      string           `json:"cursor,omitempty"`
+}
+
+// DirectiveProposalList is a page of directive proposals.
+type DirectiveProposalList struct {
+	Proposals []DirectiveProposal `json:"proposals"`
+	Next      string              `json:"next,omitempty"`
+}
+
+// DirectiveProposalDeclineRequest declines a directive proposal with the operator's note,
+// which is required (#306).
+type DirectiveProposalDeclineRequest struct {
+	ID   int64  `json:"id"`
+	Note string `json:"note"`
 }
 
 type DirectiveRetireRequest struct {

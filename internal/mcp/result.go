@@ -81,6 +81,8 @@ func narrowClause(tool string) string {
 		return "narrow the list with the status, kind or target arguments, or page with the limit and cursor arguments"
 	case "search":
 		return "narrow the search with the kinds argument, or page with the limit and cursor arguments"
+	case "directive_proposal_list":
+		return "narrow the list with the status argument, or page with the limit and cursor arguments"
 	case "directive_list":
 		return "narrow the list with the agent argument"
 	case "recall":
