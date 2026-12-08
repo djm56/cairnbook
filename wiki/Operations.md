@@ -12,7 +12,7 @@ Every call to the server carries a key. The key's scope decides its role. The ro
 
 | Scope | Role | What it can do | What it cannot do |
 |---|---|---|---|
-| `agent` | agent | The 15 MCP tools, and the CLI's verbs. Writes are made with it | The operator decisions, and the web UI's dashboard and browse pages. Those are refused with `operator_only` |
+| `agent` | agent | The 18 MCP tools, and the CLI's verbs. Writes are made with it | The operator decisions, and the web UI's dashboard and browse pages. Those are refused with `operator_only` |
 | `operator` | operator | Everything an agent can do. The operator decisions in the web UI: accept, reject or supersede a learning; ratify, retire or reaffirm a directive; change a project's settings | Nothing is refused to it |
 | `viewer` | viewer | The seven read tools (`task_current`, `task_get`, `task_list`, `learning_list`, `directive_list`, `recall`, `search`), and every page of the web UI, including proposed learnings | Every write. A write is refused with `read_only`: as a tool error, or as exit 1 in the CLI |
 

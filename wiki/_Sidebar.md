@@ -5,6 +5,11 @@
 - [Home](Home)
 - [Quick-Start](Quick-Start)
 
+**Use**
+
+- [Web UI](Web-UI)
+- [Learnings review](Learnings-Review)
+
 **Install and upgrade**
 
 - [Install locally](Install-Local)

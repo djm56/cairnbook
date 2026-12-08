@@ -11,7 +11,7 @@ so what came before supports what comes after.
 
 <!-- cairn-milestone: M5 -->
 
-> **Status as of 2026-11-06:** M5 (Plugin) is current, and the exit checks for M1 (the MCP stdio flow test), M2 (the live run, #19) and M3 (the web UI exit-check test) have passed. M4's exit check passed by operator ruling on 2026-11-06: the `/compact` hand check, section 3 of [docs/M4-HAND-CHECK.md](docs/M4-HAND-CHECK.md), was run and passed. Sections 4 and 5 of that guide (OpenCode and pi) are not run, and #206 is open. Phases 0 to 2 are done, and their exit checks passed. Live progress is on the
+> **Status as of 2026-12-08:** M5 (Plugin) is current. The M5b web UI (Carbon 3) is built and runs on the central server; the operator's check is next. The learnings review is on `main`: suggested decisions, deferral, directive proposals and the at-close review (#305, #306, #312). The exit checks for M1, M2 and M3 have passed, and M4's passed by operator ruling on 2026-11-06. Live progress is on the
 > [milestones](https://github.com/djm56/cairnbook/milestones)
 > and the [Cairnbook Roadmap board](https://github.com/djm56/cairnbook/projects).
 >
@@ -28,14 +28,26 @@ At-a-glance progress (offline): [PROGRESS.md](PROGRESS.md). Quick install and up
 
 - **Task state.** The current task, its brief, its plan, its steps and a
   journal. A new session continues where the last one stopped.
-- **Learning.** Agents propose findings, patterns and notes about agents.
-  The operator accepts or rejects each finding. Accepted findings become
-  **directives**: rules agents read before they work, in one project or all
-  of them.
+- **Learning.** Agents propose findings, patterns and notes about agents
+  as they work. When an agent closes a task, it is asked to suggest a
+  decision on the waiting learnings its work touched. The operator accepts,
+  rejects or defers each one. Where two or more say one thing, an agent drafts
+  a **directive**, and the operator ratifies it: a rule agents read before
+  they work, in one project or all of them.
 - **Recall.** Before a task starts, Cairnbook returns the directives, lessons and
   similar past tasks that apply.
-- **Review.** A web page to follow tasks, decide on findings and ratify
-  directives.
+- **Review.** A web UI to follow tasks, decide on learnings and ratify
+  directives, with every suggestion and its evidence beside the decision.
+
+![The Cairnbook dashboard: running tasks, and the learnings and directives waiting on the operator](docs/images/ui/dashboard.png)
+
+| Deciding on learnings | Ratifying a proposed directive |
+|---|---|
+| ![A learning with an agent's suggestion to defer, and the decide form starting on it](docs/images/ui/learnings-review.png) | ![A directive proposal with its evidence and length](docs/images/ui/directives-proposed.png) |
+
+The screenshots come from a demo server with sample projects. Every page is on the wiki's
+[Web-UI](https://github.com/djm56/cairnbook/wiki/Web-UI) page, and the review from proposal to
+directive is on [Learnings-Review](https://github.com/djm56/cairnbook/wiki/Learnings-Review).
 
 It works with any agent harness. Claude Code connects through MCP and hooks; OpenCode,
 pi and others connect through the CLI, over the same HTTP API. One binary, `cairnbook`, is
@@ -76,6 +88,8 @@ the server URL.
 ```toml
 project = "acme-api"
 server = "https://cairnbook.lan:8788"
+# track = "nudge"   # how hard the hooks steer work to a task: nudge (the default), enforce or off
+# review = "auto"   # ask the closing agent to suggest decisions on waiting learnings: auto (the default) or manual
 ```
 
 For Claude Code, the plugin is the recommended route. It brings the MCP server and the hooks from one install, so the `enable` and `claude mcp add` lines above are not needed. Claude Code 2.1.275 or later (the version the [Claude Code plugin docs](https://code.claude.com/docs/en/discover-plugins) give for `--marketplace`) installs it from GitHub in one line: `/plugin install cairnbook --marketplace djm56/cairnbook`. [Install-Plugin](https://github.com/djm56/cairnbook/wiki/Install-Plugin) has the steps, and a route from a local checkout for developing the plugin. Use the plugin or the lines above, not both.
@@ -98,7 +112,9 @@ docs are canonical for the design.
 | [Install-Server](https://github.com/djm56/cairnbook/wiki/Install-Server) | A server that other machines reach, under systemd, with TLS or behind a proxy |
 | [Upgrade](https://github.com/djm56/cairnbook/wiki/Upgrade) | Upgrading a server or a local install, the backup before it, and the rollback |
 | [Binaries](https://github.com/djm56/cairnbook/wiki/Binaries) | Where the builds come from, and what the version strings mean |
-| [MCP-Tools](https://github.com/djm56/cairnbook/wiki/MCP-Tools) | The 15 MCP tools: what each takes, returns and refuses |
+| [Web-UI](https://github.com/djm56/cairnbook/wiki/Web-UI) | Every page of the web UI, with screenshots |
+| [Learnings-Review](https://github.com/djm56/cairnbook/wiki/Learnings-Review) | How learnings become directives: suggestions, the at-close review, deciding, proposals and ratifying |
+| [MCP-Tools](https://github.com/djm56/cairnbook/wiki/MCP-Tools) | The 18 MCP tools: what each takes, returns and refuses |
 | [CLI-Reference](https://github.com/djm56/cairnbook/wiki/CLI-Reference) | Every verb, its flags, its environment variables and its exit codes |
 | [Checks](https://github.com/djm56/cairnbook/wiki/Checks) | `cairnbook doctor` and the operator check, `scripts/smoke-check.sh` |
 | [Operations](https://github.com/djm56/cairnbook/wiki/Operations) | Keys and roles, backups, logs and certificates for a running server |
@@ -235,7 +251,8 @@ would go over plain `http` to a host that is not loopback, and it never prints t
 `cairnbook serve` also serves a web UI at `/ui/`, from the same process and address as the API. Open it in a
 browser and paste an operator key or a viewer key on the sign-in page. An agent key is refused there. A
 viewer key reads every page and is refused every action. Operator keys make the changes. The pages are the
-dashboard, tasks, learnings, directives and projects. The design is in
+dashboard, tasks, learnings, directives, projects and search; [Web-UI](https://github.com/djm56/cairnbook/wiki/Web-UI)
+shows each one. The design is in
 [DESIGN.md §5.5](docs/DESIGN.md#55-the-web-ui). The proxy, cookie and rate-limit rules for a server that
 other machines reach are in [docs/DEPLOY.md](docs/DEPLOY.md). A hand check of the UI through a real proxy
 is in [docs/M3-UI-CHECK.md](docs/M3-UI-CHECK.md).

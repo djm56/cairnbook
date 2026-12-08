@@ -179,7 +179,7 @@ The live check's log records the block as the output of the SessionStart hook, w
 
 ### The tool names
 
-The plugin's skill teaches Claude the Cairnbook task loop with these tools, under their short names: `recall`, `task_start`, `step_add`, `step_update`, `event_log`, `learning_add`, `task_close`, and `task_current` when the session-start block is missing. [MCP-Tools](MCP-Tools) lists all 15. In the live check's session each one was named `mcp__plugin_cairnbook_cairnbook__<short name>`, so `task_start` appeared as `mcp__plugin_cairnbook_cairnbook__task_start`. The skill and this guide use the short names.
+The plugin's skill teaches Claude the Cairnbook task loop with these tools, under their short names: `recall`, `task_start`, `step_add`, `step_update`, `event_log`, `learning_add`, `task_close`, and `task_current` when the session-start block is missing. [MCP-Tools](MCP-Tools) lists all 18. In the live check's session each one was named `mcp__plugin_cairnbook_cairnbook__<short name>`, so `task_start` appeared as `mcp__plugin_cairnbook_cairnbook__task_start`. The skill and this guide use the short names.
 
 ### 7a. Record a task in a session (the check that counts)
 
@@ -259,6 +259,12 @@ The last line prints `task        none active` (eight spaces between `task` and 
 
 On the CLI, `CAIRNBOOK_AGENT` names you as the caller on every write that leaves `--agent` out, so these verbs need no `--agent`. The plugin's MCP writes store the `agent` argument that Claude passes, and do not read `CAIRNBOOK_AGENT`. Its reads do: when Claude leaves `agent` out of `task_current` or `recall`, the read runs as `CAIRNBOOK_AGENT`, if it was set when Claude Code started.
 
+### 7c. Learnings after the close
+
+From plugin 0.6.0, closing a task does one more thing. If the project has proposed learnings with no suggested decision, the `post-close` hook lists them for Claude, leaving out those proposed in the task just closed. Claude then calls `learning_recommend` on each one its work touched, and the suggestions show on the web UI's Learnings page. Set `review = "manual"` in `.cairnbook.toml` to turn this off. The plugin also adds `/cairnbook:review-learnings`, which reviews every proposed learning on request. [Learnings-Review](Learnings-Review) covers the whole review.
+
+The hook runs the `cairnbook` binary, so update the binary when you update the plugin. With a plugin newer than the binary, the hook exits 2 with `unknown event "post-close"` after each close. Claude Code passes that message to Claude; the close itself has already happened and stays.
+
 ## 8. If you ran `cairnbook enable` or `claude mcp add` first
 
 The plugin and `cairnbook enable --agent claude-code` are alternatives (D34). The plugin carries the same hooks, so keep one route.
@@ -294,3 +300,4 @@ Run section 2, then check with `command -v cairnbook`. The live check did not re
 - [Install-Local](Install-Local): the same install in detail, with the files and environment variables.
 - [Connecting-Agents](Connecting-Agents): the route without the plugin, and the other clients.
 - [CLI-Reference](CLI-Reference) and [MCP-Tools](MCP-Tools): every verb and every tool.
+- [Learnings-Review](Learnings-Review) and [Web-UI](Web-UI): what happens to the learnings, and the pages where you decide on them.
