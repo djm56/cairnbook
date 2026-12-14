@@ -250,7 +250,7 @@ a.figure:hover { color: var(--cb-ink); box-shadow: var(--cb-shadow-2); transform
 .meta .id { color: var(--cb-graphite); }
 .button.quiet, button.quiet { background: var(--cb-surface); color: var(--cb-carbon); border-color: var(--cb-rule-strong); }
 .button.quiet:hover, button.quiet:hover { background: var(--cb-carbon-wash); color: var(--cb-carbon-deep); }
-h2.label { margin: 0 0 var(--cb-space-2); font: 500 var(--cb-size-12)/1.3 var(--font-head); color: var(--cb-graphite); letter-spacing: 0; font-variation-settings: normal; }
+h2.label, h3.label { margin: 0 0 var(--cb-space-2); font: 500 var(--cb-size-12)/1.3 var(--font-head); color: var(--cb-graphite); letter-spacing: 0; font-variation-settings: normal; }
 
 /* A list in a card with no padding: the table runs to the card's edge. */
 main > section.flush { padding: var(--cb-space-2) 0; }
@@ -263,6 +263,17 @@ main > section.flush { padding: var(--cb-space-2) 0; }
 .row-title a:hover { color: var(--cb-carbon); text-decoration: underline; }
 .row-id { display: block; margin-top: 2px; font-family: var(--font-mono); font-size: var(--cb-size-12); color: var(--cb-graphite); }
 td.id { color: var(--cb-ink-soft); white-space: nowrap; }
+
+/* ---- One task: five sections (#323). Stacked, with a row of in-page links, until app.js makes
+   them tabs (D40). The selected tab is marked from aria-selected, as the nav's blaze is from
+   aria-current; the Carbon underline is the phone nav's. Nothing here moves. ---- */
+.tab-nav { display: flex; flex-wrap: wrap; gap: var(--cb-space-1) var(--cb-space-2); margin: 0 0 var(--cb-space-6); border-bottom: 1px solid var(--cb-line); }
+.tab-nav a { padding: var(--cb-space-2) var(--cb-space-3); color: var(--cb-ink-soft); text-decoration: none; font-weight: 500; border-radius: var(--cb-radius-md) var(--cb-radius-md) 0 0; }
+.tab-nav a:hover { background: var(--cb-carbon-wash); color: var(--cb-carbon); }
+.tab-nav a[aria-selected="true"] { color: var(--cb-carbon); box-shadow: inset 0 -3px 0 var(--cb-carbon); }
+.tab-panel[hidden] { display: none; }
+.tab-panel > .card { margin: 0 0 var(--cb-space-6); }
+.panel-title { margin: 0 0 var(--cb-space-4); }
 
 /* ---- One task: the trail and the journal beside its facts ---- */
 .task-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 20rem); gap: var(--cb-space-6); align-items: start; }

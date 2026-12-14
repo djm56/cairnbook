@@ -318,3 +318,106 @@ func TestTaskPageSectionIds(t *testing.T) {
 		}
 	}
 }
+
+// closedTaskPage is a closed task that fills every section, for the task tab tests.
+func closedTaskPage() taskPage {
+	return taskPage{
+		Project: "acme-api", ProjectHref: projectTasksHref("acme-api"), ID: "task-20261205-01",
+		Title: "A task", Status: "done", Priority: "high", HasClose: true, Goal: "ship it",
+		OutcomeSummary: "shipped", NextAction: "none",
+		Steps:        []stepRow{{Number: 1, Title: "one", Agent: "dev", Status: "done", Glyph: "done"}},
+		Events:       []eventRow{{At: "2026-12-05 10:00", Kind: "note", Agent: "dev", Text: "entry"}},
+		Lessons:      []lessonRow{{Kind: "win", Text: "l"}},
+		Mistakes:     []mistakeRow{{Agent: "dev", Mistake: "m", Impact: "low"}},
+		Deliverables: []fileRow{{Path: "a.go"}},
+		Learnings:    []learningRow{{ID: 7, Status: "proposed", Kind: "finding", Title: "T", Href: "/x"}},
+	}
+}
+
+// sectionOf returns the HTML of the task page section with this id: from its opening tag to the
+// next section of the five, or to the end of the page for the last.
+func sectionOf(t *testing.T, body, id string) string {
+	t.Helper()
+	ids := []string{"overview", "steps", "journal", "learnings", "close"}
+	start := strings.Index(body, `<section id="`+id+`" class="tab-panel"`)
+	if start < 0 {
+		t.Fatalf("no section %q", id)
+	}
+	rest := body[start+1:]
+	end := len(rest)
+	for i, name := range ids {
+		if name == id && i+1 < len(ids) {
+			if n := strings.Index(rest, `<section id="`+ids[i+1]+`" class="tab-panel"`); n >= 0 {
+				end = n
+			}
+		}
+	}
+	return rest[:end]
+}
+
+// TestTaskPageHasFiveSectionsInOrder checks #323 for a viewer and an operator alike (the page
+// holds no action form): five sections with the ids overview, steps, journal, learnings and
+// close, in that order, each labelled by its heading, and a nav of in-page links to them in the
+// same order.
+func TestTaskPageHasFiveSectionsInOrder(t *testing.T) {
+	ids := []string{"overview", "steps", "journal", "learnings", "close"}
+	for _, role := range []string{"viewer", "operator"} {
+		body := renderPage(t, "task", view{Title: "t", Nav: &navView{Name: "n", Role: role}, Page: closedTaskPage()})
+		last := -1
+		for _, id := range ids {
+			at := strings.Index(body, `<section id="`+id+`" class="tab-panel" aria-labelledby="`+id+`-heading">`)
+			if at < 0 {
+				t.Fatalf("%s: no section %q", role, id)
+			}
+			if at <= last {
+				t.Errorf("%s: section %q is out of order", role, id)
+			}
+			last = at
+			if !strings.Contains(body, `<a href="#`+id+`">`) {
+				t.Errorf("%s: the nav lacks a link to #%s", role, id)
+			}
+			if !strings.Contains(body, `<h2 id="`+id+`-heading"`) {
+				t.Errorf("%s: section %q has no heading", role, id)
+			}
+		}
+		if n := strings.Count(body, `<nav class="tab-nav" aria-label="Task sections">`); n != 1 {
+			t.Errorf("%s: %d tab navs, want 1", role, n)
+		}
+		if n := strings.Count(body, `class="tab-panel"`); n != 5 {
+			t.Errorf("%s: %d sections, want 5", role, n)
+		}
+	}
+}
+
+// TestTaskPageKeepsItsContentInTheRightSection checks that each part of the page sits in its
+// section (#323) and that the ids lessons, mistakes and learning-{id} are still there, inside
+// Learnings. The close summary and deliverables sit in Close.
+func TestTaskPageKeepsItsContentInTheRightSection(t *testing.T) {
+	body := renderPage(t, "task", view{Title: "t", Nav: &navView{Name: "n", Role: "operator"}, Page: closedTaskPage()})
+	for id, wants := range map[string][]string{
+		"overview":  {"ship it", `id="brief"`, "Next action", "Facts"},
+		"steps":     {`class="trail"`},
+		"journal":   {`class="journal"`, "entry"},
+		"learnings": {`id="learning-7"`, `id="lessons"`, `id="mistakes"`},
+		"close":     {"Outcome", "Deliverables", "a.go"},
+	} {
+		sec := sectionOf(t, body, id)
+		for _, want := range wants {
+			if !strings.Contains(sec, want) {
+				t.Errorf("section %s lacks %q", id, want)
+			}
+		}
+	}
+	for _, id := range []string{"lessons", "mistakes", "learning-7"} {
+		if strings.Contains(sectionOf(t, body, "close"), `id="`+id+`"`) {
+			t.Errorf("#%s is in Close, want Learnings", id)
+		}
+	}
+	// An open task has all five sections too, with a close state and no lessons.
+	open := closedTaskPage()
+	open.HasClose, open.Lessons, open.Mistakes, open.Status = false, nil, nil, "active"
+	body = renderPage(t, "task", view{Title: "t", Nav: &navView{Name: "n", Role: "viewer"}, Page: open})
+	if !strings.Contains(sectionOf(t, body, "close"), "This task has no close record.") {
+		t.Error("an open task's Close section does not say it has no close record")
+	}
+}

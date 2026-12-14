@@ -6,7 +6,8 @@
 //   - a decision link (Accept, Reject, Defer, Supersede) opens the page's one decision dialog
 //     instead of going to the learning's page (#321). The dialog's form is a plain POST;
 //   - a directive's code or title on the directives list opens that directive's detail, which the
-//     page already holds in a <template>, in one dialog instead of going to its page (#322).
+//     page already holds in a <template>, in one dialog instead of going to its page (#322);
+//   - the task page's five sections become tabs, picked by the URL hash (#323).
 // It never fetches, never writes storage, never writes markup from text, and never sends a
 // request a form could not send.
 "use strict";
@@ -257,6 +258,84 @@
       if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
       var link = e.target.closest && e.target.closest("a.dir-link");
       if (link && openDirective(link)) e.preventDefault();
+    });
+  }
+
+  // ---- the task page's tabs (#323): the nav of in-page links becomes a tab list ----
+  // The page holds five <section class="tab-panel"> in order and a <nav class="tab-nav"> of links to
+  // them. Here the nav gets role="tablist", each link role="tab" (aria-selected, aria-controls, one
+  // tab stop) and each section role="tabpanel"; only the selected panel is shown, by `hidden`. The URL
+  // hash picks the panel on load and on hashchange: a hash naming an element inside a panel (such as
+  // #learning-12 or #lessons) selects that panel and scrolls to the element. A click or an arrow key
+  // writes the hash with replaceState, so it adds no history entry and fires no hashchange. Arrow
+  // Left and Right, Home and End move between tabs; Tab moves on into the panel. No storage, no fetch.
+  var tabList = document.querySelector("nav.tab-nav");
+  var tabPanels = Array.from(document.querySelectorAll("section.tab-panel"));
+  var tabLinks = tabList ? Array.from(tabList.querySelectorAll('a[href^="#"]')) : [];
+  var tabs = [];
+  if (tabList && tabPanels.length && tabLinks.length) {
+    tabList.setAttribute("role", "tablist");
+    tabLinks.forEach(function (link) {
+      var id = link.getAttribute("href").slice(1);
+      var panel = document.getElementById(id);
+      if (!panel || tabPanels.indexOf(panel) < 0) return; // a link to no panel stays a plain link
+      link.id = "tab-" + id;
+      link.setAttribute("role", "tab");
+      link.setAttribute("aria-controls", id);
+      panel.setAttribute("role", "tabpanel");
+      panel.setAttribute("aria-labelledby", link.id);
+      panel.tabIndex = 0; // so Tab reaches a panel that holds nothing focusable
+      tabs.push({ id: id, link: link, panel: panel });
+    });
+  }
+
+  /**
+   * Selects the tab for the panel with this id: marks it, shows its panel and hides the others.
+   * An id that is not a panel's selects the first tab.
+   */
+  var selectTab = function (id) {
+    var chosen = tabs.filter(function (t) { return t.id === id; })[0] || tabs[0];
+    tabs.forEach(function (t) {
+      var on = t === chosen;
+      t.link.setAttribute("aria-selected", on ? "true" : "false");
+      t.link.tabIndex = on ? 0 : -1;
+      t.panel.hidden = !on;
+    });
+    return chosen;
+  };
+
+  /** Selects the tab the URL hash points at, and scrolls to the element it names inside a panel. */
+  var showHashTab = function () {
+    var name = window.location.hash.slice(1);
+    try { name = decodeURIComponent(name); } catch (err) { /* a malformed escape: use it as written */ }
+    var target = name ? document.getElementById(name) : null;
+    var panel = target && target.closest ? target.closest("section.tab-panel") : null;
+    selectTab(panel ? panel.id : "");
+    // The browser could not scroll to a target inside a hidden panel, so it is done here.
+    if (target && panel && target !== panel) target.scrollIntoView();
+  };
+
+  if (tabs.length) {
+    showHashTab();
+    window.addEventListener("hashchange", showHashTab);
+    tabList.addEventListener("click", function (e) {
+      if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      var link = e.target.closest && e.target.closest('a[role="tab"]');
+      if (!link) return;
+      e.preventDefault();
+      var chosen = selectTab(link.getAttribute("aria-controls"));
+      window.history.replaceState(null, "", "#" + chosen.id);
+    });
+    tabList.addEventListener("keydown", function (e) {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      var at = tabs.findIndex(function (t) { return t.link === document.activeElement; });
+      if (at < 0) return;
+      var to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: tabs.length - 1 }[e.key];
+      if (to === undefined) return;
+      e.preventDefault();
+      var next = selectTab(tabs[(to + tabs.length) % tabs.length].id);
+      next.link.focus();
+      window.history.replaceState(null, "", "#" + next.id);
     });
   }
 

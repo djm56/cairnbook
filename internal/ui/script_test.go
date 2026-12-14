@@ -71,6 +71,28 @@ func TestAppScriptOnlyAddsToThePage(t *testing.T) {
 	}
 }
 
+// TestAppScriptHoldsTheTaskTabs checks the task page tabs of app.js (#323) by the strings the
+// ARIA tabs pattern and D40 need; there is no JavaScript runner. The no-fetch and no-storage
+// rules are checked for the whole script by TestAppScriptOnlyAddsToThePage.
+func TestAppScriptHoldsTheTaskTabs(t *testing.T) {
+	b, err := fs.ReadFile(staticFiles, "static/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(b)
+	for _, want := range []string{
+		`"role", "tablist"`, `"role", "tab"`, `"role", "tabpanel"`, `"aria-selected"`, `"aria-controls"`,
+		`"aria-labelledby"`, "hashchange", "replaceState", "panel.hidden", "ArrowRight", "ArrowLeft", "Home:", "End:",
+	} {
+		if !strings.Contains(src, want) {
+			t.Errorf("app.js lacks %q", want)
+		}
+	}
+	if strings.Contains(src, "pushState") || strings.Contains(src, "location.hash =") {
+		t.Error("app.js adds a history entry for a tab")
+	}
+}
+
 // TestSnippetMarksTheMatchedWords checks how a snippet is split at the store's square brackets.
 func TestSnippetMarksTheMatchedWords(t *testing.T) {
 	got := snippetParts("before [match] middle [two] end")

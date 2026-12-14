@@ -5,10 +5,60 @@
 {{if or .HasClose .Learnings}}<p class="meta">{{if .HasClose}}<a href="#close">Close record{{with .CloseCounts}}: {{.}}{{end}}</a>{{end}}{{if and .HasClose .Learnings}} · {{end}}{{with .LearningsCount}}<a href="#learnings">{{.}}</a>{{end}}</p>{{end}}
 </div>
 
+{{/* Five sections (#323). Without the script they stack in this order and the nav is a row of
+in-page links. With app.js the nav becomes a tab list and only one section shows (D40). */}}
+<nav class="tab-nav" aria-label="Task sections">
+<a href="#overview">Overview</a>
+<a href="#steps">Steps</a>
+<a href="#journal">Journal</a>
+<a href="#learnings">Learnings</a>
+<a href="#close">Close</a>
+</nav>
+
+<div class="task-tabs">
+<section id="overview" class="tab-panel" aria-labelledby="overview-heading">
+<h2 id="overview-heading" class="panel-title">Overview</h2>
 <div class="task-grid">
 <div class="task-main">
-<section class="card" aria-labelledby="steps">
-<h2 id="steps">Steps</h2>
+<div class="card" id="brief">
+{{with .Goal}}<h3>Goal</h3><div class="pre">{{.}}</div>{{end}}
+{{with .Context}}<h3>Context</h3><div class="pre">{{.}}</div>{{end}}
+{{with .Constraints}}<h3>Constraints</h3><div class="pre">{{.}}</div>{{end}}
+{{if .Criteria}}<h3>Criteria</h3>
+<table class="stack">
+<thead><tr><th>#</th><th>Criterion</th><th>Result</th><th>Evidence</th></tr></thead>
+<tbody>{{range .Criteria}}<tr><td class="id" data-label="#">{{.Ord}}</td><td class="lead"><div class="pre">{{.Criterion}}</div></td><td data-label="Result">{{with .Result}}<span class="pill pill-{{.}}">{{.}}</span>{{end}}</td><td data-label="Evidence"><div class="pre">{{.Evidence}}</div></td></tr>
+{{end}}</tbody>
+</table>{{end}}
+</div>
+</div>
+
+<aside class="task-aside" aria-label="Task facts">
+{{with .NextAction}}<section class="card"><h3 class="label">Next action</h3><div class="pre">{{.}}</div></section>{{end}}
+{{if .HasClose}}{{with .OutcomeSummary}}<section class="card"><h3 class="label">Summary</h3><div class="pre">{{.}}</div></section>{{end}}{{end}}
+{{with .Blockers}}<section class="card blocked"><h3 class="label">Blockers</h3><div class="pre">{{.}}</div></section>{{end}}
+<section class="card">
+<h3 class="label">Facts</h3>
+<dl class="facts">
+<dt>Status</dt><dd>{{.Status}}</dd>
+<dt>Priority</dt><dd>{{.Priority}}</dd>
+{{with .Owner}}<dt>Owner</dt><dd class="id">{{.}}</dd>{{end}}
+<dt>Opened</dt><dd class="id">{{.OpenedAt}}</dd>
+{{with .StartedAt}}<dt>Started</dt><dd class="id">{{.}}</dd>{{end}}
+{{with .ClosedAt}}<dt>Closed</dt><dd class="id">{{.}}</dd>{{end}}
+<dt>Updated</dt><dd class="id">{{.UpdatedAt}}</dd>
+</dl>
+</section>
+{{if .KeyFiles}}<section class="card"><h3 class="label">Key files</h3>
+<ul class="plain">{{range .KeyFiles}}<li><code>{{.Path}}</code>{{with .Note}} — <span class="pre">{{.}}</span>{{end}}</li>
+{{end}}</ul></section>{{end}}
+</aside>
+</div>
+</section>
+
+<section id="steps" class="tab-panel" aria-labelledby="steps-heading">
+<h2 id="steps-heading" class="panel-title">Steps</h2>
+<div class="card">
 {{if .Steps}}<ol class="trail">
 {{range .Steps}}<li class="trail-step"{{if eq .Glyph "current"}} aria-current="step"{{end}}>
 <img class="glyph" src="/ui/static/img/cairn-{{.Glyph}}.svg" alt="" width="18" height="20">
@@ -20,12 +70,12 @@
 </li>
 {{end}}</ol>
 {{else}}<p class="muted">No step is planned.</p>{{end}}
+</div>
 </section>
 
-{{if .HasClose}}{{template "close-record" .}}{{template "task-learnings" .}}{{end}}
-
-<section class="card" aria-labelledby="journal">
-<h2 id="journal">Journal</h2>
+<section id="journal" class="tab-panel" aria-labelledby="journal-heading">
+<h2 id="journal-heading" class="panel-title">Journal</h2>
+<div class="card">
 {{if .Events}}<ol class="journal">
 {{range .Events}}<li>
 <p class="journal-head"><span class="id">{{.At}}</span> <span class="pill">{{.Kind}}</span> <span class="id">{{.Agent}}{{with .Step}} · {{.}}{{end}}</span></p>
@@ -34,59 +84,20 @@
 </li>
 {{end}}</ol>
 {{else}}<p class="muted">The journal has no entry.</p>{{end}}
-{{with .EventsNext}}<p><a class="button quiet" href="{{.}}">Older entries</a></p>{{end}}
-</section>
-
-<section class="card" aria-labelledby="brief">
-<h2 id="brief">Brief</h2>
-{{with .Goal}}<h3>Goal</h3><div class="pre">{{.}}</div>{{end}}
-{{with .Context}}<h3>Context</h3><div class="pre">{{.}}</div>{{end}}
-{{with .Constraints}}<h3>Constraints</h3><div class="pre">{{.}}</div>{{end}}
-{{if .Criteria}}<h3>Criteria</h3>
-<table class="stack">
-<thead><tr><th>#</th><th>Criterion</th><th>Result</th><th>Evidence</th></tr></thead>
-<tbody>{{range .Criteria}}<tr><td class="id" data-label="#">{{.Ord}}</td><td class="lead"><div class="pre">{{.Criterion}}</div></td><td data-label="Result">{{with .Result}}<span class="pill pill-{{.}}">{{.}}</span>{{end}}</td><td data-label="Evidence"><div class="pre">{{.Evidence}}</div></td></tr>
-{{end}}</tbody>
-</table>{{end}}
-</section>
-
-{{if not .HasClose}}{{template "task-learnings" .}}{{template "close-record" .}}{{end}}
+{{/* The fragment brings the next page back to this section, as the script shows Overview by default. */}}
+{{with .EventsNext}}<p><a class="button quiet" href="{{.}}#journal">Older entries</a></p>{{end}}
 </div>
-
-<aside class="task-aside" aria-label="Task facts">
-{{with .NextAction}}<section class="card"><h2 class="label">Next action</h2><div class="pre">{{.}}</div></section>{{end}}
-{{with .Blockers}}<section class="card blocked"><h2 class="label">Blockers</h2><div class="pre">{{.}}</div></section>{{end}}
-<section class="card">
-<h2 class="label">Facts</h2>
-<dl class="facts">
-<dt>Status</dt><dd>{{.Status}}</dd>
-<dt>Priority</dt><dd>{{.Priority}}</dd>
-{{with .Owner}}<dt>Owner</dt><dd class="id">{{.}}</dd>{{end}}
-<dt>Opened</dt><dd class="id">{{.OpenedAt}}</dd>
-{{with .StartedAt}}<dt>Started</dt><dd class="id">{{.}}</dd>{{end}}
-{{with .ClosedAt}}<dt>Closed</dt><dd class="id">{{.}}</dd>{{end}}
-<dt>Updated</dt><dd class="id">{{.UpdatedAt}}</dd>
-</dl>
 </section>
-{{if .KeyFiles}}<section class="card"><h2 class="label">Key files</h2>
-<ul class="plain">{{range .KeyFiles}}<li><code>{{.Path}}</code>{{with .Note}} — <span class="pre">{{.}}</span>{{end}}</li>
-{{end}}</ul></section>{{end}}
-</aside>
-</div>
-{{end}}{{end}}
-{{define "help"}}<p>One task: its steps as a trail, with the current step marked, the journal newest first, the brief and, once closed, the close record.</p><p>Learnings from this task are what its agents proposed to keep. Decide on each one on the learnings page.</p>{{end}}
-{{define "task-learnings"}}{{if .Learnings}}<section class="card" aria-labelledby="learnings">
-<h2 id="learnings">Learnings from this task</h2>
-<ul class="plain">{{range .Learnings}}<li id="learning-{{.ID}}"><span class="pill pill-{{.Status}}">{{.Status}}</span> <span class="pill pill-kind">{{.Kind}}</span> <span class="id">#{{.ID}}</span> <a href="{{.Href}}">{{.Title}}</a></li>
+
+<section id="learnings" class="tab-panel" aria-labelledby="learnings-heading">
+<h2 id="learnings-heading" class="panel-title">Learnings</h2>
+<div class="card">
+<h3>Learnings from this task</h3>
+{{if .Learnings}}<ul class="plain">{{range .Learnings}}<li id="learning-{{.ID}}"><span class="pill pill-{{.Status}}">{{.Status}}</span> <span class="pill pill-kind">{{.Kind}}</span> <span class="id">#{{.ID}}</span> <a href="{{.Href}}">{{.Title}}</a></li>
 {{end}}</ul>
-</section>{{end}}{{end}}
-{{define "close-record"}}<section class="card" aria-labelledby="close">
-<h2 id="close">Close record</h2>
-{{if .HasClose}}
-<dl class="facts">
-<dt>Outcome</dt><dd><span class="pill pill-{{.Status}}">{{.Status}}</span></dd>
-{{with .OutcomeSummary}}<dt>Summary</dt><dd><div class="pre">{{.}}</div></dd>{{end}}
-</dl>
+{{else}}<p class="muted">No learning was proposed with this task.</p>{{end}}
+</div>
+{{if .HasClose}}<div class="card">
 {{if .Lessons}}<h3 id="lessons">Lessons</h3>
 {{range .Lessons}}<article class="item">
 <p><span class="pill">{{.Kind}}</span></p>
@@ -103,8 +114,23 @@
 {{with .Prevention}}<p>Prevention: <span class="pre">{{.}}</span></p>{{end}}
 </article>
 {{end}}{{end}}
+</div>{{end}}
+</section>
+
+<section id="close" class="tab-panel" aria-labelledby="close-heading">
+<h2 id="close-heading" class="panel-title">Close</h2>
+<div class="card">
+{{if .HasClose}}
+<dl class="facts">
+<dt>Outcome</dt><dd><span class="pill pill-{{.Status}}">{{.Status}}</span></dd>
+{{with .OutcomeSummary}}<dt>Summary</dt><dd><div class="pre">{{.}}</div></dd>{{end}}
+</dl>
 {{if .Deliverables}}<h3>Deliverables</h3>
 <ul class="plain">{{range .Deliverables}}<li><code>{{.Path}}</code>{{with .Note}} — <span class="pre">{{.}}</span>{{end}}</li>
 {{end}}</ul>{{end}}
 {{else}}<p class="muted">This task has no close record.</p>{{end}}
-</section>{{end}}
+</div>
+</section>
+</div>
+{{end}}{{end}}
+{{define "help"}}<p>One task in five sections: the overview, its steps as a trail with the current step marked, the journal newest first, the learnings and, once closed, the close record.</p><p>Learnings from this task are what its agents proposed to keep. Decide on each one on the learnings page.</p>{{end}}
