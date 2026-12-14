@@ -22,7 +22,7 @@ Every page works without JavaScript. With it, three extras are added:
 
 The pages also work at phone width, and every link below works without JavaScript.
 
-On a desktop the content fills the width beside the nav column. The sign-in page is split into a picture and a form. An error page keeps the narrower width only when it is shown without the signed-in header, such as a refused sign-in. Free text in cards, such as a brief, a journal entry or a close summary, keeps a readable line length; tables and code examples use the full width.
+On a desktop the content fills the width beside the nav column. The sign-in page is split into a picture and a form. An error page keeps the narrower width only when it is shown without the signed-in header, such as the page a signed-in user gets when a form could not be verified. Free text in cards, such as a brief, a journal entry or a close summary, keeps a readable line length; tables and code examples use the full width.
 
 ## Dashboard
 

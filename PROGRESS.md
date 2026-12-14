@@ -2,7 +2,7 @@
 
 Offline mirror. GitHub milestones, issues and the Cairnbook Roadmap board are the source of truth; if this file and GitHub disagree, GitHub wins and this file is fixed.
 
-Last synced: 2026-12-04, from main at 36f8eae, the merge commit of PR #253 (m5b-plan into main, merged 2026-12-04; it closed #252). Decisions D34 to D40 are on main. The repository is `djm56/cairnbook` and the board is the Cairnbook Roadmap since 2026-11-30. On 2026-12-14 only the M6 open-issue list was checked against GitHub, for #318; the other sections are as of 2026-12-04.
+Last synced: 2026-12-14, from main at 1b9bf6c, the merge commit of PR #317. This sync checked only the M6 open-issue list against GitHub, for #318; the other sections were not re-checked. The repository is `djm56/cairnbook` and the board is the Cairnbook Roadmap since 2026-11-30.
 
 Live progress: [milestones](https://github.com/djm56/cairnbook/milestones) and the [Cairnbook Roadmap board](https://github.com/djm56/cairnbook/projects). Issue counts come from the issue list, not the milestone API, which counts merged pull requests.
 
