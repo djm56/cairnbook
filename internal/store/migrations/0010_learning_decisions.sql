@@ -44,17 +44,48 @@ END;
 -- Backfill: one row for each learning that has a decision on record (decided_at is set), taken
 -- from its current columns and marked backfilled. A learning that is proposed with a decision
 -- on record was deferred, the one decision that leaves it proposed, so its row says deferred.
--- Rows go in by decided_at then id, so ids follow the time of the decisions.
+--
+-- One exception, for a learning ratified with from_learning. That ratification set the status to
+-- applied and left decided_by, decided_at and decision_note as the operator's acceptance, so for
+-- such a learning the columns describe the acceptance, not an application. It is a learning that is
+-- applied, is the source_learning of a directive, and was decided no later than that directive was
+-- ratified (the earliest such directive is the one). It gets two rows: accepted, from its columns,
+-- and applied, from the directive's ratifier and time, with the note "Applied in <code>". An applied
+-- learning with no such directive was applied by learning_decide, and keeps its one applied row.
+--
+-- Rows go in by decided_at, then learning id, then accepted before applied, so ids follow the time
+-- of the decisions.
+WITH ratified AS (
+    SELECT l.id AS learning_id, d.code AS code, d.ratified_by AS ratified_by, d.ratified_at AS ratified_at
+      FROM learnings l
+      JOIN directives d ON d.id = (SELECT d2.id FROM directives d2
+                                    WHERE d2.source_learning = l.id
+                                      AND d2.ratified_at IS NOT NULL
+                                      AND d2.ratified_at >= l.decided_at
+                                    ORDER BY d2.ratified_at, d2.id
+                                    LIMIT 1)
+     WHERE l.status = 'applied' AND l.decided_at IS NOT NULL
+)
 INSERT INTO learning_decisions
     (learning_id, status, note, superseded_by, deferred_until, decided_by, decided_at, backfilled)
-SELECT id,
-       CASE WHEN status = 'proposed' THEN 'deferred' ELSE status END,
-       decision_note,
-       superseded_by,
-       CASE WHEN status = 'proposed' THEN deferred_until ELSE NULL END,
-       COALESCE(decided_by, ''),
-       decided_at,
-       1
-  FROM learnings
- WHERE decided_at IS NOT NULL
- ORDER BY decided_at, id;
+SELECT learning_id, status, note, superseded_by, deferred_until, decided_by, decided_at, 1
+  FROM (
+    SELECT l.id AS learning_id,
+           CASE WHEN l.status = 'proposed' THEN 'deferred'
+                WHEN r.learning_id IS NOT NULL THEN 'accepted'
+                ELSE l.status END AS status,
+           l.decision_note AS note,
+           l.superseded_by AS superseded_by,
+           CASE WHEN l.status = 'proposed' THEN l.deferred_until ELSE NULL END AS deferred_until,
+           COALESCE(l.decided_by, '') AS decided_by,
+           l.decided_at AS decided_at,
+           0 AS part
+      FROM learnings l
+      LEFT JOIN ratified r ON r.learning_id = l.id
+     WHERE l.decided_at IS NOT NULL
+    UNION ALL
+    SELECT learning_id, 'applied', 'Applied in ' || code, NULL, NULL,
+           COALESCE(ratified_by, ''), ratified_at, 1
+      FROM ratified
+  )
+ ORDER BY decided_at, learning_id, part;

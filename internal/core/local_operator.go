@@ -293,6 +293,9 @@ func (l *Local) DirectiveRatify(ctx context.Context, req DirectiveRatifyRequest)
 	var out Directive
 	err = l.st.WithTx(ctx, func(q store.Querier) error {
 		now := l.now()
+		// The source learning, when from_learning is given: its application goes in the decision
+		// history once the directive's code is known.
+		var appliedLearning int64
 		// Default is DirectiveReviewDays after ratification (decision D16). An
 		// explicit day must be after now, so a past or same-day date is refused.
 		reviewBy := now.AddDate(0, 0, DirectiveReviewDays)
@@ -322,6 +325,7 @@ func (l *Local) DirectiveRatify(ctx context.Context, req DirectiveRatifyRequest)
 			if err := store.UpdateLearning(ctx, q, lrn); err != nil {
 				return err
 			}
+			appliedLearning = lrn.ID
 		}
 		var proposal *store.ProposalRow
 		if req.FromProposal != nil {
@@ -340,6 +344,16 @@ func (l *Local) DirectiveRatify(ctx context.Context, req DirectiveRatifyRequest)
 		code, err := store.NextDirectiveCode(ctx, q)
 		if err != nil {
 			return err
+		}
+		if appliedLearning != 0 {
+			// Only the status changed on the learning, so its columns still describe the acceptance:
+			// the history row is built here, not read from them.
+			if _, err := store.InsertLearningDecision(ctx, q, store.LearningDecisionRow{
+				LearningID: appliedLearning, Status: string(LearningApplied),
+				Note: "Applied in " + code, DecidedBy: c.Agent, DecidedAt: now,
+			}); err != nil {
+				return err
+			}
 		}
 		row := store.DirectiveRow{
 			Code: code, Scope: string(req.Scope), Title: req.Title,

@@ -961,9 +961,23 @@ only a core test checks it. An item with no check of its own is marked
     on record (`decided_at` set), from its columns, marked `backfilled`: it holds
     the newest decision made before history began and no earlier one. A proposed
     learning with a decision on record was deferred, so its row says `deferred`.
-    A decision that does not go through `LearningDecide`, which is the
-    `applied` status that `DirectiveRatify` gives a learning it was made from
-    (§8), writes no history row. A learning moves between statuses as before (item
+    One kind of learning gets two backfilled rows: an `applied` learning that is
+    the `source_learning` of a directive ratified no earlier than its
+    `decided_at`. `DirectiveRatify` with `from_learning` sets only the status, so
+    its columns still describe the operator's acceptance. Its rows are
+    `accepted`, from its columns, then `applied`, with the directive's ratifier
+    and ratification time and the note `Applied in <code>` (the decider is empty
+    when the directive records no ratifier). An `applied` learning with no such
+    directive, applied through `LearningDecide` or by ratifying a directive
+    proposal (which rewrites the columns of a proposed learning), keeps its one
+    row; an accepted learning applied by ratifying a proposal also keeps one, read
+    from columns that still describe its acceptance. From migration 0010 on,
+    `DirectiveRatify` appends an `applied` row in its own transaction: with
+    `from_learning`, for the source learning, by the operator, with the note
+    `Applied in <code>`; with `from_proposal`, for each learning it moves to
+    `applied`, with the note it writes to the learning (`Applied in <code>,
+    ratified from directive proposal <id>.`). What it writes to the learning row
+    is unchanged. A learning moves between statuses as before (item
     22), and deferring is still only for a `proposed` learning (item 56). New: a
     decision on a learning that is not `proposed` is a re-decision, and needs a
     non-blank `note`, else `invalid`; the first decision needs none. `learning_list`

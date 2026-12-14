@@ -14,7 +14,9 @@ import (
 // TestMigration0010BackfillsDecisionHistory upgrades a database at version 9 that holds learnings
 // in each state, and checks the history that schema v10 writes (#320). Every learning with a
 // decision on record gets one backfilled row taken from its columns, a proposed one that carries a
-// decision is a deferral, and a learning never decided gets none.
+// decision is a deferral, and a learning never decided gets none. A learning ratified with
+// from_learning gets two rows, accepted then applied, since its columns still describe the
+// acceptance.
 func TestMigration0010BackfillsDecisionHistory(t *testing.T) {
 	ctx := context.Background()
 	list, err := loadMigrations(migrationFiles)
@@ -51,6 +53,22 @@ func TestMigration0010BackfillsDecisionHistory(t *testing.T) {
 		// 5: decided, with no name on record.
 		`INSERT INTO learnings (project, agent, kind, title, body, status, decided_at, created_at)
 			VALUES ('acme-api', 'main', 'finding', 'nameless', 'b', 'retired', '2026-12-05T10:00:00.000000000Z', '` + stamp + `')`,
+		// 6: accepted, then ratified with from_learning: status applied, the columns still the
+		// acceptance, and a directive that names it as source_learning.
+		`INSERT INTO learnings (project, agent, kind, title, body, status, decided_by, decided_at, decision_note, created_at)
+			VALUES ('acme-api', 'main', 'finding', 'from learning', 'b', 'applied', 'acceptor', '2026-12-06T10:00:00.000000000Z', 'worth keeping', '` + stamp + `')`,
+		// 7: applied directly by learning_decide: no directive has it as source.
+		`INSERT INTO learnings (project, agent, kind, title, body, status, decided_by, decided_at, decision_note, created_at)
+			VALUES ('acme-api', 'main', 'finding', 'applied directly', 'b', 'applied', 'ops', '2026-12-08T10:00:00.000000000Z', 'done by hand', '` + stamp + `')`,
+		// 8: proposed, then applied by ratifying a directive proposal, which rewrote its columns.
+		`INSERT INTO learnings (project, agent, kind, title, body, status, decided_by, decided_at, decision_note, created_at)
+			VALUES ('acme-api', 'main', 'finding', 'from proposal', 'b', 'applied', 'ratifier', '2026-12-09T10:00:00.000000000Z', 'Applied in D-0002, ratified from directive proposal 1.', '` + stamp + `')`,
+		`INSERT INTO directive_proposals (project, agent, scope, title, rule, evidence_learnings, status, created_at)
+			VALUES ('acme-api', 'main', 'global', 'p', 'r', '[8]', 'ratified', '` + stamp + `')`,
+		`INSERT INTO directives (code, scope, title, rule, status, source_learning, ratified_by, ratified_at, review_by)
+			VALUES ('D-0001', 'global', 'a', 'r', 'active', 6, 'ratifier', '2026-12-07T10:00:00.000000000Z', '2027-03-01T00:00:00.000000000Z')`,
+		`INSERT INTO directives (code, scope, title, rule, status, source_proposal, ratified_by, ratified_at, review_by)
+			VALUES ('D-0002', 'global', 'b', 'r', 'active', 1, 'ratifier', '2026-12-09T10:00:00.000000000Z', '2027-03-01T00:00:00.000000000Z')`,
 	} {
 		if _, err := db.ExecContext(ctx, q); err != nil {
 			t.Fatalf("seed v9: %v\n%s", err, q)
@@ -91,12 +109,38 @@ func TestMigration0010BackfillsDecisionHistory(t *testing.T) {
 	if len(nameless) != 1 || nameless[0].Status != "retired" || nameless[0].DecidedBy != "" || !nameless[0].Backfilled {
 		t.Errorf("nameless decision's history = %+v, want one backfilled retired row with no name", nameless)
 	}
+	// Ratified with from_learning: the columns are the acceptance, so the history is the
+	// acceptance and then the application, taken from the directive.
+	fromLearning := decisions(6)
+	if len(fromLearning) != 2 {
+		t.Fatalf("from_learning learning's history = %+v, want two rows", fromLearning)
+	}
+	if a := fromLearning[0]; a.Status != "accepted" || a.DecidedBy != "acceptor" || a.Note != "worth keeping" ||
+		!a.Backfilled || a.DecidedAt.Format(time.RFC3339) != "2026-12-06T10:00:00Z" {
+		t.Errorf("from_learning first row = %+v, want the backfilled acceptance from its columns", a)
+	}
+	if a := fromLearning[1]; a.Status != "applied" || a.DecidedBy != "ratifier" || a.Note != "Applied in D-0001" ||
+		!a.Backfilled || a.DecidedAt.Format(time.RFC3339) != "2026-12-07T10:00:00Z" {
+		t.Errorf("from_learning second row = %+v, want the backfilled application from the directive", a)
+	}
+	// Applied directly: no directive names it, so its one row stays applied.
+	direct := decisions(7)
+	if len(direct) != 1 || direct[0].Status != "applied" || direct[0].DecidedBy != "ops" ||
+		direct[0].Note != "done by hand" || !direct[0].Backfilled {
+		t.Errorf("directly applied learning's history = %+v, want one backfilled applied row from its columns", direct)
+	}
+	// Ratified from a proposal: that rewrote the columns, so its one row from them is true.
+	fromProposal := decisions(8)
+	if len(fromProposal) != 1 || fromProposal[0].Status != "applied" || fromProposal[0].DecidedBy != "ratifier" ||
+		fromProposal[0].Note != "Applied in D-0002, ratified from directive proposal 1." || !fromProposal[0].Backfilled {
+		t.Errorf("proposal-ratified learning's history = %+v, want one backfilled applied row from its columns", fromProposal)
+	}
 	var total int
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM learning_decisions`).Scan(&total); err != nil {
 		t.Fatalf("count: %v", err)
 	}
-	if total != 4 {
-		t.Errorf("learning_decisions holds %d rows, want 4 (one per decided learning)", total)
+	if total != 8 {
+		t.Errorf("learning_decisions holds %d rows, want 8 (one per decided learning, two for the from_learning one)", total)
 	}
 	// The ids follow the time of the decisions, so oldest first is also id order across learnings.
 	var order []int64
@@ -112,7 +156,7 @@ func TestMigration0010BackfillsDecisionHistory(t *testing.T) {
 		}
 		order = append(order, id)
 	}
-	if want := []int64{3, 2, 4, 5}; !slices.Equal(order, want) {
+	if want := []int64{3, 2, 4, 5, 6, 6, 7, 8}; !slices.Equal(order, want) {
 		t.Errorf("backfill order of learnings = %v, want %v, by decided_at", order, want)
 	}
 }

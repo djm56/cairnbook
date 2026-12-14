@@ -316,7 +316,7 @@ func SourceDirectiveCodes(ctx context.Context, q Querier, learningID int64) ([]s
 // reports whether more follow. Offset skips that many matches first, for a numbered page; it
 // is for a request with no Before (#320).
 //
-// Read function: call it on s, outside a transaction.
+// Read function: call it on s, or inside the read transaction of the page it belongs to.
 func ListLearnings(ctx context.Context, q Querier, f LearningFilter) ([]LearningRow, bool, error) {
 	if f.Limit < 1 {
 		return nil, false, fmt.Errorf("store: list learnings: limit %d is below 1", f.Limit)

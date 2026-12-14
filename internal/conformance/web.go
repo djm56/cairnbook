@@ -288,8 +288,12 @@ var webCases = []Case{
 			for _, h := range got.Learnings[0].History {
 				notes = append(notes, h.Note)
 			}
-			if !slices.Equal(notes, []string{"first", "second", "third"}) {
-				t.Errorf("history notes = %v, want first, second, third", notes)
+			// Item 62: the ratification is the last decision, an applied row made in the same call.
+			if !slices.Equal(notes, []string{"first", "second", "third", "Applied in " + d.Code}) {
+				t.Errorf("history notes = %v, want first, second, third, Applied in %s", notes, d.Code)
+			}
+			if h := got.Learnings[0].History; len(h) == 0 || h[len(h)-1].Status != core.LearningApplied {
+				t.Errorf("history after ratifying from the learning = %+v, want it to end with applied", h)
 			}
 			if so := got.Learnings[0].SourceOf; !slices.Equal(so, []string{d.Code}) {
 				t.Errorf("source_of = %v, want %s", so, d.Code)

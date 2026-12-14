@@ -190,6 +190,56 @@ func TestLearningSourceOfDirectives(t *testing.T) {
 	}
 }
 
+// TestRatifyAppendsAppliedToHistory checks that both ratify paths record the application in the
+// learning's history, in the same call (#320): from_learning after the acceptance, and from a
+// proposal for a proposed learning and for an accepted one. A learning the proposal leaves alone
+// gets no row.
+func TestRatifyAppendsAppliedToHistory(t *testing.T) {
+	s, _ := openLocal(t)
+	add := func(title string) int64 {
+		return mustLearning(mainCtx(), t, s, core.LearningAddRequest{Kind: core.LearningFinding, Title: title, Body: "b"}).ID
+	}
+	fromLearning, accepted, proposed, rejected := add("a"), add("b"), add("c"), add("d")
+	must(s.LearningDecide(opCtx(), core.LearningDecideRequest{ID: fromLearning, Status: core.LearningAccepted, Note: "keep"}))(t)
+	must(s.LearningDecide(opCtx(), core.LearningDecideRequest{ID: accepted, Status: core.LearningAccepted}))(t)
+
+	d1 := must(s.DirectiveRatify(opCtx(), core.DirectiveRatifyRequest{FromLearning: &fromLearning, Scope: core.ScopeGlobal, Title: "t", Rule: "r"}))(t)
+	prop := must(s.DirectivePropose(mainCtx(), core.DirectiveProposeRequest{
+		Scope: core.ScopeGlobal, Title: "p", Rule: "r", Evidence: core.Evidence{Learnings: []int64{accepted, proposed, rejected}},
+	}))(t)
+	// Rejected after it was cited, so the proposal's ratification finds it decided otherwise.
+	must(s.LearningDecide(opCtx(), core.LearningDecideRequest{ID: rejected, Status: core.LearningRejected}))(t)
+	d2 := must(s.DirectiveRatify(opCtx(), core.DirectiveRatifyRequest{FromProposal: &prop.ID, Scope: core.ScopeGlobal, Title: "p", Rule: "r"}))(t)
+
+	statuses := func(h []core.LearningDecision) []core.LearningStatus {
+		var out []core.LearningStatus
+		for _, x := range h {
+			out = append(out, x.Status)
+		}
+		return out
+	}
+	for name, c := range map[string]struct {
+		id   int64
+		want []core.LearningStatus
+		note string
+	}{
+		"from_learning":        {fromLearning, []core.LearningStatus{core.LearningAccepted, core.LearningApplied}, "Applied in " + d1.Code},
+		"proposal, accepted":   {accepted, []core.LearningStatus{core.LearningAccepted, core.LearningApplied}, "Applied in " + d2.Code + ", ratified from directive proposal"},
+		"proposal, proposed":   {proposed, []core.LearningStatus{core.LearningApplied}, "Applied in " + d2.Code + ", ratified from directive proposal"},
+		"proposal, left alone": {rejected, []core.LearningStatus{core.LearningRejected}, ""},
+	} {
+		got := historyOf(t, s, c.id)
+		if !slices.Equal(statuses(got.History), c.want) {
+			t.Errorf("%s: history = %v, want %v", name, statuses(got.History), c.want)
+			continue
+		}
+		last := got.History[len(got.History)-1]
+		if c.note != "" && (!strings.HasPrefix(last.Note, c.note) || last.DecidedBy != "operator" || last.DecidedAt.IsZero() || last.Backfilled) {
+			t.Errorf("%s: last row = %+v, want the operator's application with note %q", name, last, c.note)
+		}
+	}
+}
+
 // TestLearningListOffsetTotalAndID checks the optional fields of #320 on the core read: offset pages
 // by position and sets total from the same snapshot, offset with a cursor is invalid and names
 // both, a negative offset or id is invalid, and a request without them is answered as before.

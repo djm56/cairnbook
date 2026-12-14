@@ -393,10 +393,11 @@ func TestQueryValueReflectedInAnInvalidMessageIsEscaped(t *testing.T) {
 	checkPageHeaders(t, path, resp)
 }
 
-// TestPagingAndInvalidCursor checks the paging of the lists: the first page holds 20 tasks and a
+// TestPagingAndInvalidCursorOrPage checks the paging of the lists: the first page holds 20 tasks and a
 // next link that carries the cursor, the next link leads to the rest, and a cursor that does not
-// decode, or a status that is not one, is 400 on every paged page.
-func TestPagingAndInvalidCursor(t *testing.T) {
+// decode, a page number that is not a whole number of 1 or more (the learnings lists), or a status
+// that is not one, is 400 on every paged page.
+func TestPagingAndInvalidCursorOrPage(t *testing.T) {
 	st := openStore(t)
 	f := seedPages(t, st, plainText)
 	svc := core.NewLocal(st)
