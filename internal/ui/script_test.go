@@ -100,7 +100,8 @@ func TestHitOpensItsPage(t *testing.T) {
 		{core.SearchHit{Kind: core.HitTask, ID: "task-20261205-01", Project: "acme-api"}, "/ui/p/acme-api/tasks/task-20261205-01"},
 		{core.SearchHit{Kind: core.HitEvent, ID: "9", TaskID: "task-20261205-01", Project: "acme-api"}, "/ui/p/acme-api/tasks/task-20261205-01"},
 		{core.SearchHit{Kind: core.HitLearning, ID: "4", Project: "acme-api"}, "/ui/p/acme-api/learnings?status=all"},
-		{core.SearchHit{Kind: core.HitDirective, ID: "D-0001"}, "/ui/directives"},
+		{core.SearchHit{Kind: core.HitDirective, ID: "D-0001"}, "/ui/directives/D-0001"},
+		{core.SearchHit{Kind: core.HitDirective, ID: "not-a-code"}, "/ui/directives"},
 		{core.SearchHit{Kind: core.HitNote, ID: "2", Project: "Not Valid"}, ""},
 	} {
 		if got := hitRowOf(c.hit).Href; got != c.href {

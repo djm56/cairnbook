@@ -41,7 +41,8 @@
 <button type="submit" class="quiet">Filter</button>
 {{if .Filtered}}<a class="button quiet" href="/ui/directives">Clear filters</a>{{end}}
 </form>
-{{if .Directives}}<section class="flush" aria-label="Directives">
+{{if .Truncated}}<section class="card notice"><p>This list shows only the first {{.Truncated}} directives. There are more than that in this state.</p></section>
+{{end}}{{if .Directives}}<section class="flush" aria-label="Directives">
 <table class="stack">
 <thead><tr><th>Directive</th><th>Scope</th><th>Status</th><th>Review by</th></tr></thead>
 <tbody>

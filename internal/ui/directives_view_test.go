@@ -1,6 +1,9 @@
 package ui
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"net/url"
@@ -190,6 +193,69 @@ func TestDirectivesListFiltersAndPager(t *testing.T) {
 	}
 	if body := renderDirectivesPage(t, false, directivesPage{}); !strings.Contains(body, "No directive is listed.") {
 		t.Error("an empty list does not say so")
+	}
+}
+
+// endlessDirectives is a core whose directive_browse never runs out: every read returns one
+// directive, numbered by the cursor, with a next cursor.
+type endlessDirectives struct {
+	stubService
+	reads int
+}
+
+// DirectiveBrowse answers one directive, D-0001 for the first read, D-0002 for the second, and so on.
+func (e *endlessDirectives) DirectiveBrowse(_ context.Context, req core.DirectiveBrowseRequest) (*core.DirectiveBrowse, error) {
+	e.reads++
+	n := e.reads
+	b := core.BrowsedDirective{}
+	b.Code = fmt.Sprintf("D-%04d", n)
+	return &core.DirectiveBrowse{Directives: []core.BrowsedDirective{b}, Next: "more"}, nil
+}
+
+// TestDirectiveReadSaysWhenItStopsAtItsBound checks the bound of the whole-list read (#322): with a
+// low bound, eachDirective reports the truncation, directiveByCode of a code past the bound is an
+// error (a 500 through pageError) and not a nil, which would be a false 404, and a code inside the
+// bound is still found.
+func TestDirectiveReadSaysWhenItStopsAtItsBound(t *testing.T) {
+	old := directiveReads
+	directiveReads = 3
+	t.Cleanup(func() { directiveReads = old })
+
+	svc := &endlessDirectives{}
+	u := newUI(Config{Service: svc})
+	var seen int
+	truncated, err := u.eachDirective(context.Background(), core.DirectiveActive, func(core.BrowsedDirective) bool {
+		seen++
+		return true
+	})
+	if err != nil || !truncated || seen != 3 {
+		t.Errorf("eachDirective = truncated %v, err %v, saw %d; want true, nil, 3", truncated, err, seen)
+	}
+
+	svc.reads = 0
+	b, err := u.directiveByCode(context.Background(), "D-0002")
+	if err != nil || b == nil || b.Code != "D-0002" {
+		t.Errorf("a code inside the bound: %+v, %v", b, err)
+	}
+	svc.reads = 0
+	b, err = u.directiveByCode(context.Background(), "D-0099")
+	if b != nil || !errors.Is(err, errDirectivesTruncated) {
+		t.Errorf("a code past the bound: %+v, %v; want nil and errDirectivesTruncated", b, err)
+	}
+	if ce := coreError(err); ce != nil {
+		t.Errorf("the truncation is a core error of kind %v, so it would not be a 500", ce.Kind)
+	}
+}
+
+// TestDirectivesListNamesATruncatedRead checks the notice a truncated list shows (#322), and that a
+// whole list shows none.
+func TestDirectivesListNamesATruncatedRead(t *testing.T) {
+	body := renderDirectivesPage(t, false, directivesPage{Directives: directiveFixtureRows(), Truncated: 300})
+	if !strings.Contains(body, "This list shows only the first 300 directives.") {
+		t.Error("a truncated list has no notice")
+	}
+	if body := renderDirectivesPage(t, false, directivesPage{Directives: directiveFixtureRows()}); strings.Contains(body, "shows only the first") {
+		t.Error("a whole list shows the truncation notice")
 	}
 }
 

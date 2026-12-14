@@ -31,8 +31,8 @@ type snippetPart struct {
 }
 
 // hitRow is one search hit, with the page it opens: the task for a task or for what sits on a
-// task, the project's learnings for a learning, and the directives page for a directive. Href is
-// "" when no page fits.
+// task, the project's learnings for a learning, and the directive's own page for a directive (the
+// directives list when its code is not valid). Href is "" when no page fits.
 type hitRow struct {
 	Kind, Title, Project, Ref, Href string
 	Snippet                         []snippetPart
@@ -94,7 +94,11 @@ func hitRowOf(h core.SearchHit) hitRow {
 		}
 	case core.HitDirective:
 		row.Ref = h.ID
+		// The list is paged, so a plain link may land on a page without the hit.
 		row.Href = pathDirectives
+		if core.ValidDirectiveCode(h.ID) {
+			row.Href = directivePageHref(h.ID)
+		}
 	default:
 		row.Ref = h.TaskID
 		row.Href = taskHref(h.Project, h.TaskID)

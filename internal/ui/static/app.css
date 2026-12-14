@@ -527,6 +527,8 @@ tr.dir-expired > td:first-child { box-shadow: inset 4px 0 0 var(--cb-margin); }
   .stack td.lead { display: block; padding-bottom: var(--cb-space-2); }
   .stack td.lead::before { content: none; }
   .flush th:first-child, .flush td:first-child, .flush th:last-child, .flush td:last-child { padding-left: 0; padding-right: 0; }
+  /* The red edge of an expired row is 4px wide; keep the title and code clear of it. */
+  .stack tr.dir-expired > td:first-child { padding-left: var(--cb-space-2); }
   main > section.flush { padding: var(--cb-space-1) var(--cb-space-4); }
   .task-grid { grid-template-columns: minmax(0, 1fr); }
   .search-form, .hit { padding-left: var(--cb-space-4); padding-right: var(--cb-space-4); }

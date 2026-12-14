@@ -1548,44 +1548,56 @@ type directivesPage struct {
 	Pager     *pager
 	Requested int
 	PastEnd   bool
+	// Truncated is the number of directives listed when the read stopped at its bound (directiveReads)
+	// with more to read, so the page says it lists only that many; 0 when the list is whole.
+	Truncated int
 }
 
-// maxDirectiveReads bounds allDirectives: that many reads of core.MaxLimit directives each, which
-// is far more directives than recall could ever carry (core.DirectiveCap).
-const maxDirectiveReads = 100
+// directiveReads bounds eachDirective: that many reads of core.MaxLimit directives each. The page
+// reads the whole list on every request, one store read per core.MaxLimit directives, so the bound
+// keeps one request's work finite however many directives a state holds. It is a variable so a test
+// can lower it. Hitting it is never silent: eachDirective reports it (#322).
+var directiveReads = 100
+
+// errDirectivesTruncated is what directiveByCode returns when it did not find the code and the scan
+// stopped at directiveReads: the directive may exist, so the answer is a failure (500), not a 404.
+var errDirectivesTruncated = errors.New("ui: directive list read stopped at its bound")
 
 // eachDirective calls fn with every directive of state, in the order directive_browse gives, until
 // fn returns false or the list ends. It reads the list a page at a time through the cursor, since
-// directive_browse has no offset (#322).
-func (u *ui) eachDirective(ctx context.Context, state core.DirectiveStatus, fn func(core.BrowsedDirective) bool) error {
+// directive_browse has no offset (#322). truncated is true when it stopped at directiveReads reads
+// with more directives still to read; fn then saw only the first directives of the list.
+func (u *ui) eachDirective(ctx context.Context, state core.DirectiveStatus, fn func(core.BrowsedDirective) bool) (truncated bool, err error) {
 	cursor := ""
-	for i := 0; i < maxDirectiveReads; i++ {
+	for i := 0; i < directiveReads; i++ {
 		page, err := u.cfg.Service.DirectiveBrowse(ctx, core.DirectiveBrowseRequest{
 			State: state, Limit: core.MaxLimit, Cursor: cursor,
 		})
 		if err != nil {
-			return err
+			return false, err
 		}
 		for _, b := range page.Directives {
 			if !fn(b) {
-				return nil
+				return false, nil
 			}
 		}
 		if page.Next == "" {
-			return nil
+			return false, nil
 		}
 		cursor = page.Next
 	}
-	return nil
+	return true, nil
 }
 
 // directiveByCode returns the directive with code, active or retired, or nil when there is none.
 // directive_browse has no read by code, so it looks through the active list and then the retired
-// one, and stops at the first match.
+// one, and stops at the first match. When it finds none and either scan stopped at its bound, it
+// returns errDirectivesTruncated rather than nil: the directive may be past the bound.
 func (u *ui) directiveByCode(ctx context.Context, code string) (*core.BrowsedDirective, error) {
 	var found *core.BrowsedDirective
+	anyTruncated := false
 	for _, state := range []core.DirectiveStatus{core.DirectiveActive, core.DirectiveRetired} {
-		err := u.eachDirective(ctx, state, func(b core.BrowsedDirective) bool {
+		truncated, err := u.eachDirective(ctx, state, func(b core.BrowsedDirective) bool {
 			if b.Directive.Code == code {
 				found = &b
 				return false
@@ -1595,6 +1607,10 @@ func (u *ui) directiveByCode(ctx context.Context, code string) (*core.BrowsedDir
 		if err != nil || found != nil {
 			return found, err
 		}
+		anyTruncated = anyTruncated || truncated
+	}
+	if anyTruncated {
+		return nil, errDirectivesTruncated
 	}
 	return nil, nil
 }
@@ -1658,7 +1674,7 @@ func (u *ui) renderDirectives(w http.ResponseWriter, r *http.Request, s signedIn
 		return
 	}
 	var all []core.BrowsedDirective
-	err = u.eachDirective(ctx, core.DirectiveStatus(state), func(b core.BrowsedDirective) bool {
+	truncated, err := u.eachDirective(ctx, core.DirectiveStatus(state), func(b core.BrowsedDirective) bool {
 		all = append(all, b)
 		return true
 	})
@@ -1690,6 +1706,9 @@ func (u *ui) renderDirectives(w http.ResponseWriter, r *http.Request, s signedIn
 		Requested:    page,
 	}
 	out.PastEnd = out.Pager != nil && page > out.Pager.Pages
+	if truncated {
+		out.Truncated = len(all)
+	}
 	if d.Directives.OldestAgeDays != nil {
 		out.OldestRatified = fmt.Sprintf("%d days ago", *d.Directives.OldestAgeDays)
 	}
