@@ -120,6 +120,27 @@ func TestAppScriptTabsKeepTheirSelectionOnAnyOtherHash(t *testing.T) {
 	}
 }
 
+// TestAppScriptKeepsTheTabAndSelectDefaults pins two details of the auto-refresh by strings, as there
+// is no JavaScript runner: the tab hash is written back before the reload when the hash names nothing
+// inside a panel, and a single select is compared by index so an untouched one cannot block refresh.
+func TestAppScriptKeepsTheTabAndSelectDefaults(t *testing.T) {
+	b, err := fs.ReadFile(staticFiles, "static/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(b)
+	for _, want := range []string{
+		"keepTabForReload", "window.location.pathname + window.location.search", "selectedIndex", "el.multiple",
+	} {
+		if !strings.Contains(src, want) {
+			t.Errorf("app.js lacks %q", want)
+		}
+	}
+	if keep, reload := strings.Index(src, "keepTabForReload();"), strings.Index(src, "location.reload()"); keep < 0 || keep > reload {
+		t.Error("app.js does not call keepTabForReload before location.reload()")
+	}
+}
+
 // TestAppScriptHoldsTheAutoRefresh checks the auto-refresh of app.js (#324) by the strings it needs,
 // as there is no JavaScript runner: the interval is read from data-refresh and nowhere else, a tick
 // reloads, and it waits for typing, a changed field, an open dialog and a hidden page. The no-fetch,

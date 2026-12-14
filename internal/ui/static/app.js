@@ -375,12 +375,37 @@
       var dialog = el.closest("dialog");
       if (dialog && !dialog.open) return false;
       if (el.tagName === "SELECT") {
-        return Array.from(el.options).some(function (o) { return o.selected !== o.defaultSelected; });
+        if (el.multiple) {
+          return Array.from(el.options).some(function (o) { return o.selected !== o.defaultSelected; });
+        }
+        // A single select with no option marked selected shows its first option, which then has
+        // selected === true but defaultSelected === false. Comparing the index with the marked
+        // option's (or 0 when none is marked) keeps that untouched select from blocking refresh.
+        var options = Array.from(el.options);
+        if (!options.length) return false;
+        var marked = options.findIndex(function (o) { return o.defaultSelected; });
+        return el.selectedIndex !== (marked < 0 ? 0 : marked);
       }
       if (el.type === "hidden") return false;
       if (el.type === "checkbox" || el.type === "radio") return el.checked !== el.defaultChecked;
       return el.value !== el.defaultValue;
     });
+  };
+
+  /**
+   * Keeps the selected task tab across a reload. When the page has tabs and one is selected, but the
+   * hash names nothing inside a panel (the skip link's #main, say), the hash is replaced with the
+   * selected tab's, so the reload does not fall back to Overview. Path and query are kept, and no
+   * history entry is added.
+   */
+  var keepTabForReload = function () {
+    if (!tabs.length || !tabChosen()) return;
+    var name = window.location.hash.slice(1);
+    try { name = decodeURIComponent(name); } catch (err) { /* a malformed escape: use it as written */ }
+    var target = name ? document.getElementById(name) : null;
+    if (target && target.closest && target.closest("section.tab-panel")) return;
+    var selected = tabs.filter(function (t) { return t.link.getAttribute("aria-selected") === "true"; })[0];
+    window.history.replaceState(null, "", window.location.pathname + window.location.search + "#" + selected.id);
   };
 
   var refreshTimer = 0;
@@ -391,6 +416,7 @@
         scheduleRefresh();
         return;
       }
+      keepTabForReload();
       window.location.reload();
     }, refreshSeconds * 1000);
   };

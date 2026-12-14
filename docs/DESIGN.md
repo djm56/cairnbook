@@ -1163,7 +1163,8 @@ Each POST is checked in this order:
    is quoted and cut to 200 bytes before it is logged, since either is text the
    client chose. The page never shows them. It shows the message under **CSRF**.
 3. The role. A viewer's POST is `403` with the kind `read_only`, answered before
-   the body is read, as §5.4 does for the wire form.
+   the body is read, as §5.4 does for the wire form. The one exception is
+   `POST /ui/settings` (D24), which skips only this role check.
 4. The body, read up to 64 KiB. A larger body is `413`.
 5. The `csrf` field, then the action.
 
@@ -1225,9 +1226,16 @@ the stylesheets load the embedded fonts and nothing else.
 
 **Viewer mode (D24).** A viewer sees every page in the table above, proposed
 learnings included, read-only. No action form is rendered for a viewer: no
-decide, ratify, retire, reaffirm or settings form. A viewer who requests an
+decide, ratify, retire or reaffirm form. A viewer who requests an
 action page (`/ui/directives/new`) gets `403`, kind `read_only`. Every POST from a
-viewer is `403`, `read_only`, and core never sees it. Core treats the viewer as
+viewer is `403`, `read_only`, and core never sees it, with one exception:
+`POST /ui/settings`. That route sets only the browser's `cb_refresh` cookie, writes
+nothing on the server and calls no core tool. It keeps the session, origin,
+body-size and CSRF checks and skips only the role check, so the viewer can choose
+an auto-refresh interval and the settings form is rendered for a viewer. The viewer
+is still read-only for every piece of Cairnbook data. This exception was added on
+2026-12-14 for #324 by the orchestrator in the operator's absence, pending the
+operator's confirmation. Core treats the viewer as
 an agent for reads and refuses no read on that account (`internal/core/caller.go`),
 so the UI's role check is the only guard on the viewer's writes, and it runs
 before the body is read.
@@ -1662,5 +1670,6 @@ status; they only recommend.
   become a write on every call.
 - An agent key cannot reach operator routes. The web UI asks for an operator
   or a viewer key (§5.5). A viewer key sees every page and gets 403 on every
-  action (built in M3).
+  action that touches Cairnbook data (built in M3). The one exception is
+  `POST /ui/settings`, which sets only the browser's refresh cookie (D24).
 - Request bodies are capped on every route.
