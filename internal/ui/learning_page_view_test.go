@@ -80,7 +80,8 @@ func TestLearningTemplateShowsBackfilledRowAndEscapesNotes(t *testing.T) {
 	if strings.Contains(body, "<b>now</b>") {
 		t.Error("the note's markup reached the page unescaped")
 	}
-	const inferred = `status inferred: accepted before the proposal applied it`
+	// The note names the doubt rather than stating the deduction as fact (CONTRACT §9 item 62).
+	const inferred = `inferred, and may be wrong: the learning may instead have been applied by hand before the directive was ratified`
 	if strings.Contains(body, inferred) {
 		t.Error("a row that is not inferred carries the inferred note")
 	}

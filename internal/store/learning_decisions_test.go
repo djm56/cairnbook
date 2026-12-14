@@ -16,9 +16,12 @@ import (
 // decision on record gets one backfilled row taken from its columns, a proposed one that carries a
 // decision is a deferral, and a learning never decided gets none. A learning ratified with
 // from_learning gets two rows, accepted then applied, since its columns still describe the
-// acceptance. So does an accepted learning that a directive proposal applied later, whose first row
-// is marked inferred; one decided again after that ratification, or applied after the ratification of
-// a directive it was the source of, keeps its one row.
+// acceptance. So does an applied learning that a directive proposal ratified after its decision
+// cites (case B of the migration), and both of those rows are marked inferred, because a learning
+// applied by hand before that ratification looks the same. One decided again after the last
+// ratification that cites it, or applied after the ratification of a directive it was the source
+// of, keeps its one row. Learnings 12-15 seed the sequences review 4d raised: an earlier
+// ratification that skipped the learning must not stand in for the later one that applied it.
 func TestMigration0010BackfillsDecisionHistory(t *testing.T) {
 	ctx := context.Background()
 	list, err := loadMigrations(migrationFiles)
@@ -92,6 +95,49 @@ func TestMigration0010BackfillsDecisionHistory(t *testing.T) {
 			VALUES ('D-0004', 'global', 'd', 'r', 'active', 3, 'ratifier3', '2026-12-12T10:00:00.000000000Z', '2027-03-01T00:00:00.000000000Z')`,
 		`INSERT INTO directives (code, scope, title, rule, status, source_learning, ratified_by, ratified_at, review_by)
 			VALUES ('D-0005', 'global', 'e', 'r', 'active', 11, 'ratifier5', '2026-12-12T10:00:00.000000000Z', '2027-03-01T00:00:00.000000000Z')`,
+		// 12: review 4d's sequence. Cited by proposal 4 and decided otherwise; proposal 4 ratified
+		// (D-0006, 12-15) and skipped it; accepted on 12-16; cited by proposal 5, ratified (D-0007,
+		// 12-17), which applied it and left the columns as the acceptance.
+		`INSERT INTO learnings (project, agent, kind, title, body, status, decided_by, decided_at, decision_note, created_at)
+			VALUES ('acme-api', 'main', 'finding', 'skipped then applied', 'b', 'applied', 'acceptor3', '2026-12-16T10:00:00.000000000Z', 'now accepted', '` + stamp + `')`,
+		`INSERT INTO directive_proposals (project, agent, scope, title, rule, evidence_learnings, status, created_at)
+			VALUES ('acme-api', 'main', 'global', 'p4', 'r', '[12]', 'ratified', '` + stamp + `')`,
+		`INSERT INTO directive_proposals (project, agent, scope, title, rule, evidence_learnings, status, created_at)
+			VALUES ('acme-api', 'main', 'global', 'p5', 'r', '[12]', 'ratified', '` + stamp + `')`,
+		`INSERT INTO directives (code, scope, title, rule, status, source_proposal, ratified_by, ratified_at, review_by)
+			VALUES ('D-0006', 'global', 'f', 'r', 'active', 4, 'ratifier6', '2026-12-15T10:00:00.000000000Z', '2027-03-01T00:00:00.000000000Z')`,
+		`INSERT INTO directives (code, scope, title, rule, status, source_proposal, ratified_by, ratified_at, review_by)
+			VALUES ('D-0007', 'global', 'g', 'r', 'active', 5, 'ratifier7', '2026-12-17T10:00:00.000000000Z', '2027-03-01T00:00:00.000000000Z')`,
+		// 13: the blind spot. Applied by hand on 12-18, then cited by proposal 6, whose ratification
+		// (D-0008, 12-19) found it applied and left it alone. The data matches 12's.
+		`INSERT INTO learnings (project, agent, kind, title, body, status, decided_by, decided_at, decision_note, created_at)
+			VALUES ('acme-api', 'main', 'finding', 'applied by hand then cited', 'b', 'applied', 'ops', '2026-12-18T10:00:00.000000000Z', 'by hand', '` + stamp + `')`,
+		`INSERT INTO directive_proposals (project, agent, scope, title, rule, evidence_learnings, status, created_at)
+			VALUES ('acme-api', 'main', 'global', 'p6', 'r', '[13]', 'ratified', '` + stamp + `')`,
+		`INSERT INTO directives (code, scope, title, rule, status, source_proposal, ratified_by, ratified_at, review_by)
+			VALUES ('D-0008', 'global', 'h', 'r', 'active', 6, 'ratifier8', '2026-12-19T10:00:00.000000000Z', '2027-03-01T00:00:00.000000000Z')`,
+		// 14: applied from proposed by proposal 7 (D-0009, 12-20), which wrote its columns, then cited
+		// by proposal 8 (D-0010, 12-21), which skipped it: case A, so the later citer is not chosen.
+		`INSERT INTO learnings (project, agent, kind, title, body, status, decided_by, decided_at, decision_note, created_at)
+			VALUES ('acme-api', 'main', 'finding', 'rewritten then cited', 'b', 'applied', 'ratifier9', '2026-12-20T10:00:00.000000000Z', 'Applied in D-0009, ratified from directive proposal 7.', '` + stamp + `')`,
+		`INSERT INTO directive_proposals (project, agent, scope, title, rule, evidence_learnings, status, created_at)
+			VALUES ('acme-api', 'main', 'global', 'p7', 'r', '[14]', 'ratified', '` + stamp + `')`,
+		`INSERT INTO directive_proposals (project, agent, scope, title, rule, evidence_learnings, status, created_at)
+			VALUES ('acme-api', 'main', 'global', 'p8', 'r', '[14]', 'ratified', '` + stamp + `')`,
+		`INSERT INTO directives (code, scope, title, rule, status, source_proposal, ratified_by, ratified_at, review_by)
+			VALUES ('D-0009', 'global', 'i', 'r', 'active', 7, 'ratifier9', '2026-12-20T10:00:00.000000000Z', '2027-03-01T00:00:00.000000000Z')`,
+		`INSERT INTO directives (code, scope, title, rule, status, source_proposal, ratified_by, ratified_at, review_by)
+			VALUES ('D-0010', 'global', 'j', 'r', 'active', 8, 'ratifier10', '2026-12-21T10:00:00.000000000Z', '2027-03-01T00:00:00.000000000Z')`,
+		// 15: accepted on 12-22, ratified with from_learning (D-0011, 12-23), then cited by proposal 9
+		// (D-0012, 12-24), which skipped it: the from_learning rows are records, and the citer adds none.
+		`INSERT INTO learnings (project, agent, kind, title, body, status, decided_by, decided_at, decision_note, created_at)
+			VALUES ('acme-api', 'main', 'finding', 'from learning then cited', 'b', 'applied', 'acceptor4', '2026-12-22T10:00:00.000000000Z', 'take it', '` + stamp + `')`,
+		`INSERT INTO directives (code, scope, title, rule, status, source_learning, ratified_by, ratified_at, review_by)
+			VALUES ('D-0011', 'global', 'k', 'r', 'active', 15, 'ratifier11', '2026-12-23T10:00:00.000000000Z', '2027-03-01T00:00:00.000000000Z')`,
+		`INSERT INTO directive_proposals (project, agent, scope, title, rule, evidence_learnings, status, created_at)
+			VALUES ('acme-api', 'main', 'global', 'p9', 'r', '[15]', 'ratified', '` + stamp + `')`,
+		`INSERT INTO directives (code, scope, title, rule, status, source_proposal, ratified_by, ratified_at, review_by)
+			VALUES ('D-0012', 'global', 'l', 'r', 'active', 9, 'ratifier12', '2026-12-24T10:00:00.000000000Z', '2027-03-01T00:00:00.000000000Z')`,
 	} {
 		if _, err := db.ExecContext(ctx, q); err != nil {
 			t.Fatalf("seed v9: %v\n%s", err, q)
@@ -162,7 +208,7 @@ func TestMigration0010BackfillsDecisionHistory(t *testing.T) {
 		t.Errorf("proposal-ratified learning's row is marked inferred; decided_at equals the ratification, so it is a record")
 	}
 	// Accepted, then applied by a proposal's ratification that left the columns alone: two rows,
-	// the accepted one marked inferred.
+	// both marked inferred, since an application by hand followed by that ratification looks the same.
 	acceptedFirst := decisions(9)
 	if len(acceptedFirst) != 2 {
 		t.Fatalf("accepted-then-proposal learning's history = %+v, want two rows", acceptedFirst)
@@ -173,8 +219,8 @@ func TestMigration0010BackfillsDecisionHistory(t *testing.T) {
 	}
 	if a := acceptedFirst[1]; a.Status != "applied" || a.DecidedBy != "ratifier2" ||
 		a.Note != "Applied in D-0003, ratified from directive proposal 2." ||
-		!a.Backfilled || a.Inferred || a.DecidedAt.Format(time.RFC3339) != "2026-12-11T10:00:00Z" {
-		t.Errorf("accepted-then-proposal second row = %+v, want the backfilled application from the directive, not inferred", a)
+		!a.Backfilled || !a.Inferred || a.DecidedAt.Format(time.RFC3339) != "2026-12-11T10:00:00Z" {
+		t.Errorf("accepted-then-proposal second row = %+v, want the backfilled, inferred application from the directive", a)
 	}
 	// Decided again after the proposal's ratification: its one row from the columns stays.
 	after := decisions(10)
@@ -189,12 +235,62 @@ func TestMigration0010BackfillsDecisionHistory(t *testing.T) {
 		!guard[0].Backfilled || guard[0].Inferred {
 		t.Errorf("source-then-applied-again learning's history = %+v, want one backfilled applied row from its columns", guard)
 	}
-	var total int
-	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM learning_decisions`).Scan(&total); err != nil {
+	// Review 4d's sequence: D-0006 was ratified before the acceptance and skipped the learning, so it
+	// says nothing about the decision on 12-16. D-0007, the first ratified after it, is the one, and
+	// the rows are accepted then applied by D-0007, both inferred. Before the fix D-0006 was chosen,
+	// and a single applied row dated 12-16 by the acceptor, not inferred, was written.
+	skipped := decisions(12)
+	if len(skipped) != 2 {
+		t.Fatalf("skipped-then-applied learning's history = %+v, want two rows", skipped)
+	}
+	if a := skipped[0]; a.Status != "accepted" || a.DecidedBy != "acceptor3" || a.Note != "now accepted" ||
+		!a.Backfilled || !a.Inferred || a.DecidedAt.Format(time.RFC3339) != "2026-12-16T10:00:00Z" {
+		t.Errorf("skipped-then-applied first row = %+v, want the backfilled, inferred acceptance from its columns", a)
+	}
+	if a := skipped[1]; a.Status != "applied" || a.DecidedBy != "ratifier7" ||
+		a.Note != "Applied in D-0007, ratified from directive proposal 5." ||
+		!a.Backfilled || !a.Inferred || a.DecidedAt.Format(time.RFC3339) != "2026-12-17T10:00:00Z" {
+		t.Errorf("skipped-then-applied second row = %+v, want the backfilled, inferred application by D-0007", a)
+	}
+	// The blind spot: applied by hand, then a ratification skipped it. The data is the same shape as
+	// learning 12's, so the backfill cannot tell; what matters is that neither row is unmarked.
+	byHand := decisions(13)
+	if len(byHand) != 2 || byHand[0].Status != "accepted" || byHand[1].Status != "applied" ||
+		!byHand[0].Inferred || !byHand[1].Inferred || byHand[0].DecidedBy != "ops" || byHand[0].Note != "by hand" {
+		t.Errorf("applied-by-hand-then-cited learning's history = %+v, want two backfilled rows, both inferred", byHand)
+	}
+	// Case A with a later citer: the earliest directive at or after the decision is the one that wrote
+	// the columns, so the one row stays a record and D-0010 is not used.
+	rewritten := decisions(14)
+	if len(rewritten) != 1 || rewritten[0].Status != "applied" || rewritten[0].DecidedBy != "ratifier9" ||
+		rewritten[0].Note != "Applied in D-0009, ratified from directive proposal 7." ||
+		!rewritten[0].Backfilled || rewritten[0].Inferred {
+		t.Errorf("rewritten-then-cited learning's history = %+v, want one backfilled applied row from its columns, not inferred", rewritten)
+	}
+	// from_learning, then cited by a proposal: the from_learning rows are records, and no inferred row
+	// comes from the citer.
+	sourced := decisions(15)
+	if len(sourced) != 2 {
+		t.Fatalf("from-learning-then-cited learning's history = %+v, want two rows", sourced)
+	}
+	if a := sourced[0]; a.Status != "accepted" || a.DecidedBy != "acceptor4" || a.Inferred ||
+		a.DecidedAt.Format(time.RFC3339) != "2026-12-22T10:00:00Z" {
+		t.Errorf("from-learning-then-cited first row = %+v, want the acceptance from its columns, not inferred", a)
+	}
+	if a := sourced[1]; a.Status != "applied" || a.DecidedBy != "ratifier11" || a.Note != "Applied in D-0011" || a.Inferred ||
+		a.DecidedAt.Format(time.RFC3339) != "2026-12-23T10:00:00Z" {
+		t.Errorf("from-learning-then-cited second row = %+v, want the application by D-0011, not inferred", a)
+	}
+	var total, inferred int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(inferred), 0) FROM learning_decisions`).Scan(&total, &inferred); err != nil {
 		t.Fatalf("count: %v", err)
 	}
-	if total != 12 {
-		t.Errorf("learning_decisions holds %d rows, want 12 (one per decided learning, two each for the from_learning one and the accepted-then-proposal one)", total)
+	if total != 19 {
+		t.Errorf("learning_decisions holds %d rows, want 19 (one per decided learning, two each for learnings 6, 9, 12, 13 and 15)", total)
+	}
+	// Only case B is a deduction: learnings 9, 12 and 13, two rows each.
+	if inferred != 6 {
+		t.Errorf("learning_decisions holds %d inferred rows, want 6 (both rows of learnings 9, 12 and 13)", inferred)
 	}
 	// The ids follow the time of the decisions, so oldest first is also id order across learnings.
 	var order []int64
@@ -210,7 +306,7 @@ func TestMigration0010BackfillsDecisionHistory(t *testing.T) {
 		}
 		order = append(order, id)
 	}
-	if want := []int64{3, 2, 4, 5, 6, 6, 7, 8, 9, 9, 11, 10}; !slices.Equal(order, want) {
+	if want := []int64{3, 2, 4, 5, 6, 6, 7, 8, 9, 9, 11, 10, 12, 12, 13, 13, 14, 15, 15}; !slices.Equal(order, want) {
 		t.Errorf("backfill order of learnings = %v, want %v, by decided_at", order, want)
 	}
 }

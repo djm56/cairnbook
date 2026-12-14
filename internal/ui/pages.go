@@ -1085,7 +1085,8 @@ const msgBadLearning = "The learning number is not valid."
 
 // decisionRow is one entry of a learning's decision history, as the page shows it. SupersededBy is
 // "#12" with its link, DeferredUntil is a day, and Backfilled marks a decision recorded before
-// history was kept (#320). Inferred marks a backfilled status that is a deduction, not a record.
+// history was kept (#320). Inferred marks a backfilled row that is a deduction, not a record: the
+// data fits it and fits another history, and the page says so.
 type decisionRow struct {
 	Status, DecidedBy, DecidedAt, Note string
 	SupersededBy, SupersededHref       string

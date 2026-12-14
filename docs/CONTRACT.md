@@ -370,8 +370,8 @@ the page. With `id`, the learning also carries `history` and `source_of`:
 `history` lists every decision the operator made on it, oldest first, each
 `{status, note, superseded_by, deferred_until, decided_by, decided_at,
 backfilled, inferred}`, where `status` may be `deferred`, `backfilled` marks a
-row written when history began, and `inferred` marks a backfilled status that is
-a deduction (§9 item 62); and `source_of` lists the codes of the directives it
+row written when history began, and `inferred` marks a backfilled row that is a
+deduction the data cannot confirm (§9 item 62); and `source_of` lists the codes of the directives it
 is a source of. A learning with none leaves the field out. All three fields are
 additive: a request without them is answered as before (§9 item 62).
 **Errors:** `invalid` also for a negative `offset` or `id`, or an `offset` sent
@@ -958,33 +958,52 @@ only a core test checks it. An item with no check of its own is marked
     in the same transaction as the change to the learning: the status decided
     (`deferred` for a deferral), the note, `superseded_by`, `deferred_until`, who
     and when. Nothing updates or deletes such a row, and the database refuses it.
-    Migration 0010 writes one row for each learning that already had a decision
-    on record (`decided_at` set), from its columns, marked `backfilled`: it holds
-    the newest decision made before history began and no earlier one. A proposed
-    learning with a decision on record was deferred, so its row says `deferred`.
-    Two kinds of learning get two backfilled rows, `accepted` then `applied`.
-    (a) An `applied` learning that is the `source_learning` of a directive
-    ratified no earlier than its `decided_at`. `DirectiveRatify` with
-    `from_learning` sets only the status, so its columns still describe the
-    operator's acceptance. Its rows are `accepted`, from its columns, then
-    `applied`, with the directive's ratifier and ratification time and the note
-    `Applied in <code>` (the decider is empty when the directive records no
-    ratifier). (b) An `applied` learning not in (a) whose id is in the
-    `evidence_learnings` of a proposal that a ratified directive names as
-    `source_proposal` (the earliest-ratified such directive is the one), compared
-    by its `decided_at` with that directive's `ratified_at`. Equal: the
-    ratification moved it from `proposed` and rewrote its columns, so its one
-    `applied` row from them is true. Earlier: it was accepted and the
-    ratification left its columns alone, so its rows are `accepted`, from its
-    columns and marked `inferred`, then `applied`, from the directive's ratifier
-    and time, with the note `Applied in <code>, ratified from directive proposal
-    <id>.`. Later: it was decided again after the ratification, and its one row
-    from its columns stays. The blind spot is in the earlier case: a learning
-    applied by hand before the ratification looks the same, and is recorded as
-    accepted then applied, which is why that `accepted` row is marked `inferred`
-    (the learning page says "status inferred: accepted before the proposal
-    applied it") and no other row is. An `applied` learning in neither (a) nor
-    (b) was applied through `LearningDecide` and keeps its one row. From migration 0010 on,
+    Migration 0010 backfills the history of each learning that already had a
+    decision on record (`decided_at` set), and every row it writes is marked
+    `backfilled`. The table is append-only, so a backfilled row states only what
+    the data supports. Before v10 these paths wrote a learning's status or its
+    decision columns (`decided_by`, `decided_at`, `decision_note`):
+
+    | Path (versions) | `status` | Decision columns | `superseded_by` | `deferred_until` |
+    |---|---|---|---|---|
+    | `LearningAdd` (all) | `proposed` | none | none | none |
+    | `LearningDecide` (all; any status but `proposed`, from any status) | the status decided | the operator, now, the note | the replacement, or none | none (v8 on) |
+    | deferral (v8 on; `proposed` only) | stays `proposed` | the operator, now, the note | unchanged | the day |
+    | `DirectiveRatify` with `from_learning` (all; `accepted` only) | `applied` | unchanged: the acceptance | unchanged | unchanged |
+    | ratify `from_proposal`, a `proposed` learning (v9) | `applied` | the ratifier, the ratification time, `Applied in <code>, ratified from directive proposal <id>.` | unchanged | none |
+    | ratify `from_proposal`, an `accepted` learning (v9) | `applied` | unchanged: the acceptance | unchanged | unchanged |
+    | ratify `from_proposal`, any other status (v9) | unchanged | unchanged | unchanged | unchanged |
+
+    So the columns hold the last write that set them, at `decided_at` (T). A
+    `proposed` learning with a decision was deferred: one `deferred` row. An
+    `accepted`, `rejected`, `retired` or `superseded` learning was decided so by
+    `LearningDecide` and nothing changed it after: one row from its columns. An
+    `applied` learning is told apart by its directives. (a) It is the
+    `source_learning` of a directive ratified at or after T (the earliest is the
+    one): that directive needed it accepted, so the write at T was the
+    acceptance. Two rows: `accepted`, from its columns, then `applied`, with the
+    directive's ratifier and ratification time and the note `Applied in <code>`
+    (the decider is empty when the directive records no ratifier). (b) Otherwise,
+    take the earliest directive ratified at or after T from a proposal whose
+    `evidence_learnings` names it. Ratified at T exactly: the ratification moved
+    it from `proposed` and wrote its columns in the same transaction, so its one
+    `applied` row from them is a record. Ratified after T: the data fits two
+    histories. Either the write at T accepted it and that ratification applied
+    it, or the write at T applied it by hand and that ratification, finding it
+    applied, left it alone (a proposal may cite an applied learning). The backfill
+    writes the first, as two rows that are both marked `inferred`: `accepted`, from
+    its columns, then `applied`, from the directive's ratifier and time, with the
+    note `Applied in <code>, ratified from directive proposal <id>.`. A directive
+    ratified before T is never the one: it says nothing about the decision at T.
+    (c) Neither: it was applied through `LearningDecide`, and keeps its one row.
+    No other row is `inferred`, and the learning page says of an `inferred` row
+    that it may be wrong because the learning may have been applied by hand
+    before the directive was ratified. The backfill never claims a decision
+    earlier than T: `LearningDecide` overwrote it, and a ratification from a
+    proposal overwrote a deferral, so a learning's backfilled history begins at
+    T. Times are compared as stored text, which is fixed width, so text order
+    is time order. Two separate calls at the same nanosecond would read as one
+    ratification. From migration 0010 on,
     `DirectiveRatify` appends an `applied` row in its own transaction: with
     `from_learning`, for the source learning, by the operator, with the note
     `Applied in <code>`; with `from_proposal`, for each learning it moves to

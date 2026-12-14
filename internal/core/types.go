@@ -286,8 +286,10 @@ type Learning struct {
 // Status is what was decided: any status learning_decide sets, or deferred, which keeps the
 // learning proposed. Backfilled marks a row written when history began, from the learning's own
 // columns: it holds the newest decision made before that, and no earlier one. Inferred marks a
-// backfilled row whose status is a deduction: the accepted row of a learning that a directive
-// proposal applied later, which the columns cannot tell from one applied by hand beforehand.
+// backfilled row that is a deduction, not a record: both rows (accepted, then applied by the
+// directive) of an applied learning that a directive proposal ratified after its decision cites.
+// The columns cannot tell that from a learning applied by hand which the ratification then left
+// alone (CONTRACT §9 item 62).
 type LearningDecision struct {
 	Status        LearningStatus `json:"status"`
 	Note          string         `json:"note,omitempty"`

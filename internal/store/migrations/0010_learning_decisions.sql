@@ -14,9 +14,9 @@
 -- deferred_until is set for 'deferred' only. backfilled is 1 on a row that migration 0010
 -- wrote from the learning's columns, so it is recognisable as recorded before history was
 -- kept: it holds the newest decision only, and its time is when that was made. inferred is 1 on
--- a backfilled row whose status is a deduction and not a record: the 'accepted' row written for
--- a learning that a directive proposal applied after the learning's own decision (see the
--- backfill below). Only the migration sets it, and a row of the code's own never does.
+-- a backfilled row that is a deduction and not a record: the data fits it, and fits another
+-- history too (see case B of the backfill below). Only the migration sets it, and a row of the
+-- code's own never does.
 CREATE TABLE learning_decisions (
     id              INTEGER PRIMARY KEY,
     learning_id     INTEGER NOT NULL REFERENCES learnings(id),
@@ -45,34 +45,63 @@ BEGIN
     SELECT RAISE(ABORT, 'learning_decisions is append-only');
 END;
 
--- Backfill: one row for each learning that has a decision on record (decided_at is set), taken
--- from its current columns and marked backfilled. A learning that is proposed with a decision
--- on record was deferred, the one decision that leaves it proposed, so its row says deferred.
+-- Backfill. A row here is permanent (the table is append-only), so it states only what the data
+-- supports. What it can support follows from every path before v10 that wrote a learning's status
+-- or its decision columns (decided_by, decided_at, decision_note), superseded_by or deferred_until.
+-- Migrations 0001-0009 wrote no learnings row, and the store had one writer (UpdateLearning), so
+-- these are all of them:
 --
--- One exception, for a learning ratified with from_learning. That ratification set the status to
--- applied and left decided_by, decided_at and decision_note as the operator's acceptance, so for
--- such a learning the columns describe the acceptance, not an application. It is a learning that is
--- applied, is the source_learning of a directive, and was decided no later than that directive was
--- ratified (the earliest such directive is the one). It gets two rows: accepted, from its columns,
--- and applied, from the directive's ratifier and time, with the note "Applied in <code>". An applied
--- learning with no such directive was applied by learning_decide, and keeps its one applied row.
+--   path (versions)                     status          decision columns                superseded_by  deferred_until
+--   LearningAdd (all)                   proposed        none                            none           none
+--   LearningDecide (all; any status     the status      the operator, now, the note     the replacement none (v8+)
+--     but proposed, from any status)      decided                                       or none
+--   learningDefer (v8+; proposed only)  stays proposed  the operator, now, the note     unchanged      the day
+--   DirectiveRatify from_learning       applied         unchanged: the acceptance       unchanged      unchanged
+--     (all; accepted only)
+--   ratifyProposal, proposed learning   applied         ratifier, ratified_at, "Applied unchanged      none
+--     (v9)                                              in <code>, ratified from
+--                                                       directive proposal <id>."
+--   ratifyProposal, accepted (v9)       applied         unchanged: the acceptance       unchanged      unchanged
+--   ratifyProposal, any other (v9)      unchanged       unchanged                       unchanged      unchanged
 --
--- A second exception, for a learning applied by ratifying a directive proposal. That is an applied
--- learning, not in the first set, whose id is in the evidence_learnings of a proposal that a ratified
--- directive names as source_proposal (the earliest-ratified such directive is the one). Before v10 the
--- ratification rewrote the columns of a learning it moved from proposed, and left those of an
--- accepted one alone. The columns and the directive's ratified_at tell the three cases apart:
---   decided_at equals ratified_at: the proposal moved it from proposed and rewrote the columns,
---     so its one applied row from them is true;
---   decided_at is earlier: it was accepted, and the ratification applied it without touching the
---     columns. Two rows: accepted, from its columns and marked inferred, then applied, from the
---     directive's ratifier and time, with the note "Applied in <code>, ratified from directive
---     proposal <id>.". The accepted status is a deduction: a learning applied by hand before the
---     ratification looks the same, and gets the same two rows;
---   decided_at is later: it was decided again after the ratification, so its one row stays.
+-- The decision columns therefore always hold the last write that set them, at decided_at, call it
+-- T. Only LearningDecide sets accepted, rejected, retired or superseded, and no other path moves a
+-- learning out of those, except an accepted one to applied. Only learningDefer leaves a proposed
+-- learning with a decision. So:
+--   proposed, no decided_at                 no decision: no row;
+--   proposed, decided_at set                deferred by learningDefer: one deferred row, a record;
+--   accepted, rejected, retired, superseded LearningDecide made it: one row from the columns, a record;
+--   applied                                 the write at T was LearningDecide(accepted), then a
+--                                           ratification applied it; LearningDecide(applied); or
+--                                           ratifyProposal's rewrite. The directives tell which:
+--     (from_learning) a directive with source_learning = the learning, ratified at or after T. It
+--       needed the learning accepted, and nothing makes a learning accepted without writing T, so the
+--       write at T was the acceptance and that directive applied it. Two rows, records: accepted from
+--       the columns, then applied from the directive's ratifier and time, with the note
+--       "Applied in <code>". The earliest such directive is the one; a second could not have found
+--       the learning accepted.
+--     else, the earliest directive ratified at or after T from a proposal whose evidence_learnings
+--       names the learning:
+--       case A, ratified_at equals T: the ratification moved it from proposed and wrote the columns
+--         in the same transaction, with the same time. One applied row from the columns, a record;
+--       case B, ratified_at is later than T: the columns cannot tell two histories apart. Either the
+--         write at T accepted it and this directive applied it, or the write at T applied it by hand
+--         and this directive, finding it applied, left it alone (a proposal may cite an applied
+--         learning). The backfill writes the first history, both rows marked inferred: accepted from
+--         the columns, then applied from the directive's ratifier and time, with the note "Applied in
+--         <code>, ratified from directive proposal <id>.". A directive ratified before T is never
+--         chosen: it was ratified before the learning's current decision, so it says nothing about it;
+--     neither: the write at T was LearningDecide(applied), since an acceptance would have needed one
+--       of those directives to apply it. One applied row from the columns, a record.
 --
--- Rows go in by decided_at, then learning id, then accepted before applied, so ids follow the time
--- of the decisions.
+-- What the backfill never claims: any decision before the one at T. LearningDecide overwrote it, and
+-- a proposal's rewrite overwrote a deferral, so nothing is left to read it from. Each learning's
+-- history starts at T, and every backfilled row says it was recorded before history was kept.
+--
+-- The comparisons are text: every time is stored in one fixed-width UTC form (codec.go timeLayout),
+-- so text order is time order. Case A's equality is exact because DirectiveRatify passes one clock
+-- reading to the directive and to the learnings it rewrites. Two separate calls landing on the same
+-- nanosecond would be read as one, and are taken not to happen.
 WITH ratified AS (
     SELECT l.id AS learning_id, d.code AS code, d.ratified_by AS ratified_by, d.ratified_at AS ratified_at
       FROM learnings l
@@ -84,9 +113,12 @@ WITH ratified AS (
                                     LIMIT 1)
      WHERE l.status = 'applied' AND l.decided_at IS NOT NULL
 ),
--- The proposal-applied learnings of the earlier decision (case "earlier" above), with the directive
--- that applied them. The earliest-ratified directive is chosen first and compared after, so a
--- later directive cannot stand in for one that was ratified before the learning's decision.
+-- Case B above: the applied learnings, not in ratified, whose first proposal directive ratified at
+-- or after their decision came strictly after it. The guard ratified_at >= decided_at is inside the
+-- choice, as in ratified, so a directive ratified before the decision cannot be chosen and hide a
+-- later one (an earlier ratification that skipped the learning says nothing about its decision at
+-- T). Choosing the earliest at or after T lets case A's directive win over a later one that skipped
+-- the learning, and the strict < below then drops case A.
 proposal_applied AS (
     SELECT l.id AS learning_id, d.code AS code, d.source_proposal AS proposal_id,
            d.ratified_by AS ratified_by, d.ratified_at AS ratified_at
@@ -94,6 +126,7 @@ proposal_applied AS (
       JOIN directives d ON d.id = (SELECT d2.id FROM directives d2
                                     JOIN directive_proposals p ON p.id = d2.source_proposal
                                    WHERE d2.ratified_at IS NOT NULL
+                                     AND d2.ratified_at >= l.decided_at
                                      AND EXISTS (SELECT 1 FROM json_each(p.evidence_learnings) e
                                                   WHERE e.value = l.id)
                                    ORDER BY d2.ratified_at, d2.id
@@ -126,9 +159,16 @@ SELECT learning_id, status, note, superseded_by, deferred_until, decided_by, dec
            COALESCE(ratified_by, ''), ratified_at, 1, 0
       FROM ratified
     UNION ALL
+    -- Case B's applied row is a deduction as much as its accepted row: in the other history the
+    -- directive applied nothing. So it is inferred too.
     SELECT learning_id, 'applied',
            'Applied in ' || code || ', ratified from directive proposal ' || proposal_id || '.',
-           NULL, NULL, COALESCE(ratified_by, ''), ratified_at, 1, 0
+           NULL, NULL, COALESCE(ratified_by, ''), ratified_at, 1, 1
       FROM proposal_applied
   )
+ -- Ids follow decided_at, so oldest first is id order across learnings. A learning with two rows
+ -- needs its accepted row first. In case B that holds on decided_at alone: proposal_applied keeps
+ -- only a directive ratified strictly after the decision, so the two rows never share a time. In the
+ -- from_learning case the guard is >=, so the two may share one in principle, and part (0 for the
+ -- row from the columns, 1 for the row from the directive) keeps accepted before applied.
  ORDER BY decided_at, learning_id, part;
