@@ -4,8 +4,10 @@
 > kept as history. Its statements that M5b adds no migration (sections 1 and 2) and that a rollback
 > is the binary alone (section 10) hold only for that binary. From migration 0010
 > (`0010_learning_decisions.sql`, #320) on, a binary built from `main` migrates the database, the
-> old binary refuses it afterwards, and a rollback needs the backup: stop the server, restore the
-> backup, and run the old binary, as [DEPLOY.md, "Upgrade"](DEPLOY.md#upgrade) gives. Step 3.2's
+> old binary refuses it afterwards, and a rollback needs the backup: stop the server, put the old
+> binary back, restore the backup with the old binary, then start, as
+> [DEPLOY.md, "Upgrade"](DEPLOY.md#upgrade) gives. The restore must be run by the old binary,
+> because `restore` migrates the copy it opens to the schema of the binary that runs it. Step 3.2's
 > "build it from `main`" therefore builds such a binary once #320 has merged. The viewer wording
 > below (a viewer "gets 403 on every action", and step 8.2's "no `method="post"`") is also M5b's:
 > from #324, `POST /ui/settings`, which sets only the browser's refresh cookie, is the one action a

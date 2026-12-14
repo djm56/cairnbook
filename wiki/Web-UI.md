@@ -9,7 +9,7 @@ _Status as of 2026-12-08: the M5b design (Carbon 3, D39 and D40) is on `main` an
 Open `/ui/` and paste a key:
 
 - An **operator** key sees every page and makes every change: deciding on learnings, ratifying and retiring directives, and project settings.
-- A **viewer** key sees every page and is refused every action. The forms are not shown, with one exception: the Settings page's refresh choice, which saves only this browser's cookie ([Settings](#settings)).
+- A **viewer** key sees every page and is refused every action. The forms are not shown, with one exception, pending the operator's confirmation: the Settings page's refresh choice, which saves only this browser's cookie ([Settings](#settings)).
 - An **agent** key is refused.
 
 The key is not kept in the browser; a session cookie is. Make a viewer key with `cairnbook key add --name NAME --scope viewer` ([Operations](Operations)).
@@ -76,7 +76,7 @@ The header links to the close record, with its lesson and mistake counts, and, w
 
 What agents propose to keep, per project or across all of them, filtered by status, kind, category and project. The list pages 20 to a page, and a Clear link shows while a filter is set. Each proposed learning shows the newest suggested decision, and an operator's decide form that starts on it. A learning's Task link opens its task at that learning. [Learnings-Review](Learnings-Review) covers the whole review, with screenshots.
 
-For an operator, a learning's verbs show in a row: **Accept**, **Reject**, **Supersede** and **Defer**. On the lists they show only on a proposed learning. On a learning's own page they show whatever its status, with no verb for the status it already has, and **Defer** only while it is proposed. A viewer sees none.
+For an operator, a learning's verbs show in a row: **Accept**, **Reject**, **Defer** and **Supersede**. On the lists they show only on a proposed learning. On a learning's own page they show whatever its status, with no verb for the status it already has, and **Defer** only while it is proposed. A viewer sees none.
 
 - **Without JavaScript**, each verb is a link to the learning's page, with the decision already chosen.
 - **With the script**, a click opens one dialog over the page with the decide form: the status, a note, the superseded-by field for Supersede or the until field for Defer, and the warning when the learning is a source of a directive. Esc or Cancel closes it, and focus returns to the link. The a, r and d keys open it on a card.
@@ -121,7 +121,7 @@ Each project as a card, counting the close-policy switches it has on. A project 
 
 ## Settings
 
-Settings, at `/ui/settings`, is for this browser only. It has one choice, **Refresh pages**: Off (the default), 15, 30 or 60 seconds. The choice is kept in a cookie called `cb_refresh`, not on the server, so another browser keeps its own. Operators and viewers both have it, and signing out leaves it as it is. Saving says "Saved."
+Settings, at `/ui/settings`, is for this browser only. It has one choice, **Refresh pages**: Off (the default), 15, 30 or 60 seconds. The choice is kept in a cookie called `cb_refresh`, not on the server, so another browser keeps its own. Operators and viewers both have it (for viewers, pending the operator's confirmation), and signing out leaves it as it is. Saving says "Saved."
 
 With the script on, these pages reload on the chosen interval:
 

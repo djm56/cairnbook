@@ -28,8 +28,8 @@ which the new binary applies when `cairnbook serve` starts. If the server's curr
 than migrations 0008 and 0009 as well, those run too. Migrations are one-way. Once the new binary
 has started, the old binary cannot open the database: it refuses a database whose schema is newer
 than its own build (`migrate` in [internal/store/migrate.go](../internal/store/migrate.go)). So
-a rollback is not a binary swap. It is: stop the server, restore the backup taken in step 3, and run
-the old binary. **Anything written after the upgrade is lost from the live database** (it stays in
+a rollback is not a binary swap. It is: stop the server, put the old binary back, restore the
+backup taken in step 3 with the old binary, then start. **Anything written after the upgrade is lost from the live database** (it stays in
 the file `restore` moves aside). Step 14 gives the commands.
 
 This is not the M5b run. M5B-UI-CHECK.md's "no migration" and binary-only rollback statements do
@@ -47,61 +47,19 @@ step 16 describes.
 - [ ] **2.2 On the central server, run it only after the pull request has merged**, and only with
   the backup of step 3 written and checked.
 
-## 3. Stop and back up (mandatory)
+## 3. Build, stop and back up (mandatory)
+
+The new binary is built first, while the old server still runs, so the server is down only for
+the backup and the install. A failed pull or build changes nothing: the old server is still
+running on a database nothing has touched. Stop the check there.
 
 The backup is **the rollback point**. Step 14 cannot run without it. The server is stopped before
 the copy is taken, so nothing writes between the copy and the upgrade, as
-[DEPLOY.md, "Upgrade"](DEPLOY.md#upgrade) asks. Do not start step 4 until 3.6 has shown the file.
+[DEPLOY.md, "Upgrade"](DEPLOY.md#upgrade) asks. Do not start step 4 until 3.7 has shown the file.
 
-Run the whole of steps 3 and 4 in one shell, because step 3.2 sets `STAMP` and later steps use it.
+Run the whole of steps 3 and 4 in one shell, because step 3.3 sets `STAMP` and later steps use it.
 
-- [ ] **3.1 Read the current version** and write it down. It names the binary a rollback goes back
-  to:
-
-  ```bash
-  /usr/local/bin/cairnbook version
-  ```
-
-- [ ] **3.2 Set the stamp** that names the backup and the kept binary:
-
-  ```bash
-  STAMP=$(date -u +%Y%m%dT%H%M%SZ)
-  ```
-
-- [ ] **3.3 Make the backups directory, if it does not exist**, as M3-UI-CHECK.md step 2.1 does:
-
-  ```bash
-  sudo install -d -m 0700 -o cairnbook -g cairnbook /var/backups/cairnbook
-  ```
-
-- [ ] **3.4 Stop the server.** It stays stopped until step 4.3 starts it.
-
-  ```bash
-  sudo systemctl stop cairnbook
-  ```
-
-  If 3.5 or 3.6 fails, nothing has changed yet: start the old server again with
-  `sudo systemctl start cairnbook`, and stop the check there.
-
-- [ ] **3.5 Back up the database while the server is stopped.** `cairnbook backup` refuses to
-  overwrite a file, and opens the database without migrating it:
-
-  ```bash
-  sudo -u cairnbook /usr/local/bin/cairnbook backup --db /var/lib/cairnbook/cairnbook.db "/var/backups/cairnbook/pre-m6r1-ui-$STAMP.db"
-  ```
-
-- [ ] **3.6 Confirm the file.** It must be non-empty, owned by `cairnbook`, and mode `-rw-------`:
-
-  ```bash
-  sudo ls -l "/var/backups/cairnbook/pre-m6r1-ui-$STAMP.db"
-  ```
-
-  Write its name down; step 14 names it. Keep it until the upgraded server has run cleanly and
-  the check is finished.
-
-## 4. Build and upgrade
-
-- [ ] **4.1 Build from the right commit.**
+- [ ] **3.1 Build from the right commit.** The server keeps running through this step.
   - **On the central server: from `main`, at the merge of the pull request that carries #319 to
     #324.** In a checkout:
 
@@ -123,7 +81,56 @@ Run the whole of steps 3 and 4 in one shell, because step 3.2 sets `STAMP` and l
   Route A: run `bin/cairnbook version` in the checkout. Write down the version: it is the nearest
   tag or the short commit the binary was built from ([Binaries](../wiki/Binaries.md)).
 
-- [ ] **4.2 Keep the old binary.** The server is still stopped from 3.4:
+- [ ] **3.2 Read the current version** and write it down. It names the binary a rollback goes back
+  to:
+
+  ```bash
+  /usr/local/bin/cairnbook version
+  ```
+
+- [ ] **3.3 Set the stamp** that names the backup and the kept binary:
+
+  ```bash
+  STAMP=$(date -u +%Y%m%dT%H%M%SZ)
+  ```
+
+- [ ] **3.4 Make the backups directory, if it does not exist**, as M3-UI-CHECK.md step 2.1 does:
+
+  ```bash
+  sudo install -d -m 0700 -o cairnbook -g cairnbook /var/backups/cairnbook
+  ```
+
+- [ ] **3.5 Stop the server.** It stays stopped until step 4.2 starts it.
+
+  ```bash
+  sudo systemctl stop cairnbook
+  ```
+
+  If any step fails from here until the new binary first starts at 4.2, the database is untouched:
+  only the new binary migrates it, and it has not run yet. A plain restart of the old binary is
+  safe. If the `install` line of 4.2 has already run, first put the old binary back with the
+  command of 14.2; then start the old server with `sudo systemctl start cairnbook`, and stop the
+  check there.
+
+- [ ] **3.6 Back up the database while the server is stopped.** `cairnbook backup` refuses to
+  overwrite a file, and opens the database without migrating it:
+
+  ```bash
+  sudo -u cairnbook /usr/local/bin/cairnbook backup --db /var/lib/cairnbook/cairnbook.db "/var/backups/cairnbook/pre-m6r1-ui-$STAMP.db"
+  ```
+
+- [ ] **3.7 Confirm the file.** It must be non-empty, owned by `cairnbook`, and mode `-rw-------`:
+
+  ```bash
+  sudo ls -l "/var/backups/cairnbook/pre-m6r1-ui-$STAMP.db"
+  ```
+
+  Write its name down; step 14 names it. Keep it until the upgraded server has run cleanly and
+  the check is finished.
+
+## 4. Upgrade
+
+- [ ] **4.1 Keep the old binary.** The server is still stopped from 3.5:
 
   ```bash
   sudo cp -p /usr/local/bin/cairnbook "/usr/local/bin/cairnbook.prev-$STAMP"
@@ -131,8 +138,8 @@ Run the whole of steps 3 and 4 in one shell, because step 3.2 sets `STAMP` and l
 
   Also copy it to the Mac with `scp`, as M3-UI-CHECK.md step 3.1 does. Step 14 needs it.
 
-- [ ] **4.3 Install the new binary, and start.** Route B: use `~/cairnbook-linux` in place of
-  `bin/cairnbook`.
+- [ ] **4.2 Install the new binary, and start.** Route A: run this from inside the checkout of
+  3.1, where `bin/cairnbook` is. Route B: use `~/cairnbook-linux` in place of `bin/cairnbook`.
 
   ```bash
   sudo install -m 0755 bin/cairnbook /usr/local/bin/cairnbook
@@ -141,7 +148,7 @@ Run the whole of steps 3 and 4 in one shell, because step 3.2 sets `STAMP` and l
 
   From this moment the database is migrated, and the old binary can no longer open it.
 
-- [ ] **4.4 Check the service, the journal and the version:**
+- [ ] **4.3 Check the service, the journal and the version:**
 
   ```bash
   sudo systemctl is-active cairnbook
@@ -150,7 +157,7 @@ Run the whole of steps 3 and 4 in one shell, because step 3.2 sets `STAMP` and l
   ```
 
   `is-active` must print `active`. Expect a `msg=listening` line with `behind_proxy=true`, and no
-  line with `level=ERROR`. The version must be the one written down at 4.1. If the unit is not
+  line with `level=ERROR`. The version must be the one written down at 3.1. If the unit is not
   running, the migration may have failed: paste the journal lines and go to step 14. Do not work
   round it.
 
@@ -210,14 +217,14 @@ Run the whole of steps 3 and 4 in one shell, because step 3.2 sets `STAMP` and l
 ## 8. Decision verbs and dialog (#321)
 
 - [ ] **8.1 Verbs.** On the learnings list, filtered to `m6r1-ui-check` and Status `proposed`,
-  "M6R1 check three" shows its verbs in a row: Accept, Reject, Supersede and Defer. A learning
+  "M6R1 check three" shows its verbs in a row: Accept, Reject, Defer and Supersede. A learning
   that is not proposed shows no verbs on the list.
 - [ ] **8.2 The no-JS link.** Turn JavaScript off. Click **Reject** on "M6R1 check three". Expect
   its learning page, with `rejected` already chosen in the Decide form. Go back without deciding,
   and turn JavaScript on.
 - [ ] **8.3 The dialog.** Page to a later page of the list first if there is one, or set a filter,
   so the return in 8.5 can be seen. Click **Defer**. Expect one dialog over the page, with the
-  status, the note, and the "until" field. Change the status to Supersede: the until field hides
+  status, the note, and the "until" field. Change Decision to `superseded`: the until field hides
   and the superseded-by field shows.
 - [ ] **8.4 Esc.** Press Esc. The dialog closes, and focus is back on the Defer link. Open it again
   with Cancel in place of Esc: the same.
@@ -241,9 +248,11 @@ Run the whole of steps 3 and 4 in one shell, because step 3.2 sets `STAMP` and l
   and forms. Esc closes it and focus returns to the link. A click outside the dialog does not close
   it.
 - [ ] **9.5 Reaffirm.** In the dialog, change the review-by date and press "Reaffirm". Expect the
-  new date on the list.
-- [ ] **9.6 Retire.** Open the dialog again, tick "Confirm" and press "Retire". Expect it to leave
-  the active list. Then open `/ui/directives/<code>` directly: the page still shows it, as retired.
+  directive's own page, `/ui/directives/<code>`, not the list: the dialog's forms return to the
+  directive's page. It shows the new review-by date. Open **Directives**: the row shows it too.
+- [ ] **9.6 Retire.** Open the dialog again from the list, tick "Confirm" and press "Retire".
+  Expect the directive's own page again, showing it as retired. Then open **Directives**: it has
+  left the active list.
 
 ## 10. Task page tabs (#323)
 
@@ -314,10 +323,10 @@ These are known, and not findings. Record what you see of each.
 Use this if the upgrade fails or the server does not behave. **Restoring the old binary alone does
 not work**: the old binary refuses the migrated database. Put back both the old binary and the
 backup from step 3, as [DEPLOY.md, "Upgrade"](DEPLOY.md#upgrade) gives. Anything written after
-4.3 is not in the restored database: it stays in the file `restore` moves aside,
+4.2 is not in the restored database: it stays in the file `restore` moves aside,
 `/var/lib/cairnbook/cairnbook.db.pre-restore-<UTC time>`.
 
-`<stamp>` is the `STAMP` of 3.2. If you no longer have it, this lists the names:
+`<stamp>` is the `STAMP` of 3.3. If you no longer have it, this lists the names:
 
 ```bash
 ls /usr/local/bin/cairnbook.prev-* /var/backups/cairnbook/pre-m6r1-ui-*
@@ -330,7 +339,9 @@ ls /usr/local/bin/cairnbook.prev-* /var/backups/cairnbook/pre-m6r1-ui-*
   ```
 
 - [ ] **14.2 Put back the old binary.** If the server's copy is lost, use the one kept on the Mac at
-  4.2.
+  4.1. Do this before 14.3: `restore` opens the restored copy with the binary that runs it, and
+  that opening migrates it to the binary's schema. Run by the new binary, it would migrate the
+  backup to version 10, and the old binary would then refuse it.
 
   ```bash
   sudo install -m 0755 /usr/local/bin/cairnbook.prev-<stamp> /usr/local/bin/cairnbook
@@ -351,7 +362,7 @@ ls /usr/local/bin/cairnbook.prev-* /var/backups/cairnbook/pre-m6r1-ui-*
   /usr/local/bin/cairnbook version
   ```
 
-  Expect the version written down at 3.1, and the `msg=listening` line with `behind_proxy=true`.
+  Expect the version written down at 3.2, and the `msg=listening` line with `behind_proxy=true`.
   Keep the moved-aside database until the restored server checks out, then delete it by hand, as
   DEPLOY.md says.
 
@@ -367,7 +378,7 @@ ls /usr/local/bin/cairnbook.prev-* /var/backups/cairnbook/pre-m6r1-ui-*
 
 Paste these, in this order, in one message:
 
-1. The version from 3.1 and from 4.4, the `msg=listening` line from 4.4, and any line with
+1. The version from 3.2 and from 4.3, the `msg=listening` line from 4.3, and any line with
    `level=ERROR`.
 2. Where the run took place: the test server, the central server, or both.
 3. The status of each step from 3 to 13: done, skipped (with the reason), or failed (with what you
