@@ -1,6 +1,6 @@
 # Web UI
 
-_Status as of 2026-12-08: the M5b design (Carbon 3, D39 and D40) is on `main` and on the central server; the operator's check ([M5B-UI-CHECK.md](https://github.com/djm56/cairnbook/blob/main/docs/M5B-UI-CHECK.md)) is next. The screenshots come from a demo server with sample projects, `acme-web` and `acme-api`._
+_Status as of 2026-12-08: the M5b design (Carbon 3, D39 and D40) is on `main` and on the central server; the operator's check ([M5B-UI-CHECK.md](https://github.com/djm56/cairnbook/blob/main/docs/M5B-UI-CHECK.md)) is next. As of 2026-12-14, this page also describes #319 to #324: the tasks list filters and paging, learning decision history and the learning page, the decision dialog, the directives list, page and dialog, the task tabs, and Settings. They are in review, not on the central server, and not yet checked in a browser; their check is [M6R1-UI-CHECK.md](https://github.com/djm56/cairnbook/blob/main/docs/M6R1-UI-CHECK.md). The screenshots come from a demo server with sample projects, `acme-web` and `acme-api`, and predate #319 to #324._
 
 `cairnbook serve` serves the web UI at `/ui/`, from the same process and address as the API. The design is in [DESIGN.md §5.5](https://github.com/djm56/cairnbook/blob/main/docs/DESIGN.md#55-the-web-ui) and [WEB-UI-DESIGN.md](https://github.com/djm56/cairnbook/blob/main/docs/WEB-UI-DESIGN.md).
 
@@ -14,11 +14,14 @@ Open `/ui/` and paste a key:
 
 The key is not kept in the browser; a session cookie is. Make a viewer key with `cairnbook key add --name NAME --scope viewer` ([Operations](Operations)).
 
-Every page works without JavaScript. With it, three extras are added:
+Every page works without JavaScript. With it, these extras are added:
 
 - **Ctrl K** or **⌘ K** opens a search palette.
 - **?** opens the help on the page.
 - Terms with a dotted underline show a tooltip.
+- A learning's decision verbs, and a directive's code or title, open a dialog over the page ([Learnings](#learnings), [Directive page and dialog](#directive-page-and-dialog)).
+- A task page's sections become tabs ([Tasks](#tasks)).
+- The dashboard, the tasks list and a task page reload on the interval chosen in [Settings](#settings).
 
 The pages also work at phone width, and every link below works without JavaScript.
 
@@ -65,15 +68,15 @@ Without JavaScript the five sections stack under a nav of links to each. With th
 
 ![An active task: step 2 of 4, with a note in the journal](https://raw.githubusercontent.com/djm56/cairnbook/main/docs/images/ui/task-active.png)
 
-A closed task's **close record** is on the Close tab: the outcome, summary, criteria results, lessons, mistakes and deliverables. **Learnings from this task**, each linked to its project's Learnings page, is on the Learnings tab.
+A closed task's **close record** is spread over three tabs. The Close tab holds the outcome, the summary and the deliverables. The Learnings tab holds **Learnings from this task**, each linked to its project's Learnings page, then the lessons and mistakes. The criteria results are in the brief, on the Overview tab.
 
-The header links to the close record, with its lesson and mistake counts. Its project name links to that project's tasks. Each learning in "Learnings from this task" has its own anchor, and a learning's Task link on the learnings page opens at it. The closed-task screenshot is on [Learnings-Review](Learnings-Review#1-agents-propose-learnings).
+The header links to the close record, with its lesson and mistake counts, and, when the task has learnings, to the Learnings tab with their count. Its project name links to that project's tasks. Each learning in "Learnings from this task" has its own anchor, and a learning's Task link on the learnings page opens at it. The closed-task screenshot is on [Learnings-Review](Learnings-Review#1-agents-propose-learnings).
 
 ## Learnings
 
 What agents propose to keep, per project or across all of them, filtered by status, kind, category and project. The list pages 20 to a page, and a Clear link shows while a filter is set. Each proposed learning shows the newest suggested decision, and an operator's decide form that starts on it. A learning's Task link opens its task at that learning. [Learnings-Review](Learnings-Review) covers the whole review, with screenshots.
 
-Each learning an operator can decide shows its verbs in a row: **Accept**, **Reject**, **Supersede**, and **Defer** for a proposed learning only. A learning shows no verb for the status it already has, and a viewer sees none.
+For an operator, a learning's verbs show in a row: **Accept**, **Reject**, **Supersede** and **Defer**. On the lists they show only on a proposed learning. On a learning's own page they show whatever its status, with no verb for the status it already has, and **Defer** only while it is proposed. A viewer sees none.
 
 - **Without JavaScript**, each verb is a link to the learning's page, with the decision already chosen.
 - **With the script**, a click opens one dialog over the page with the decide form: the status, a note, the superseded-by field for Supersede or the until field for Defer, and the warning when the learning is a source of a directive. Esc or Cancel closes it, and focus returns to the link. The a, r and d keys open it on a card.

@@ -1,5 +1,17 @@
 # M5b web UI: exit check on the central server
 
+> **Note, 2026-12-14 (#320).** This guide was written for the M5b-era binary, and its text below is
+> kept as history. Its statements that M5b adds no migration (sections 1 and 2) and that a rollback
+> is the binary alone (section 10) hold only for that binary. From migration 0010
+> (`0010_learning_decisions.sql`, #320) on, a binary built from `main` migrates the database, the
+> old binary refuses it afterwards, and a rollback needs the backup: stop the server, restore the
+> backup, and run the old binary, as [DEPLOY.md, "Upgrade"](DEPLOY.md#upgrade) gives. Step 3.2's
+> "build it from `main`" therefore builds such a binary once #320 has merged. The viewer wording
+> below (a viewer "gets 403 on every action", and step 8.2's "no `method="post"`") is also M5b's:
+> from #324, `POST /ui/settings`, which sets only the browser's refresh cookie, is the one action a
+> viewer may send (D24, pending the operator's confirmation). The operator's run for #319 to #324
+> is [M6R1-UI-CHECK.md](M6R1-UI-CHECK.md).
+
 Status as of 2026-12-05: not run. This is the exit check of M5b ([PLAN §3](PLAN.md#milestone-table)):
 the operator runs the M3 flow on the central server in the Carbon 3 UI, at desktop and phone
 width, once with JavaScript on and once with it off. A viewer key sees every page and gets 403
