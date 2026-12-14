@@ -218,6 +218,39 @@ func taskHref(project, id string) string {
 	return "/ui/p/" + project + "/tasks/" + id
 }
 
+// taskHrefAt is the page of one task at the element with id anchor, or "" when the task href is.
+func taskHrefAt(project, id, anchor string) string {
+	h := taskHref(project, id)
+	if h == "" {
+		return ""
+	}
+	return h + "#" + anchor
+}
+
+// projectTasksHref is the tasks list filtered to one project, or "" when the name is not valid.
+func projectTasksHref(project string) string {
+	if !core.ValidProjectName(project) {
+		return ""
+	}
+	return pathTasks + "?project=" + url.QueryEscape(project)
+}
+
+// countLinks builds the count links of a task row. pairs are text, anchor pairs: a pair whose
+// text is "" (a count of zero) is left out. With no base href (an invalid task path) no count
+// links, and the result is empty, so the row shows none.
+func countLinks(base string, pairs ...string) []countLink {
+	if base == "" {
+		return nil
+	}
+	var out []countLink
+	for i := 0; i+1 < len(pairs); i += 2 {
+		if pairs[i] != "" {
+			out = append(out, countLink{Text: pairs[i], Href: base + pairs[i+1]})
+		}
+	}
+	return out
+}
+
 // projectLearningsHref is the learnings page of one project, or "" when the name is not valid.
 func projectLearningsHref(project string) string {
 	if !core.ValidProjectName(project) {
@@ -332,9 +365,17 @@ func dashboardOf(d *core.Dashboard) dashboardPage {
 type taskRow struct {
 	ID, Project, Title, Status, Priority, UpdatedAt string
 	Href                                            string
-	// Counts is "4 lessons · 2 mistakes · 3 learnings": the close record's counts for a closed task
-	// (#299), and the learnings proposed with the task (#303). A count of zero is left out.
-	Counts string
+	// ProjectHref is the tasks list filtered to the row's project, "" when the name is not valid.
+	ProjectHref string
+	// Counts are the close record's lessons and mistakes for a closed task (#299) and the
+	// learnings proposed with the task (#303), each a link into the task page (#318). A count
+	// of zero is left out.
+	Counts []countLink
+}
+
+// countLink is one count ("2 lessons") that links to its section of a page.
+type countLink struct {
+	Text, Href string
 }
 
 // taskRowOf converts a task summary to a row.
@@ -342,7 +383,7 @@ func taskRowOf(t core.TaskSummary) taskRow {
 	return taskRow{
 		ID: t.ID, Project: t.Project, Title: t.Title, Status: string(t.Status),
 		Priority: string(t.Priority), UpdatedAt: stamp(t.UpdatedAt),
-		Href: taskHref(t.Project, t.ID),
+		Href: taskHref(t.Project, t.ID), ProjectHref: projectTasksHref(t.Project),
 	}
 }
 
@@ -398,14 +439,16 @@ func (u *ui) tasks(w http.ResponseWriter, r *http.Request, s signedIn) {
 	}
 	for _, t := range page.Tasks {
 		row := taskRowOf(t)
-		var counts string
+		var lessons, mistakes int
 		if closed(t.Status) {
 			if d, err := u.closeRecord(r, s, t.Project, t.ID); err == nil {
-				counts = closeCounts(len(d.Lessons), len(d.Mistakes))
+				lessons, mistakes = len(d.Lessons), len(d.Mistakes)
 			}
 		}
-		learnings := countOf(len(u.taskLearnings(r, s, t.Project, t.ID)), "learning", "learnings")
-		row.Counts = countLine(counts, learnings)
+		row.Counts = countLinks(row.Href,
+			countOf(lessons, "lesson", "lessons"), "#lessons",
+			countOf(mistakes, "mistake", "mistakes"), "#mistakes",
+			countOf(len(u.taskLearnings(r, s, t.Project, t.ID)), "learning", "learnings"), "#learnings")
 		out.Tasks = append(out.Tasks, row)
 	}
 	u.render(w, http.StatusOK, "tasks", view{Title: "Tasks", Nav: u.navFor(ctx, s), Page: out})
@@ -470,6 +513,7 @@ type mistakeRow struct {
 // taskPage is one task: the header, the brief, the steps, the journal and the close record.
 type taskPage struct {
 	Project, ID, Title, Status, Priority, Owner string
+	ProjectHref                                 string
 	NextAction, Blockers, OutcomeSummary        string
 	Goal, Context, Constraints                  string
 	OpenedAt, StartedAt, ClosedAt, UpdatedAt    string
@@ -533,7 +577,8 @@ func (u *ui) task(w http.ResponseWriter, r *http.Request, s signedIn) {
 func taskPageOf(d, journal *core.TaskDetail) taskPage {
 	t := d.Task
 	p := taskPage{
-		Project: t.Project, ID: t.ID, Title: t.Title, Status: string(t.Status),
+		Project: t.Project, ProjectHref: projectTasksHref(t.Project), ID: t.ID, Title: t.Title,
+		Status:   string(t.Status),
 		Priority: string(t.Priority), Owner: t.Owner, NextAction: t.NextAction,
 		Blockers: t.Blockers, OutcomeSummary: t.OutcomeSummary,
 		Goal: t.Goal, Context: t.Context, Constraints: t.Constraints,
@@ -962,7 +1007,7 @@ func learningRowOf(l core.Learning) learningRow {
 		Kind: string(l.Kind), Title: l.Title, Body: l.Body, Target: l.Target,
 		Rationale: l.Rationale, Example: l.Example, Status: string(l.Status),
 		DecidedBy: l.DecidedBy, DecidedAt: stampPtr(l.DecidedAt), DecisionNote: l.DecisionNote,
-		TaskID: l.TaskID, TaskHref: taskHref(l.Project, l.TaskID),
+		TaskID: l.TaskID, TaskHref: taskHrefAt(l.Project, l.TaskID, "learning-"+strconv.FormatInt(l.ID, 10)),
 		Category: l.Category, Suggestion: suggestionOf(l),
 		DeferredUntil: deferredUntil(l),
 	}

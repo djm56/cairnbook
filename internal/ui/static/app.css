@@ -81,8 +81,11 @@ a.brand:hover { color: var(--cb-ink); }
 .who-name { font-family: var(--font-mono); font-size: var(--cb-size-12); overflow-wrap: anywhere; }
 
 .bare .top { padding: var(--cb-space-4) max(5vw, var(--cb-space-4)); }
-main { min-width: 0; width: 100%; max-width: var(--cb-page); padding: var(--cb-space-8) max(4vw, var(--cb-space-4)) var(--cb-space-16); }
-.bare main { margin: 0 auto; }
+main { min-width: 0; width: 100%; padding: var(--cb-space-8) max(4vw, var(--cb-space-4)) var(--cb-space-16); }
+.bare main { max-width: var(--cb-page); margin: 0 auto; }
+/* main fills the width beside the nav column (#318); free text blocks keep a readable line. */
+.card .pre, .item .pre { max-width: var(--cb-measure); }
+.card td .pre, .card .pre.example { max-width: none; }
 
 /* ---- Cards: content sits on white over the fog ---- */
 main > section, .card {
