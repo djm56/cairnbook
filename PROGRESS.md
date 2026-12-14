@@ -2,7 +2,7 @@
 
 Offline mirror. GitHub milestones, issues and the Cairnbook Roadmap board are the source of truth; if this file and GitHub disagree, GitHub wins and this file is fixed.
 
-Last synced: 2026-12-04, from main at 36f8eae, the merge commit of PR #253 (m5b-plan into main, merged 2026-12-04; it closed #252). Decisions D34 to D40 are on main. The repository is `djm56/cairnbook` and the board is the Cairnbook Roadmap since 2026-11-30.
+Last synced: 2026-12-14, from main at 1b9bf6c, the merge commit of PR #317 (docs-server-follow-through). Decisions D34 to D40 are on main. The repository is `djm56/cairnbook` and the board is the Cairnbook Roadmap since 2026-11-30.
 
 Live progress: [milestones](https://github.com/djm56/cairnbook/milestones) and the [Cairnbook Roadmap board](https://github.com/djm56/cairnbook/projects). Issue counts come from the issue list, not the milestone API, which counts merged pull requests.
 
@@ -95,7 +95,7 @@ Left before the exit check passes:
 
 **Detail**
 
-Open issues (2): #307 the learnings review, #299 auto-track. Blocking the `Stop` hook waits until its loop guard is confirmed (D41).
+Open issues (9), from the M6 milestone on GitHub: #318 to #324 (M6 review 1, the web UI pages; #318 closes with the pull request from branch m6r1-layout-links), #307 the learnings review, #299 auto-track. Blocking the `Stop` hook waits until its loop guard is confirmed (D41).
 
 The import from bishop-memory (#29 epic, #89 mapping, #90 counts report) moved to Later (D42). Cairnbook starts clean; PLAN §5.1 stays as the import's design if the operator asks for it.
 

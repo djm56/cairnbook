@@ -20,7 +20,9 @@ Every page works without JavaScript. With it, three extras are added:
 - **?** opens the help on the page.
 - Terms with a dotted underline show a tooltip.
 
-The pages also work at phone width.
+The pages also work at phone width, and every link below works without JavaScript.
+
+On a desktop the content fills the width beside the nav column. The sign-in and error pages stay narrower. Free text in cards, such as a brief, a journal entry or a close summary, keeps a readable line length; tables and code examples use the full width.
 
 ## Dashboard
 
@@ -32,7 +34,7 @@ What is waiting on you, and how the work is going. The top band counts:
 - blocked tasks;
 - expired directives.
 
-The ones waiting on you are tinted. Below the band:
+The ones waiting on you are tinted. A running task's project links to that project's tasks. Below the band:
 
 - **Six months:** tasks closed as done, by month. A cairn marks each month in which a directive was ratified. The table under it gives every figure.
 - **The last 30 days:** the share of criteria met, and the closes and high-impact mistakes.
@@ -41,7 +43,7 @@ The ones waiting on you are tinted. Below the band:
 
 ## Tasks
 
-Every task, newest first, filtered by project and status. Each row names the counts of its close record: lessons, mistakes and learnings. A count of zero is left out.
+Every task, newest first, filtered by project and status. Each row's project links to the tasks list for that project. Each row names the counts of its close record: lessons, mistakes and learnings. A count of zero is left out. Each count links to its section of the task page.
 
 ![The tasks list](https://raw.githubusercontent.com/djm56/cairnbook/main/docs/images/ui/tasks.png)
 
@@ -59,11 +61,11 @@ A closed task also has:
 - its **close record**: the outcome, summary, criteria results, lessons, mistakes and deliverables. It comes before the journal;
 - **Learnings from this task**, each linked to its project's Learnings page.
 
-The header links to both, with their counts. The closed-task screenshot is on [Learnings-Review](Learnings-Review#1-agents-propose-learnings).
+The header links to both, with their counts. Its project name links to that project's tasks. Each learning in "Learnings from this task" has its own anchor, and a learning's Task link on the learnings page opens at it. The closed-task screenshot is on [Learnings-Review](Learnings-Review#1-agents-propose-learnings).
 
 ## Learnings
 
-What agents propose to keep, per project or across all of them, filtered by status, kind and category. Each proposed learning shows the newest suggested decision, and an operator's decide form that starts on it. [Learnings-Review](Learnings-Review) covers the whole review, with screenshots.
+What agents propose to keep, per project or across all of them, filtered by status, kind and category. Each proposed learning shows the newest suggested decision, and an operator's decide form that starts on it. A learning's Task link opens its task at that learning. [Learnings-Review](Learnings-Review) covers the whole review, with screenshots.
 
 ## Directives
 

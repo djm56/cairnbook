@@ -91,7 +91,7 @@ The script never fetches, never writes storage, and never sends a request a form
 
 ## Layout
 
-- **Desktop:** a nav column, then content in one width system.
+- **Desktop:** a nav column, then content in one width system. Content fills the width beside the nav; free text keeps `--cb-measure`.
 - **Phone:** the nav becomes a top bar, and tables become stacked rows with their labels (`table.stack`, a `data-label` on each cell). No sideways scroll at 320px.
 - **One primary action per screen.** The viewer sees the same layout with no action forms (D24).
 
