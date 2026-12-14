@@ -122,6 +122,52 @@ func TestTasksListLinksProjectAndCounts(t *testing.T) {
 	}
 }
 
+// TestCountLinks checks the count links of a task row (#318): the normal case, a zero count
+// (text "") left out, no links without a base href, and a trailing text with no anchor ignored.
+func TestCountLinks(t *testing.T) {
+	base := "/ui/p/acme-api/tasks/task-20261205-01"
+	for name, tc := range map[string]struct {
+		base  string
+		pairs []string
+		want  []countLink
+	}{
+		"normal": {base, []string{"2 lessons", "#lessons", "1 mistake", "#mistakes"},
+			[]countLink{{"2 lessons", base + "#lessons"}, {"1 mistake", base + "#mistakes"}}},
+		"zero count left out": {base, []string{"", "#lessons", "3 learnings", "#learnings"},
+			[]countLink{{"3 learnings", base + "#learnings"}}},
+		"empty base":      {"", []string{"2 lessons", "#lessons"}, nil},
+		"odd-length list": {base, []string{"2 lessons", "#lessons", "1 mistake"}, []countLink{{"2 lessons", base + "#lessons"}}},
+		"no pairs":        {base, nil, nil},
+	} {
+		got := countLinks(tc.base, tc.pairs...)
+		if len(got) != len(tc.want) {
+			t.Errorf("%s: %v, want %v", name, got, tc.want)
+			continue
+		}
+		for i := range got {
+			if got[i] != tc.want[i] {
+				t.Errorf("%s: link %d = %v, want %v", name, i, got[i], tc.want[i])
+			}
+		}
+	}
+}
+
+// TestDashboardRunningProjectLink checks #318: the running-tasks table links the project to
+// its tasks list, and shows plain text when the row has no ProjectHref.
+func TestDashboardRunningProjectLink(t *testing.T) {
+	page := dashboardPage{RunningCount: 2, Running: []taskRow{
+		{ID: "task-20261205-01", Project: "acme-api", ProjectHref: projectTasksHref("acme-api"), Title: "A", Priority: "high"},
+		{ID: "task-20261205-02", Project: "bad name", Title: "B", Priority: "low"},
+	}}
+	body := renderPage(t, "dashboard", view{Title: "Dashboard", Nav: &navView{Name: "ops", Role: "operator"}, Page: page})
+	if want := `<td class="id"><a href="/ui/tasks?project=acme-api">acme-api</a></td>`; !strings.Contains(body, want) {
+		t.Errorf("the dashboard lacks %q", want)
+	}
+	if want := `<td class="id">bad name</td>`; !strings.Contains(body, want) {
+		t.Errorf("the dashboard lacks plain text %q", want)
+	}
+}
+
 // TestTaskPageSectionIds checks #318: lessons, mistakes and each learning have an id the
 // tasks and learnings lists link to, and the project name links to its tasks.
 func TestTaskPageSectionIds(t *testing.T) {
