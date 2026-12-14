@@ -14,7 +14,7 @@
 -- deferred_until is set for 'deferred' only. backfilled is 1 on every row migration 0010
 -- writes, so it is recognisable as recorded before history was kept. Those rows hold a
 -- learning's decision at T (its decided_at, see the backfill below) and nothing earlier: one row
--- from the learning's columns (decision_note, decided_by, decided_at), and, in the from_learning
+-- from the learning's columns (decision_note, decided_by, decided_at, superseded_by, deferred_until), and, in the from_learning
 -- case and case B, a second row, applied, from the directive's code, ratifier and ratified_at.
 -- Each row's time is when that decision or ratification was made. inferred is 1 on
 -- a backfilled row that is a deduction and not a record: the data fits it, and fits another

@@ -15,6 +15,7 @@
 <div class="pre">{{.Reason}}</div>
 {{with .Cites}}<p class="cites">Cites {{range $i, $c := .}}{{if $i}}, {{end}}{{if $c.Href}}<a class="id" href="{{$c.Href}}">{{$c.Label}}</a>{{else}}<span class="id">{{$c.Label}}</span>{{end}}{{end}}</p>{{end}}
 </aside>{{end}}
+{{template "decide-links" .Verbs}}
 {{if .Ratifiable}}<p class="entry-foot"><a class="button quiet" href="/ui/directives/new?from_learning={{.ID}}">Ratify as a directive</a></p>{{end}}
 </article>{{end}}
 <section class="card" aria-labelledby="decisions">
@@ -32,5 +33,6 @@
 {{template "decide-form" .Decide}}
 </section>
 {{else}}{{template "source-warning" .Sources}}{{end}}
+{{with .Dialog}}{{template "decide-dialog" .}}{{end}}
 {{end}}{{end}}
-{{define "help"}}<p>One learning, with every decision made on it, oldest first. A decision recorded before history was kept shows only the latest one made then.</p>{{if .Page.Operator}}<p>Decide again with a note that says why; the earlier decisions stay in the list. A learning is deferred only while it is proposed.</p>{{else}}<p>An operator decides on a learning.</p>{{end}}<p>A learning that is a source of a directive shows which one. Changing its decision does not change the directive.</p>{{end}}
+{{define "help"}}<p>One learning, with every decision made on it, oldest first. Decisions recorded before history was kept show only the latest decision made then, and the directive that applied it.</p>{{if .Page.Operator}}<p>Decide again with a note that says why; the earlier decisions stay in the list. A learning is deferred only while it is proposed.</p><p>The buttons under the learning choose a decision. With the script they open a dialog; without it they take you to the form below with the decision chosen.</p>{{else}}<p>An operator decides on a learning.</p>{{end}}<p>A learning that is a source of a directive shows which one. Changing its decision does not change the directive.</p>{{end}}

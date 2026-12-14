@@ -999,7 +999,7 @@ POST to one of them with no session is redirected like any form (#159).
 | GET | `/ui/search` | M5b (#260). Search across projects through `search` (CONTRACT §6) with `all_projects`, which needs no project for these roles (CONTRACT §9 item 54). Query: `q`, `kind` (repeatable), `cursor`. A blank `q` shows the form alone. The palette of `app.js` submits here. | operator, viewer |
 | GET | `/ui/static/{file}` | The embedded files: `tokens.css` (generated from `internal/ui/tokens/tokens.json`), `app.css`, the fonts in `fonts/` and the pictures in `img/`; from #260, `app.js`. Each is served with its type. A name that is not an embedded file, a directory, or a file of another kind is `404`. | none |
 | POST | `/ui/signin` | Sign-in. Field: `key`. | none (no session yet) |
-| POST | `/ui/learnings/{id}/decide` | `LearningDecide`. Fields: `status`, `superseded_by`, `note`, `until` (for `deferred`), `from` (`learning` on the form of the learning's own page). The action carries the page's filter query and page number, so a failed decision shows the same list page. Redirects to the learning's project page; with `from=learning`, a success redirects to `/ui/learnings/{id}` and a failure shows that page again (#320). | operator |
+| POST | `/ui/learnings/{id}/decide` | `LearningDecide`. Fields: `status`, `superseded_by`, `note`, `until` (for `deferred`), `from` (`learning` on the form of the learning's own page, or a list address, below). The action carries the page's filter query and page number, so a failed decision shows the same list page. Redirects to the learning's project page; with `from=learning`, a success redirects to `/ui/learnings/{id}` and a failure shows that page again (#320). A `from` that is a list address, `/ui/learnings` or `/ui/p/{project}/learnings` with an optional query (no scheme, host, fragment, space or backslash), sends a success back to that list, with its filters and page, and a failure shows the learning's page with the same `from` kept; any other `from` is ignored, so the field is never an open redirect (#321). | operator |
 | POST | `/ui/directives` | `DirectiveRatify`. The fields of CONTRACT §8, and `from_learning` or `from_proposal` when given. Redirects to `/ui/directives`. | operator |
 | POST | `/ui/directives/proposals/{id}/decline` | `DirectiveProposalDecline` (CONTRACT §8, #306). Field: `note`, required: a blank note re-renders the directives page with the message. Redirects to `/ui/directives`. | operator |
 | POST | `/ui/directives/{code}/retire` | `DirectiveRetire`. Field `confirm` must be `yes`. | operator |
@@ -1284,7 +1284,11 @@ form is named.
   reads that project's learnings and the page stays at `/ui/learnings`; a name
   with no row is `404`. A Clear link, shown only when a filter is set, leads back
   to the list with no filter. The filter row wraps, so there is no sideways
-  scroll at 320 px.
+  scroll at 320 px. From #321 each proposed row also has its verbs as links in a
+  row: Accept, Reject, Defer and Supersede. Each is a plain link to
+  `/ui/learnings/{id}?decide={status}&from={this list}#decide`, so it works
+  without JavaScript; `app.js` opens one decision dialog instead. A viewer sees
+  none of them and no dialog (D24).
 - **Learning** (`/ui/learnings/{id}`, #320). The learning's title, kind, category,
   status as a word in a pill, project, task link, body, rationale, example and
   target; then **Decisions**, every decision made on it oldest first, each with
@@ -1296,8 +1300,19 @@ form is named.
   its form says the note is needed because it changes an earlier decision (core
   refuses a re-decision without one, CONTRACT §9 item 62); the UI also requires a
   note on every decision, as above. The form posts to `/ui/learnings/{id}/decide`
-  with `from=learning`, and the decision returns to this page. A viewer sees
-  everything but the form (D24). When the learning is a source of a directive, the
+  with `from=learning`, and the decision returns to this page. From #321 the
+  page reads two query parameters. `decide` (`accepted`, `rejected`,
+  `superseded`, or `deferred` while proposed) starts the form on that choice; any
+  other value is ignored, not an error. `from` is a list address (`/ui/learnings`
+  or `/ui/p/{project}/learnings`, with an optional query); when it is one, the
+  form posts it as its `from` field and a decision returns to that list, and any
+  other value is ignored. Under the learning is a row of verb links, Accept,
+  Reject, Defer (only while proposed) and Supersede, with none for the status the
+  learning already has; they go to this page with `decide` and `from`. With
+  `app.js` a click opens the page's one `<dialog>` instead, filled from the
+  link's `data-` attributes, with the source warning when the learning is a
+  source of a directive. The dialog is drawn for an operator only, once. A
+  viewer sees everything but the form (D24). When the learning is a source of a directive, the
   page says: "This learning is a source of directive D-XXXX. Changing its decision
   does not change the directive.", with the code linked. It shows in the form for
   an operator and on the page for a viewer, never twice. The page works without

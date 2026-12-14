@@ -469,6 +469,18 @@ kbd { display: inline-block; min-width: 1.5em; padding: 1px 6px; border-radius: 
 .palette input[type="search"]:focus-visible { outline: 0; }
 .palette-hint { margin: var(--cb-space-2) 0 0; padding-top: var(--cb-space-2); border-top: 1px solid var(--cb-line); font-size: var(--cb-size-12); color: var(--cb-graphite); }
 
+/* ---- Decision links, and the decision dialog of app.js (#321) ---- */
+.decide-links { display: flex; flex-wrap: wrap; gap: var(--cb-space-2); margin: var(--cb-space-4) 0 0; }
+.decide-dialog { width: min(34rem, calc(100% - 2rem)); max-height: calc(100% - 2rem); margin: 6vh auto auto; padding: 0; overflow-y: auto; border: 0; border-radius: var(--cb-radius-lg); background: var(--cb-surface); color: var(--cb-ink); box-shadow: var(--cb-shadow-3); }
+.decide-dialog::backdrop { background: color-mix(in srgb, var(--cb-ink) 35%, transparent); }
+.decide-dialog [hidden] { display: none; }
+.decide-modal { margin: 0; padding: var(--cb-space-4); }
+.decide-modal input, .decide-modal select, .decide-modal textarea { max-width: none; }
+.decide-modal .decide-title { font-size: var(--cb-size-18); }
+.decide-modal .decide-row { grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); }
+.decide-warning { margin: 0 0 var(--cb-space-3); padding: var(--cb-space-3) var(--cb-space-4); border-radius: var(--cb-radius-md); background: var(--cb-paper-sunk); box-shadow: inset 4px 0 0 var(--cb-margin); font-size: var(--cb-size-14); overflow-wrap: anywhere; }
+.decide-buttons { display: flex; flex-wrap: wrap; gap: var(--cb-space-2); }
+
 /* ---- Phone: the nav becomes a top bar ---- */
 @media (max-width: 52rem) {
   .shell { display: block; }

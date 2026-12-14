@@ -77,6 +77,7 @@ Nothing is loaded from another host.
 | Search and jump | The search page, `/ui/search`, from the nav | The `⌘K` / `Ctrl K` palette, which submits to `/ui/search` |
 | Page help | A `<details>` panel at the foot of each page | The `?` key opens the same help as a drawer |
 | Product words | A dotted underline, with a CSS tooltip on hover and focus | Keyboard support and placement |
+| Decision dialog (#321) | Accept, Reject, Defer and Supersede are links to the learning's page, `/ui/learnings/{id}?decide=…#decide`, whose form starts on that choice and posts back to the list the link came from | A click opens one `<dialog>` (`showModal`) holding the same form: status, note, and the superseded-by or until field for its choice. A plain POST; Esc and Cancel close it and focus returns to the link |
 | Motion | None needed | None beyond CSS |
 
 The script never fetches, never writes storage, and never sends a request a form could not send. The tests render every page and check that each link and form works without it.

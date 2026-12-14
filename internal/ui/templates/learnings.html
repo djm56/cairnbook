@@ -28,6 +28,7 @@
 <div class="pre">{{.Reason}}</div>
 {{with .Cites}}<p class="cites">Cites {{range $i, $c := .}}{{if $i}}, {{end}}{{if $c.Href}}<a class="id" href="{{$c.Href}}">{{$c.Label}}</a>{{else}}<span class="id">{{$c.Label}}</span>{{end}}{{end}}</p>{{end}}
 </aside>{{end}}
+{{template "decide-links" .Verbs}}
 {{with .Decide}}{{template "decide-form" .}}{{end}}
 {{if .Ratifiable}}<p class="entry-foot"><a class="button quiet" href="/ui/directives/new?from_learning={{.ID}}">Ratify as a directive</a></p>{{end}}
 </article>
@@ -35,5 +36,6 @@
 {{else}}<section class="notice"><p>No learning matches these filters.</p></section>
 {{end}}{{end}}
 {{if .Learnings}}{{template "pager" .Pager}}{{end}}
+{{with .Dialog}}{{template "decide-dialog" .}}{{end}}
 {{end}}{{end}}
-{{define "help"}}<p>Agents propose what is worth keeping. Decide on each one with a note: the next operator reads it beside the learning.</p><p>An accepted learning can be ratified as a directive.</p><p>When an agent has suggested a decision, the form starts on it with the agent's reason as the note. Deferred sets a learning aside until a day you choose, 30 days by default; it stays proposed and comes back to the list then.</p><p>Keys: <kbd>a</kbd> accept, <kbd>r</kbd> reject, <kbd>d</kbd> defer, in the card you are in or the first one.</p><p>Open a learning by its title to see every decision made on it, and to decide again.</p>{{end}}
+{{define "help"}}<p>Agents propose what is worth keeping. Decide on each one with a note: the next operator reads it beside the learning.</p><p>An accepted learning can be ratified as a directive.</p>{{if .Page.Operator}}<p>The buttons Accept, Reject, Defer and Supersede open the decision for that learning. With the script they open a dialog; without it, the learning's page, with the decision chosen. Either way the decision returns to this list.</p>{{end}}<p>When an agent has suggested a decision, the form starts on it with the agent's reason as the note. Deferred sets a learning aside until a day you choose, 30 days by default; it stays proposed and comes back to the list then.</p><p>Keys: <kbd>a</kbd> accept, <kbd>r</kbd> reject, <kbd>d</kbd> defer, in the card you are in or the first one.</p><p>Open a learning by its title to see every decision made on it, and to decide again.</p>{{end}}

@@ -2,7 +2,9 @@
 // It only adds to a page that already works without it:
 //   - Ctrl K or ⌘ K opens a palette that submits to /ui/search, as the search page's form does;
 //   - ? opens the page's help <details> as a drawer, and Esc closes it;
-//   - Esc hides a product-word tooltip, and a tooltip near the right edge opens leftwards.
+//   - Esc hides a product-word tooltip, and a tooltip near the right edge opens leftwards;
+//   - a decision link (Accept, Reject, Defer, Supersede) opens the page's one decision dialog
+//     instead of going to the learning's page (#321). The dialog's form is a plain POST.
 // It never fetches, never writes storage, never writes markup from text, and never sends a
 // request a form could not send.
 "use strict";
@@ -117,6 +119,91 @@
     form.addEventListener("input", count);
   }
 
+  // ---- the decision dialog (#321): the page's <dialog id="decide-dialog">, opened by a decision link ----
+  // Everything it needs is in the clicked link's data- attributes: data-decide (the status to start
+  // on), data-id, data-action (where the form posts), data-from (the return target, or "learning"),
+  // data-current (the learning's status now), data-sources (directive codes, space apart),
+  // data-note and data-superseded-by (an agent's suggestion, when it is this decision). The csrf
+  // value is already in the dialog's form. Without HTMLDialogElement the link is left to navigate.
+  var decision = document.getElementById("decide-dialog");
+  var canDecide = !!decision && typeof HTMLDialogElement !== "undefined" && typeof decision.showModal === "function";
+  var decisionOpener = null;
+  var decisionProposed = true;
+  // The words of the "source-warning" block of layout.html, around the directive's code.
+  var sourceBefore = "This learning is a source of directive ";
+  var sourceAfter = ". Changing its decision does not change the directive.";
+
+  /**
+   * Shows or hides the dialog's dependent fields for the chosen status. A hidden field is also
+   * disabled, so it is not sent. Defer is a choice only while the learning is proposed.
+   */
+  var syncDecision = function () {
+    var form = decision.querySelector("form");
+    var status = form.elements["status"].value;
+    [["superseded", "superseded_by"], ["deferred", "until"]].forEach(function (pair) {
+      var field = decision.querySelector('[data-for="' + pair[0] + '"]');
+      var on = status === pair[0];
+      field.hidden = !on;
+      form.elements[pair[1]].disabled = !on;
+    });
+    decision.querySelector('[data-field="redecision"]').hidden = decisionProposed;
+    var defer = form.elements["status"].querySelector('option[value="deferred"]');
+    defer.disabled = defer.hidden = !decisionProposed;
+  };
+
+  /**
+   * Fills the dialog from a decision link and opens it modally. Text from the link is only ever set
+   * as text, never as markup.
+   */
+  var openDecision = function (link) {
+    if (decision.open) return;
+    var form = decision.querySelector("form");
+    decisionOpener = link;
+    decisionProposed = link.getAttribute("data-current") === "proposed";
+    form.action = link.getAttribute("data-action") || "";
+    form.elements["from"].value = link.getAttribute("data-from") || "";
+    form.elements["status"].value = link.getAttribute("data-decide") || "";
+    form.elements["superseded_by"].value = link.getAttribute("data-superseded-by") || "";
+    form.elements["until"].value = form.elements["until"].defaultValue;
+    form.elements["note"].value = link.getAttribute("data-note") || "";
+    decision.querySelector('[data-field="id"]').textContent = "#" + (link.getAttribute("data-id") || "");
+    var box = decision.querySelector('[data-field="sources"]');
+    box.textContent = "";
+    (link.getAttribute("data-sources") || "").split(" ").forEach(function (code) {
+      if (!code) return;
+      var line = document.createElement("p");
+      line.className = "decide-warning";
+      var id = document.createElement("span");
+      id.className = "id";
+      id.textContent = code;
+      line.append(sourceBefore, id, sourceAfter);
+      box.append(line);
+    });
+    syncDecision();
+    decision.showModal();
+    form.elements["note"].focus();
+  };
+
+  if (canDecide) {
+    var decisionForm = decision.querySelector("form");
+    decisionForm.elements["status"].addEventListener("change", syncDecision);
+    decision.querySelector("[data-cancel]").addEventListener("click", function () { decision.close(); });
+    decision.addEventListener("click", function (e) {
+      if (e.target === decision) decision.close(); // a click on the backdrop
+    });
+    // Esc closes it natively; either way, focus goes back to the link that opened it.
+    decision.addEventListener("close", function () {
+      if (decisionOpener && decisionOpener.focus) decisionOpener.focus();
+    });
+    document.addEventListener("click", function (e) {
+      if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      var link = e.target.closest && e.target.closest("a.decide-link");
+      if (!link) return;
+      e.preventDefault();
+      openDecision(link);
+    });
+  }
+
   document.addEventListener("keydown", function (e) {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === "k" || e.key === "K")) {
       e.preventDefault();
@@ -132,11 +219,21 @@
       if (closeHelp()) e.preventDefault();
       return;
     }
-    // a, r, d choose accepted, rejected or deferred in the decide form of the focused card, or
-    // the first one, and move to its note (#305). Nothing is sent: the operator still submits.
+    // a, r, d choose accepted, rejected or deferred in the focused card, or the first one, and move
+    // to the note (#305). Where the card has a decision link the choice opens the dialog on it
+    // (#321); otherwise it is chosen in the card's decide form. Nothing is sent: the operator
+    // still submits.
     var pick = { a: "accepted", r: "rejected", d: "deferred" }[e.key];
     if (pick && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(document.activeElement)) {
+      if (canDecide && decision.open) return;
       var card = document.activeElement && document.activeElement.closest && document.activeElement.closest("article");
+      var linkSel = '.decide-link[data-decide="' + pick + '"]';
+      var link = (card && card.querySelector(linkSel)) || document.querySelector(linkSel);
+      if (canDecide && link) {
+        e.preventDefault();
+        openDecision(link);
+        return;
+      }
       var form = (card && card.querySelector("form.decide")) || document.querySelector("form.decide");
       var sel = form && form.querySelector('select[name="status"]');
       if (sel) {

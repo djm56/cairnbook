@@ -254,7 +254,10 @@ func (u *ui) directiveRatify(w http.ResponseWriter, r *http.Request, s signedIn)
 // note for every decision (DESIGN §5.5, Pages). Success redirects to the learning's project
 // page. A failure re-renders the page the form sat on, which is the project's when the form was on
 // a project page, and the all-projects list otherwise. A form on the learning's own page (field
-// from=learning) returns to that page instead, on success and on failure (#320).
+// from=learning) returns to that page instead, on success and on failure (#320). A from that is a
+// list address (returnTarget) comes from a decision started on a list (#321): a success goes back to
+// that list, with its filters and page, and a failure shows the learning's page, where the form is.
+// Any other from value is ignored, so the field cannot send the browser anywhere else.
 func (u *ui) learningDecide(w http.ResponseWriter, r *http.Request, s signedIn) {
 	id, ok := parseID(r.PathValue("id"))
 	if !ok {
@@ -272,7 +275,8 @@ func (u *ui) learningDecide(w http.ResponseWriter, r *http.Request, s signedIn) 
 	}
 	// The form on a learning's own page posts a from field: its decisions return to that page, on
 	// success and on failure. The forms of the lists post none, and return to the list (#320).
-	fromPage := f.Get("from") == "learning"
+	ret := returnTarget(f.Get("from"))
+	fromPage := f.Get("from") == fromLearning || ret != ""
 	again := func(status int, msg string) {
 		fail := failed{Status: status, Message: msg, Target: strconv.FormatInt(id, 10), Draft: draft}
 		if fromPage {
@@ -301,6 +305,10 @@ func (u *ui) learningDecide(w http.ResponseWriter, r *http.Request, s signedIn) 
 	l, err := u.cfg.Service.LearningDecide(operatorCtx(r, s), req)
 	if err != nil {
 		u.failedAction(w, r, s, err, again)
+		return
+	}
+	if ret != "" {
+		http.Redirect(w, r, ret, http.StatusSeeOther)
 		return
 	}
 	if fromPage {

@@ -771,6 +771,158 @@ type learningRow struct {
 	PageHref   string
 	Ratifiable bool
 	Decide     *decideForm
+	// Verbs are the decision links of the learning, in a row: Accept, Reject, Defer and Supersede
+	// as they apply. They are set for an operator only (#321).
+	Verbs []decideLink
+}
+
+// decideLink is one verb of a learning's row of decisions (#321). Without the script it is a plain
+// link to the learning's page, with the decision preselected and the return target in the address.
+// With app.js a click opens the page's one decision dialog instead, and the script reads what it
+// needs from the data attributes the template draws from these fields.
+type decideLink struct {
+	// Verb is the word on the button, Status the decision it chooses, and Href the page link.
+	Verb, Status, Href string
+	// ID is the learning, Action the form's action, From the form's from value (the return target,
+	// or "learning") and Current the learning's status now.
+	ID                    int64
+	Action, From, Current string
+	// Sources holds the codes of the directives the learning is a source of, space apart.
+	Sources string
+	// Note and SupersededBy start the dialog's fields when an agent's suggestion is this decision.
+	Note, SupersededBy string
+}
+
+// decideDialog is what the one decision dialog of a page needs (#321): the csrf value of its form,
+// and the day a deferral ends by default and the first day it may end. It is set for an operator
+// only, so a viewer's page carries no dialog and no csrf field.
+type decideDialog struct {
+	CSRF, Until, MinUntil string
+}
+
+// newDecideDialog returns the dialog of an operator's page, with the same deferral days as the
+// page's decide forms.
+func newDecideDialog(csrf string) *decideDialog {
+	now := time.Now().UTC()
+	return &decideDialog{
+		CSRF:     csrf,
+		Until:    now.AddDate(0, 0, core.DeferDays).Format("2006-01-02"),
+		MinUntil: now.AddDate(0, 0, 1).Format("2006-01-02"),
+	}
+}
+
+// decideChoices are the verbs of a learning's decisions, in the order they are shown.
+var decideChoices = []struct{ Verb, Status string }{
+	{"Accept", string(core.LearningAccepted)},
+	{"Reject", string(core.LearningRejected)},
+	{"Defer", statusDeferred},
+	{"Supersede", string(core.LearningSuperseded)},
+}
+
+// decideLinksOf returns the decision links of learning l. A proposed learning gets all four verbs.
+// A learning that is not proposed is decided again, which has no Defer (only a proposed learning is
+// deferred, CONTRACT §9 item 56) and no verb for the status it already has. ret is the return
+// target, a path returnTarget accepted, or "" when the link comes from the learning's own page with
+// no list to go back to: the form then posts from=learning.
+func decideLinksOf(l core.Learning, ret string) []decideLink {
+	proposed := l.Status == core.LearningProposed
+	from := ret
+	if from == "" {
+		from = fromLearning
+	}
+	var sources []string
+	for _, c := range l.SourceOf {
+		if core.ValidDirectiveCode(c) { // the script splits this on spaces, so only a plain code goes in
+			sources = append(sources, c)
+		}
+	}
+	var out []decideLink
+	for _, c := range decideChoices {
+		if c.Status == statusDeferred && !proposed {
+			continue
+		}
+		if !proposed && c.Status == string(l.Status) {
+			continue
+		}
+		q := url.Values{"decide": {c.Status}}
+		if ret != "" {
+			q.Set("from", ret)
+		}
+		link := decideLink{
+			Verb: c.Verb, Status: c.Status,
+			Href: learningPageHref(l.ID) + "?" + q.Encode() + "#decide",
+			ID:   l.ID, Action: decideAction(l.ID, ""), From: from, Current: string(l.Status),
+			Sources: strings.Join(sources, " "),
+		}
+		// An agent's suggestion starts the form only when the operator chooses what it suggested.
+		if r := l.Recommendation; proposed && r != nil && decisionOf(r.Verdict) == c.Status {
+			link.Note = r.Reason
+			if r.SupersededBy != nil {
+				link.SupersededBy = strconv.FormatInt(*r.SupersededBy, 10)
+			}
+		}
+		out = append(out, link)
+	}
+	return out
+}
+
+// fromLearning is the value of the decide form's from field on the learning's own page, when there
+// is no list to return to.
+const fromLearning = "learning"
+
+// returnTarget checks a from value that names where a decision returns to, and gives the path to go
+// back to, or "" when the value is not one (#321). It is a fixed kind of local address and nothing
+// else: the learnings list, /ui/learnings, or one project's, /ui/p/{project}/learnings, with an
+// optional query. It has no scheme, no host, no fragment, no space or control character and no
+// backslash, so it can never lead off the site. The query is parsed and written again, so what is
+// returned is the one form of it. The value "learning" is not a path and gives "".
+func returnTarget(raw string) string {
+	if raw == "" || len(raw) > 1024 || raw[0] != '/' {
+		return ""
+	}
+	for _, r := range raw {
+		if r <= ' ' || r == 0x7f || r == '\\' || r == '#' {
+			return ""
+		}
+	}
+	path, query, hasQuery := strings.Cut(raw, "?")
+	if path != pathLearnings {
+		project, ok := strings.CutPrefix(path, "/ui/p/")
+		if !ok {
+			return ""
+		}
+		if project, ok = strings.CutSuffix(project, "/learnings"); !ok || projectLearningsHref(project) != path {
+			return ""
+		}
+	}
+	if !hasQuery || query == "" {
+		return path
+	}
+	q, err := url.ParseQuery(query)
+	if err != nil {
+		return ""
+	}
+	return path + "?" + q.Encode()
+}
+
+// preselect starts the decide form d on the decision the address asked for (#321). A value that is
+// not a decision this form offers is ignored, never an error. The agent's suggested note starts the
+// form only when the choice is what the agent suggested; any other choice starts with no note, so
+// the operator writes their own.
+func preselect(d *decideForm, decide string) {
+	switch decide {
+	case string(core.LearningAccepted), string(core.LearningRejected), string(core.LearningSuperseded):
+	case statusDeferred:
+		if d.NoDefer {
+			return
+		}
+	default:
+		return
+	}
+	if d.Status != decide {
+		d.Note, d.SupersededBy, d.Suggested = "", "", false
+	}
+	d.Status = decide
 }
 
 // suggestionView is an agent's suggested decision on a learning, as the page shows it (#305).
@@ -806,6 +958,9 @@ type decideForm struct {
 	// FromPage is set on the form of the learning's own page: it posts a hidden from field, so the
 	// decision returns to that page, on success and on failure (#320).
 	FromPage bool
+	// Return is the list the decision returns to, a path returnTarget accepted: the form posts it
+	// as its from field, in place of "learning" (#321).
+	Return string
 	// Redecision is set when the learning is not proposed any more: the note is then required by
 	// core as well as by the UI, and the form says why (#320).
 	Redecision bool
@@ -844,6 +999,8 @@ type learningsPage struct {
 	PastEnd    bool
 	Requested  int
 	FormAction string
+	// Dialog is the page's one decision dialog, set for an operator only (#321).
+	Dialog *decideDialog
 }
 
 // closed reports whether a task of status st has a close record.
@@ -1059,6 +1216,11 @@ func (u *ui) learningsList(ctx context.Context, w http.ResponseWriter, r *http.R
 	// A failed decision re-renders this page, so each form's action carries the filter and the page.
 	formQuery := pageHrefFunc("", links)(page)
 	formQuery = strings.TrimPrefix(formQuery, "?")
+	// A decision started from a row returns to this list, with its filters and its page (#321).
+	returnTo := pageHrefFunc(base, links)(page)
+	if operator {
+		out.Dialog = newDecideDialog(nav.CSRF)
+	}
 	for _, l := range list.Learnings {
 		row := learningRowOf(l)
 		row.CategoryHref = categoryHref(base, l.Category)
@@ -1068,6 +1230,7 @@ func (u *ui) learningsList(ctx context.Context, w http.ResponseWriter, r *http.R
 				row.Decide = decideFormOf(l, project, f)
 				row.Decide.Action = decideAction(l.ID, formQuery)
 				row.Decide.CSRF = nav.CSRF
+				row.Verbs = decideLinksOf(l, returnTo)
 			}
 		}
 		out.Learnings = append(out.Learnings, row)
@@ -1105,6 +1268,8 @@ type learningPage struct {
 	Decide   *decideForm
 	// ListHref is the learnings list, filtered to the status the learning has.
 	ListHref string
+	// Dialog is the page's one decision dialog, set for an operator only (#321).
+	Dialog *decideDialog
 }
 
 // historyRowsOf converts a learning's decision history, oldest first as core gives it, to rows.
@@ -1192,7 +1357,19 @@ func (u *ui) renderLearning(w http.ResponseWriter, r *http.Request, s signedIn, 
 		d.CSRF, d.FromPage, d.Sources = nav.CSRF, true, out.Sources
 		d.Redecision = l.Status != core.LearningProposed
 		d.NoDefer = d.Redecision
+		// A decision started from a list returns there, on success and on a failure shown here. The
+		// target is the query's on the first view and the form's own after a failed post (#321).
+		ret := returnTarget(r.URL.Query().Get("from"))
+		if ret == "" {
+			ret = returnTarget(r.PostForm.Get("from"))
+		}
+		d.Return = ret
+		if !f.active() {
+			preselect(d, r.URL.Query().Get("decide"))
+		}
 		out.Decide = d
+		out.Dialog = newDecideDialog(nav.CSRF)
+		out.Learning.Verbs = decideLinksOf(l, ret)
 	}
 	code := http.StatusOK
 	if f.active() {

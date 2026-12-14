@@ -171,8 +171,17 @@ func TestLearningPageDecisionFormRules(t *testing.T) {
 			t.Errorf("a decided learning's form lacks %q", want)
 		}
 	}
-	if strings.Contains(body, `<option value="deferred"`) || strings.Contains(body, `name="until"`) {
+	// The page's own form is what comes before the decision dialog (#321). The dialog holds every
+	// choice, and app.js takes Defer out of it for a learning that is not proposed.
+	pageForm := body
+	if i := strings.Index(body, "<dialog"); i >= 0 {
+		pageForm = body[:i]
+	}
+	if strings.Contains(pageForm, `<option value="deferred"`) || strings.Contains(pageForm, `name="until"`) {
 		t.Error("a decided learning's form offers Defer")
+	}
+	if strings.Contains(body, `data-decide="deferred"`) {
+		t.Error("a decided learning has a Defer button")
 	}
 	// A decided learning is decided again with a note, and the history keeps both.
 	if resp, body := decideFromPage(t, s, id, "rejected", "Checked again.", nil); resp.StatusCode != http.StatusSeeOther {
