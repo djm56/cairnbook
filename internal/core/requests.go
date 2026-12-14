@@ -377,19 +377,32 @@ type ProjectList struct {
 	Next     string    `json:"next,omitempty"`
 }
 
+// MaxTaskQueryLength is the longest Query a TaskBrowseRequest may carry, in characters
+// (runes). A longer one is invalid.
+const MaxTaskQueryLength = 200
+
 // TaskBrowseRequest asks for tasks of every project, or of Project when it is set.
 // Status is a list, and empty means every status.
+//
+// Query keeps the tasks that match it: it is split on white space, and a task matches when
+// every word appears in its title or its goal, ignoring case. Offset, when set, skips that
+// many tasks instead of resuming at a Cursor; a request that sets both is invalid. Both
+// are optional, and a request without them behaves as it did before they were added.
 type TaskBrowseRequest struct {
 	Project string       `json:"project,omitempty"`
 	Status  []TaskStatus `json:"status,omitempty"`
-	Limit   int          `json:"limit,omitempty"` // default 20
-	Cursor  string       `json:"cursor,omitempty"`
+	Query   string       `json:"query,omitempty"`  // at most MaxTaskQueryLength characters
+	Limit   int          `json:"limit,omitempty"`  // default 20
+	Cursor  string       `json:"cursor,omitempty"` // exclusive with offset
+	Offset  *int         `json:"offset,omitempty"` // exclusive with cursor; 0 or more
 }
 
-// TaskBrowse is a page of tasks, most recently updated first.
+// TaskBrowse is a page of tasks, most recently updated first. Total is the number of tasks
+// that match the request's filters, whatever page it asked for.
 type TaskBrowse struct {
 	Tasks []TaskSummary `json:"tasks"`
 	Next  string        `json:"next,omitempty"`
+	Total int           `json:"total"`
 }
 
 // DirectiveBrowseRequest asks for the directives of one state, every one of them and

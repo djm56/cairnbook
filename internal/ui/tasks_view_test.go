@@ -2,6 +2,7 @@ package ui
 
 import (
 	"bytes"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -165,6 +166,135 @@ func TestDashboardRunningProjectLink(t *testing.T) {
 	}
 	if want := `<td class="id">bad name</td>`; !strings.Contains(body, want) {
 		t.Errorf("the dashboard lacks plain text %q", want)
+	}
+}
+
+// filteredTasksPage is a tasks page as the handler builds it for a filter: project acme-api
+// selected, status open selected, the search text q, page 2 of 3 of 45 tasks, and one task.
+func filteredTasksPage(q string) tasksPage {
+	links := url.Values{"project": {"acme-api"}, "status": {"open"}}
+	if q != "" {
+		links.Set("q", q)
+	}
+	return tasksPage{
+		Project:        "acme-api",
+		ProjectOptions: optionsOf("acme-api", "All projects", "", "acme-api", "acme-web"),
+		StatusOptions:  optionsOf("open", "any status", "", "open", "active"),
+		Query:          q,
+		Filtered:       true,
+		Pager:          newPager(2, 45, pageSize, "task", "tasks", pageHrefFunc("/ui/tasks", links)),
+		Requested:      2,
+		Tasks:          []taskRow{{ID: "task-20261205-01", Project: "acme-api", Title: "A task", Status: "open", Priority: "high"}},
+	}
+}
+
+// TestTasksFormKeepsItsValues checks the filter form of #319: the project select shows the
+// project, with All projects first, the status select shows its status, the search field keeps
+// the text, and a Clear link to the plain list shows because a filter is set. The search text
+// comes back as text: markup in it is escaped, in the field.
+func TestTasksFormKeepsItsValues(t *testing.T) {
+	body := renderPage(t, "tasks", view{Title: "Tasks", Nav: &navView{Name: "ops", Role: "operator"},
+		Page: filteredTasksPage(`<b>"x"</b>`)})
+	for _, want := range []string{
+		`<form method="get" action="/ui/tasks" class="filter"`,
+		`<select name="project"><option value="">All projects</option><option value="acme-api" selected>acme-api</option>`,
+		`<option value="open" selected>open</option>`,
+		`<input type="search" name="q" value="&lt;b&gt;&#34;x&#34;&lt;/b&gt;" maxlength="200">`,
+		`<a class="button quiet" href="/ui/tasks">Clear filters</a>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the tasks form lacks %q", want)
+		}
+	}
+	if strings.Contains(body, `<b>"x"</b>`) {
+		t.Error("the search text reached the page unescaped")
+	}
+}
+
+// TestTasksFormHasNoClearLinkWithoutAFilter checks that the Clear link shows only when a
+// filter is set.
+func TestTasksFormHasNoClearLinkWithoutAFilter(t *testing.T) {
+	page := tasksPage{
+		ProjectOptions: optionsOf("", "All projects", "", "acme-api"),
+		StatusOptions:  optionsOf("", "any status", "", "open"),
+	}
+	body := renderPage(t, "tasks", view{Title: "Tasks", Nav: &navView{Name: "ops", Role: "operator"}, Page: page})
+	if strings.Contains(body, "Clear filters") {
+		t.Error("the tasks form offers Clear with no filter set")
+	}
+	if !strings.Contains(body, "No task matches these filters.") {
+		t.Error("an empty list does not say so")
+	}
+}
+
+// TestTasksPagerRendersAndKeepsFilters checks the pager block on the tasks page: the count in
+// words, the nav landmark, the current page marked aria-current and not a link, and every other
+// link carrying the filters.
+func TestTasksPagerRendersAndKeepsFilters(t *testing.T) {
+	body := renderPage(t, "tasks", view{Title: "Tasks", Nav: &navView{Name: "ops", Role: "operator"},
+		Page: filteredTasksPage("fix")})
+	for _, want := range []string{
+		`<p class="pager-count">Page 2 of 3 · 45 tasks</p>`,
+		`<nav aria-label="Pages">`,
+		`<span class="pager-num" aria-current="page">2</span>`,
+		`href="/ui/tasks?project=acme-api&amp;q=fix&amp;status=open"`,
+		`href="/ui/tasks?page=3&amp;project=acme-api&amp;q=fix&amp;status=open" rel="next"`,
+		`aria-label="Page 3">3</a>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the tasks pager lacks %q", want)
+		}
+	}
+	if n := strings.Count(body, `aria-current="page"`); n != 2 {
+		// One is the nav item of the tasks section, the other the current page number.
+		t.Errorf(`aria-current="page" appears %d times, want 2`, n)
+	}
+}
+
+// TestTasksPastTheEndLinksBackToPageOne checks that a page past the last shows an empty state
+// with a link to page 1, which keeps the filters, and no row of numbers.
+func TestTasksPastTheEndLinksBackToPageOne(t *testing.T) {
+	page := filteredTasksPage("fix")
+	page.Tasks = nil
+	page.Requested = 9
+	page.Pager = newPager(9, 45, pageSize, "task", "tasks", pageHrefFunc("/ui/tasks", url.Values{"q": {"fix"}}))
+	page.PastEnd = true
+	body := renderPage(t, "tasks", view{Title: "Tasks", Nav: &navView{Name: "ops", Role: "operator"}, Page: page})
+	for _, want := range []string{
+		"There is no page 9. These filters match 45 tasks, on 3 pages.",
+		`<a class="button quiet" href="/ui/tasks?q=fix">Go to page 1</a>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the past-the-end page lacks %q", want)
+		}
+	}
+	if strings.Contains(body, `aria-label="Pages"`) {
+		t.Error("a page past the end shows a row of page numbers")
+	}
+}
+
+// TestPageNumber checks the page parameter: absent is page 1, a whole number from 1 up to the
+// bound is itself, and anything else is not ok.
+func TestPageNumber(t *testing.T) {
+	for v, want := range map[string]int{"": 1, "1": 1, "7": 7, "100000": 100000} {
+		if got, ok := pageNumber(v); !ok || got != want {
+			t.Errorf("pageNumber(%q) = %d, %v; want %d", v, got, ok, want)
+		}
+	}
+	for _, v := range []string{"0", "-1", "abc", "1.5", "100001", "99999999999999999999", " 2"} {
+		if _, ok := pageNumber(v); ok {
+			t.Errorf("pageNumber(%q) is ok, want not", v)
+		}
+	}
+}
+
+// TestTruncateRunes checks that the search text is cut by characters, never in the middle of one.
+func TestTruncateRunes(t *testing.T) {
+	if got := truncateRunes("abc", 5); got != "abc" {
+		t.Errorf("short text = %q, want it unchanged", got)
+	}
+	if got := truncateRunes("héllo wörld", 4); got != "héll" {
+		t.Errorf("cut text = %q, want héll", got)
 	}
 }
 

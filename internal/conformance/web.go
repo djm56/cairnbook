@@ -3,6 +3,7 @@ package conformance
 import (
 	"context"
 	"slices"
+	"strings"
 
 	"github.com/djm56/cairnbook/internal/core"
 )
@@ -114,6 +115,58 @@ var webCases = []Case{
 		wantKind(t, err, core.KindNotFound, "task_browse of a project with no row")
 		_, err = s.TaskBrowse(op(), core.TaskBrowseRequest{Status: []core.TaskStatus{"sleeping"}})
 		wantKind(t, err, core.KindInvalid, "task_browse with an unknown status")
+	}},
+	{"web/task_browse_offset_total_and_query", func(t T, s core.Service) {
+		// CONTRACT §8.1: offset pages by position, total counts the whole filtered set, query keeps
+		// the tasks whose title or goal holds every word (a literal % or _ included), and offset
+		// with cursor is invalid, naming both.
+		titles := []string{"Fix the login form", "Save 50% of the time", "Save 50 percent", "Rename snake_case helper", "Tidy the docs"}
+		byTitle := map[string]string{}
+		var ids []string
+		for i, title := range titles {
+			project := projA
+			if i%2 == 1 {
+				project = projB
+			}
+			res := must(s.TaskStart(as(project, "main"), core.TaskStartRequest{Title: title, Goal: "g", Queue: true}))(t)
+			byTitle[title] = res.ID
+			ids = append(ids, res.ID)
+		}
+		slices.Reverse(ids)
+
+		two := 2
+		page := must(s.TaskBrowse(op(), core.TaskBrowseRequest{Offset: &two, Limit: 2}))(t)
+		if got := taskIDsOf(page.Tasks); !slices.Equal(got, ids[2:4]) || page.Total != 5 {
+			t.Errorf("offset 2, limit 2 = %v, total %d; want %v and 5", got, page.Total, ids[2:4])
+		}
+		far := 50
+		past := must(s.TaskBrowse(viewer(), core.TaskBrowseRequest{Offset: &far}))(t)
+		if len(past.Tasks) != 0 || past.Total != 5 {
+			t.Errorf("offset past the end = %v, total %d; want no task and 5", taskIDsOf(past.Tasks), past.Total)
+		}
+		for _, tc := range []struct {
+			query string
+			want  []string
+		}{
+			{"50%", []string{byTitle["Save 50% of the time"]}},
+			{"%", []string{byTitle["Save 50% of the time"]}},
+			{"e_c", []string{byTitle["Rename snake_case helper"]}},
+			{"SAVE 50", []string{byTitle["Save 50 percent"], byTitle["Save 50% of the time"]}},
+			{"login docs", nil},
+		} {
+			got := must(s.TaskBrowse(op(), core.TaskBrowseRequest{Query: tc.query}))(t)
+			if ids := taskIDsOf(got.Tasks); !slices.Equal(ids, tc.want) || got.Total != len(tc.want) {
+				t.Errorf("query %q = %v, total %d; want %v and %d", tc.query, ids, got.Total, tc.want, len(tc.want))
+			}
+		}
+		zero := 0
+		_, err := s.TaskBrowse(op(), core.TaskBrowseRequest{Offset: &zero, Cursor: page.Next})
+		wantKind(t, err, core.KindInvalid, "task_browse with an offset and a cursor")
+		if err != nil && (!strings.Contains(err.Error(), "offset") || !strings.Contains(err.Error(), "cursor")) {
+			t.Errorf("offset with cursor: %q does not name both", err)
+		}
+		_, err = s.TaskBrowse(op(), core.TaskBrowseRequest{Query: strings.Repeat("a", core.MaxTaskQueryLength+1)})
+		wantKind(t, err, core.KindInvalid, "task_browse with a query over the cap")
 	}},
 	{"web/directive_browse_states", func(t T, s core.Service) {
 		// CONTRACT §8.1: active by default, retired on request, nothing capped, the refusals.

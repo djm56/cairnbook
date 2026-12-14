@@ -982,7 +982,7 @@ POST to one of them with no session is redirected like any form (#159).
 | GET | `/ui/signin` | Sign-in page. A signed-in browser is sent to `/ui/`. | none |
 | GET | `/ui/signout` | Ends the session and clears the cookie, then redirects to `/ui/signin`. | any session |
 | GET | `/ui/` | Dashboard: the figures of CONTRACT §8.1. | operator, viewer |
-| GET | `/ui/tasks` | Tasks across projects. Query: `project` (optional), `status` (repeatable), `cursor`. Each row names the task's lesson, mistake and learning counts, leaving out a count of zero. | operator, viewer |
+| GET | `/ui/tasks` | Tasks across projects. Query: `project` (optional), `status` (repeatable), `q` (optional search text), `page` (optional, from 1; 20 tasks a page). Each row names the task's lesson, mistake and learning counts, leaving out a count of zero. | operator, viewer |
 | GET | `/ui/p/{project}/tasks/{task_id}` | One task: brief, steps, journal, reviews and close record. A closed task shows its close record before the journal, and its header links to it with the lesson and mistake counts. "Learnings from this task" lists the learnings proposed with it, from `learning_list` with `task_id`, each linked to its project's learnings page (#303). | operator, viewer |
 | GET | `/ui/p/{project}/learnings` | A project's learnings. Query: `status` (default `proposed`; `deferred` lists the proposed learnings set aside, #305), `kind`, `category`, `cursor`. | operator, viewer |
 | GET | `/ui/learnings` | Learnings across projects, from `learning_list` with `all_projects` (CONTRACT §5, item 50). Query: `status` (default `proposed`, or `deferred`), `kind`, `category`, `cursor`. | operator, viewer |
@@ -1231,8 +1231,15 @@ form is named.
   list of their own, so they carry no link. The page shows each rate as a count
   and a percentage, with the percentage left out when its base is zero.
 - **Tasks** (`/ui/tasks`). A table of id, project, title, status, priority and
-  `updated_at`. A filter form (GET) for project and status, and a `next` link.
-  No action forms: the UI makes no task writes in M3.
+  `updated_at`. A filter form (GET) with a project select (All projects, then
+  every project), a status select and a search field `q`, and a Clear link to the
+  plain list that shows only while a filter is set. Below the table, a numbered
+  pager (`<nav aria-label="Pages">`) with "Page N of M" and the total in words;
+  the numbers show a window round the current page, with ellipses, and the
+  current one is `aria-current="page"`. The pager is a shared view type and
+  template block, so the other lists can use it. The page reads `task_browse`
+  with `offset` and takes `total` from it. No action forms: the UI makes no task
+  writes in M3.
 - **Task** (`/ui/p/{project}/tasks/{task_id}`). The header: status, priority,
   owner, next action and blockers. The brief: goal, context, constraints,
   criteria and key files. The steps: number, title, agent, status, attempts and
@@ -1317,6 +1324,10 @@ listed set is `400`, and a `cursor` that does not decode is `400` on each paged 
 
 - `/ui/tasks`: `project` (a name that must have a row, else `404`), and `status`,
   which repeats. Every value in the query is a filter, and the form sets one.
+  `q` is search text: it is trimmed and cut to 200 characters, never an error. `page`
+  is a whole number from 1 to 100000, else `400` with a fixed message; a page past
+  the last is `200` with an empty state and a link to page 1. The page does not read
+  `cursor`.
 - `/ui/learnings` and `/ui/p/{project}/learnings`: `status`, default `proposed`.
   The value `all` lifts the status filter, so every status is listed. `kind` is
   `finding`, `pattern` or `agent-note`, and empty is every kind.

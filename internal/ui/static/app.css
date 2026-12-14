@@ -160,6 +160,24 @@ button:active, .button:active { transform: translateY(0) scale(.98); }
 }
 .filter label { margin: 0; }
 .filter input, .filter select { min-width: 10rem; }
+/* A label that takes the room left on its row, and wraps below the others on a narrow screen. */
+.filter .grow { flex: 1 1 14rem; min-width: 0; }
+.filter .grow input { max-width: none; }
+
+/* ---- Pager: the numbered paging of a list (the "pager" block) ---- */
+.pager { margin: var(--cb-space-4) 0; }
+.pager-count { margin: 0 0 var(--cb-space-2); font-size: var(--cb-size-14); color: var(--cb-graphite); }
+.pager nav { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cb-space-2); }
+.pager-nums { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cb-space-1); margin: 0; padding: 0; list-style: none; }
+.pager-num, .pager-gap {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 2.5rem; min-height: 2.5rem; padding: 0 var(--cb-space-2);
+  border-radius: var(--cb-radius); font: 500 var(--cb-size-14)/1 var(--font-head);
+}
+a.pager-num { color: var(--cb-carbon); text-decoration: none; }
+a.pager-num:hover { background: var(--cb-carbon-wash); color: var(--cb-carbon-deep); }
+.pager-num[aria-current="page"] { background: var(--cb-carbon); color: var(--cb-surface); }
+.pager-gap { color: var(--cb-graphite); }
 .action { margin: var(--cb-space-4) 0 0; padding-top: var(--cb-space-4); border-top: 1px solid var(--cb-line); }
 
 /* Red is only for blocked, refused and expired: a refusal or a failed form. */

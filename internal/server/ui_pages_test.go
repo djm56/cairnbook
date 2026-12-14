@@ -416,7 +416,8 @@ func TestPagingAndInvalidCursor(t *testing.T) {
 	if first.StatusCode != http.StatusOK {
 		t.Fatalf("first page: status %d", first.StatusCode)
 	}
-	next := regexp.MustCompile(`href="(/ui/tasks\?cursor=[^"]+)"`).FindStringSubmatch(body)
+	// The tasks list pages by number (#319): the next link is /ui/tasks?page=2.
+	next := regexp.MustCompile(`<a class="button quiet" href="(/ui/tasks\?page=2)" rel="next">`).FindStringSubmatch(body)
 	if next == nil {
 		t.Fatal("the first page has no next link")
 	}
@@ -430,12 +431,12 @@ func TestPagingAndInvalidCursor(t *testing.T) {
 	if got := strings.Count(body2, `<tr class="task-row">`); got != 4 {
 		t.Errorf("next page rows = %d, want the last 4", got)
 	}
-	if strings.Contains(body2, "Next page") {
+	if strings.Contains(body2, `rel="next"`) {
 		t.Error("the last page has a next link")
 	}
 
 	for _, path := range []string{
-		"/ui/tasks?cursor=%25%25",
+		"/ui/tasks?page=abc",
 		"/ui/learnings?cursor=zz",
 		"/ui/p/acme-api/learnings?cursor=zz",
 		"/ui/p/acme-api/tasks/" + f.closedID + "?cursor=zz",

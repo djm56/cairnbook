@@ -103,6 +103,14 @@ shape from a lower role gets the role's refusal, not `400` or `415`.
   100, and more is `invalid`) and `cursor` (empty for the first page, then
   the previous result's `next`). An empty `next` means it is the last page.
   A cursor is opaque.
+- **Numbered paging** is optional and only some paged calls offer it (today
+  `task_browse`, §8.1). Such a call takes `offset` (0 or more: how many items to
+  skip) in place of `cursor`; a request that sends both is `invalid`, and the
+  message names both. Its answer carries `total`, the number of items that match
+  the request's filters, whatever page it asked for. An `offset` past the end is
+  an empty page and not an error. A call that does not offer these fields is
+  unchanged, and a call that does offer them behaves as before when they are
+  left out.
 - In results, empty optional fields are left out.
 
 ### 1.4 Steps
@@ -546,13 +554,22 @@ name, `limit` or `cursor`. `not_found` when `project` names no row.
 ### `task_browse` — read
 
 **In:** `project` (optional; an exact name); `status` (a list; empty means all);
-`limit` (default 20); `cursor`.
+`query` (optional; at most 200 characters); `limit` (default 20); `cursor`;
+`offset` (optional; 0 or more; used instead of `cursor`, see §1.3).
 **Out:** `tasks`, each `{id, project, title, status, priority, updated_at}`, most
 recently updated first, with `id` descending breaking a tie (as `running.tasks` of
-`dashboard` breaks its tie); and `next`. Tasks of every
+`dashboard` breaks its tie); `next`; and `total`, the number of tasks that match
+`project`, `status` and `query`, counted in the same snapshot as the page. Tasks of every
 project are listed, or only the named project's when `project` is given.
-**Errors:** `operator_only`. `invalid` for a bad name, status, `limit` or
-`cursor`. `not_found` when `project` names no row.
+`query` is split on white space, and a task matches when every word appears
+in its title or its goal, as a substring (so a word's start matches), ignoring case.
+There is no typo tolerance, and `%` and `_` match themselves. A `query` that is blank
+is no filter. Case is ignored for ASCII letters only. `offset`, `query` and `total`
+are additive: a request without `offset` and `query` answers as before, with
+`total` added.
+**Errors:** `operator_only`. `invalid` for a bad name, status, `limit`,
+`cursor`, a `query` of more than 200 characters, a negative `offset`, or an `offset`
+sent with a `cursor`. `not_found` when `project` names no row.
 
 ### `directive_browse` — read
 

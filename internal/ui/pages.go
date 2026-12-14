@@ -9,9 +9,11 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/djm56/cairnbook/internal/auth"
 	"github.com/djm56/cairnbook/internal/core"
@@ -387,20 +389,92 @@ func taskRowOf(t core.TaskSummary) taskRow {
 	}
 }
 
-// tasksPage is the tasks list across projects, with its filters.
+// tasksPage is the tasks list across projects, with its filters and its numbered pager.
 type tasksPage struct {
-	Project       string
-	StatusOptions []option
-	Tasks         []taskRow
-	Next          string
+	Project        string
+	ProjectOptions []option
+	StatusOptions  []option
+	// Query is the search text, as the form shows it: trimmed, and cut to maxQueryRunes.
+	Query string
+	// Filtered is set when any filter is set, which is when the form offers Clear.
+	Filtered bool
+	Tasks    []taskRow
+	// Pager is nil when no task matches. PastEnd is set when the page asked for is past the last
+	// one: the list is empty, and the page shows a link back to page 1 from Pager.
+	Pager   *pager
+	PastEnd bool
+	// Requested is the page number the query asked for.
+	Requested int
 }
 
+// maxQueryRunes is how many characters of the search text the page uses. It is core's own cap
+// (core.MaxTaskQueryLength), so a longer text is cut here and never answered with an error.
+const maxQueryRunes = core.MaxTaskQueryLength
+
+// msgBadPage is the fixed message of a page number that is not a whole number from 1 up. It
+// never repeats the value.
+const msgBadPage = "The page number is not valid."
+
+// truncateRunes returns s cut to at most n characters (runes), never in the middle of one.
+func truncateRunes(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	return string([]rune(s)[:n])
+}
+
+// pageNumber reads the page parameter: 1 when it is absent, else a whole number from 1 to
+// maxPageNumber. ok is false for anything else.
+func pageNumber(v string) (page int, ok bool) {
+	if v == "" {
+		return 1, true
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 1 || n > maxPageNumber {
+		return 0, false
+	}
+	return n, true
+}
+
+// projectNames returns the names of every project, in name order, for a filter's select. It
+// reads the list a page at a time, up to maxProjectOptions names, and creates no project row.
+func (u *ui) projectNames(ctx context.Context) ([]string, error) {
+	var names []string
+	cursor := ""
+	for len(names) < maxProjectOptions {
+		list, err := u.cfg.Service.ProjectList(ctx, core.ProjectListRequest{Limit: core.MaxLimit, Cursor: cursor})
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range list.Projects {
+			names = append(names, p.Name)
+		}
+		if list.Next == "" {
+			break
+		}
+		cursor = list.Next
+	}
+	return names, nil
+}
+
+// maxProjectOptions bounds the project select, so a page costs a bounded number of reads however
+// many projects there are. A project past it is still reachable by a link or a typed address.
+const maxProjectOptions = 500
+
 // tasks lists the tasks of every project, or of the project named in the query, filtered by
-// status. The project filter is checked first, as a project page's is.
+// status and by the words of the q search, 20 to a page. The query is project, status
+// (repeatable), q and page. The project filter is checked first, as a project page's is.
 func (u *ui) tasks(w http.ResponseWriter, r *http.Request, s signedIn) {
 	q := r.URL.Query()
 	ctx := readerCtx(r, s, "")
-	req := core.TaskBrowseRequest{Cursor: q.Get("cursor"), Limit: pageSize}
+	page, ok := pageNumber(q.Get("page"))
+	if !ok {
+		u.pageFail(ctx, w, s, http.StatusBadRequest, msgBadPage)
+		return
+	}
+	search := truncateRunes(strings.TrimSpace(q.Get("q")), maxQueryRunes)
+	offset := (page - 1) * pageSize
+	req := core.TaskBrowseRequest{Query: search, Offset: &offset, Limit: pageSize}
 	project := q.Get("project")
 	if project != "" {
 		if !core.ValidProjectName(project) {
@@ -426,18 +500,43 @@ func (u *ui) tasks(w http.ResponseWriter, r *http.Request, s signedIn) {
 	if len(statuses) > 0 {
 		status = string(statuses[0])
 	}
-	page, err := u.cfg.Service.TaskBrowse(ctx, req)
+	list, err := u.cfg.Service.TaskBrowse(ctx, req)
 	if err != nil {
 		u.pageError(ctx, w, r, s, err)
 		return
 	}
+	names, err := u.projectNames(ctx)
+	if err != nil {
+		u.pageError(ctx, w, r, s, err)
+		return
+	}
+	if project != "" && !slices.Contains(names, project) {
+		names = append(names, project) // past the bound, but it has a row: the select still shows it
+	}
+	// The links of the pager carry the filters as the page read them, not as they were typed.
+	links := url.Values{}
+	if project != "" {
+		links.Set("project", project)
+	}
+	for _, st := range statuses {
+		links.Add("status", string(st))
+	}
+	if search != "" {
+		links.Set("q", search)
+	}
+	href := pageHrefFunc("/ui/tasks", links)
 	out := tasksPage{
-		Project: project,
+		Project:        project,
+		ProjectOptions: optionsOf(project, "All projects", append([]string{""}, names...)...),
 		StatusOptions: optionsOf(status, "any status", "", "open", "active", "blocked",
 			"done", "failed", "abandoned"),
-		Next: pageHref(r, "/ui/tasks", page.Next),
+		Query:     search,
+		Filtered:  len(links) > 0,
+		Pager:     newPager(page, list.Total, pageSize, "task", "tasks", href),
+		Requested: page,
 	}
-	for _, t := range page.Tasks {
+	out.PastEnd = out.Pager != nil && page > out.Pager.Pages
+	for _, t := range list.Tasks {
 		row := taskRowOf(t)
 		var lessons, mistakes int
 		if closed(t.Status) {
