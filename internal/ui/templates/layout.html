@@ -122,4 +122,47 @@ directive carries no warning text. A page draws it for an operator only, and onc
 </div>
 </form>
 </dialog>{{end}}
+{{/* directive-detail draws one directive's detail from a directiveRow (#322): the page of
+/ui/directives/{code} draws it, and each row of the list draws it again inside a <template> that
+app.js copies into the page's one dialog. It holds no id, so the copies cannot clash. The caller
+draws the title above it. The reaffirm and retire forms are drawn for an operator only (Actions),
+and post from=directive, so an action returns to the directive's page. A viewer's copy has no form
+and no csrf field (D24). */}}
+{{define "directive-detail"}}<p class="meta"><span class="id">{{.Code}}</span><span class="pill pill-{{.State}}">{{.State}}</span><span class="pill pill-kind">{{.Scope}}</span></p>
+<div class="pre rule">{{.Rule}}</div>
+<dl class="facts">
+{{with .AppliesWhen}}<dt>Applies when</dt><dd><div class="pre">{{.}}</div></dd>{{end}}
+{{with .Rationale}}<dt>Rationale</dt><dd><div class="pre">{{.}}</div></dd>{{end}}
+{{with .ReviewerCheck}}<dt>Reviewer check</dt><dd><div class="pre">{{.}}</div></dd>{{end}}
+{{with .Example}}<dt>Example</dt><dd><div class="pre example">{{.}}</div></dd>{{end}}
+<dt>Ratified</dt><dd><span class="id">{{.RatifiedBy}}</span> · <span class="id">{{.RatifiedAt}}</span></dd>
+{{with .SourceLearning}}<dt>Source</dt><dd>from learning <a class="id" href="{{$.SourceLearningHref}}">#{{.}}</a></dd>{{end}}
+{{with .SourceProposal}}<dt>Source</dt><dd>from proposal {{.}}</dd>{{end}}
+{{with .ReviewBy}}<dt>Review by</dt><dd class="id">{{.}}</dd>{{end}}
+{{with .RetiredAt}}<dt>Retired</dt><dd class="id">{{.}}</dd>{{end}}
+</dl>
+{{if .Actions}}<div class="dir-actions">
+<form method="post" action="/ui/directives/{{.Code}}/reaffirm" class="inline-form">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="from" value="directive">
+<label>Review by, a day in UTC <input type="date" name="review_by" value="{{.ReaffirmBy}}" required></label>
+<button type="submit" class="quiet">Reaffirm</button>
+</form>
+<form method="post" action="/ui/directives/{{.Code}}/retire" class="inline-form">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="from" value="directive">
+<label class="check"><input type="checkbox" name="confirm" value="yes"> Confirm. Retiring is final; to keep the rule, reaffirm it instead.</label>
+<button type="submit" class="quiet">Retire</button>
+</form>
+</div>{{end}}{{end}}
+{{/* directive-dialog draws the list page's one directive dialog (#322), hidden until app.js opens it
+with showModal. Without the script it never shows. The script copies the <template> of the clicked
+row into data-field="body" and gives that copy's heading the id the dialog is labelled by. There is
+no backdrop-close: a click on the backdrop leaves it open, so a typed day or a ticked box is not lost. */}}
+{{define "directive-dialog"}}<dialog class="directive-dialog" id="directive-dialog" aria-labelledby="directive-dialog-title">
+<div class="directive-modal">
+<div data-field="body"></div>
+<div class="decide-buttons"><a class="button quiet" href="/ui/directives" data-open-page>Open the page</a><button type="button" class="quiet" data-close>Close</button></div>
+</div>
+</dialog>{{end}}
 {{define "term-policy"}}<span class="term" tabindex="0" aria-describedby="tip-policy">close policy<span class="tip" id="tip-policy" role="tooltip">The five checks task_close makes before it accepts a close from an agent.</span></span>{{end}}

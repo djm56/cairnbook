@@ -481,6 +481,19 @@ kbd { display: inline-block; min-width: 1.5em; padding: 1px 6px; border-radius: 
 .decide-warning { margin: 0 0 var(--cb-space-3); padding: var(--cb-space-3) var(--cb-space-4); border-radius: var(--cb-radius-md); background: var(--cb-paper-sunk); box-shadow: inset 4px 0 0 var(--cb-margin); font-size: var(--cb-size-14); overflow-wrap: anywhere; }
 .decide-buttons { display: flex; flex-wrap: wrap; gap: var(--cb-space-2); }
 
+/* ---- The compact directives list, and the directive dialog of app.js (#322) ---- */
+.row-id a { color: var(--cb-graphite); text-decoration: none; }
+.row-id a:hover { color: var(--cb-carbon); text-decoration: underline; }
+/* A box-shadow on a table row is not drawn everywhere, so the red edge of an expired row sits on its first cell. */
+tr.dir-expired { box-shadow: none; }
+tr.dir-expired > td:first-child { box-shadow: inset 4px 0 0 var(--cb-margin); }
+.directive-dialog { width: min(40rem, calc(100% - 2rem)); max-height: calc(100% - 2rem); margin: 6vh auto auto; padding: 0; overflow-y: auto; border: 0; border-radius: var(--cb-radius-lg); background: var(--cb-surface); color: var(--cb-ink); box-shadow: var(--cb-shadow-3); }
+.directive-dialog::backdrop { background: color-mix(in srgb, var(--cb-ink) 35%, transparent); }
+.directive-modal { padding: var(--cb-space-4); }
+.directive-modal .dir-heading { margin: var(--cb-space-3) 0 var(--cb-space-2); font: 600 var(--cb-size-18)/1.3 var(--font-head); font-variation-settings: normal; letter-spacing: -0.015em; }
+.directive-modal .decide-buttons { margin-top: var(--cb-space-4); }
+.directive-modal input { max-width: none; }
+
 /* ---- Phone: the nav becomes a top bar ---- */
 @media (max-width: 52rem) {
   .shell { display: block; }

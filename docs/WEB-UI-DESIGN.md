@@ -78,6 +78,7 @@ Nothing is loaded from another host.
 | Page help | A `<details>` panel at the foot of each page | The `?` key opens the same help as a drawer |
 | Product words | A dotted underline, with a CSS tooltip on hover and focus | Keyboard support and placement |
 | Decision dialog (#321) | Accept, Reject, Defer and Supersede are links to the learning's page, `/ui/learnings/{id}?decide=…#decide`, whose form starts on that choice and posts back to the list the link came from | A click opens one `<dialog>` (`showModal`) holding the same form: status, note, and the superseded-by or until field for its choice. A plain POST; Esc and Cancel close it and focus returns to the link |
+| Directive dialog (#322) | The code and title of each row of `/ui/directives` are links to the directive's page, `/ui/directives/{code}`, which shows the directive in full, with the reaffirm and retire forms for an operator | A click opens one `<dialog>` (`showModal`) holding the same detail, copied from a `<template>` the row already carries in the page, with the same forms as plain POSTs. Esc and Close close it and focus returns to the link; a click on the backdrop does not close it |
 | Motion | None needed | None beyond CSS |
 
 The script never fetches, never writes storage, and never sends a request a form could not send. The tests render every page and check that each link and form works without it.

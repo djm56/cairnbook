@@ -324,16 +324,16 @@ func (u *ui) learningDecide(w http.ResponseWriter, r *http.Request, s signedIn) 
 
 // directiveRetire retires a directive (CONTRACT §8). The form needs the confirm box, since
 // retiring is final (DESIGN §5.5, Pages): without it the directives page is re-rendered with the
-// message and nothing is retired. Success redirects to the directives page.
+// message and nothing is retired. Success redirects to the directives page. A form that posts
+// from=directive (the directive's page and its dialog, #322) returns to that directive's page
+// instead, on success and on failure; any other from value is ignored.
 func (u *ui) directiveRetire(w http.ResponseWriter, r *http.Request, s signedIn) {
 	code := r.PathValue("code")
 	if !core.ValidDirectiveCode(code) {
 		u.pageFail(readerCtx(r, s, ""), w, s, http.StatusNotFound, msgNotFound)
 		return
 	}
-	again := func(status int, msg string) {
-		u.renderDirectives(w, r, s, failed{Status: status, Message: msg, Target: code})
-	}
+	again, dest := u.directiveReturn(w, r, s, code, nil)
 	if r.PostForm.Get("confirm") != "yes" {
 		again(http.StatusBadRequest, msgConfirmNeeded)
 		return
@@ -342,12 +342,13 @@ func (u *ui) directiveRetire(w http.ResponseWriter, r *http.Request, s signedIn)
 		u.failedAction(w, r, s, err, again)
 		return
 	}
-	http.Redirect(w, r, pathDirectives, http.StatusSeeOther)
+	http.Redirect(w, r, dest, http.StatusSeeOther)
 }
 
 // directiveReaffirm moves a directive's review_by (CONTRACT §8, D26). An empty review_by means 90
 // days from now. Success redirects to the directives page. A failure re-renders the page with the
-// typed day in the directive's own form.
+// typed day in the directive's own form. A form that posts from=directive returns to that
+// directive's page instead, as directiveRetire does (#322).
 func (u *ui) directiveReaffirm(w http.ResponseWriter, r *http.Request, s signedIn) {
 	code := r.PathValue("code")
 	if !core.ValidDirectiveCode(code) {
@@ -355,17 +356,33 @@ func (u *ui) directiveReaffirm(w http.ResponseWriter, r *http.Request, s signedI
 		return
 	}
 	reviewBy := r.PostForm.Get("review_by")
-	again := func(status int, msg string) {
-		u.renderDirectives(w, r, s, failed{
-			Status: status, Message: msg, Target: code, Draft: map[string]string{"review_by": reviewBy},
-		})
-	}
+	again, dest := u.directiveReturn(w, r, s, code, map[string]string{"review_by": reviewBy})
 	req := core.DirectiveReaffirmRequest{Code: code, ReviewBy: reviewBy}
 	if _, err := u.cfg.Service.DirectiveReaffirm(operatorCtx(r, s), req); err != nil {
 		u.failedAction(w, r, s, err, again)
 		return
 	}
-	http.Redirect(w, r, pathDirectives, http.StatusSeeOther)
+	http.Redirect(w, r, dest, http.StatusSeeOther)
+}
+
+// directiveReturn gives the two ways back of a reaffirm or retire of directive code: again, which
+// re-renders the page the form was on with a failure (draft is the typed values it keeps), and
+// dest, where a success redirects. The page is the directive's own when the form posted
+// from=directive, and the directives list otherwise (#322).
+func (u *ui) directiveReturn(w http.ResponseWriter, r *http.Request, s signedIn, code string, draft map[string]string) (again func(int, string), dest string) {
+	fromPage := r.PostForm.Get("from") == fromDirective
+	again = func(status int, msg string) {
+		fail := failed{Status: status, Message: msg, Target: code, Draft: draft}
+		if fromPage {
+			u.renderDirective(w, r, s, fail)
+			return
+		}
+		u.renderDirectives(w, r, s, fail)
+	}
+	if fromPage {
+		return again, directivePageHref(code)
+	}
+	return again, pathDirectives
 }
 
 // ratifyFromProposal opens the ratify form filled in from directive proposal fp (#306). The

@@ -1292,14 +1292,15 @@ func historyRowsOf(h []core.LearningDecision) []decisionRow {
 	return rows
 }
 
-// directiveLinksOf links each directive code in codes to the directives page. A code that is not
-// of the form D-0001 gets no link, since it is not a valid path part.
+// directiveLinksOf links each directive code in codes to the directive's own page, which also
+// answers for a retired directive (#322). A code that is not of the form D-0001 gets no link, since
+// it is not a valid path part.
 func directiveLinksOf(codes []string) []directiveLink {
 	out := make([]directiveLink, 0, len(codes))
 	for _, c := range codes {
 		l := directiveLink{Code: c}
 		if core.ValidDirectiveCode(c) {
-			l.Href = pathDirectives + "#d-" + c
+			l.Href = directivePageHref(c)
 		}
 		out = append(out, l)
 	}
@@ -1466,7 +1467,7 @@ func suggestionOf(l core.Learning) *suggestionView {
 	for _, c := range r.Cites.Directives {
 		href := ""
 		if core.ValidDirectiveCode(c) {
-			href = "/ui/directives#d-" + c
+			href = directivePageHref(c)
 		}
 		v.Cites = append(v.Cites, citeLink{Label: c, Href: href})
 	}
@@ -1514,15 +1515,20 @@ type directiveRow struct {
 	AppliesWhen, Rule, Rationale, ReviewerCheck string
 	Example, ReviewBy, RatifiedBy, RatifiedAt   string
 	RetiredAt, SourceLearning, SourceProposal   string
+	// Href is the directive's own page, and SourceLearningHref its source learning's page. Each is
+	// "" when there is nothing valid to link to (#322).
+	Href, SourceLearningHref string
 	// Actions is set for an operator on a directive that is not retired. ReaffirmBy is the day
-	// its reaffirm form offers.
+	// its reaffirm form offers, and CSRF the value of the hidden csrf field of its two forms.
 	Actions    bool
 	ReaffirmBy string
+	CSRF       string
 }
 
 // directivesPage is the directives across projects, of one state, with the head figures.
-// Operator is set for an operator's key: an active directive then carries the reaffirm and
-// retire forms, and the page links to the ratify form.
+// Operator is set for an operator's key: the detail of an active directive then carries the
+// reaffirm and retire forms, and the page links to the ratify form. Pager, Filtered, Requested
+// and PastEnd are the numbered paging, as the tasks page has them (#322).
 type directivesPage struct {
 	// Proposals are the directive proposals waiting on the operator, from every project (#306).
 	Proposals      []proposalView
@@ -1534,7 +1540,93 @@ type directivesPage struct {
 	OldestReview   string
 	OldestRatified string
 	Directives     []directiveRow
-	Next           string
+	// Filtered is set when the list is not the default one (a state other than active), so the
+	// page offers the Clear link.
+	Filtered bool
+	// Pager is nil when the list is empty. PastEnd is set when the page asked for is beyond the last
+	// one, and Requested is the number asked for.
+	Pager     *pager
+	Requested int
+	PastEnd   bool
+}
+
+// maxDirectiveReads bounds allDirectives: that many reads of core.MaxLimit directives each, which
+// is far more directives than recall could ever carry (core.DirectiveCap).
+const maxDirectiveReads = 100
+
+// eachDirective calls fn with every directive of state, in the order directive_browse gives, until
+// fn returns false or the list ends. It reads the list a page at a time through the cursor, since
+// directive_browse has no offset (#322).
+func (u *ui) eachDirective(ctx context.Context, state core.DirectiveStatus, fn func(core.BrowsedDirective) bool) error {
+	cursor := ""
+	for i := 0; i < maxDirectiveReads; i++ {
+		page, err := u.cfg.Service.DirectiveBrowse(ctx, core.DirectiveBrowseRequest{
+			State: state, Limit: core.MaxLimit, Cursor: cursor,
+		})
+		if err != nil {
+			return err
+		}
+		for _, b := range page.Directives {
+			if !fn(b) {
+				return nil
+			}
+		}
+		if page.Next == "" {
+			return nil
+		}
+		cursor = page.Next
+	}
+	return nil
+}
+
+// directiveByCode returns the directive with code, active or retired, or nil when there is none.
+// directive_browse has no read by code, so it looks through the active list and then the retired
+// one, and stops at the first match.
+func (u *ui) directiveByCode(ctx context.Context, code string) (*core.BrowsedDirective, error) {
+	var found *core.BrowsedDirective
+	for _, state := range []core.DirectiveStatus{core.DirectiveActive, core.DirectiveRetired} {
+		err := u.eachDirective(ctx, state, func(b core.BrowsedDirective) bool {
+			if b.Directive.Code == code {
+				found = &b
+				return false
+			}
+			return true
+		})
+		if err != nil || found != nil {
+			return found, err
+		}
+	}
+	return nil, nil
+}
+
+// directivePageHref is the page of directive code: /ui/directives/{code} (#322). The code must have
+// passed core.ValidDirectiveCode.
+func directivePageHref(code string) string {
+	return pathDirectives + "/" + code
+}
+
+// fromDirective is the value of the reaffirm and retire forms' from field when the form sits on a
+// directive's page or in its dialog: the action then returns to that page, on success and on
+// failure. A form with no from field returns to the list, as before (#322).
+const fromDirective = "directive"
+
+// msgBadDirective is the fixed message of a directive address whose code is not of the form D-0001.
+// It never repeats the value.
+const msgBadDirective = "The directive code is not valid."
+
+// armDirective sets the operator's parts of row: the forms of an active or expired directive, with
+// the csrf value and the day the reaffirm form offers. f is the failed form to show, if any: the day
+// typed before a failed reaffirm stays in that directive's form. A viewer's row is left bare, so no
+// form is drawn for it (D24).
+func armDirective(row *directiveRow, nav *navView, f failed) {
+	if !nav.Operator || row.State == "retired" || row.Href == "" {
+		return
+	}
+	row.Actions, row.CSRF = true, nav.CSRF
+	row.ReaffirmBy = defaultReviewBy()
+	if f.active() && f.Target == row.Code && f.Draft["review_by"] != "" {
+		row.ReaffirmBy = f.Draft["review_by"]
+	}
 }
 
 // directives lists the directives of the state in the query, active by default, with the head
@@ -1543,12 +1635,19 @@ func (u *ui) directives(w http.ResponseWriter, r *http.Request, s signedIn) {
 	u.renderDirectives(w, r, s, failed{})
 }
 
-// renderDirectives answers the directives page. f is the failed form to show, if any; the page
+// renderDirectives answers the directives page: a compact list, 20 to a page, with each row's
+// detail in a <template> for app.js's dialog (#322). f is the failed form to show, if any; the page
 // shows the state in the query, which a re-rendered page of a failed POST does not carry, so it
-// is the active list.
+// is the active list. The list is read through directive_browse and paged here, since that read has
+// no offset.
 func (u *ui) renderDirectives(w http.ResponseWriter, r *http.Request, s signedIn, f failed) {
 	q := r.URL.Query()
 	ctx := readerCtx(r, s, "")
+	page, ok := pageNumber(q.Get("page"))
+	if !ok {
+		u.pageFail(ctx, w, s, http.StatusBadRequest, msgBadPage)
+		return
+	}
 	state := q.Get("state")
 	if state == "" {
 		state = string(core.DirectiveActive)
@@ -1558,8 +1657,10 @@ func (u *ui) renderDirectives(w http.ResponseWriter, r *http.Request, s signedIn
 		u.pageError(ctx, w, r, s, err)
 		return
 	}
-	browse, err := u.cfg.Service.DirectiveBrowse(ctx, core.DirectiveBrowseRequest{
-		State: core.DirectiveStatus(state), Cursor: q.Get("cursor"), Limit: pageSize,
+	var all []core.BrowsedDirective
+	err = u.eachDirective(ctx, core.DirectiveStatus(state), func(b core.BrowsedDirective) bool {
+		all = append(all, b)
+		return true
 	})
 	if err != nil {
 		u.pageError(ctx, w, r, s, err)
@@ -1572,38 +1673,89 @@ func (u *ui) renderDirectives(w http.ResponseWriter, r *http.Request, s signedIn
 		u.pageError(ctx, w, r, s, err)
 		return
 	}
-	operator := s.Key.Scope == auth.ScopeOperator
+	nav := u.navFor(ctx, s)
+	links := url.Values{}
+	if state != string(core.DirectiveActive) {
+		links.Set("state", state)
+	}
 	out := directivesPage{
 		State:        state,
 		StateOptions: optionsOf(state, "", "active", "retired"),
-		Operator:     operator,
+		Operator:     nav.Operator,
 		Active:       d.Directives.Active,
 		Expired:      d.Directives.Expired,
 		OldestReview: d.Directives.OldestReviewBy,
-		Next:         pageHref(r, "/ui/directives", browse.Next),
+		Filtered:     len(links) > 0,
+		Pager:        newPager(page, len(all), pageSize, "directive", "directives", pageHrefFunc(pathDirectives, links)),
+		Requested:    page,
 	}
+	out.PastEnd = out.Pager != nil && page > out.Pager.Pages
 	if d.Directives.OldestAgeDays != nil {
 		out.OldestRatified = fmt.Sprintf("%d days ago", *d.Directives.OldestAgeDays)
 	}
 	for _, p := range props.Proposals {
-		out.Proposals = append(out.Proposals, proposalViewOf(p, operator, f))
+		out.Proposals = append(out.Proposals, proposalViewOf(p, nav.Operator, f))
 	}
-	for _, b := range browse.Directives {
-		row := directiveRowOf(b)
-		if operator && row.State != "retired" && core.ValidDirectiveCode(row.Code) {
-			row.Actions = true
-			row.ReaffirmBy = defaultReviewBy()
-			if f.active() && f.Target == row.Code && f.Draft["review_by"] != "" {
-				row.ReaffirmBy = f.Draft["review_by"]
-			}
-		}
+	start := (page - 1) * pageSize // pageNumber keeps page at or below maxPageNumber, so this cannot overflow
+	for i := start; i < len(all) && i < start+pageSize; i++ {
+		row := directiveRowOf(all[i])
+		armDirective(&row, nav, f)
 		out.Directives = append(out.Directives, row)
 	}
 	code := http.StatusOK
 	if f.active() {
 		code = f.Status
 	}
-	u.render(w, code, "directives", view{Title: "Directives", Nav: u.navFor(ctx, s), Notice: f.Message, Page: out})
+	u.render(w, code, "directives", view{Title: "Directives", Nav: nav, Notice: f.Message, Page: out})
+}
+
+// directivePage is one directive with, for an operator, its reaffirm and retire forms (#322).
+type directivePage struct {
+	Directive directiveRow
+	// ListHref is the retired list, set for a retired directive so the page can link back to it;
+	// "" for any other, whose list is the plain one.
+	ListHref string
+}
+
+// directive shows one directive by its code (#322), active, expired or retired. A code that is not
+// of the form D-0001 is 400, and a code with no directive is 404.
+func (u *ui) directive(w http.ResponseWriter, r *http.Request, s signedIn) {
+	u.renderDirective(w, r, s, failed{})
+}
+
+// renderDirective answers the page of the directive in the path. f is the failed reaffirm or retire
+// to show, if any, at the status of the failure: an action posted with from=directive that core
+// refused shows this page again, with the message and the day typed (DESIGN §5.5).
+func (u *ui) renderDirective(w http.ResponseWriter, r *http.Request, s signedIn, f failed) {
+	ctx := readerCtx(r, s, "")
+	code := r.PathValue("code")
+	if !core.ValidDirectiveCode(code) {
+		u.pageFail(ctx, w, s, http.StatusBadRequest, msgBadDirective)
+		return
+	}
+	b, err := u.directiveByCode(ctx, code)
+	if err != nil {
+		u.pageError(ctx, w, r, s, err)
+		return
+	}
+	if b == nil {
+		u.pageFail(ctx, w, s, http.StatusNotFound, msgNotFound)
+		return
+	}
+	nav := u.navFor(ctx, s)
+	row := directiveRowOf(*b)
+	armDirective(&row, nav, f)
+	list := ""
+	if row.State == "retired" {
+		list = pathDirectives + "?state=retired"
+	}
+	status := http.StatusOK
+	if f.active() {
+		status = f.Status
+	}
+	u.render(w, status, "directive", view{
+		Title: "Directive " + code, Nav: nav, Notice: f.Message, Page: directivePage{Directive: row, ListHref: list},
+	})
 }
 
 // proposalView is a directive proposal on the directives page and the ratify form (#306). Length
@@ -1691,6 +1843,10 @@ func directiveRowOf(b core.BrowsedDirective) directiveRow {
 	}
 	if d.SourceLearning != nil {
 		row.SourceLearning = strconv.FormatInt(*d.SourceLearning, 10)
+		row.SourceLearningHref = learningPageHref(*d.SourceLearning)
+	}
+	if core.ValidDirectiveCode(d.Code) {
+		row.Href = directivePageHref(d.Code)
 	}
 	switch {
 	case d.Status == core.DirectiveRetired:

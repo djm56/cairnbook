@@ -193,6 +193,7 @@ func pagePaths(f pageFixture) []string {
 		"/ui/learnings?status=all",
 		"/ui/directives",
 		"/ui/directives?state=retired",
+		"/ui/directives/D-0001",
 		"/ui/projects",
 		"/ui/projects/acme-api/settings",
 	}
@@ -443,7 +444,9 @@ func TestPagingAndInvalidCursorOrPage(t *testing.T) {
 		"/ui/learnings?page=abc",
 		"/ui/p/acme-api/learnings?page=0",
 		"/ui/p/acme-api/tasks/" + f.closedID + "?cursor=zz",
-		"/ui/directives?cursor=zz",
+		// The directives list pages by number from #322, as the learnings lists do: it reads no cursor.
+		"/ui/directives?page=abc",
+		"/ui/directives?page=0",
 		"/ui/projects?cursor=zz",
 		"/ui/tasks?status=pending",
 		"/ui/directives?state=pending",

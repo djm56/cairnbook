@@ -4,7 +4,9 @@
 //   - ? opens the page's help <details> as a drawer, and Esc closes it;
 //   - Esc hides a product-word tooltip, and a tooltip near the right edge opens leftwards;
 //   - a decision link (Accept, Reject, Defer, Supersede) opens the page's one decision dialog
-//     instead of going to the learning's page (#321). The dialog's form is a plain POST.
+//     instead of going to the learning's page (#321). The dialog's form is a plain POST;
+//   - a directive's code or title on the directives list opens that directive's detail, which the
+//     page already holds in a <template>, in one dialog instead of going to its page (#322).
 // It never fetches, never writes storage, never writes markup from text, and never sends a
 // request a form could not send.
 "use strict";
@@ -188,9 +190,9 @@
     var decisionForm = decision.querySelector("form");
     decisionForm.elements["status"].addEventListener("change", syncDecision);
     decision.querySelector("[data-cancel]").addEventListener("click", function () { decision.close(); });
-    decision.addEventListener("click", function (e) {
-      if (e.target === decision) decision.close(); // a click on the backdrop
-    });
+    // No click handler closes it on the backdrop. A mouse selection that starts in the note and
+    // ends over the backdrop sends its click to the dialog, and closing then would lose the note.
+    // Esc and Cancel close it.
     // Esc closes it natively; either way, focus goes back to the link that opened it.
     decision.addEventListener("close", function () {
       if (decisionOpener && decisionOpener.focus) decisionOpener.focus();
@@ -201,6 +203,60 @@
       if (!link) return;
       e.preventDefault();
       openDecision(link);
+    });
+  }
+
+  // ---- the directive dialog (#322): the page's <dialog id="directive-dialog">, opened by a row's link ----
+  // Each row of the directives list has its detail already in the page, in a
+  // <template data-directive="CODE">. A click on the row's code or title (a.dir-link, with the code in
+  // data-code) copies that template's content into the dialog with cloneNode, so no markup is made
+  // from text. The copy holds the reaffirm and retire forms for an operator, which are plain POSTs.
+  // No click handler closes the dialog on the backdrop, so a day typed or a box ticked in a form is
+  // not lost to a stray click; Esc and the Close button close it, and focus goes back to the link.
+  // With no HTMLDialogElement, or no template for the code, the link is left to navigate to the
+  // directive's own page.
+  var directive = document.getElementById("directive-dialog");
+  var canShowDirective = !!directive && typeof HTMLDialogElement !== "undefined" && typeof directive.showModal === "function";
+  var directiveOpener = null;
+  var directivePagePrefix = "/ui/directives/";
+
+  /**
+   * Fills the directive dialog from the template of link's code and opens it modally. Returns false,
+   * with nothing changed, when the dialog is already open or the page holds no template for the
+   * code, so the caller lets the link navigate.
+   */
+  var openDirective = function (link) {
+    if (directive.open) return false;
+    var code = link.getAttribute("data-code");
+    var tpl = null;
+    document.querySelectorAll("template[data-directive]").forEach(function (t) {
+      if (t.getAttribute("data-directive") === code) tpl = t;
+    });
+    if (!tpl || !tpl.content) return false;
+    var body = directive.querySelector('[data-field="body"]');
+    body.textContent = "";
+    body.append(tpl.content.cloneNode(true));
+    var heading = body.querySelector("h2");
+    if (heading) heading.id = "directive-dialog-title"; // what the dialog is labelled by
+    var href = link.getAttribute("href") || "";
+    if (href.indexOf(directivePagePrefix) === 0) {
+      directive.querySelector("[data-open-page]").setAttribute("href", href);
+    }
+    directiveOpener = link;
+    directive.showModal();
+    return true;
+  };
+
+  if (canShowDirective) {
+    directive.querySelector("[data-close]").addEventListener("click", function () { directive.close(); });
+    directive.addEventListener("close", function () {
+      directive.querySelector('[data-field="body"]').textContent = "";
+      if (directiveOpener && directiveOpener.focus) directiveOpener.focus();
+    });
+    document.addEventListener("click", function (e) {
+      if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      var link = e.target.closest && e.target.closest("a.dir-link");
+      if (link && openDirective(link)) e.preventDefault();
     });
   }
 

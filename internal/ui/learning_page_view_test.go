@@ -37,10 +37,10 @@ func TestHistoryRowsKeepCoreOrderAndLinks(t *testing.T) {
 }
 
 // TestDirectiveLinksOfLinksOnlyValidCodes checks that a source directive's code is linked to the
-// directives page, and that a code that is not of the form D-0001 is shown without a link.
+// directive's own page (#322), and that a code that is not of the form D-0001 is shown without a link.
 func TestDirectiveLinksOfLinksOnlyValidCodes(t *testing.T) {
 	got := directiveLinksOf([]string{"D-0007", "x\"><script>"})
-	if got[0].Href != "/ui/directives#d-D-0007" || got[1].Href != "" || got[1].Code != "x\"><script>" {
+	if got[0].Href != "/ui/directives/D-0007" || got[1].Href != "" || got[1].Code != "x\"><script>" {
 		t.Errorf("links = %+v, want D-0007 linked and the odd code left unlinked", got)
 	}
 }
@@ -101,8 +101,8 @@ func TestLearningTemplateShowsBackfilledRowAndEscapesNotes(t *testing.T) {
 // the form for an operator, on the page for a viewer, once either way, with the sentence the
 // design gives and the directive's code linked. The viewer's page has no form and no csrf field.
 func TestLearningTemplateWarnsOnceAndGivesTheViewerNoForm(t *testing.T) {
-	const sentence = `This learning is a source of directive <a class="id" href="/ui/directives#d-D-0003">D-0003</a>. Changing its decision does not change the directive.`
-	sources := []directiveLink{{Code: "D-0003", Href: "/ui/directives#d-D-0003"}}
+	const sentence = `This learning is a source of directive <a class="id" href="/ui/directives/D-0003">D-0003</a>. Changing its decision does not change the directive.`
+	sources := []directiveLink{{Code: "D-0003", Href: "/ui/directives/D-0003"}}
 
 	viewer := learningViewPage()
 	viewer.Sources = sources

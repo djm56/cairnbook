@@ -221,7 +221,7 @@ func TestLearningPageHelpDescribesBackfilledRows(t *testing.T) {
 func TestLearningPageDrawsVerbsAndOneDialog(t *testing.T) {
 	page := learningViewPage()
 	page.Operator = true
-	page.Sources = []directiveLink{{Code: "D-0003", Href: "/ui/directives#d-D-0003"}}
+	page.Sources = []directiveLink{{Code: "D-0003", Href: "/ui/directives/D-0003"}}
 	page.Learning.Verbs = decideLinksOf(core.Learning{ID: 4, Status: core.LearningAccepted, SourceOf: []string{"D-0003"}}, "/ui/learnings?status=accepted")
 	page.Dialog = newDecideDialog("tok")
 	page.Decide = &decideForm{ID: 4, Action: "/ui/learnings/4/decide", CSRF: "tok", FromPage: true, Return: "/ui/learnings?status=accepted", Redecision: true, NoDefer: true}

@@ -237,7 +237,7 @@ func TestLearningPageWarnsOfAnySourceDirective(t *testing.T) {
 		t.Fatalf("ratify: %v", err)
 	}
 	path := "/ui/learnings/" + idText(id)
-	want := `This learning is a source of directive <a class="id" href="/ui/directives#d-` + d.Code + `">` + d.Code +
+	want := `This learning is a source of directive <a class="id" href="/ui/directives/` + d.Code + `">` + d.Code +
 		`</a>. Changing its decision does not change the directive.`
 	for who, cookie := range map[string]*http.Cookie{"operator": s.ops, "viewer": s.viewers} {
 		_, body := readPage(t, noRedirect(), s.base+path, cookie)

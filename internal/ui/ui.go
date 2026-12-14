@@ -58,6 +58,7 @@ const (
 	pathLearning     = "/ui/learnings/{id}"
 	pathProjLearning = "/ui/p/{project}/learnings"
 	pathDirectives   = "/ui/directives"
+	pathDirective    = "/ui/directives/{code}"
 	pathProjects     = "/ui/projects"
 	pathSettings     = "/ui/projects/{project}/settings"
 	pathSearch       = "/ui/search"
@@ -127,6 +128,7 @@ func (u *ui) routes() []route {
 		{http.MethodGet, pathLearning, u.page(u.learning)},
 		{http.MethodGet, pathProjLearning, u.page(u.projectLearnings)},
 		{http.MethodGet, pathDirectives, u.page(u.directives)},
+		{http.MethodGet, pathDirective, u.page(u.directive)},
 		{http.MethodGet, pathProjects, u.page(u.projects)},
 		{http.MethodGet, pathSettings, u.page(u.projectSettings)},
 		{http.MethodGet, pathSearch, u.page(u.search)},
@@ -229,6 +231,7 @@ var sections = map[string]string{
 	"learnings":  "learnings",
 	"learning":   "learnings",
 	"directives": "directives",
+	"directive":  "directives",
 	"ratify":     "directives",
 	"projects":   "projects",
 	"project":    "projects",
@@ -245,6 +248,7 @@ var pages = map[string]*template.Template{
 	"learnings":  parsePage("learnings"),
 	"learning":   parsePage("learning"),
 	"directives": parsePage("directives"),
+	"directive":  parsePage("directive"),
 	"ratify":     parsePage("ratify"),
 	"projects":   parsePage("projects"),
 	"project":    parsePage("project"),

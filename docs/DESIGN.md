@@ -992,7 +992,8 @@ POST to one of them with no session is redirected like any form (#159).
 | GET | `/ui/p/{project}/learnings` | A project's learnings. Query: `status` (default `proposed`; `deferred` lists the proposed learnings set aside, #305), `kind`, `category`, `page` (optional, from 1; 20 learnings a page, #320). | operator, viewer |
 | GET | `/ui/learnings` | Learnings across projects, from `learning_list` with `all_projects` (CONTRACT §5, item 50). Query: `status` (default `proposed`, or `deferred`), `kind`, `category`, `project` (optional, a project with a row), `page` (optional, from 1; 20 learnings a page, #320). A Clear link shows when a filter is set. Each row's title links to the learning's page. | operator, viewer |
 | GET | `/ui/learnings/{id}` | One learning (#320): the record, the decisions made on it oldest first (who, when, status, note, the superseded_by link and a deferral's day), and for an operator the decision form. A learning that is a source of a directive carries a warning that names it. From `learning_list` with `id` (CONTRACT §5, item 62). A number that is not a whole number from 1 up is `400`, and a learning that does not exist is `404`. | operator, viewer |
-| GET | `/ui/directives` | Directives across projects. Query: `state` (`active` by default, or `retired`), `cursor`. | operator, viewer |
+| GET | `/ui/directives` | Directives across projects, as a compact list (#322). Query: `state` (`active` by default, or `retired`), `page` (optional, from 1; 20 directives a page). A Clear link shows when a filter is set. Each row's code and title link to the directive's page. | operator, viewer |
+| GET | `/ui/directives/{code}` | One directive (#322), active, expired or retired: code, title, scope and its project or role, status, rule, applies when, rationale, reviewer check, example, review by, who ratified it and when, and its source, a learning (linked to `/ui/learnings/{id}`) or a proposal. For an operator, on a directive that is not retired, the reaffirm and retire forms. A code that is not of the form `D-0001` (`core.ValidDirectiveCode`) is `400` with a fixed message, and a code with no directive is `404`. | operator, viewer |
 | GET | `/ui/directives/new` | Ratify form. Query: `from_learning` (optional learning id), or `from_proposal` (optional proposal id), which fills the form from that waiting proposal and lists its evidence (#306). | operator (a viewer gets `403`) |
 | GET | `/ui/projects` | Project list. | operator, viewer |
 | GET | `/ui/projects/{project}/settings` | A project's settings, as a form for an operator and as text for a viewer. | operator, viewer |
@@ -1002,8 +1003,8 @@ POST to one of them with no session is redirected like any form (#159).
 | POST | `/ui/learnings/{id}/decide` | `LearningDecide`. Fields: `status`, `superseded_by`, `note`, `until` (for `deferred`), `from` (`learning` on the form of the learning's own page, or a list address, below). The action carries the page's filter query and page number, so a failed decision shows the same list page. Redirects to the learning's project page; with `from=learning`, a success redirects to `/ui/learnings/{id}` and a failure shows that page again (#320). A `from` that is a list address, `/ui/learnings` or `/ui/p/{project}/learnings` with an optional query (no scheme, host, fragment, space or backslash), sends a success back to that list, with its filters and page, and a failure shows the learning's page with the same `from` kept; any other `from` is ignored, so the field is never an open redirect (#321). | operator |
 | POST | `/ui/directives` | `DirectiveRatify`. The fields of CONTRACT §8, and `from_learning` or `from_proposal` when given. Redirects to `/ui/directives`. | operator |
 | POST | `/ui/directives/proposals/{id}/decline` | `DirectiveProposalDecline` (CONTRACT §8, #306). Field: `note`, required: a blank note re-renders the directives page with the message. Redirects to `/ui/directives`. | operator |
-| POST | `/ui/directives/{code}/retire` | `DirectiveRetire`. Field `confirm` must be `yes`. | operator |
-| POST | `/ui/directives/{code}/reaffirm` | `DirectiveReaffirm` (CONTRACT §8). Field: `review_by`, optional. | operator |
+| POST | `/ui/directives/{code}/retire` | `DirectiveRetire`. Field `confirm` must be `yes`. Field `from`: `directive` on the forms of the directive's page and dialog, which return to `/ui/directives/{code}` on a success and show that page again on a failure; any other value is ignored and the action returns to `/ui/directives` (#322). | operator |
+| POST | `/ui/directives/{code}/reaffirm` | `DirectiveReaffirm` (CONTRACT §8). Field: `review_by`, optional. Field `from`, as for retire. | operator |
 | POST | `/ui/projects/{project}/settings` | `ProjectSettingsSet`. Fields: `display_name`, `parallel_tasks`, and the five close-policy switches. | operator |
 
 **Built so far.** Every route of the table is built: the read pages, the ratify form and
@@ -1318,14 +1319,38 @@ form is named.
   an operator and on the page for a viewer, never twice. The page works without
   JavaScript.
 - **Directives** (`/ui/directives`). Every directive of the chosen state, across
-  projects, from `directive_browse` (CONTRACT §8.1): code, scope with its project
-  or role, title, rule, `review_by`, and state (`active`, `expired` or `retired`).
-  The head shows the active count, the expired count and the oldest
-  `review_by`, from the dashboard figures. For an operator, each active
-  directive carries two forms. A reaffirm form with a `review_by` date, which
-  defaults to 90 days from today (UTC), and a retire form with a `confirm`
-  checkbox. The retire form says that retiring is final, and that to keep the
-  rule the operator should reaffirm it. A button leads to the ratify form.
+  projects, from `directive_browse` (CONTRACT §8.1), as a compact list (#322): one
+  row each with the code, the title, the scope with its project or role, the state
+  as a word in a pill (`active`, `expired` or `retired`) and the `review_by` day.
+  The rule and the other text are not in the row. The code and the title link to
+  the directive's page. The list pages by number, 20 to a page, through the shared
+  pager. `directive_browse` has no offset, so the page reads the whole list a page
+  at a time through its cursor (up to 100 reads of 100) and pages it here; it
+  needs no change to CONTRACT. A Clear link, shown only when a filter is set (a
+  state other than `active`), leads back to the plain list. On a phone the table
+  stacks, each cell under its label, with no sideways scroll at 320 px. Each
+  row's detail, the same as the directive's page shows, is already in the page, in
+  a `<template data-directive="{code}">`; with `app.js` a click on the code or the
+  title copies it into the page's one `<dialog>` instead of leaving the page (D40).
+  The dialog has a Close button and an "Open the page" link, and Esc closes it,
+  with focus back on the link. It does not close on a click on its backdrop, so
+  a day typed in a form is not lost to a stray click. Without the script the links
+  go to the directive's page. The head shows the active count, the expired count
+  and the oldest `review_by`, from the dashboard figures. A button leads to the
+  ratify form.
+- **Directive** (`/ui/directives/{code}`, #322). The one directive: its code, title,
+  scope and target, state, rule, applies when, rationale, reviewer check, example,
+  review by, who ratified it and when, and where it came from (a learning, linked
+  to its page, or a proposal). Reaffirmations are stored (D26) but no read gives
+  them, so the page lists none. It answers for a retired directive too, so a link
+  from a learning that is a source of a retired directive resolves. For an
+  operator, a directive that is not retired carries two forms. A reaffirm form with
+  a `review_by` date, which defaults to 90 days from today (UTC), and a retire form
+  with a `confirm` checkbox. The retire form says that retiring is final, and
+  that to keep the rule the operator should reaffirm it. Both post `from=directive`,
+  so an action returns to this page. The same two forms are in each row's dialog.
+  `directive_browse` has no read by code, so the page looks for the code in the
+  active list and then the retired one.
   From #306 a "Proposed" section comes first, listing the directive proposals
   waiting in every project (`directive_proposal_list` with `all_projects`): each
   one's fields, its project and agent, its evidence linked to the learnings and
@@ -1383,7 +1408,12 @@ listed set is `400`, and a `cursor` that does not decode is `400` on each paged 
   `/ui/learnings` only, `project` is a name that must have a row, else `404`.
 - `/ui/learnings/{id}`: `id` is a whole number from 1, else `400` with a fixed
   message; a learning that does not exist is `404`.
-- `/ui/directives`: `state`, `active` by default, or `retired`.
+- `/ui/directives`: `state`, `active` by default, or `retired`. From #322 `page` is
+  a whole number from 1 to 100000, else `400` with a fixed message; a page past the
+  last is `200` with an empty state and a link to page 1. The page does not read
+  `cursor`.
+- `/ui/directives/{code}`: `code` is of the form `D-0001`, else `400` with a fixed
+  message; a directive that does not exist is `404`.
 
 **Escaping.** All output goes through `html/template`'s contextual escaping. A
 stored value (a title, a rule, a note, a piece of evidence) is text. No
