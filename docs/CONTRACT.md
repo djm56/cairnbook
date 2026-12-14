@@ -369,8 +369,9 @@ the number of learnings that match the filters, counted in the same snapshot as
 the page. With `id`, the learning also carries `history` and `source_of`:
 `history` lists every decision the operator made on it, oldest first, each
 `{status, note, superseded_by, deferred_until, decided_by, decided_at,
-backfilled}`, where `status` may be `deferred` and `backfilled` marks a row
-written when history began; and `source_of` lists the codes of the directives it
+backfilled, inferred}`, where `status` may be `deferred`, `backfilled` marks a
+row written when history began, and `inferred` marks a backfilled status that is
+a deduction (§9 item 62); and `source_of` lists the codes of the directives it
 is a source of. A learning with none leaves the field out. All three fields are
 additive: a request without them is answered as before (§9 item 62).
 **Errors:** `invalid` also for a negative `offset` or `id`, or an `offset` sent
@@ -961,17 +962,29 @@ only a core test checks it. An item with no check of its own is marked
     on record (`decided_at` set), from its columns, marked `backfilled`: it holds
     the newest decision made before history began and no earlier one. A proposed
     learning with a decision on record was deferred, so its row says `deferred`.
-    One kind of learning gets two backfilled rows: an `applied` learning that is
-    the `source_learning` of a directive ratified no earlier than its
-    `decided_at`. `DirectiveRatify` with `from_learning` sets only the status, so
-    its columns still describe the operator's acceptance. Its rows are
-    `accepted`, from its columns, then `applied`, with the directive's ratifier
-    and ratification time and the note `Applied in <code>` (the decider is empty
-    when the directive records no ratifier). An `applied` learning with no such
-    directive, applied through `LearningDecide` or by ratifying a directive
-    proposal (which rewrites the columns of a proposed learning), keeps its one
-    row; an accepted learning applied by ratifying a proposal also keeps one, read
-    from columns that still describe its acceptance. From migration 0010 on,
+    Two kinds of learning get two backfilled rows, `accepted` then `applied`.
+    (a) An `applied` learning that is the `source_learning` of a directive
+    ratified no earlier than its `decided_at`. `DirectiveRatify` with
+    `from_learning` sets only the status, so its columns still describe the
+    operator's acceptance. Its rows are `accepted`, from its columns, then
+    `applied`, with the directive's ratifier and ratification time and the note
+    `Applied in <code>` (the decider is empty when the directive records no
+    ratifier). (b) An `applied` learning not in (a) whose id is in the
+    `evidence_learnings` of a proposal that a ratified directive names as
+    `source_proposal` (the earliest-ratified such directive is the one), compared
+    by its `decided_at` with that directive's `ratified_at`. Equal: the
+    ratification moved it from `proposed` and rewrote its columns, so its one
+    `applied` row from them is true. Earlier: it was accepted and the
+    ratification left its columns alone, so its rows are `accepted`, from its
+    columns and marked `inferred`, then `applied`, from the directive's ratifier
+    and time, with the note `Applied in <code>, ratified from directive proposal
+    <id>.`. Later: it was decided again after the ratification, and its one row
+    from its columns stays. The blind spot is in the earlier case: a learning
+    applied by hand before the ratification looks the same, and is recorded as
+    accepted then applied, which is why that `accepted` row is marked `inferred`
+    (the learning page says "status inferred: accepted before the proposal
+    applied it") and no other row is. An `applied` learning in neither (a) nor
+    (b) was applied through `LearningDecide` and keeps its one row. From migration 0010 on,
     `DirectiveRatify` appends an `applied` row in its own transaction: with
     `from_learning`, for the source learning, by the operator, with the note
     `Applied in <code>`; with `from_proposal`, for each learning it moves to
@@ -985,7 +998,10 @@ only a core test checks it. An item with no check of its own is marked
     the codes of the directives it is a source of, either as `source_learning` or as
     evidence of the proposal the directive was ratified from; and with `offset` it
     carries `total` (§1.3, §5). A decision on a source learning never changes the
-    directive. The agent calls, the MCP tools and the first decision of a proposed
+    directive. The MCP `learning_list` tool takes the new optional `id` and `offset`
+    and, for an `id`, returns `history` (each row with `backfilled` and
+    `inferred`) and `source_of`; a request without them is answered as before.
+    The other MCP tools, the agent calls and the first decision of a proposed
     learning are unchanged. The backfill is checked by a store test, and the
     display of a backfilled row by a core test: the suite cannot make a row from
     before the migration.

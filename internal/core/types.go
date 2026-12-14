@@ -285,7 +285,9 @@ type Learning struct {
 // LearningDecision is one decision of the operator on a learning, kept in its history (#320).
 // Status is what was decided: any status learning_decide sets, or deferred, which keeps the
 // learning proposed. Backfilled marks a row written when history began, from the learning's own
-// columns: it holds the newest decision made before that, and no earlier one.
+// columns: it holds the newest decision made before that, and no earlier one. Inferred marks a
+// backfilled row whose status is a deduction: the accepted row of a learning that a directive
+// proposal applied later, which the columns cannot tell from one applied by hand beforehand.
 type LearningDecision struct {
 	Status        LearningStatus `json:"status"`
 	Note          string         `json:"note,omitempty"`
@@ -294,6 +296,7 @@ type LearningDecision struct {
 	DecidedBy     string         `json:"decided_by"`
 	DecidedAt     time.Time      `json:"decided_at"`
 	Backfilled    bool           `json:"backfilled,omitempty"`
+	Inferred      bool           `json:"inferred,omitempty"`
 }
 
 type DirectiveScope string

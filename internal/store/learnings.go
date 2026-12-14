@@ -247,7 +247,7 @@ func InsertLearningDecision(ctx context.Context, q Querier, d LearningDecisionRo
 // Read function: call it on s, or inside a transaction.
 func ListLearningDecisions(ctx context.Context, q Querier, learningID int64) ([]LearningDecisionRow, error) {
 	rows, err := q.QueryContext(ctx, `SELECT id, learning_id, status, note, superseded_by,
-		deferred_until, decided_by, decided_at, backfilled FROM learning_decisions
+		deferred_until, decided_by, decided_at, backfilled, inferred FROM learning_decisions
 		WHERE learning_id = ? ORDER BY id`, learningID)
 	if err != nil {
 		return nil, fmt.Errorf("store: decisions of learning %d: %w", learningID, err)
@@ -260,7 +260,7 @@ func ListLearningDecisions(ctx context.Context, q Querier, learningID int64) ([]
 		var supersededBy sql.NullInt64
 		var decidedAt string
 		if err := rows.Scan(&d.ID, &d.LearningID, &d.Status, &note, &supersededBy, &deferredUntil,
-			&d.DecidedBy, &decidedAt, &d.Backfilled); err != nil {
+			&d.DecidedBy, &decidedAt, &d.Backfilled, &d.Inferred); err != nil {
 			return nil, fmt.Errorf("store: decisions of learning %d: %w", learningID, err)
 		}
 		d.Note = nullString(note)

@@ -80,6 +80,15 @@ func TestLearningTemplateShowsBackfilledRowAndEscapesNotes(t *testing.T) {
 	if strings.Contains(body, "<b>now</b>") {
 		t.Error("the note's markup reached the page unescaped")
 	}
+	const inferred = `status inferred: accepted before the proposal applied it`
+	if strings.Contains(body, inferred) {
+		t.Error("a row that is not inferred carries the inferred note")
+	}
+	deduced := learningViewPage()
+	deduced.History[0].Inferred = true
+	if got := strings.Count(renderPage(t, "learning", view{Title: "Learning 4", Nav: &navView{}, Page: deduced}), inferred); got != 1 {
+		t.Errorf("inferred note appears %d times, want once, on the inferred row", got)
+	}
 	empty := learningViewPage()
 	empty.History = nil
 	if body := renderPage(t, "learning", view{Title: "Learning 4", Nav: &navView{}, Page: empty}); !strings.Contains(body, "No decision is recorded.") {

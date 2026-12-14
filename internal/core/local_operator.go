@@ -242,7 +242,9 @@ func supersedeReaches(ctx context.Context, q store.Querier, from, to int64) (boo
 // agent, a project directive names a valid project that already has a row (refused
 // as not_found otherwise, and no row is created), and an agent directive names a
 // role. With FromLearning, the learning must be accepted, and it becomes applied in
-// the same transaction.
+// the same transaction. Each learning it applies, the source learning or an evidence
+// learning of FromProposal, also gets an applied row in its decision history, in that
+// transaction (#320).
 func (l *Local) DirectiveRatify(ctx context.Context, req DirectiveRatifyRequest) (*Directive, error) {
 	c, err := operatorFor(ctx)
 	if err != nil {

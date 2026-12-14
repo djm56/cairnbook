@@ -367,7 +367,7 @@ func decisionFromRow(r store.LearningDecisionRow) LearningDecision {
 	return LearningDecision{
 		Status: LearningStatus(r.Status), Note: r.Note, SupersededBy: r.SupersededBy,
 		DeferredUntil: r.DeferredUntil, DecidedBy: r.DecidedBy, DecidedAt: r.DecidedAt,
-		Backfilled: r.Backfilled,
+		Backfilled: r.Backfilled, Inferred: r.Inferred,
 	}
 }
 

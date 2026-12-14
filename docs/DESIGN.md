@@ -267,7 +267,7 @@ learnings
 learning_decisions                (schema 10, #320; CONTRACT §9 item 62)
   id, learning_id (references learnings), status (accepted | rejected | applied |
   retired | superseded | deferred), note, superseded_by, deferred_until,
-  decided_by, decided_at, backfilled         append-only: one row per decision
+  decided_by, decided_at, backfilled, inferred   append-only: one row per decision
 
 directives
   id, code TEXT UNIQUE      D-0001

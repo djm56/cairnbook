@@ -1085,12 +1085,12 @@ const msgBadLearning = "The learning number is not valid."
 
 // decisionRow is one entry of a learning's decision history, as the page shows it. SupersededBy is
 // "#12" with its link, DeferredUntil is a day, and Backfilled marks a decision recorded before
-// history was kept (#320).
+// history was kept (#320). Inferred marks a backfilled status that is a deduction, not a record.
 type decisionRow struct {
 	Status, DecidedBy, DecidedAt, Note string
 	SupersededBy, SupersededHref       string
 	DeferredUntil                      string
-	Backfilled                         bool
+	Backfilled, Inferred               bool
 }
 
 // learningPage is one learning with its decision history and, for an operator, the decision form.
@@ -1112,7 +1112,7 @@ func historyRowsOf(h []core.LearningDecision) []decisionRow {
 	for _, d := range h {
 		row := decisionRow{
 			Status: string(d.Status), DecidedBy: d.DecidedBy, DecidedAt: stamp(d.DecidedAt),
-			Note: d.Note, Backfilled: d.Backfilled,
+			Note: d.Note, Backfilled: d.Backfilled, Inferred: d.Inferred,
 		}
 		if d.SupersededBy != nil {
 			row.SupersededBy = "#" + strconv.FormatInt(*d.SupersededBy, 10)

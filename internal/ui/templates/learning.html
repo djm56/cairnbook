@@ -21,7 +21,7 @@
 <h2 id="decisions">Decisions</h2>
 {{if .History}}<ol class="journal">
 {{range .History}}<li>
-<p class="journal-head"><span class="id">{{.DecidedAt}}</span> <span class="pill pill-{{.Status}}">{{.Status}}</span> <span class="id">{{if .DecidedBy}}{{.DecidedBy}}{{else}}name not recorded{{end}}</span>{{if .SupersededBy}} <span>by <a class="id" href="{{.SupersededHref}}">{{.SupersededBy}}</a></span>{{end}}{{with .DeferredUntil}} <span>until <span class="id">{{.}}</span></span>{{end}}{{if .Backfilled}} <span class="muted">recorded before history was kept</span>{{end}}</p>
+<p class="journal-head"><span class="id">{{.DecidedAt}}</span> <span class="pill pill-{{.Status}}">{{.Status}}</span> <span class="id">{{if .DecidedBy}}{{.DecidedBy}}{{else}}name not recorded{{end}}</span>{{if .SupersededBy}} <span>by <a class="id" href="{{.SupersededHref}}">{{.SupersededBy}}</a></span>{{end}}{{with .DeferredUntil}} <span>until <span class="id">{{.}}</span></span>{{end}}{{if .Backfilled}} <span class="muted">recorded before history was kept</span>{{if .Inferred}} <span class="muted">status inferred: accepted before the proposal applied it</span>{{end}}{{end}}</p>
 {{with .Note}}<div class="pre">{{.}}</div>{{end}}
 </li>
 {{end}}</ol>
