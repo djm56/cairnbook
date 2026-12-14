@@ -3,7 +3,25 @@ package ui
 import (
 	"strings"
 	"testing"
+
+	"github.com/djm56/cairnbook/internal/core"
 )
+
+// TestLearningTaskLinkOpensAtTheLearning checks #318: the Task link of a learning opens the
+// task page at that learning's id.
+func TestLearningTaskLinkOpensAtTheLearning(t *testing.T) {
+	l := core.Learning{ID: 9, Project: "acme-api", TaskID: "task-20261205-01", Status: core.LearningProposed}
+	row := learningRowOf(l)
+	want := "/ui/p/acme-api/tasks/task-20261205-01#learning-9"
+	if row.TaskHref != want {
+		t.Fatalf("TaskHref = %q, want %q", row.TaskHref, want)
+	}
+	body := renderPage(t, "learnings", view{Title: "Learnings", Nav: &navView{CSRF: "c"},
+		Page: learningsPage{AllProjects: true, Learnings: []learningRow{row}}})
+	if !strings.Contains(body, `<a href="`+want+`">task-20261205-01</a>`) {
+		t.Errorf("the learnings page lacks the task link %q", want)
+	}
+}
 
 // TestLearningsShowStatusAsAWord checks the learnings page (#258): each learning a card with its
 // status and kind as words in pills, proposed in lilac, and the decide form, with its required

@@ -50,8 +50,11 @@ func TestTasksListCounts(t *testing.T) {
 	seedPages(t, st, plainText)
 	s := startPages(t, st)
 	_, body := readPage(t, noRedirect(), s.base+"/ui/tasks", s.ops)
-	if got := strings.Count(body, "1 lesson · 1 mistake · 1 learning<"); got != 1 {
-		t.Errorf("the count line appears %d times, want once, on the closed task's row", got)
+	// Each count is its own link into the task page (#318), once, on the closed task's row.
+	for _, want := range []string{`#lessons">1 lesson</a>`, `#mistakes">1 mistake</a>`, `#learnings">1 learning</a>`} {
+		if got := strings.Count(body, want); got != 1 {
+			t.Errorf("%q appears %d times, want once, on the closed task's row", want, got)
+		}
 	}
 	if strings.Contains(body, " 0 ") || strings.Contains(body, "0 mistakes") || strings.Contains(body, "0 learnings") {
 		t.Error("a count of zero is shown")

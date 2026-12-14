@@ -45,7 +45,7 @@
 {{if .Running}}<table>
 <thead><tr><th>Task</th><th>Project</th><th>Title</th><th>Priority</th><th>Updated</th></tr></thead>
 <tbody>
-{{range .Running}}<tr><td class="id">{{if .Href}}<a href="{{.Href}}">{{.ID}}</a>{{else}}{{.ID}}{{end}}</td><td class="id">{{.Project}}</td><td>{{.Title}}</td><td>{{.Priority}}</td><td class="id">{{.UpdatedAt}}</td></tr>
+{{range .Running}}<tr><td class="id">{{if .Href}}<a href="{{.Href}}">{{.ID}}</a>{{else}}{{.ID}}{{end}}</td><td class="id">{{if .ProjectHref}}<a href="{{.ProjectHref}}">{{.Project}}</a>{{else}}{{.Project}}{{end}}</td><td>{{.Title}}</td><td>{{.Priority}}</td><td class="id">{{.UpdatedAt}}</td></tr>
 {{end}}</tbody>
 </table>
 {{if gt .RunningCount (len .Running)}}<p class="muted">The first {{len .Running}} of {{.RunningCount}} running tasks. <a href="{{.RunningHref}}">All running tasks</a>.</p>{{end}}
