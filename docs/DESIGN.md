@@ -998,6 +998,7 @@ POST to one of them with no session is redirected like any form (#159).
 | GET | `/ui/projects` | Project list. | operator, viewer |
 | GET | `/ui/projects/{project}/settings` | A project's settings, as a form for an operator and as text for a viewer. | operator, viewer |
 | GET | `/ui/search` | M5b (#260). Search across projects through `search` (CONTRACT §6) with `all_projects`, which needs no project for these roles (CONTRACT §9 item 54). Query: `q`, `kind` (repeatable), `cursor`. A blank `q` shows the form alone. The palette of `app.js` submits here. | operator, viewer |
+| GET | `/ui/settings` | The browser's own settings (#324): one form, "Refresh pages", with Off, 15, 30 and 60 seconds, showing the value of the `cb_refresh` cookie (Off when there is none or it is not one of those). `?saved=1` adds "Saved." This is not a project's settings page. | operator, viewer |
 | GET | `/ui/static/{file}` | The embedded files: `tokens.css` (generated from `internal/ui/tokens/tokens.json`), `app.css`, the fonts in `fonts/` and the pictures in `img/`; from #260, `app.js`. Each is served with its type. A name that is not an embedded file, a directory, or a file of another kind is `404`. | none |
 | POST | `/ui/signin` | Sign-in. Field: `key`. | none (no session yet) |
 | POST | `/ui/learnings/{id}/decide` | `LearningDecide`. Fields: `status`, `superseded_by`, `note`, `until` (for `deferred`), `from` (`learning` on the form of the learning's own page, or a list address, below). The action carries the page's filter query and page number, so a failed decision shows the same list page. Redirects to the learning's project page; with `from=learning`, a success redirects to `/ui/learnings/{id}` and a failure shows that page again (#320). A `from` that is a list address, `/ui/learnings` or `/ui/p/{project}/learnings` with an optional query (no scheme, host, fragment, space or backslash), sends a success back to that list, with its filters and page, and a failure shows the learning's page with the same `from` kept; any other `from` is ignored, so the field is never an open redirect (#321). | operator |
@@ -1006,6 +1007,7 @@ POST to one of them with no session is redirected like any form (#159).
 | POST | `/ui/directives/{code}/retire` | `DirectiveRetire`. Field `confirm` must be `yes`. Field `from`: `directive` on the forms of the directive's page and dialog, which return to `/ui/directives/{code}` on a success and show that page again on a failure; any other value is ignored and the action returns to `/ui/directives` (#322). | operator |
 | POST | `/ui/directives/{code}/reaffirm` | `DirectiveReaffirm` (CONTRACT §8). Field: `review_by`, optional. Field `from`, as for retire. | operator |
 | POST | `/ui/projects/{project}/settings` | `ProjectSettingsSet`. Fields: `display_name`, `parallel_tasks`, and the five close-policy switches. | operator |
+| POST | `/ui/settings` | Saves the refresh choice in the `cb_refresh` cookie (#324). Field: `refresh`, one of `off`, `15`, `30`, `60`; any other value is `400` with a fixed message that does not repeat it, and no cookie is set. It calls no core tool. It makes the session, origin, body and CSRF checks of Forms, and not the role check, so a viewer may post it. Redirects `303` to `/ui/settings?saved=1`. | operator, viewer |
 
 **Built so far.** Every route of the table is built: the read pages, the ratify form and
 the action routes. A path not in the table is `404`, and a wrong method on a listed path
@@ -1108,6 +1110,15 @@ browser refuses the cookie unless it is marked `Secure`. Value: the token.
 `Path=/ui`, `HttpOnly`, `SameSite=Strict`. It has no `Max-Age` and no `Expires`,
 so it is a browser session cookie, and the server's lifetimes decide when a
 session ends.
+
+**Refresh cookie (#324).** A second cookie, `cb_refresh`, holds the browser's auto-refresh
+choice: `off`, `15`, `30` or `60` (seconds). It has no `__Secure-` prefix, since it carries no
+credential. `Path=/ui`, `HttpOnly`, `SameSite=Lax`, `Max-Age=31536000` (one year), and `Secure`
+on the same rule as the session cookie. Choosing Off stores `off`; it does not delete the cookie.
+It is read on the server only, on the dashboard, the tasks list and a task page, which draw the
+interval as `data-refresh` on `<body>` when it is not off; `app.js` never reads a cookie. A missing
+cookie, or a value that is not one of the four, is read as off. It changes nothing but that
+interval, and is not part of the session: signing out leaves it.
 
 Cookies are not scoped by port. Two Cairnbook servers on one host share the name, so
 each one signs the other out. The `__Secure-` prefix does not separate them. DEPLOY.md

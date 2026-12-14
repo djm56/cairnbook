@@ -7,7 +7,9 @@
 //     instead of going to the learning's page (#321). The dialog's form is a plain POST;
 //   - a directive's code or title on the directives list opens that directive's detail, which the
 //     page already holds in a <template>, in one dialog instead of going to its page (#322);
-//   - the task page's five sections become tabs, picked by the URL hash (#323).
+//   - the task page's five sections become tabs, picked by the URL hash (#323);
+//   - the dashboard, tasks list and task page reload on the interval the settings page chose, which
+//     the server draws as data-refresh; a reload waits while the user is typing (#324).
 // It never fetches, never writes storage, never writes markup from text, and never sends a
 // request a form could not send.
 "use strict";
@@ -304,13 +306,23 @@
     return chosen;
   };
 
-  /** Selects the tab the URL hash points at, and scrolls to the element it names inside a panel. */
+  /** Reports whether a tab has been selected yet, so only the first load falls back to Overview. */
+  var tabChosen = function () {
+    return tabs.some(function (t) { return t.link.getAttribute("aria-selected") === "true"; });
+  };
+
+  /**
+   * Selects the tab the URL hash points at, and scrolls to the element it names inside a panel. A
+   * hash that names nothing inside a panel, such as the skip link's #main, leaves the selection
+   * alone; with no tab chosen yet (the first load) the first tab, Overview, is selected.
+   */
   var showHashTab = function () {
     var name = window.location.hash.slice(1);
     try { name = decodeURIComponent(name); } catch (err) { /* a malformed escape: use it as written */ }
     var target = name ? document.getElementById(name) : null;
     var panel = target && target.closest ? target.closest("section.tab-panel") : null;
-    selectTab(panel ? panel.id : "");
+    if (panel) selectTab(panel.id);
+    else if (!tabChosen()) selectTab("");
     // The browser could not scroll to a target inside a hidden panel, so it is done here.
     if (target && panel && target !== panel) target.scrollIntoView();
   };
@@ -336,6 +348,58 @@
       var next = selectTab(tabs[(to + tabs.length) % tabs.length].id);
       next.link.focus();
       window.history.replaceState(null, "", "#" + next.id);
+    });
+  }
+
+  // ---- auto-refresh (#324): the dashboard, the tasks list and a task page reload on an interval ----
+  // The server draws data-refresh on <body> (15, 30 or 60 seconds) from the settings cookie, and only
+  // on those three pages, so this script never reads a cookie. Each tick reloads the page, which
+  // keeps the URL and its hash, so the task tab stays. A tick is skipped, and the next one
+  // scheduled, while the user is typing or has an unsaved change in a field, while a dialog is
+  // open, or while the page is hidden. A hidden page pauses the timer; becoming visible again
+  // starts a full interval, so the page never reloads the moment it is shown. A reload is not
+  // motion, and nothing here animates.
+  var refreshSeconds = (function () {
+    var v = document.body.getAttribute("data-refresh");
+    return v === "15" || v === "30" || v === "60" ? parseInt(v, 10) : 0;
+  })();
+
+  /**
+   * Reports whether the page holds something a reload would lose: a field that has focus, a field
+   * that differs from its default, or an open dialog. A field inside a dialog that is closed is
+   * not counted, since a palette or dialog keeps what was typed after it closes.
+   */
+  var refreshBlocked = function () {
+    if (typing(document.activeElement) || document.querySelector("dialog[open]")) return true;
+    return Array.from(document.querySelectorAll("input, textarea, select")).some(function (el) {
+      var dialog = el.closest("dialog");
+      if (dialog && !dialog.open) return false;
+      if (el.tagName === "SELECT") {
+        return Array.from(el.options).some(function (o) { return o.selected !== o.defaultSelected; });
+      }
+      if (el.type === "hidden") return false;
+      if (el.type === "checkbox" || el.type === "radio") return el.checked !== el.defaultChecked;
+      return el.value !== el.defaultValue;
+    });
+  };
+
+  var refreshTimer = 0;
+  var scheduleRefresh = function () {
+    window.clearTimeout(refreshTimer);
+    refreshTimer = window.setTimeout(function () {
+      if (document.hidden || refreshBlocked()) {
+        scheduleRefresh();
+        return;
+      }
+      window.location.reload();
+    }, refreshSeconds * 1000);
+  };
+
+  if (refreshSeconds > 0) {
+    scheduleRefresh();
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden) window.clearTimeout(refreshTimer);
+      else scheduleRefresh();
     });
   }
 

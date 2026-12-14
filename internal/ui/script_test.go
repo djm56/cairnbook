@@ -93,6 +93,59 @@ func TestAppScriptHoldsTheTaskTabs(t *testing.T) {
 	}
 }
 
+// TestAppScriptTabsKeepTheirSelectionOnAnyOtherHash pins the fix of review warning W1 on #323: a hash
+// that names an element outside every panel, such as the skip link's #main, must not reset the tabs
+// to Overview. Only a first load with no tab chosen falls back to the first tab.
+func TestAppScriptTabsKeepTheirSelectionOnAnyOtherHash(t *testing.T) {
+	b, err := fs.ReadFile(staticFiles, "static/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(b)
+	if strings.Contains(src, `selectTab(panel ? panel.id : "")`) {
+		t.Error("showHashTab selects Overview for any hash outside a panel")
+	}
+	for _, want := range []string{"if (panel) selectTab(panel.id);", "else if (!tabChosen()) selectTab(", "var tabChosen"} {
+		if !strings.Contains(src, want) {
+			t.Errorf("app.js lacks %q", want)
+		}
+	}
+	// The skip link is the case the fix is for: it points outside the five panels.
+	layout, err := fs.ReadFile(templateFiles, "templates/layout.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(layout), `href="#main"`) {
+		t.Error("the layout has no skip link to #main, so this test no longer pins the case")
+	}
+}
+
+// TestAppScriptHoldsTheAutoRefresh checks the auto-refresh of app.js (#324) by the strings it needs,
+// as there is no JavaScript runner: the interval is read from data-refresh and nowhere else, a tick
+// reloads, and it waits for typing, a changed field, an open dialog and a hidden page. The no-fetch,
+// no-storage and no-cookie rules of D40 are checked for the whole script by
+// TestAppScriptOnlyAddsToThePage.
+func TestAppScriptHoldsTheAutoRefresh(t *testing.T) {
+	b, err := fs.ReadFile(staticFiles, "static/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(b)
+	for _, want := range []string{
+		`"data-refresh"`, `"15"`, `"30"`, `"60"`, "location.reload()", "setTimeout", "visibilitychange", "document.hidden",
+		"document.activeElement", "typing(", "defaultValue", "defaultChecked", "defaultSelected", "dialog[open]",
+	} {
+		if !strings.Contains(src, want) {
+			t.Errorf("app.js lacks %q", want)
+		}
+	}
+	for _, bad := range []string{"setInterval", "fetch(", "localStorage", "document.cookie"} {
+		if strings.Contains(src, bad) {
+			t.Errorf("app.js carries %q", bad)
+		}
+	}
+}
+
 // TestSnippetMarksTheMatchedWords checks how a snippet is split at the store's square brackets.
 func TestSnippetMarksTheMatchedWords(t *testing.T) {
 	got := snippetParts("before [match] middle [two] end")

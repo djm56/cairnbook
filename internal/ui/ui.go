@@ -132,6 +132,8 @@ func (u *ui) routes() []route {
 		{http.MethodGet, pathProjects, u.page(u.projects)},
 		{http.MethodGet, pathSettings, u.page(u.projectSettings)},
 		{http.MethodGet, pathSearch, u.page(u.search)},
+		{http.MethodGet, pathPrefs, u.page(u.prefs)},
+		{http.MethodPost, pathPrefs, u.formAnyRole(u.prefsSave)},
 		{http.MethodGet, pathRatify, u.operatorPage(u.ratifyForm)},
 		{http.MethodPost, pathDecide, u.form(u.learningDecide)},
 		{http.MethodPost, pathDirectives, u.form(u.directiveRatify)},
@@ -220,7 +222,11 @@ type view struct {
 	// Gate is true on the sign-in page, which has no header: the haze picture and the
 	// form share the screen.
 	Gate bool
-	Page any
+	// Refresh is the auto-refresh interval in seconds, "15", "30" or "60", drawn as the body's
+	// data-refresh attribute (#324). It is set only by the dashboard, the tasks list and the task
+	// page, and only when the browser's cookie asks for it; "" draws no attribute.
+	Refresh string
+	Page    any
 }
 
 // sections maps each page to the nav item it sits under. A page not listed marks none.
@@ -236,6 +242,7 @@ var sections = map[string]string{
 	"projects":   "projects",
 	"project":    "projects",
 	"search":     "search",
+	"settings":   "settings",
 }
 
 // pages holds one parsed template set per page. Each set is the layout and one page, so
@@ -253,6 +260,7 @@ var pages = map[string]*template.Template{
 	"projects":   parsePage("projects"),
 	"project":    parsePage("project"),
 	"search":     parsePage("search"),
+	"settings":   parsePage("settings"),
 	"error":      parsePage("error"),
 }
 

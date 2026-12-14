@@ -322,7 +322,9 @@ func (u *ui) dashboard(w http.ResponseWriter, r *http.Request, s signedIn) {
 		u.pageError(ctx, w, r, s, err)
 		return
 	}
-	u.render(w, http.StatusOK, "dashboard", view{Title: "Dashboard", Nav: u.navFor(ctx, s), Page: dashboardOf(d)})
+	u.render(w, http.StatusOK, "dashboard", view{
+		Title: "Dashboard", Nav: u.navFor(ctx, s), Refresh: refreshOf(r), Page: dashboardOf(d),
+	})
 }
 
 // dashboardOf converts the dashboard figures to the page.
@@ -550,7 +552,7 @@ func (u *ui) tasks(w http.ResponseWriter, r *http.Request, s signedIn) {
 			countOf(len(u.taskLearnings(r, s, t.Project, t.ID)), "learning", "learnings"), "#learnings")
 		out.Tasks = append(out.Tasks, row)
 	}
-	u.render(w, http.StatusOK, "tasks", view{Title: "Tasks", Nav: u.navFor(ctx, s), Page: out})
+	u.render(w, http.StatusOK, "tasks", view{Title: "Tasks", Nav: u.navFor(ctx, s), Refresh: refreshOf(r), Page: out})
 }
 
 // ---- one task ----
@@ -669,7 +671,7 @@ func (u *ui) task(w http.ResponseWriter, r *http.Request, s signedIn) {
 		out.Learnings = append(out.Learnings, row)
 	}
 	out.LearningsCount = countOf(len(out.Learnings), "learning", "learnings")
-	u.render(w, http.StatusOK, "task", view{Title: id, Nav: u.navFor(pctx, s), Page: out})
+	u.render(w, http.StatusOK, "task", view{Title: id, Nav: u.navFor(pctx, s), Refresh: refreshOf(r), Page: out})
 }
 
 // taskPageOf converts a task's detail, and its journal page, to the page.
