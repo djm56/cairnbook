@@ -45,10 +45,16 @@ type pager struct {
 // newPager builds the pager of page page of a list of total items, perPage to a page. one and
 // many are the singular and plural of what is counted. href returns the link to page n, with the
 // list's filters kept. A page past the end gets no Prev, Next or Links, since the list page shows
-// its own way back; a total of zero has no page to show, so the pager is nil.
+// its own way back; a total of zero has no page to show, so the pager is nil. A page below 1
+// is read as page 1: there is no page 0, so no Prev link and no current number is made for one.
+// The list pages reject such a number with 400 before they get here, so this is a guard for the
+// next caller and not a path a request takes today.
 func newPager(page, total, perPage int, one, many string, href func(n int) string) *pager {
 	if total <= 0 || perPage < 1 {
 		return nil
+	}
+	if page < 1 {
+		page = 1
 	}
 	pages := (total + perPage - 1) / perPage
 	p := &pager{Page: page, Pages: pages, Total: total, Count: countOf(total, one, many), First: href(1)}

@@ -32,8 +32,13 @@ type LearningFilter struct {
 	// that are not (false). Now is required with it (#305).
 	Deferred *bool
 	Now      time.Time
-	Before   *int64
-	Limit    int
+	// ID, when set, keeps only the learning with that id (#320).
+	ID     int64
+	Before *int64
+	// Offset skips that many matches, newest first, for a numbered page. It is not used with
+	// Before (#320).
+	Offset int
+	Limit  int
 }
 
 // scanLearning reads one row in learningColumns order.
@@ -151,58 +156,186 @@ func UpdateLearning(ctx context.Context, q Querier, l LearningRow) error {
 	return requireOneRow(res, fmt.Sprintf("learning %d", l.ID))
 }
 
+// learningWhere returns the WHERE condition and its arguments for the filters of f: project,
+// id, statuses, kinds, target, task, category and deferral. It leaves out Before, Offset and
+// Limit, which are the page's position and not a filter, so ListLearnings and CountLearnings
+// agree on what matches. The condition always starts with a true term, so callers can append
+// AND terms.
+func learningWhere(f LearningFilter) (string, []any) {
+	where := `1 = 1`
+	var args []any
+	if !f.AllProjects {
+		where += ` AND project = ?`
+		args = append(args, f.Project)
+	}
+	if f.ID != 0 {
+		where += ` AND id = ?`
+		args = append(args, f.ID)
+	}
+	if len(f.Statuses) > 0 {
+		where += ` AND status IN (` + placeholders(len(f.Statuses)) + `)`
+		for _, s := range f.Statuses {
+			args = append(args, s)
+		}
+	}
+	if len(f.Kinds) > 0 {
+		where += ` AND kind IN (` + placeholders(len(f.Kinds)) + `)`
+		for _, k := range f.Kinds {
+			args = append(args, k)
+		}
+	}
+	if f.Target != "" {
+		where += ` AND target = ?`
+		args = append(args, f.Target)
+	}
+	if f.TaskID != "" {
+		where += ` AND task_id = ?`
+		args = append(args, f.TaskID)
+	}
+	if f.Category != "" {
+		where += ` AND category = ?`
+		args = append(args, f.Category)
+	}
+	if f.Deferred != nil {
+		if *f.Deferred {
+			where += ` AND deferred_until > ?`
+		} else {
+			where += ` AND (deferred_until IS NULL OR deferred_until <= ?)`
+		}
+		args = append(args, formatTime(f.Now))
+	}
+	return where, args
+}
+
+// CountLearnings returns how many learnings match the filters of f, whatever page f names: Before,
+// Offset and Limit are ignored. It is the total of a numbered page (#320).
+//
+// Read function: call it on s, or inside the read transaction of the page it counts for.
+func CountLearnings(ctx context.Context, q Querier, f LearningFilter) (int, error) {
+	where, args := learningWhere(f)
+	var n int
+	if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM learnings WHERE `+where, args...).Scan(&n); err != nil {
+		return 0, fmt.Errorf("store: count learnings: %w", err)
+	}
+	return n, nil
+}
+
+// InsertLearningDecision appends one row to a learning's decision history and returns its id
+// (#320). Nothing updates or deletes such a row, and the database refuses it. LearningDecide calls
+// it in the transaction that changes the learning, so the two cannot differ.
+//
+// Write function: call it through WithTx.
+func InsertLearningDecision(ctx context.Context, q Querier, d LearningDecisionRow) (int64, error) {
+	res, err := q.ExecContext(ctx, `INSERT INTO learning_decisions
+		(learning_id, status, note, superseded_by, deferred_until, decided_by, decided_at, backfilled)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		d.LearningID, d.Status, textOrNil(d.Note), d.SupersededBy, timeOrNil(d.DeferredUntil),
+		d.DecidedBy, formatTime(d.DecidedAt), d.Backfilled)
+	if err != nil {
+		return 0, fmt.Errorf("store: insert decision of learning %d: %w", d.LearningID, err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, fmt.Errorf("store: insert decision of learning %d: last id: %w", d.LearningID, err)
+	}
+	return id, nil
+}
+
+// ListLearningDecisions returns the decisions made on learning learningID, oldest first (id order).
+// A learning with none gives an empty list.
+//
+// Read function: call it on s, or inside a transaction.
+func ListLearningDecisions(ctx context.Context, q Querier, learningID int64) ([]LearningDecisionRow, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id, learning_id, status, note, superseded_by,
+		deferred_until, decided_by, decided_at, backfilled FROM learning_decisions
+		WHERE learning_id = ? ORDER BY id`, learningID)
+	if err != nil {
+		return nil, fmt.Errorf("store: decisions of learning %d: %w", learningID, err)
+	}
+	defer rows.Close()
+	var out []LearningDecisionRow
+	for rows.Next() {
+		var d LearningDecisionRow
+		var note, deferredUntil sql.NullString
+		var supersededBy sql.NullInt64
+		var decidedAt string
+		if err := rows.Scan(&d.ID, &d.LearningID, &d.Status, &note, &supersededBy, &deferredUntil,
+			&d.DecidedBy, &decidedAt, &d.Backfilled); err != nil {
+			return nil, fmt.Errorf("store: decisions of learning %d: %w", learningID, err)
+		}
+		d.Note = nullString(note)
+		if supersededBy.Valid {
+			v := supersededBy.Int64
+			d.SupersededBy = &v
+		}
+		if d.DeferredUntil, err = nullTime(deferredUntil); err != nil {
+			return nil, fmt.Errorf("store: decision %d deferred_until: %w", d.ID, err)
+		}
+		if d.DecidedAt, err = parseTime(decidedAt); err != nil {
+			return nil, fmt.Errorf("store: decision %d decided_at: %w", d.ID, err)
+		}
+		out = append(out, d)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: decisions of learning %d: %w", learningID, err)
+	}
+	return out, nil
+}
+
+// SourceDirectiveCodes returns the codes of the directives that learning learningID is a source
+// of, in code order (#320). A directive is one when it records the learning as its
+// source_learning, or when it was ratified from a directive proposal whose evidence names the
+// learning. Retired directives are included: the learning is still where they came from.
+//
+// Read function: call it on s, or inside a transaction.
+func SourceDirectiveCodes(ctx context.Context, q Querier, learningID int64) ([]string, error) {
+	rows, err := q.QueryContext(ctx, `SELECT d.code FROM directives d
+		WHERE d.source_learning = ?
+		   OR EXISTS (SELECT 1 FROM directive_proposals p, json_each(p.evidence_learnings) e
+		               WHERE p.id = d.source_proposal AND e.value = ?)
+		ORDER BY d.code`, learningID, learningID)
+	if err != nil {
+		return nil, fmt.Errorf("store: directives sourced from learning %d: %w", learningID, err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			return nil, fmt.Errorf("store: directives sourced from learning %d: %w", learningID, err)
+		}
+		out = append(out, code)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: directives sourced from learning %d: %w", learningID, err)
+	}
+	return out, nil
+}
+
 // ListLearnings returns up to f.Limit learnings that match f, newest first, and
-// reports whether more follow.
+// reports whether more follow. Offset skips that many matches first, for a numbered page; it
+// is for a request with no Before (#320).
 //
 // Read function: call it on s, outside a transaction.
 func ListLearnings(ctx context.Context, q Querier, f LearningFilter) ([]LearningRow, bool, error) {
 	if f.Limit < 1 {
 		return nil, false, fmt.Errorf("store: list learnings: limit %d is below 1", f.Limit)
 	}
-	query := `SELECT ` + learningColumns + ` FROM learnings WHERE 1 = 1`
-	var args []any
-	if !f.AllProjects {
-		query += ` AND project = ?`
-		args = append(args, f.Project)
+	if f.Offset < 0 {
+		return nil, false, fmt.Errorf("store: list learnings: offset %d is below 0", f.Offset)
 	}
-	if len(f.Statuses) > 0 {
-		query += ` AND status IN (` + placeholders(len(f.Statuses)) + `)`
-		for _, s := range f.Statuses {
-			args = append(args, s)
-		}
-	}
-	if len(f.Kinds) > 0 {
-		query += ` AND kind IN (` + placeholders(len(f.Kinds)) + `)`
-		for _, k := range f.Kinds {
-			args = append(args, k)
-		}
-	}
-	if f.Target != "" {
-		query += ` AND target = ?`
-		args = append(args, f.Target)
-	}
-	if f.TaskID != "" {
-		query += ` AND task_id = ?`
-		args = append(args, f.TaskID)
-	}
-	if f.Category != "" {
-		query += ` AND category = ?`
-		args = append(args, f.Category)
-	}
-	if f.Deferred != nil {
-		if *f.Deferred {
-			query += ` AND deferred_until > ?`
-		} else {
-			query += ` AND (deferred_until IS NULL OR deferred_until <= ?)`
-		}
-		args = append(args, formatTime(f.Now))
-	}
+	where, args := learningWhere(f)
+	query := `SELECT ` + learningColumns + ` FROM learnings WHERE ` + where
 	if f.Before != nil {
 		query += ` AND id < ?`
 		args = append(args, *f.Before)
 	}
 	query += ` ORDER BY id DESC LIMIT ?`
 	args = append(args, f.Limit+1)
+	if f.Offset > 0 {
+		query += ` OFFSET ?`
+		args = append(args, f.Offset)
+	}
 
 	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {

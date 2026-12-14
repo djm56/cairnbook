@@ -55,4 +55,33 @@ numbers. The current number is not a link. */}}
 {{if .Next}}<a class="button quiet" href="{{.Next}}" rel="next">Next</a>{{end}}
 </nav>{{end}}
 </div>{{end}}{{end}}
+{{/* source-warning draws the plain warning of a learning that is a source of directives, one line
+for each directive, from a []directiveLink. It changes nothing: a decision on the learning does not
+change a directive. An empty list draws nothing. */}}
+{{define "source-warning"}}{{range .}}<div class="card blocked source-warning" role="note">
+<p>This learning is a source of directive {{if .Href}}<a class="id" href="{{.Href}}">{{.Code}}</a>{{else}}<span class="id">{{.Code}}</span>{{end}}. Changing its decision does not change the directive.</p>
+</div>
+{{end}}{{end}}
+{{/* decide-form draws the decision form of one learning from a *decideForm: the list's and the
+learning page's. A re-decision form (Redecision) has no deferred choice, and says why the note is
+needed; a form with Sources shows the warning above its fields. */}}
+{{define "decide-form"}}<form method="post" action="{{.Action}}" class="decide">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="project" value="{{.Project}}">
+{{if .FromPage}}<input type="hidden" name="from" value="learning">
+{{end}}{{template "source-warning" .Sources}}<p class="decide-title">{{if .Redecision}}Decide again{{else}}Your decision{{end}}{{if .Suggested}} <span class="decide-hint">starts on the suggestion; change it if you disagree</span>{{end}}{{if .Redecision}} <span class="decide-hint">the earlier decision stays in the history above</span>{{end}}</p>
+<div class="decide-row">
+<label>Decision <select name="status" required>
+<option value=""{{if not .Status}} selected{{end}} disabled>Choose a decision</option>
+<option value="accepted"{{if eq .Status "accepted"}} selected{{end}}>accepted</option>
+<option value="rejected"{{if eq .Status "rejected"}} selected{{end}}>rejected</option>
+<option value="superseded"{{if eq .Status "superseded"}} selected{{end}}>superseded</option>
+{{if not .NoDefer}}<option value="deferred"{{if eq .Status "deferred"}} selected{{end}}>deferred</option>
+{{end}}</select></label>
+<label class="for-superseded">Superseded by, a learning id (for superseded) <input type="text" name="superseded_by" value="{{.SupersededBy}}" inputmode="numeric"></label>
+{{if not .NoDefer}}<label class="for-deferred">Deferred until (for deferred) <input type="date" name="until" value="{{.Until}}" min="{{.MinUntil}}"></label>
+{{end}}</div>
+<label>Note, required{{if .Redecision}}: say why you are changing the decision{{end}} <textarea name="note" rows="2" required>{{.Note}}</textarea></label>
+<button type="submit">Record decision</button>
+</form>{{end}}
 {{define "term-policy"}}<span class="term" tabindex="0" aria-describedby="tip-policy">close policy<span class="tip" id="tip-policy" role="tooltip">The five checks task_close makes before it accepts a close from an agent.</span></span>{{end}}

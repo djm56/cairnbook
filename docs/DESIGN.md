@@ -264,6 +264,11 @@ learnings
   decided_by, decided_at, decision_note
   created_at
 
+learning_decisions                (schema 10, #320; CONTRACT §9 item 62)
+  id, learning_id (references learnings), status (accepted | rejected | applied |
+  retired | superseded | deferred), note, superseded_by, deferred_until,
+  decided_by, decided_at, backfilled         append-only: one row per decision
+
 directives
   id, code TEXT UNIQUE      D-0001
   scope    TEXT NOT NULL    global | project | agent
@@ -984,8 +989,9 @@ POST to one of them with no session is redirected like any form (#159).
 | GET | `/ui/` | Dashboard: the figures of CONTRACT §8.1. | operator, viewer |
 | GET | `/ui/tasks` | Tasks across projects. Query: `project` (optional), `status` (repeatable), `q` (optional search text), `page` (optional, from 1; 20 tasks a page). Each row names the task's lesson, mistake and learning counts, leaving out a count of zero. | operator, viewer |
 | GET | `/ui/p/{project}/tasks/{task_id}` | One task: brief, steps, journal, reviews and close record. A closed task shows its close record before the journal, and its header links to it with the lesson and mistake counts. "Learnings from this task" lists the learnings proposed with it, from `learning_list` with `task_id`, each linked to its project's learnings page (#303). | operator, viewer |
-| GET | `/ui/p/{project}/learnings` | A project's learnings. Query: `status` (default `proposed`; `deferred` lists the proposed learnings set aside, #305), `kind`, `category`, `cursor`. | operator, viewer |
-| GET | `/ui/learnings` | Learnings across projects, from `learning_list` with `all_projects` (CONTRACT §5, item 50). Query: `status` (default `proposed`, or `deferred`), `kind`, `category`, `cursor`. | operator, viewer |
+| GET | `/ui/p/{project}/learnings` | A project's learnings. Query: `status` (default `proposed`; `deferred` lists the proposed learnings set aside, #305), `kind`, `category`, `page` (optional, from 1; 20 learnings a page, #320). | operator, viewer |
+| GET | `/ui/learnings` | Learnings across projects, from `learning_list` with `all_projects` (CONTRACT §5, item 50). Query: `status` (default `proposed`, or `deferred`), `kind`, `category`, `project` (optional, a project with a row), `page` (optional, from 1; 20 learnings a page, #320). A Clear link shows when a filter is set. Each row's title links to the learning's page. | operator, viewer |
+| GET | `/ui/learnings/{id}` | One learning (#320): the record, the decisions made on it oldest first (who, when, status, note, the superseded_by link and a deferral's day), and for an operator the decision form. A learning that is a source of a directive carries a warning that names it. From `learning_list` with `id` (CONTRACT §5, item 62). A number that is not a whole number from 1 up is `400`, and a learning that does not exist is `404`. | operator, viewer |
 | GET | `/ui/directives` | Directives across projects. Query: `state` (`active` by default, or `retired`), `cursor`. | operator, viewer |
 | GET | `/ui/directives/new` | Ratify form. Query: `from_learning` (optional learning id), or `from_proposal` (optional proposal id), which fills the form from that waiting proposal and lists its evidence (#306). | operator (a viewer gets `403`) |
 | GET | `/ui/projects` | Project list. | operator, viewer |
@@ -993,7 +999,7 @@ POST to one of them with no session is redirected like any form (#159).
 | GET | `/ui/search` | M5b (#260). Search across projects through `search` (CONTRACT §6) with `all_projects`, which needs no project for these roles (CONTRACT §9 item 54). Query: `q`, `kind` (repeatable), `cursor`. A blank `q` shows the form alone. The palette of `app.js` submits here. | operator, viewer |
 | GET | `/ui/static/{file}` | The embedded files: `tokens.css` (generated from `internal/ui/tokens/tokens.json`), `app.css`, the fonts in `fonts/` and the pictures in `img/`; from #260, `app.js`. Each is served with its type. A name that is not an embedded file, a directory, or a file of another kind is `404`. | none |
 | POST | `/ui/signin` | Sign-in. Field: `key`. | none (no session yet) |
-| POST | `/ui/learnings/{id}/decide` | `LearningDecide`. Fields: `status`, `superseded_by`, `note`, `until` (for `deferred`). The action carries the page's filter query, so a failed decision shows the same list. Redirects to the learning's project page. | operator |
+| POST | `/ui/learnings/{id}/decide` | `LearningDecide`. Fields: `status`, `superseded_by`, `note`, `until` (for `deferred`), `from` (`learning` on the form of the learning's own page). The action carries the page's filter query and page number, so a failed decision shows the same list page. Redirects to the learning's project page; with `from=learning`, a success redirects to `/ui/learnings/{id}` and a failure shows that page again (#320). | operator |
 | POST | `/ui/directives` | `DirectiveRatify`. The fields of CONTRACT §8, and `from_learning` or `from_proposal` when given. Redirects to `/ui/directives`. | operator |
 | POST | `/ui/directives/proposals/{id}/decline` | `DirectiveProposalDecline` (CONTRACT §8, #306). Field: `note`, required: a blank note re-renders the directives page with the message. Redirects to `/ui/directives`. | operator |
 | POST | `/ui/directives/{code}/retire` | `DirectiveRetire`. Field `confirm` must be `yes`. | operator |
@@ -1265,12 +1271,37 @@ form is named.
   rejected or deferred in the focused card's form, or the first one, and move to
   the note; nothing is sent until the operator submits. The status filter's
   `proposed` leaves out learnings deferred past now, and `deferred` lists them.
+  From #320 the list pages by number, 20 to a page, through the shared pager
+  (`internal/ui/pager.go`, the `pager` block of `layout.html`), reading
+  `learning_list` with `offset` and taking `total` from it. Each title links to
+  the learning's own page.
 - **Learnings across projects** (`/ui/learnings`). The rows of the project page,
   each with its project, from `learning_list` with `all_projects` (CONTRACT §5 and
   item 50). It needs no project and creates no row. The dashboard's proposed
   learnings figure links here. An operator's decide form on a row posts to
   `/ui/learnings/{id}/decide`, and the redirect goes to that learning's project
-  page.
+  page. From #320 the filter row also has a project select: a project with a row
+  reads that project's learnings and the page stays at `/ui/learnings`; a name
+  with no row is `404`. A Clear link, shown only when a filter is set, leads back
+  to the list with no filter. The filter row wraps, so there is no sideways
+  scroll at 320 px.
+- **Learning** (`/ui/learnings/{id}`, #320). The learning's title, kind, category,
+  status as a word in a pill, project, task link, body, rationale, example and
+  target; then **Decisions**, every decision made on it oldest first, each with
+  who, when, its status, its note, the `superseded_by` learning as a link and the
+  day of a deferral. A row written when history began says it was recorded before
+  history was kept. For an operator, the decision form follows: a status, the
+  `superseded_by` field, a note, and for a learning still proposed the Defer
+  choice and its day. A learning that is no longer proposed offers no Defer, and
+  its form says the note is needed because it changes an earlier decision (core
+  refuses a re-decision without one, CONTRACT §9 item 62); the UI also requires a
+  note on every decision, as above. The form posts to `/ui/learnings/{id}/decide`
+  with `from=learning`, and the decision returns to this page. A viewer sees
+  everything but the form (D24). When the learning is a source of a directive, the
+  page says: "This learning is a source of directive D-XXXX. Changing its decision
+  does not change the directive.", with the code linked. It shows in the form for
+  an operator and on the page for a viewer, never twice. The page works without
+  JavaScript.
 - **Directives** (`/ui/directives`). Every directive of the chosen state, across
   projects, from `directive_browse` (CONTRACT §8.1): code, scope with its project
   or role, title, rule, `review_by`, and state (`active`, `expired` or `retired`).
@@ -1330,7 +1361,13 @@ listed set is `400`, and a `cursor` that does not decode is `400` on each paged 
   `cursor`.
 - `/ui/learnings` and `/ui/p/{project}/learnings`: `status`, default `proposed`.
   The value `all` lifts the status filter, so every status is listed. `kind` is
-  `finding`, `pattern` or `agent-note`, and empty is every kind.
+  `finding`, `pattern` or `agent-note`, and empty is every kind. `category` is a
+  category, as `learning_add` gives them. `page` is a whole number from 1 to
+  100000, else `400` with a fixed message; a page past the last is `200` with an
+  empty state and a link to page 1. From #320 neither page reads `cursor`. On
+  `/ui/learnings` only, `project` is a name that must have a row, else `404`.
+- `/ui/learnings/{id}`: `id` is a whole number from 1, else `400` with a fixed
+  message; a learning that does not exist is `404`.
 - `/ui/directives`: `state`, `active` by default, or `retired`.
 
 **Escaping.** All output goes through `html/template`'s contextual escaping. A

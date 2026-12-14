@@ -3,6 +3,7 @@ package conformance
 import (
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/djm56/cairnbook/internal/core"
 )
@@ -30,9 +31,100 @@ var learningCases = []Case{
 		if got.Status != core.LearningRejected || got.DecisionNote != "changed my mind" {
 			t.Errorf("re-decided learning = %+v", got)
 		}
-		back := must(s.LearningDecide(op(), core.LearningDecideRequest{ID: l.ID, Status: core.LearningAccepted}))(t)
+		// A re-decision needs a note (CONTRACT §9 item 62).
+		back := must(s.LearningDecide(op(), core.LearningDecideRequest{ID: l.ID, Status: core.LearningAccepted, Note: "after all, yes"}))(t)
 		if back.Status != core.LearningAccepted {
 			t.Errorf("learning moved back from rejected = %+v", back)
+		}
+	}},
+	{"learning/redecision_needs_a_note", func(t T, s core.Service) {
+		// CONTRACT §9 item 62: the first decision of a proposed learning needs no note, as before,
+		// but a decision on a learning that is no longer proposed does. A blank or spaces-only
+		// note is invalid, and a refused call changes nothing.
+		first := must(s.LearningAdd(mainCtx(), core.LearningAddRequest{Kind: core.LearningFinding, Title: "first", Body: "b"}))(t)
+		got := must(s.LearningDecide(op(), core.LearningDecideRequest{ID: first.ID, Status: core.LearningAccepted}))(t)
+		if got.Status != core.LearningAccepted {
+			t.Fatalf("first decision without a note = %+v, want accepted", got)
+		}
+		for _, note := range []string{"", "   \n"} {
+			_, err := s.LearningDecide(op(), core.LearningDecideRequest{ID: first.ID, Status: core.LearningRejected, Note: note})
+			wantKind(t, err, core.KindInvalid, "a re-decision with the note "+note)
+			if err != nil && !strings.Contains(err.Error(), "note") {
+				t.Errorf("the refusal %q does not say a note is needed", err)
+			}
+		}
+		now := must(s.LearningList(mainCtx(), core.LearningListRequest{}))(t)
+		if len(now.Learnings) != 1 || now.Learnings[0].Status != core.LearningAccepted {
+			t.Errorf("learning after the refused re-decisions = %+v, want still accepted", now.Learnings)
+		}
+		again := must(s.LearningDecide(op(), core.LearningDecideRequest{ID: first.ID, Status: core.LearningRejected, Note: "the check failed"}))(t)
+		if again.Status != core.LearningRejected || again.DecisionNote != "the check failed" {
+			t.Errorf("re-decision with a note = %+v", again)
+		}
+		// A deferral is a first decision too, and needs no note.
+		other := must(s.LearningAdd(mainCtx(), core.LearningAddRequest{Kind: core.LearningFinding, Title: "later", Body: "b"}))(t)
+		must(s.LearningDecide(op(), core.LearningDecideRequest{ID: other.ID, Status: core.LearningDeferred}))(t)
+	}},
+	{"learning/decisions_append_to_history", func(t T, s core.Service) {
+		// CONTRACT §9 item 62: every decision appends to the learning's history, oldest first,
+		// in the same call. An earlier row is never rewritten by a later decision, and a refused
+		// call appends nothing.
+		l := must(s.LearningAdd(mainCtx(), core.LearningAddRequest{Kind: core.LearningFinding, Title: "t", Body: "b"}))(t)
+		must(s.LearningAdd(mainCtx(), core.LearningAddRequest{Kind: core.LearningFinding, Title: "newer", Body: "b"}))(t)
+		newer := must(s.LearningList(mainCtx(), core.LearningListRequest{Limit: 1}))(t).Learnings[0]
+
+		one := must(s.LearningDecide(op(), core.LearningDecideRequest{ID: l.ID, Status: core.LearningAccepted, Note: "first"}))(t)
+		_, err := s.LearningDecide(op(), core.LearningDecideRequest{ID: l.ID, Status: core.LearningRejected})
+		wantKind(t, err, core.KindInvalid, "a re-decision with no note")
+		two := must(s.LearningDecide(op(), core.LearningDecideRequest{ID: l.ID, Status: core.LearningSuperseded, SupersededBy: &newer.ID, Note: "second"}))(t)
+		three := must(s.LearningDecide(op(), core.LearningDecideRequest{ID: l.ID, Status: core.LearningAccepted, Note: "third"}))(t)
+
+		for _, c := range []struct {
+			name string
+			got  *core.Learning
+			want []string
+		}{{"after one", one, []string{"first"}}, {"after two", two, []string{"first", "second"}}, {"after three", three, []string{"first", "second", "third"}}} {
+			var notes []string
+			for _, h := range c.got.History {
+				notes = append(notes, h.Note)
+				if h.DecidedBy != operator || h.DecidedAt.IsZero() || h.Backfilled {
+					t.Errorf("%s: history row %+v lacks who and when, or is marked backfilled", c.name, h)
+				}
+			}
+			if !slices.Equal(notes, c.want) {
+				t.Errorf("%s: history notes = %v, want %v, oldest first", c.name, notes, c.want)
+			}
+		}
+		h := three.History
+		if h[0].Status != core.LearningAccepted || h[1].Status != core.LearningSuperseded || h[2].Status != core.LearningAccepted {
+			t.Errorf("history statuses = %v, %v, %v; want accepted, superseded, accepted", h[0].Status, h[1].Status, h[2].Status)
+		}
+		if h[0].SupersededBy != nil || h[1].SupersededBy == nil || *h[1].SupersededBy != newer.ID {
+			t.Errorf("history superseded_by = %v, %v; want none, then %d", h[0].SupersededBy, h[1].SupersededBy, newer.ID)
+		}
+		if three.Status != core.LearningAccepted || three.SupersededBy != nil {
+			t.Errorf("the learning's own columns = %+v, want the newest decision only", three)
+		}
+
+		// A deferral is one entry of the history, with its day, and leaves the learning proposed.
+		d := must(s.LearningAdd(mainCtx(), core.LearningAddRequest{Kind: core.LearningFinding, Title: "d", Body: "b"}))(t)
+		deferred := must(s.LearningDecide(op(), core.LearningDecideRequest{ID: d.ID, Status: core.LearningDeferred, Note: "later"}))(t)
+		if len(deferred.History) != 1 || deferred.History[0].Status != core.LearningDeferred || deferred.History[0].DeferredUntil == nil {
+			t.Errorf("history of a deferral = %+v, want one deferred entry with its day", deferred.History)
+		}
+		if deferred.Status != core.LearningProposed {
+			t.Errorf("a deferred learning is %s, want proposed", deferred.Status)
+		}
+	}},
+	{"learning/decide_is_operator_only_and_adds_no_history_for_agents", func(t T, s core.Service) {
+		// CONTRACT §8: an agent still cannot decide, and its refused call leaves no history row.
+		l := must(s.LearningAdd(mainCtx(), core.LearningAddRequest{Kind: core.LearningFinding, Title: "t", Body: "b"}))(t)
+		_, err := s.LearningDecide(mainCtx(), core.LearningDecideRequest{ID: l.ID, Status: core.LearningAccepted, Note: "n"})
+		wantKind(t, err, core.KindOperatorOnly, "learning_decide by an agent")
+		must(s.LearningDecide(op(), core.LearningDecideRequest{ID: l.ID, Status: core.LearningAccepted}))(t)
+		again := must(s.LearningDecide(op(), core.LearningDecideRequest{ID: l.ID, Status: core.LearningRejected, Note: "n"}))(t)
+		if len(again.History) != 2 {
+			t.Errorf("history after one refused and two made decisions = %d rows, want 2", len(again.History))
 		}
 	}},
 	{"learning/add_on_done_and_failed_task", func(t T, s core.Service) {

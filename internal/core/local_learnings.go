@@ -261,6 +261,11 @@ func (l *Local) LearningAdd(ctx context.Context, req LearningAddRequest) (*Learn
 // An operator or a viewer that sets AllProjects needs no project and creates no
 // project row: it reads across projects, for the web UI's learnings page (CONTRACT
 // §9 item 50). Every other caller, an agent included, is read as before.
+//
+// Three optional fields are additive (#320, CONTRACT §9 item 62). Offset pages by position in
+// place of a cursor, and with it the answer carries Total; both together are invalid. ID lists
+// the one learning with that id, with its History and SourceOf. A request that leaves them out is
+// answered as before.
 func (l *Local) LearningList(ctx context.Context, req LearningListRequest) (*LearningList, error) {
 	c, crossProject := CallerFrom(ctx)
 	crossProject = crossProject && req.AllProjects && isReader(c.Role)
@@ -287,6 +292,19 @@ func (l *Local) LearningList(ctx context.Context, req LearningListRequest) (*Lea
 	if err := checkCategory(req.Category); err != nil {
 		return nil, err
 	}
+	if req.ID < 0 {
+		return nil, Invalid("id must be 1 or more")
+	}
+	if req.Offset != nil && req.Cursor != "" {
+		return nil, Invalid("offset and cursor cannot be used together: send one or the other")
+	}
+	offset := 0
+	if req.Offset != nil {
+		if *req.Offset < 0 {
+			return nil, Invalid("offset must be 0 or more")
+		}
+		offset = *req.Offset
+	}
 	size, err := pageSize(req.Limit, 20)
 	if err != nil {
 		return nil, err
@@ -300,23 +318,73 @@ func (l *Local) LearningList(ctx context.Context, req LearningListRequest) (*Lea
 			return nil, err
 		}
 	}
-	rows, more, err := store.ListLearnings(ctx, l.st, store.LearningFilter{
+	filter := store.LearningFilter{
 		Project: c.Project, AllProjects: req.AllProjects, Statuses: statuses,
 		Kinds: kinds, Target: req.Target, TaskID: req.TaskID, Category: req.Category,
-		Deferred: req.Deferred, Now: l.now(), Before: before, Limit: size,
+		Deferred: req.Deferred, Now: l.now(), ID: req.ID, Before: before, Offset: offset, Limit: size,
+	}
+	out := &LearningList{Learnings: []Learning{}}
+	// One read transaction, so the total, the page, the recommendations and the history are one
+	// snapshot, and a write between them cannot make a page disagree with its total.
+	err = l.st.WithReadTx(ctx, func(q store.Querier) error {
+		if req.Offset != nil {
+			total, err := store.CountLearnings(ctx, q, filter)
+			if err != nil {
+				return err
+			}
+			out.Total = &total
+		}
+		rows, more, err := store.ListLearnings(ctx, q, filter)
+		if err != nil {
+			return err
+		}
+		for _, r := range rows {
+			out.Learnings = append(out.Learnings, learningFromRow(r))
+		}
+		if err := withRecommendations(ctx, q, out.Learnings); err != nil {
+			return err
+		}
+		if req.ID != 0 {
+			for i := range out.Learnings {
+				if err := withHistory(ctx, q, &out.Learnings[i]); err != nil {
+					return err
+				}
+			}
+		}
+		if more && len(rows) > 0 {
+			out.Next = encodeCursor(rows[len(rows)-1].ID)
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	out := &LearningList{Learnings: []Learning{}}
-	for _, r := range rows {
-		out.Learnings = append(out.Learnings, learningFromRow(r))
-	}
-	if err := withRecommendations(ctx, l.st, out.Learnings); err != nil {
-		return nil, err
-	}
-	if more && len(rows) > 0 {
-		out.Next = encodeCursor(rows[len(rows)-1].ID)
-	}
 	return out, nil
+}
+
+// decisionFromRow converts a stored decision to the core form. It copies fields only.
+func decisionFromRow(r store.LearningDecisionRow) LearningDecision {
+	return LearningDecision{
+		Status: LearningStatus(r.Status), Note: r.Note, SupersededBy: r.SupersededBy,
+		DeferredUntil: r.DeferredUntil, DecidedBy: r.DecidedBy, DecidedAt: r.DecidedAt,
+		Backfilled: r.Backfilled,
+	}
+}
+
+// withHistory sets the decision history of l, oldest first, and the codes of the directives it is a
+// source of (#320). A learning with neither keeps both fields empty, which the wire leaves out.
+//
+// Read function: call it inside the transaction of the read or the write it belongs to.
+func withHistory(ctx context.Context, q store.Querier, l *Learning) error {
+	rows, err := store.ListLearningDecisions(ctx, q, l.ID)
+	if err != nil {
+		return err
+	}
+	for _, r := range rows {
+		l.History = append(l.History, decisionFromRow(r))
+	}
+	if l.SourceOf, err = store.SourceDirectiveCodes(ctx, q, l.ID); err != nil {
+		return err
+	}
+	return nil
 }

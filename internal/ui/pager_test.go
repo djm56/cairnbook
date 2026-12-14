@@ -78,6 +78,23 @@ func TestNewPagerLinks(t *testing.T) {
 	}
 }
 
+// TestNewPagerClampsAPageBelowOne checks the guard of the review of #319: a page of 0 or less is
+// read as page 1, so the pager has a current number and no Prev link, and never builds a link to
+// a page below 1.
+func TestNewPagerClampsAPageBelowOne(t *testing.T) {
+	href := pageHrefFunc("/ui/learnings", nil)
+	want := newPager(1, 41, 20, "learning", "learnings", href)
+	for _, page := range []int{0, -1, -100} {
+		p := newPager(page, 41, 20, "learning", "learnings", href)
+		if p.Page != 1 || p.Prev != "" || p.Next != "/ui/learnings?page=2" {
+			t.Errorf("page %d = %+v, want page 1 with no prev and next to page 2", page, p)
+		}
+		if got, wantLabels := linkLabels(p), linkLabels(want); !slices.Equal(got, wantLabels) {
+			t.Errorf("page %d links %v, want %v, as page 1 gives", page, got, wantLabels)
+		}
+	}
+}
+
 // TestPageHrefKeepsFilters checks that a page link carries every other parameter, repeated ones
 // included, drops a cursor and the old page, and leaves page off for page 1.
 func TestPageHrefKeepsFilters(t *testing.T) {

@@ -272,6 +272,28 @@ type Learning struct {
 	// Recommendation is the newest suggested decision, on the reads that return it:
 	// learning_list and learning_recommend (#305).
 	Recommendation *Recommendation `json:"recommendation,omitempty"`
+	// History is every decision the operator made on the learning, oldest first (#320, CONTRACT
+	// §9 item 62). It is returned by learning_decide, and by learning_list when the request names
+	// an id; every other read leaves it out.
+	History []LearningDecision `json:"history,omitempty"`
+	// SourceOf holds the codes of the directives this learning is a source of: it is the
+	// source_learning of the directive, or evidence of the proposal the directive was ratified
+	// from. It is returned with History, and never changes a directive (#320).
+	SourceOf []string `json:"source_of,omitempty"`
+}
+
+// LearningDecision is one decision of the operator on a learning, kept in its history (#320).
+// Status is what was decided: any status learning_decide sets, or deferred, which keeps the
+// learning proposed. Backfilled marks a row written when history began, from the learning's own
+// columns: it holds the newest decision made before that, and no earlier one.
+type LearningDecision struct {
+	Status        LearningStatus `json:"status"`
+	Note          string         `json:"note,omitempty"`
+	SupersededBy  *int64         `json:"superseded_by,omitempty"`
+	DeferredUntil *time.Time     `json:"deferred_until,omitempty"`
+	DecidedBy     string         `json:"decided_by"`
+	DecidedAt     time.Time      `json:"decided_at"`
+	Backfilled    bool           `json:"backfilled,omitempty"`
 }
 
 type DirectiveScope string

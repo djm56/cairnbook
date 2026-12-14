@@ -50,6 +50,11 @@ func requireOperatorProject(ctx context.Context, q store.Querier, project string
 // the learning that replaces it, and only that status takes one. The links may
 // not close a cycle: a learning cannot be superseded, directly or through a
 // chain, by a learning that is superseded by it (refused).
+//
+// Every decision, a deferral included, appends a row to the learning's history in the same
+// transaction, and the learning comes back with its History and SourceOf (#320). A decision on a
+// learning that is no longer proposed is a re-decision, and it needs a note: without one it is
+// invalid. The first decision of a proposed learning needs none, as before.
 func (l *Local) LearningDecide(ctx context.Context, req LearningDecideRequest) (*Learning, error) {
 	c, err := operatorFor(ctx)
 	if err != nil {
@@ -82,6 +87,11 @@ func (l *Local) LearningDecide(ctx context.Context, req LearningDecideRequest) (
 		if err != nil {
 			return err
 		}
+		// A re-decision, a decision on a learning that is not proposed any more, overwrites the
+		// decision on the row, so it must say why. The history keeps the earlier one (#320).
+		if LearningStatus(row.Status) != LearningProposed && blank(req.Note) {
+			return Invalid("learning %d is %s: a new decision on it needs a note that says why", row.ID, row.Status)
+		}
 		if req.SupersededBy != nil {
 			if _, err := store.GetLearningAnyProject(ctx, q, *req.SupersededBy); errors.Is(err, store.ErrNotFound) {
 				return NotFound("superseded_by names learning %d, which does not exist", *req.SupersededBy)
@@ -108,8 +118,11 @@ func (l *Local) LearningDecide(ctx context.Context, req LearningDecideRequest) (
 		if err := store.UpdateLearning(ctx, q, row); err != nil {
 			return err
 		}
+		if err := appendDecision(ctx, q, row, req.Status); err != nil {
+			return err
+		}
 		out = learningFromRow(row)
-		return nil
+		return withHistory(ctx, q, &out)
 	})
 	if err != nil {
 		return nil, err
@@ -164,13 +177,31 @@ func (l *Local) learningDefer(ctx context.Context, c Caller, req LearningDecideR
 		if err := store.UpdateLearning(ctx, q, row); err != nil {
 			return err
 		}
+		if err := appendDecision(ctx, q, row, LearningDeferred); err != nil {
+			return err
+		}
 		out = learningFromRow(row)
-		return nil
+		return withHistory(ctx, q, &out)
 	})
 	if err != nil {
 		return nil, err
 	}
 	return &out, nil
+}
+
+// appendDecision adds the decision just written to row to the learning's history, in the same
+// transaction as the change to the learning (#320). status is the decision made: row.Status for
+// an ordinary decision, or deferred, which leaves the learning proposed. The decision fields
+// are read from row, so the history and the row cannot disagree.
+//
+// Write function: call it inside the transaction that wrote row.
+func appendDecision(ctx context.Context, q store.Querier, row store.LearningRow, status LearningStatus) error {
+	_, err := store.InsertLearningDecision(ctx, q, store.LearningDecisionRow{
+		LearningID: row.ID, Status: string(status), Note: row.DecisionNote,
+		SupersededBy: row.SupersededBy, DeferredUntil: row.DeferredUntil,
+		DecidedBy: row.DecidedBy, DecidedAt: *row.DecidedAt,
+	})
+	return err
 }
 
 // supersedeReaches reports whether learning from is superseded by learning to,

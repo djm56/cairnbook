@@ -266,13 +266,23 @@ type LearningListRequest struct {
 	// Deferred, when set, lists only the learnings deferred past now (true), or only
 	// those that are not (false) (#305).
 	Deferred *bool  `json:"deferred,omitempty"`
-	Limit    int    `json:"limit,omitempty"` // default 20
-	Cursor   string `json:"cursor,omitempty"`
+	Limit    int    `json:"limit,omitempty"`  // default 20
+	Cursor   string `json:"cursor,omitempty"` // exclusive with offset
+	// ID, when set, lists only the learning with that id, and each learning comes back with its
+	// History and SourceOf (#320). It is 1 or more; 0 is no filter.
+	ID int64 `json:"id,omitempty"`
+	// Offset, when set, skips that many learnings instead of resuming at a Cursor, and the
+	// answer carries Total. A request that sets both is invalid (#320). 0 or more.
+	Offset *int `json:"offset,omitempty"`
 }
 
+// LearningList is a page of learnings, newest first. Total is set when the request sent an
+// offset: the number of learnings that match its filters, whatever page it asked for, counted in
+// the same snapshot as the page (#320). Without an offset it is left out, as before.
 type LearningList struct {
 	Learnings []Learning `json:"learnings"` // newest first
 	Next      string     `json:"next,omitempty"`
+	Total     *int       `json:"total,omitempty"`
 }
 
 // ---- directive_list ----

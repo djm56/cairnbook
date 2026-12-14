@@ -437,8 +437,10 @@ func TestPagingAndInvalidCursor(t *testing.T) {
 
 	for _, path := range []string{
 		"/ui/tasks?page=abc",
-		"/ui/learnings?cursor=zz",
-		"/ui/p/acme-api/learnings?cursor=zz",
+		// The learnings lists page by number from #320, as the tasks list does: a page that is not a
+		// whole number is 400, and the lists no longer read a cursor.
+		"/ui/learnings?page=abc",
+		"/ui/p/acme-api/learnings?page=0",
 		"/ui/p/acme-api/tasks/" + f.closedID + "?cursor=zz",
 		"/ui/directives?cursor=zz",
 		"/ui/projects?cursor=zz",

@@ -1,0 +1,36 @@
+{{define "body"}}{{with .Page}}{{with .Learning}}<p class="crumb"><a href="/ui/learnings">Learnings</a>{{if $.Page.ListHref}} · <a href="{{$.Page.ListHref}}">{{.Status}}</a>{{end}}</p>
+<h1>{{.Title}}</h1>
+<article class="card entry" aria-labelledby="learning-record">
+<h2 id="learning-record" class="visually-hidden">The learning</h2>
+<p class="meta"><span class="pill pill-{{.Status}}">{{.Status}}</span><span class="pill pill-kind">{{.Kind}}</span>{{with .DeferredUntil}}<span class="pill pill-deferred">deferred until {{.}}</span>{{end}}{{if .Category}}{{if .CategoryHref}}<a class="pill pill-category" href="{{.CategoryHref}}">{{.Category}}</a>{{else}}<span class="pill pill-category">{{.Category}}</span>{{end}}{{end}}<span class="id">#{{.ID}}</span>{{if .Project}}<span class="id">{{if .ProjectHref}}<a href="{{.ProjectHref}}">{{.Project}}</a>{{else}}{{.Project}}{{end}}</span>{{end}}</p>
+<div class="pre entry-body">{{.Body}}</div>
+<dl class="facts">
+{{with .Target}}<dt>Target</dt><dd>{{.}}</dd>{{end}}
+{{with .Rationale}}<dt>Rationale</dt><dd><div class="pre">{{.}}</div></dd>{{end}}
+{{with .Example}}<dt>Example</dt><dd><div class="pre example">{{.}}</div></dd>{{end}}
+{{if .TaskID}}<dt>Task</dt><dd class="id">{{if .TaskHref}}<a href="{{.TaskHref}}">{{.TaskID}}</a>{{else}}{{.TaskID}}{{end}}</dd>{{end}}
+</dl>
+{{with .Suggestion}}<aside class="suggestion" aria-label="Suggested decision">
+<p class="suggestion-head"><span class="pill pill-suggest-{{.Verdict}}">suggests {{.Verdict}}</span>{{if .SupersededBy}} by {{if .SupersededHref}}<a class="id" href="{{.SupersededHref}}">{{.SupersededBy}}</a>{{else}}<span class="id">{{.SupersededBy}}</span>{{end}}{{end}} · <span class="id">{{.Agent}}</span> · <span class="id">{{.At}}</span></p>
+<div class="pre">{{.Reason}}</div>
+{{with .Cites}}<p class="cites">Cites {{range $i, $c := .}}{{if $i}}, {{end}}{{if $c.Href}}<a class="id" href="{{$c.Href}}">{{$c.Label}}</a>{{else}}<span class="id">{{$c.Label}}</span>{{end}}{{end}}</p>{{end}}
+</aside>{{end}}
+{{if .Ratifiable}}<p class="entry-foot"><a class="button quiet" href="/ui/directives/new?from_learning={{.ID}}">Ratify as a directive</a></p>{{end}}
+</article>{{end}}
+<section class="card" aria-labelledby="decisions">
+<h2 id="decisions">Decisions</h2>
+{{if .History}}<ol class="journal">
+{{range .History}}<li>
+<p class="journal-head"><span class="id">{{.DecidedAt}}</span> <span class="pill pill-{{.Status}}">{{.Status}}</span> <span class="id">{{if .DecidedBy}}{{.DecidedBy}}{{else}}name not recorded{{end}}</span>{{if .SupersededBy}} <span>by <a class="id" href="{{.SupersededHref}}">{{.SupersededBy}}</a></span>{{end}}{{with .DeferredUntil}} <span>until <span class="id">{{.}}</span></span>{{end}}{{if .Backfilled}} <span class="muted">recorded before history was kept</span>{{end}}</p>
+{{with .Note}}<div class="pre">{{.}}</div>{{end}}
+</li>
+{{end}}</ol>
+{{else}}<p class="muted">No decision is recorded.</p>{{end}}
+</section>
+{{if .Decide}}<section class="card" aria-labelledby="decide">
+<h2 id="decide">Decide</h2>
+{{template "decide-form" .Decide}}
+</section>
+{{else}}{{template "source-warning" .Sources}}{{end}}
+{{end}}{{end}}
+{{define "help"}}<p>One learning, with every decision made on it, oldest first. A decision recorded before history was kept shows only the latest one made then.</p>{{if .Page.Operator}}<p>Decide again with a note that says why; the earlier decisions stay in the list. A learning is deferred only while it is proposed.</p>{{else}}<p>An operator decides on a learning.</p>{{end}}<p>A learning that is a source of a directive shows which one. Changing its decision does not change the directive.</p>{{end}}

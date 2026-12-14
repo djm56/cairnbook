@@ -104,13 +104,15 @@ shape from a lower role gets the role's refusal, not `400` or `415`.
   the previous result's `next`). An empty `next` means it is the last page.
   A cursor is opaque.
 - **Numbered paging** is optional and only some paged calls offer it (today
-  `task_browse`, §8.1). Such a call takes `offset` (0 or more: how many items to
+  `task_browse`, §8.1, and `learning_list`, §5). Such a call takes `offset` (0 or more: how many items to
   skip) in place of `cursor`; a request that sends both is `invalid`, and the
   message names both. Its answer carries `total`, the number of items that match
   the request's filters, whatever page it asked for. An `offset` past the end is
   an empty page and not an error. A call that does not offer these fields is
   unchanged, and a call that does offer them behaves as before when they are
-  left out.
+  left out. `task_browse` always carries `total`; `learning_list` carries it only
+  when the request sent an `offset`, so an agent's list is the size it was
+  (§9 item 62).
 - In results, empty optional fields are left out.
 
 ### 1.4 Steps
@@ -357,10 +359,22 @@ default only the caller's project; for the operator and viewer roles with
 `all_projects`, no project is needed, see item 50); `target`; `task_id` (only
 the learnings proposed with that task, #303); `category` (§9 item 57);
 `deferred` (true: only proposed learnings deferred past now; false: none of
-those; absent: no filter; §9 item 56); `limit` (default 20); `cursor`.
+those; absent: no filter; §9 item 56); `limit` (default 20); `cursor`;
+`offset` (optional; 0 or more; used instead of `cursor`, see §1.3); `id`
+(optional; 1 or more: only the learning with that id, §9 item 62).
 **Out:** `learnings`, newest first, and `next`. Each learning carries its
 `category` and `deferred_until` when set, and its newest `recommendation`
-(below) when an agent has made one.
+(below) when an agent has made one. With `offset` the answer carries `total`,
+the number of learnings that match the filters, counted in the same snapshot as
+the page. With `id`, the learning also carries `history` and `source_of`:
+`history` lists every decision the operator made on it, oldest first, each
+`{status, note, superseded_by, deferred_until, decided_by, decided_at,
+backfilled}`, where `status` may be `deferred` and `backfilled` marks a row
+written when history began; and `source_of` lists the codes of the directives it
+is a source of. A learning with none leaves the field out. All three fields are
+additive: a request without them is answered as before (§9 item 62).
+**Errors:** `invalid` also for a negative `offset` or `id`, or an `offset` sent
+with a `cursor`.
 
 ### `learning_recommend` — write
 
@@ -471,7 +485,7 @@ refuse a nameless call all the same.
 
 | Call | In | Does |
 |---|---|---|
-| `LearningDecide` | `id`, `status` (any but `proposed`, or `deferred`), `superseded_by` (required for `superseded`), `note`, `until` (for `deferred` only) | Sets the status, `decided_by`, `decided_at` and `decision_note`. A `superseded_by` that leads back to this learning, directly or through a chain of superseded learnings, is `refused`, since it would close a cycle. `deferred` is not a stored status: the learning stays `proposed` and `deferred_until` is set to `until`, a `YYYY-MM-DD` day in UTC after today (else `invalid`), or 30 days from today without it. Only a `proposed` learning may be deferred, else `refused`. Any other decision clears `deferred_until` (§9 item 56). |
+| `LearningDecide` | `id`, `status` (any but `proposed`, or `deferred`), `superseded_by` (required for `superseded`), `note` (required when the learning is not `proposed`), `until` (for `deferred` only) | Sets the status, `decided_by`, `decided_at` and `decision_note`, and appends the decision to the learning's history in the same transaction, a deferral included. A decision on a learning that is not `proposed` is a re-decision: without a non-blank `note` it is `invalid`, and nothing is written. The first decision of a proposed learning needs no note, as before. The result carries the learning's `history` and `source_of` (§5, §9 item 62). A `superseded_by` that leads back to this learning, directly or through a chain of superseded learnings, is `refused`, since it would close a cycle. `deferred` is not a stored status: the learning stays `proposed` and `deferred_until` is set to `until`, a `YYYY-MM-DD` day in UTC after today (else `invalid`), or 30 days from today without it. Only a `proposed` learning may be deferred, else `refused`. Any other decision clears `deferred_until` (§9 item 56). |
 | `DirectiveRatify` | `scope`, `project` (scope project), `agent` (scope agent), `title`, `rule` (required), `applies_when`, `rationale`, `reviewer_check`, `example`, `from_learning`, `review_by` | Creates an active directive with the next code. `review_by` is an optional calendar day, `YYYY-MM-DD` in UTC. The directive is expired from 00:00 UTC of that day, so it is due at the start of the named day, not after it; it must be after today, else `invalid`. Without it, `review_by` is 90 days after ratification (§9 item 47). With `from_learning`, that learning must be `accepted` (otherwise `refused`), and it becomes `applied`. With `from_proposal` (not with `from_learning`, else `invalid`), that proposal must be `proposed` (else `refused`; unknown is `not_found`): the directive records it as `source_proposal`, the proposal becomes `ratified` with the directive, and each learning of its evidence that is `proposed` or `accepted` becomes `applied`. The fields are the ones sent, which the operator may have edited (§9 item 60). |
 | `DirectiveProposalDecline` | `id`, `note` (required) | Sets a `proposed` proposal `declined`, with `decided_by`, `decided_at` and the note. The learnings it cites do not change. A blank note is `invalid`, an unknown id `not_found`, and a proposal already decided `refused` (§9 item 60). |
 | `DirectiveRetire` | `code` | Sets `retired`, and `retired_at`. A `code` of the wrong form (not `D-` and four or more digits) is `invalid`, as for `DirectiveReaffirm`; a well-formed code with no row is `not_found`. A directive retires once: a second call for the same code is `refused`, and the first time stands. Retired directives are no longer listed. |
@@ -938,3 +952,27 @@ only a core test checks it. An item with no check of its own is marked
     the 10,000 a client takes from a hook. A proposal reports `length` and
     `budget`, and the web UI's ratify form measures it as the operator edits.
     Past the budget it warns; nothing is refused. *Pending operator review.*
+62. **Decision history and re-decisions (2026-12-14, #320).** Every
+    `LearningDecide`, a deferral included, appends a row to `learning_decisions`
+    in the same transaction as the change to the learning: the status decided
+    (`deferred` for a deferral), the note, `superseded_by`, `deferred_until`, who
+    and when. Nothing updates or deletes such a row, and the database refuses it.
+    Migration 0010 writes one row for each learning that already had a decision
+    on record (`decided_at` set), from its columns, marked `backfilled`: it holds
+    the newest decision made before history began and no earlier one. A proposed
+    learning with a decision on record was deferred, so its row says `deferred`.
+    A decision that does not go through `LearningDecide`, which is the
+    `applied` status that `DirectiveRatify` gives a learning it was made from
+    (§8), writes no history row. A learning moves between statuses as before (item
+    22), and deferring is still only for a `proposed` learning (item 56). New: a
+    decision on a learning that is not `proposed` is a re-decision, and needs a
+    non-blank `note`, else `invalid`; the first decision needs none. `learning_list`
+    with `id` returns the learning with its `history`, oldest first, and `source_of`,
+    the codes of the directives it is a source of, either as `source_learning` or as
+    evidence of the proposal the directive was ratified from; and with `offset` it
+    carries `total` (§1.3, §5). A decision on a source learning never changes the
+    directive. The agent calls, the MCP tools and the first decision of a proposed
+    learning are unchanged. The backfill is checked by a store test, and the
+    display of a backfilled row by a core test: the suite cannot make a row from
+    before the migration.
+    *Pending operator review.*
