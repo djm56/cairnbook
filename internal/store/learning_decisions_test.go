@@ -13,7 +13,7 @@ import (
 
 // TestMigration0010BackfillsDecisionHistory upgrades a database at version 9 that holds learnings
 // in each state, and checks the history that schema v10 writes (#320). Every learning with a
-// decision on record gets one backfilled row taken from its columns, a proposed one that carries a
+// decision on record gets a backfilled row taken from its columns, a proposed one that carries a
 // decision is a deferral, and a learning never decided gets none. A learning ratified with
 // from_learning gets two rows, accepted then applied, since its columns still describe the
 // acceptance. So does an applied learning that a directive proposal ratified after its decision

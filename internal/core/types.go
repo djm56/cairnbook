@@ -284,8 +284,10 @@ type Learning struct {
 
 // LearningDecision is one decision of the operator on a learning, kept in its history (#320).
 // Status is what was decided: any status learning_decide sets, or deferred, which keeps the
-// learning proposed. Backfilled marks a row written when history began, from the learning's own
-// columns: it holds the newest decision made before that, and no earlier one. Inferred marks a
+// learning proposed. Backfilled marks a row migration 0010 wrote when history began. Those rows
+// hold the decision in the learning's own columns at that time and nothing earlier: one row from
+// those columns, and, where a directive's ratification applied that decision, a second, applied row
+// from the directive's ratifier and ratification time. Inferred marks a
 // backfilled row that is a deduction, not a record: both rows (accepted, then applied by the
 // directive) of an applied learning that a directive proposal ratified after its decision cites.
 // The columns cannot tell that from a learning applied by hand which the ratification then left

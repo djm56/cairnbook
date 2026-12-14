@@ -11,9 +11,12 @@
 --
 -- status is the decision made. It is any status learning_decide may set, or 'deferred', which
 -- is a decision and not a stored status: a deferred learning stays proposed (#305).
--- deferred_until is set for 'deferred' only. backfilled is 1 on a row that migration 0010
--- wrote from the learning's columns, so it is recognisable as recorded before history was
--- kept: it holds the newest decision only, and its time is when that was made. inferred is 1 on
+-- deferred_until is set for 'deferred' only. backfilled is 1 on every row migration 0010
+-- writes, so it is recognisable as recorded before history was kept. Those rows hold a
+-- learning's decision at T (its decided_at, see the backfill below) and nothing earlier: one row
+-- from the learning's columns (decision_note, decided_by, decided_at), and, in the from_learning
+-- case and case B, a second row, applied, from the directive's code, ratifier and ratified_at.
+-- Each row's time is when that decision or ratification was made. inferred is 1 on
 -- a backfilled row that is a deduction and not a record: the data fits it, and fits another
 -- history too (see case B of the backfill below). Only the migration sets it, and a row of the
 -- code's own never does.
