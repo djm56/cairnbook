@@ -385,8 +385,8 @@ Paste these, in this order, in one message:
    saw), and for each of steps 6 to 11, anything that differed at 320 wide.
 4. From 7.5: whether you saw a backfilled row and an inferred row.
 5. From 11.2: the cookie's attributes, not its value.
-6. From 12.3 and 12.4: any viewer page with a posting form other than Settings, and whether you
-   confirm the Settings exception (D24).
+6. From 12.3 and 12.4: any viewer page with a posting form other than Settings. The Settings
+   exception (D24) was confirmed by the operator on 2026-12-15, so it needs no answer.
 7. What you saw for each known limit in step 13.
 8. If step 14 ran: why, and its journal lines.
 

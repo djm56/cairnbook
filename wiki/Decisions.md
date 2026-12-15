@@ -60,7 +60,7 @@ To reopen one, open a [decision issue](https://github.com/djm56/cairnbook/issues
 
 ## Settled in the contract
 
-[CONTRACT.md §9](https://github.com/djm56/cairnbook/blob/main/docs/CONTRACT.md#9-settled-here-for-review) lists the questions the design left open and how the contract answers them. Items 1 to 11 were approved by the operator on 2026-10-28. Item 12 is deferred to phase 8 ([#41](https://github.com/djm56/cairnbook/issues/41)), which Plan v1 moves to Later. Items 13 and later are Bishop's defaults, written during phase 2 and after. The operator adopted item 39 as D32 on 2026-11-07, approved item 54 on 2026-12-05, and approved every other one on 2026-12-06, item 36 in the changed form the operator asked for (a move out of `blocked` keeps its reason). Items 31 and 32 were withdrawn and are not listed.
+[CONTRACT.md §9](https://github.com/djm56/cairnbook/blob/main/docs/CONTRACT.md#9-settled-here-for-review) lists the questions the design left open and how the contract answers them. Items 1 to 11 were approved by the operator on 2026-10-28. Item 12 is deferred to phase 8 ([#41](https://github.com/djm56/cairnbook/issues/41)), which Plan v1 moves to Later. Items 13 and later are Bishop's defaults, written during phase 2 and after. The operator adopted item 39 as D32 on 2026-11-07, approved item 54 on 2026-12-05, and approved items 13 to 30 and 33 to 53 on 2026-12-06, with item 36 in the changed form the operator asked for (a move out of `blocked` keeps its reason). Items 62 and 63 were approved on 2026-12-15. Items 55 to 61 are pending operator review. Items 31 and 32 were withdrawn and are not listed.
 
 1. Operator calls are part of `Service`
 2. The project is needed for reads too

@@ -30,8 +30,8 @@ one request type, and each result back, without adding rules.
 §9 lists what this contract settles that DESIGN.md left open. Items 1–11 are
 operator-approved (2026-10-28), item 12 is deferred, item 39 is adopted (D32,
 2026-11-07), item 54 is operator-approved (2026-12-05), items 13–30 and 33–53
-are operator-approved (2026-12-06), item 36 as changed, and items 31 and 32 are
-withdrawn.
+are operator-approved (2026-12-06), item 36 as changed, items 62 and 63 on
+2026-12-15, and items 55–61 pending operator review. Items 31 and 32 are withdrawn.
 
 ## 1. Conventions
 
