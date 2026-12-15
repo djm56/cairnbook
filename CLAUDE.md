@@ -6,7 +6,7 @@ recall, behind MCP tools, in one Go binary (`cairnbook`) over SQLite.
 ## Read first
 
 - [docs/PLAN.md](docs/PLAN.md) is the build plan. Work happens in milestone
-  order (§2: M1 to M8, then Later), and each milestone ends with the exit check
+  order (§2: M1 to M8 with M6.5 and M6.6 between M6 and M7, then Later), and each milestone ends with the exit check
   in §3. **Check the status line at the top of PLAN.md for the current
   milestone** before starting work. The rule for that line is in
   [PLAN §9](docs/PLAN.md#9-project-management).

@@ -2,8 +2,8 @@
 # check-docs.sh — documentation checks for Cairnbook (CONTRIBUTING.md).
 #
 # Milestone markers: README.md and docs/PLAN.md must each carry exactly one
-# <!-- cairn-milestone: M --> marker, M the current milestone (M1 to M8, or
-# Later), and the two M values must match. The marker changes together with
+# <!-- cairn-milestone: M --> marker, M the current milestone (M1 to M8, M6.5,
+# M6.6 or Later), and the two M values must match. The marker changes together with
 # the status lines (PLAN §9).
 #
 # Changelog (pull requests only): CHANGELOG.md must be among the files the
@@ -87,9 +87,9 @@ marker_milestone() {
   value="$(grep -o -E '<!-- *cairn-milestone: *[^ >]* *-->' "$file" | head -n 1 \
     | sed -E 's/.*cairn-milestone: *([^ >]*) *-->.*/\1/' || true)"
   case "$value" in
-    M[1-8]|Later) ;;
+    M[1-8]|M6.5|M6.6|Later) ;;
     *)
-      echo "$file: cairn-milestone marker is malformed or names no milestone (value: '${value}'; expected M1 to M8 or Later)" >&2
+      echo "$file: cairn-milestone marker is malformed or names no milestone (value: '${value}'; expected M1 to M8, M6.5, M6.6 or Later)" >&2
       return 1
       ;;
   esac

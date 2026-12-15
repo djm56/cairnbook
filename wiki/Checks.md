@@ -106,7 +106,7 @@ Checks two things about the documentation, and nothing else.
 scripts/check-docs.sh [--root DIR] [--base SHA] [--labels LIST]
 ```
 
-1. **The milestone marker.** `README.md` and `docs/PLAN.md` each carry one `<!-- cairn-milestone: M -->` marker, and the two values match. M is M1 to M8, or Later.
+1. **The milestone marker.** `README.md` and `docs/PLAN.md` each carry one `<!-- cairn-milestone: M -->` marker, and the two values match. M is M1 to M8, M6.5, M6.6 or Later.
 2. **The changelog.** On a pull request with a base commit, `CHANGELOG.md` must be in the change, unless the pull request has the `skip-changelog` label. Without `--base`, this check is skipped.
 
 `--base` and `--labels` default to `PR_BASE_SHA` and `PR_LABELS`, which the docs workflow sets. Exit 0 when every check passes, 1 when one fails.

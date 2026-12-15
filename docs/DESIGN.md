@@ -427,7 +427,7 @@ model_prices                      append-only: no update, no delete   (schema 11
   set_at        TEXT NOT NULL
   index: (model, effective_from, id)
 
-task_price_locks                  append-only: no update, no delete   (schema 11)   the design's choice of shape
+task_price_locks                  append-only: no update, no delete   (schema 11)   the design's choice of table and columns
   id            INTEGER PK
   task_id       TEXT NOT NULL          references tasks
   model         TEXT NOT NULL          the exact model name
@@ -476,25 +476,34 @@ question 3).
 
 **The price lock (the operator's requirement, 2026-12-15).** The operator's words: pricing may change over time
 and new models may be added, so the pricing is locked per task. The pricing used is associated with the task, and a
-change of pricing never changes a price already used. The rules below are the operator's requirement. The table
-`task_price_locks` above, the column `price_id`, the choice of moment for a lock and the handling of an unpriced
-model are the design's choice.
+change of pricing never changes a price already used. The operator's requirement is the rule that a lock never
+changes and that prices never apply retroactively. The moment of the lock, the handling of an unpriced model, the
+per-row `price_id` for usage with no task and the absence of a re-lock are the shape the orchestrator proposed to
+the operator on 2026-12-15, open to change at sign-off of the pull request that records them. The rest is the
+design's choice: the table `task_price_locks` and its columns, the column `price_id`, and the refusal of a future
+`effective_from`.
 
 - **When a lock is made.** The first time usage of a model is attributed to a task (at report time, in the same
-  transaction as the row), the server locks that task and model to the price in force at that moment. The price
-  in force is the latest `model_prices` row of the model whose `effective_from` is on or before the UTC day of
-  server time now; if two rows share the day, the higher id wins.
-- **A model with no price then.** The task has no lock for that model, and its tokens show with the words "no
-  price", never as a zero. The lock is made the first time a price row for that model is added afterwards
-  (`ModelPriceSet`, in the same transaction), for every task that has usage of that model and no lock for it.
-  The lock takes the row just added. A price row added with an `effective_from` in the future is not "in force",
-  so it makes no lock until its day has come: the next report of that model for a task makes the lock then. The
-  design's choice here is that the day check uses server time at the moment of the report or the add.
+  transaction as the row), the server locks that task and model. Where the model has prices, the lock is to the
+  price in force at report time: the latest `model_prices` row of the model whose `effective_from` is on or before
+  the UTC day of server time now; if two rows share the day, the higher id wins. The unique (task, model) and the
+  store's immediate write lock make one lock under racing reports: the second report finds the lock and uses it
+  (an 8b test, PLAN.md).
+- **A model with no price.** The task has no lock for that model, and its tokens show with the words "no
+  price", never as a zero. When a price row for that model is added (`ModelPriceSet`), in the same transaction the
+  server locks every task that has usage of that model and no lock for it, and sets `price_id` on every usage
+  row of that model that has no task and no `price_id`, both to the row just added. The lock takes the row just
+  added, even if its `effective_from` is in the past and even if another row would be in force that day.
+- **No future prices in v1.** `ModelPriceSet` refuses an `effective_from` after the server's current UTC day
+  (`invalid`, with a fixed reason sentence). So every price row is in force when it is added, and no lock or
+  `price_id` waits for a future day. This is a v1 limit: a vendor's price change is entered on its day. The cause
+  is that a task closed before a future price's day would get no more reports to lock it, and usage with no task
+  has none to report against.
 - **A lock never changes.** Once made, a lock is not updated or deleted, whatever price rows are added later.
   A task's cost for a model is always its tokens times its locked price. Price rows stay append-only.
 - **Unattributed usage** (no task) has no task to lock. Each row stores its own `price_id`: the price in force
   when the row was first recorded. A row recorded when its model had no price gets its `price_id` when a price
-  for that model is first added, by the same rule as a task, and never changes after (the design's choice). Later
+  row for that model is added, in the same transaction (above), and never changes after. Later
   larger-output updates of the row (above) change its counts, never its `price_id`.
 - **No re-lock in v1.** A wrong price is corrected by adding a new price row. That affects only tasks (and
   unattributed rows) that lock after it. A task that locked to the wrong price keeps it. This is a stated limit of
@@ -1240,7 +1249,7 @@ POST to one of them with no session is redirected like any form (#159).
 | GET | `/ui/search` | M5b (#260). Search across projects through `search` (CONTRACT §6) with `all_projects`, which needs no project for these roles (CONTRACT §9 item 54). Query: `q`, `kind` (repeatable), `cursor`. A blank `q` shows the form alone. The palette of `app.js` submits here. | operator, viewer |
 | GET | `/ui/settings` | The browser's own settings (#324): one form, "Refresh pages", with Off, 15, 30 and 60 seconds, showing the value of the `cb_refresh` cookie (Off when there is none or it is not one of those). `?saved=1` adds "Saved." This is not a project's settings page. | operator, viewer |
 | GET | `/ui/static/{file}` | The embedded files: `tokens.css` (generated from `internal/ui/tokens/tokens.json`), `app.css`, the fonts in `fonts/` and the pictures in `img/`; from #260, `app.js`. Each is served with its type. A name that is not an embedded file, a directory, or a file of another kind is `404`. | none |
-| GET | `/ui/prices` | Operator-approved 2026-12-15 (D43); not built yet (M6.5, 8d). The model price table: every price row, newest first, the models with usage and no price, and for an operator the form that adds a row. From `model_price_list` (CONTRACT §8.1). See Token usage pages, below. | operator, viewer |
+| GET | `/ui/prices` | Operator-approved 2026-12-15 (D43); not built yet (M6.5, 8d). The model price table: every price row, newest first, the models with usage that has no locked price, and for an operator the form that adds a row. From `model_price_list` (CONTRACT §8.1). See Token usage pages, below. | operator, viewer |
 | POST | `/ui/signin` | Sign-in. Field: `key`. | none (no session yet) |
 | POST | `/ui/learnings/{id}/decide` | `LearningDecide`. Fields: `status`, `superseded_by`, `note`, `until` (for `deferred`), `from` (`learning` on the form of the learning's own page, or a list address, below). The action carries the page's filter query and page number, so a failed decision shows the same list page. Redirects to the learning's project page; with `from=learning`, a success redirects to `/ui/learnings/{id}` and a failure shows that page again (#320). A `from` that is a list address, `/ui/learnings` or `/ui/p/{project}/learnings` with an optional query (no scheme, host, fragment, space or backslash), sends a success back to that list, with its filters and page, and a failure shows the learning's page with the same `from` kept; any other `from` is ignored, so the field is never an open redirect (#321). | operator |
 | POST | `/ui/directives` | `DirectiveRatify`. The fields of CONTRACT §8, and `from_learning` or `from_proposal` when given. Redirects to `/ui/directives`. | operator |
@@ -1248,7 +1257,7 @@ POST to one of them with no session is redirected like any form (#159).
 | POST | `/ui/directives/{code}/retire` | `DirectiveRetire`. Field `confirm` must be `yes`. Field `from`: `directive` on the forms of the directive's page and dialog, which return to `/ui/directives/{code}` on a success and show that page again on a failure; any other value is ignored and the action returns to `/ui/directives` (#322). | operator |
 | POST | `/ui/directives/{code}/reaffirm` | `DirectiveReaffirm` (CONTRACT §8). Field: `review_by`, optional. Field `from`, as for retire. | operator |
 | POST | `/ui/projects/{project}/settings` | `ProjectSettingsSet`. Fields: `display_name`, `parallel_tasks`, and the five close-policy switches. | operator |
-| POST | `/ui/prices` | Operator-approved 2026-12-15 (D43); not built yet (M6.5, 8d). `ModelPriceSet` (CONTRACT §8): appends one price row. Fields: `model`, `effective_from` (optional, today by default), and the five prices in US dollars for a million tokens. Redirects to `/ui/prices`; a refused form shows the page again with the message and what was typed. | operator |
+| POST | `/ui/prices` | Operator-approved 2026-12-15 (D43); not built yet (M6.5, 8d). `ModelPriceSet` (CONTRACT §8): appends one price row. Fields: `model`, `effective_from` (optional, today by default, never after today), and the five prices in US dollars for a million tokens. Redirects to `/ui/prices`; a refused form shows the page again with the message and what was typed. | operator |
 | POST | `/ui/settings` | Saves the refresh choice in the `cb_refresh` cookie (#324). Field: `refresh`, one of `off`, `15`, `30`, `60`; any other value is `400` with a fixed message that does not repeat it, and no cookie is set. It calls no core tool. It makes the session, origin, body and CSRF checks of Forms, and not the role check, so a viewer may post it. Redirects `303` to `/ui/settings?saved=1`. | operator, viewer |
 
 **Built so far.** Every route of the table is built: the read pages, the ratify form and
@@ -1327,7 +1336,8 @@ mistyped name from creating a row.
   creates `directive_reaffirmations` (D26, below): `id`, `directive_id`
   (references `directives`), `previous_review_by`, `review_by`, `reaffirmed_by`
   and `reaffirmed_at`, all `NOT NULL`.
-- **Lifetimes (Bishop default, pending operator approval).** An absolute
+- **Lifetimes (Bishop default; the operator approved 12 hours and 2 hours for user sessions, Accounts answer 8,
+  D44, 2026-12-15; key sessions keep this status until M6.6 replaces them).** An absolute
   lifetime of 12 hours from `created_at`, and an idle lifetime of 2 hours from
   `last_seen_at`. The absolute lifetime does not slide. The idle lifetime does.
 - **Each request.** The token's hash selects the row. The row is ended, the
@@ -1685,9 +1695,9 @@ There is no chart: WEB-UI-DESIGN.md bars bar charts and donuts, and a table stat
   directives page accepts for its head (#166). A project's unattributed tokens are in it. The card links to
   `/ui/prices` when any model has no price.
 - **Prices** (`/ui/prices`). The price rows, newest first: the model, the day it takes effect, the five prices in
-  US dollars for a million tokens, who set it and when. Under it, the models that have usage and no price row,
+  US dollars for a million tokens, who set it and when. Under it, the models with usage that has no locked price,
   each with its token total, so the operator knows what to add. For an operator, one form adds a row: `model`
-  (a free field, filled from a link on an unpriced model), `effective_from` (a date, today by default) and the
+  (a free field, filled from a link on an unpriced model), `effective_from` (a date, today by default, never after today: §3.8) and the
   five prices, up to three decimal places. A row cannot be edited or deleted. A mistake is corrected by adding a
   row. The form says so, and says that a new row is used by tasks that lock a price after it, and never changes
   the cost of a task that has already locked that model (§3.8). A viewer sees the table and no form (D24).
@@ -2007,8 +2017,10 @@ were answered otherwise than the draft assumed, and the text above was changed t
 15. **The price lock (new requirement).** The operator's words: pricing may change over time and new models may be
     added, so lock the pricing per task, so the pricing used is associated with the task and a change of pricing
     does not change prices retroactively. The rules are in §3.8 ("The price lock"). The operator's requirement is
-    the lock itself; the table, the moment of the lock for an unpriced model, and the per-row price of unattributed
-    usage are the design's choice. This replaces the draft's cost at read time from the price in force at
+    the rule that a lock never changes and that prices never apply retroactively. The moment of the lock, the
+    handling of an unpriced model, the per-row `price_id` for usage with no task and the absence of a re-lock are
+    the shape the orchestrator proposed to the operator on 2026-12-15, open to change at sign-off of this pull
+    request. The table and its columns and the refusal of a future `effective_from` are the design's choice. This replaces the draft's cost at read time from the price in force at
     `occurred_at`.
 
 Checks left to 8c, with no operator decision: whether `SubagentStop` fires for every subagent (if not,

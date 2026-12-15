@@ -2,7 +2,7 @@
 
 Offline mirror. GitHub milestones, issues and the Cairnbook Roadmap board are the source of truth; if this file and GitHub disagree, GitHub wins and this file is fixed.
 
-Last synced: 2026-12-14, from main at 1b9bf6c, the merge commit of PR #317. This sync checked only the M6 open-issue list against GitHub, for #318; the other sections were not re-checked. The repository is `djm56/cairnbook` and the board is the Cairnbook Roadmap since 2026-11-30.
+Last synced: 2026-12-15, from main at be76b4b, the merge commit of PR #327. This sync wrote the M6.5 and M6.6 rows and sections from the operator's sign-off of 2026-12-15 and checked nothing else against GitHub; the other sections were not re-checked. The repository is `djm56/cairnbook` and the board is the Cairnbook Roadmap since 2026-11-30.
 
 Live progress: [milestones](https://github.com/djm56/cairnbook/milestones) and the [Cairnbook Roadmap board](https://github.com/djm56/cairnbook/projects). Issue counts come from the issue list, not the milestone API, which counts merged pull requests.
 
@@ -101,6 +101,28 @@ Left before the exit check passes:
 Open issues (9), from the M6 milestone on GitHub: #318 to #324 (M6 review 1, the web UI pages; #318 closes with the pull request from branch m6r1-layout-links), #307 the learnings review, #299 auto-track. Blocking the `Stop` hook waits until its loop guard is confirmed (D41).
 
 The import from bishop-memory (#29 epic, #89 mapping, #90 counts report) moved to Later (D42). Cairnbook starts clean; PLAN §5.1 stays as the import's design if the operator asks for it.
+
+### M6.5 Token usage (approved, not built)
+
+- **Goal:** Token counts and cost for each task, step, model and harness, with the price locked per task so a later price change never changes a cost already shown. Only counts leave the machine (D43).
+- **Status:** Approved by the operator on 2026-12-15. Nothing is built. Epic #325; the spike (8a) is merged. The GitHub milestone and roadmap issues are made by `scripts/github/bootstrap.sh --apply`, which the operator runs.
+- **Exit check:** "The conformance suite passes in process and over HTTP with the cases of 8b, including the price lock; the hook tests of 8c pass, and a live run on `cairnbook-test` gives server totals for one session equal to `tokenscan`'s for the same transcript and its subagents, to the token, with a real resumed session checked for repeated message ids; the UI tests of 8d pass and the operator checks the three pages at desktop and 320 wide, with JavaScript on and off." (PLAN §3)
+- **Next action:** Build 8b, the store, API and core, after M6's exit check is run; the operator runs `bootstrap.sh --apply` for the milestone and issues.
+
+**Detail**
+
+Three phases, in order: 8b store, API and core (migration 0011, `usage_report`, `ModelPriceSet`, `model_price_list`, `usage_summary`; CONTRACT §9 items 64 to 79); 8c the plugin collector (`cairnbook hook usage`, five registrations, the `usage` setting); 8d the web UI (the `tokens` tab, the dashboard card, `/ui/prices`). v1 limits the operator accepted or the design set: two sessions at once, no re-lock of a wrong price, no future-dated price. The operator's answers are in DESIGN §9.
+
+### M6.6 Accounts (approved, not built)
+
+- **Goal:** Users with passwords, an admin role, keys each owned by a person, and self-service keys, so a pilot with several people knows who did what (D44).
+- **Status:** Approved by the operator on 2026-12-15, in v1. Nothing is designed or built. Epic #330. API-key sign-in stays for a transition and is retired at M8.
+- **Exit check:** "Each phase's exit check passes: the design signed off in writing; users, roles, owned keys and the audit trail in the store; sign-in, session and self-service keys in the UI, with CSRF and origin checks on every form; admin pages; an API key of any scope refused on every admin route; the upgrade run on a copy of a real database and rolled back from the backup; and the operator's own run of the check guide, with JavaScript on and off." (PLAN §3)
+- **Next action:** Phase A, the design in DESIGN §5.5 and §8 and CONTRACT's role rules; it may run alongside M6.5's build.
+
+**Detail**
+
+Five phases, in order: A design and sign-off, B store and core, C UI sign-in and self-service keys, D admin pages, E migration and operator check. The operator's thirteen answers are in PLAN §3, Accounts milestone. Order: M6, M6.5, M6.6, M7.
 
 ### M7 Pilot (planned)
 

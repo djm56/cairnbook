@@ -550,7 +550,7 @@ refuse a nameless call all the same.
 | `DirectiveRetire` | `code` | Sets `retired`, and `retired_at`. A `code` of the wrong form (not `D-` and four or more digits) is `invalid`, as for `DirectiveReaffirm`; a well-formed code with no row is `not_found`. A directive retires once: a second call for the same code is `refused`, and the first time stands. Retired directives are no longer listed. |
 | `DirectiveReaffirm` | `code`, `review_by` (optional) | Sets the `review_by` of an active directive, in place. Its rule and code do not change. A retired directive is `refused`. The rules are below. |
 | `ProjectSettingsSet` | `project`, `display_name`, `settings` (`parallel_tasks`, `close_policy`) | Replaces the project's settings, all of them: `settings` is required and must give every switch. An object with no `settings`, or missing any one switch, is `invalid`, and the message names the missing switch. The close policy has one switch per row of the table in §2 (`task_close`), except `outcome`, which is always required. A project with no row is `not_found` (see below). |
-| `ModelPriceSet` | `model`, `effective_from` (optional), `input_price`, `output_price`, `cache_read_price`, `cache_write_5m_price`, `cache_write_1h_price` | Operator-approved 2026-12-15 (D43); not built yet (M6.5, 8b). Appends one row to the model price table and returns it, with `set_by` (the operator's name) and `set_at`. In the same transaction it makes the task price locks the new row completes (§9 item 78): a lock for every task that has usage of this model and no lock for it, when the row is in force on that day. `model` is text of at most 200 characters, with no control character and no space at either end. It need not have usage yet. `effective_from` is a `YYYY-MM-DD` day in UTC, today by default; a past or a future day is allowed. Each price is decimal text in US dollars for a million tokens, from 0 to 10000, with at most three decimal places: `"3.75"`, `"0.30"`. All five are required, since a missing price would read as free. A value with a fourth decimal place is `invalid`, never rounded. Core stores each as an integer count of nano-dollars for one token (DESIGN §3.8). The call never changes or deletes a row, and a second row for the same model and day wins over the first for a lock made after it (§9 items 72 and 78); it never changes a lock already made. Errors: `operator_only`; `invalid` for a missing name, a bad `model`, a bad day, or a missing or bad price. |
+| `ModelPriceSet` | `model`, `effective_from` (optional), `input_price`, `output_price`, `cache_read_price`, `cache_write_5m_price`, `cache_write_1h_price` | Operator-approved 2026-12-15 (D43); not built yet (M6.5, 8b). Appends one row to the model price table and returns it, with `set_by` (the operator's name) and `set_at`. In the same transaction it completes what the new row completes (§9 item 78): a lock, to the row just added, for every task that has usage of this model and no lock for it, and the `price_id`, set to the row just added, of every usage row of this model that has no task and no `price_id`. The row just added is taken even if its day is in the past and even if another row would be in force that day. `model` is text of at most 200 characters, with no control character and no space at either end. It need not have usage yet. `effective_from` is a `YYYY-MM-DD` day in UTC, today by default; today or a past day is allowed. A day after today (UTC, by server time) is `invalid`, with the fixed reason "effective_from must not be after today (UTC)". This is a v1 limit: a vendor's price change is entered on the day it takes effect, so every price row is in force when it is added. Each price is decimal text in US dollars for a million tokens, from 0 to 10000, with at most three decimal places: `"3.75"`, `"0.30"`. All five are required, since a missing price would read as free. A value with a fourth decimal place is `invalid`, never rounded. Core stores each as an integer count of nano-dollars for one token (DESIGN §3.8). The call never changes or deletes a row, and a second row for the same model and day wins over the first for a lock made after it (§9 items 72 and 78); it never changes a lock already made. Errors: `operator_only`; `invalid` for a missing name, a bad `model`, a bad day (a day after today included), or a missing or bad price. |
 
 **These two operator calls do not create a project (M3, issue #164).** `DirectiveRatify`
 with scope `project`, and `ProjectSettingsSet`, name a project. When that project has no
@@ -1274,7 +1274,9 @@ DESIGN §9 holds the operator's answers each item depends on.
     refuses both. Each price is stored as an integer count of nano-dollars for one
     token, from decimal text of US dollars for a million tokens with at most three
     decimal places (§8). Two rows for one model and one day are both kept, and the
-    later one wins for a lock made after it (item 78). Every call needs the
+    later one wins for a lock made after it (item 78). An `effective_from` after
+    today (UTC) is `invalid` in v1, so every row is in force when it is added.
+    Every call needs the
     operator's name (item 20), recorded as
     `set_by`. USD only; model names match exactly (DESIGN §9 question 2).
     *Operator-approved (2026-12-15).*
@@ -1301,8 +1303,8 @@ DESIGN §9 holds the operator's answers each item depends on.
     task, its row has no `price_id`) is counted in `unpriced_messages` and adds nothing
     to `cost`. A group with no priced message has no `cost` field, so it is never
     shown as zero, and the UI says "no price". `model_price_list` names the models
-    that have such messages. The unpriced model is locked when a price for it is
-    first added (item 78). Model names match exactly (DESIGN §9 question 2).
+    that have such messages. The unpriced model is locked, and its no-task rows
+    priced, when a price for it is added (item 78). Model names match exactly (DESIGN §9 question 2).
     *Operator-approved (2026-12-15).*
 75. **The usage reads are UI reads (2026-12-15, #325).** `model_price_list` and
     `usage_summary` (§8.1) have the role rule of item 50: an operator or a viewer
@@ -1331,25 +1333,36 @@ DESIGN §9 holds the operator's answers each item depends on.
 78. **A task's price for a model is locked, and never changes (2026-12-15, #325;
     the operator's requirement).** The operator asked that pricing be locked per task,
     so a later change of pricing, or a new model, never changes a price already
-    used. The rules are the operator's; the table and the details of timing are the
+    used. The operator's requirement is the rule that a lock never changes and that
+    prices never apply retroactively. The moment of the lock, the handling of an
+    unpriced model, the per-row `price_id` for usage with no task and the absence
+    of a re-lock are the shape the orchestrator proposed to the operator on
+    2026-12-15, open to change at sign-off of the pull request that records them.
+    The table, its columns and the refusal of a future `effective_from` are the
     design's choice (DESIGN §3.8).
     - The server makes a lock for a task and a model the first time usage of that
-      model is attributed to the task, in the same transaction as the row. The
-      lock is to the price in force at that moment: the latest price row of the
-      model with `effective_from` on or before the UTC day of the server's time,
-      the highest id when two share a day. A lock has the task, the model, the
-      price row, `locked_at` and `locked_by`, and there is one for each task and model.
-    - A model with no price in force then has no lock, and shows "no price" (item
-      74). The lock is made when `ModelPriceSet` first adds a price row in force
-      for that model, for every task that has usage of the model and no lock for
-      it, in the same transaction. A row added with a future `effective_from` makes
-      no lock until its day has come; the next report of the model for a task makes it.
+      model is attributed to the task, in the same transaction as the row. Where
+      the model has prices, the lock is to the price in force at report time: the
+      latest price row of the model with `effective_from` on or before the UTC day
+      of the server's time, the highest id when two share a day. A lock has the
+      task, the model, the price row, `locked_at` and `locked_by`, and there is one
+      for each task and model. The unique (task, model) and the store's immediate
+      write lock make that one lock under racing reports: the second report finds
+      the lock and uses it (a test in 8b).
+    - A model with no price has no lock, and shows "no price" (item 74). The lock
+      is made when `ModelPriceSet` adds a price row for that model, in the same
+      transaction, for every task that has usage of the model and no lock for it,
+      and the same row is set as the `price_id` of every usage row of that model
+      that has no task and no `price_id`. The lock takes the row just added, even
+      if its `effective_from` is in the past and even if another row would be in
+      force. A future `effective_from` is refused (item 72), so every row is in
+      force when it is added and no lock waits for a day to come.
     - A lock is never updated or deleted, and the database refuses both. A task's
       cost for a model always uses its locked price, whatever price rows are
       added later. Price rows stay append-only (item 72).
     - Usage with no task locks per row. The row stores the `price_id` in force when
-      it was first recorded, or, if there was none, the price row first added for
-      its model afterwards. Once set it never changes.
+      it was first recorded, or, if the model had no price, the row added for its
+      model afterwards (above). Once set it never changes.
     - **No re-lock in v1.** A wrong price is corrected by adding a new price row.
       It affects only tasks and rows that lock after it. A task that locked to the
       wrong price keeps it. This is a stated limit.

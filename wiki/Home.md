@@ -78,7 +78,7 @@ The design and the contract are in the repository. This wiki summarises them, an
 - [Checks](Checks): the checks an operator can run, what each means, and the CI workflows.
 - [Troubleshooting](Troubleshooting): symptoms, their causes and their fixes.
 - [Architecture](Architecture): the shape of the design, with links into DESIGN.md.
-- [Roadmap](Roadmap): the milestones M1 to M8 and Later, with their exit checks and status.
+- [Roadmap](Roadmap): the milestones M1 to M8 (with M6.5 and M6.6) and Later, with their exit checks and status.
 - [Decisions](Decisions): the adopted decisions, and the ones still waiting for the operator.
 - [How-We-Work](How-We-Work): issues, branches, pull requests, CI, labels and the board.
 - [Glossary](Glossary): the terms Cairnbook uses.

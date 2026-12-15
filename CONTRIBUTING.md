@@ -130,7 +130,7 @@ the reason. Adopted decisions are listed in PLAN.md §8.
   [CLAUDE.md](CLAUDE.md#progress-tracking-github-first-progressmd-mirror).
 - **Milestone marker.** README.md and docs/PLAN.md each carry one
   `<!-- cairn-milestone: M -->` marker, naming the current milestone (M1 to M8,
-  or Later), and the two values match. `scripts/check-docs.sh` checks that they
+  M6.5, M6.6 or Later), and the two values match. `scripts/check-docs.sh` checks that they
   agree. When the marker and the status lines change is set out in
   [PLAN §9](docs/PLAN.md#9-project-management).
 - **Docs drift tests.** `internal/mcp/docs_drift_test.go` and `cmd/cairnbook/docs_drift_test.go`
