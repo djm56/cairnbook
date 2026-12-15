@@ -2,7 +2,7 @@
 
 Offline mirror. GitHub milestones, issues and the Cairnbook Roadmap board are the source of truth; if this file and GitHub disagree, GitHub wins and this file is fixed.
 
-Last synced: 2026-12-15, from main at be76b4b, the merge commit of PR #327. This sync wrote the M6.5 and M6.6 rows and sections from the operator's sign-off of 2026-12-15 and checked nothing else against GitHub; the other sections were not re-checked. The repository is `djm56/cairnbook` and the board is the Cairnbook Roadmap since 2026-11-30.
+Last synced: 2026-12-15, from origin/main at 84377f7, the merge commit of PR #332. This sync recorded the M6.5 and M6.6 sign-off and nothing else was re-checked against GitHub; the other sections were not re-checked. The repository is `djm56/cairnbook` and the board is the Cairnbook Roadmap since 2026-11-30.
 
 Live progress: [milestones](https://github.com/djm56/cairnbook/milestones) and the [Cairnbook Roadmap board](https://github.com/djm56/cairnbook/projects). Issue counts come from the issue list, not the milestone API, which counts merged pull requests.
 
@@ -106,12 +106,12 @@ The import from bishop-memory (#29 epic, #89 mapping, #90 counts report) moved t
 
 - **Goal:** Token counts and cost for each task, step, model and harness, with the price locked per task so a later price change never changes a cost already shown. Only counts leave the machine (D43).
 - **Status:** Approved by the operator on 2026-12-15. Nothing is built. Epic #325; the spike (8a) is merged. The GitHub milestone and roadmap issues are made by `scripts/github/bootstrap.sh --apply`, which the operator runs.
-- **Exit check:** "The conformance suite passes in process and over HTTP with the cases of 8b, including the price lock; the hook tests of 8c pass, and a live run on `cairnbook-test` gives server totals for one session equal to `tokenscan`'s for the same transcript and its subagents, to the token, with a real resumed session checked for repeated message ids; the UI tests of 8d pass and the operator checks the three pages at desktop and 320 wide, with JavaScript on and off." (PLAN §3)
+- **Exit check:** "The conformance suite passes in process and over HTTP with the cases of 8b, including the price lock; the hook tests of 8c pass, and a live run on `cairnbook-test` gives server totals for one session equal to `tokenscan`'s for the same transcript and its subagents, to the token, with a real resumed session checked for repeated message ids; the UI tests of 8d pass and the operator checks the three pages at desktop and 320 wide, with JavaScript on and off. The price-lock test: a price added after a task's lock leaves that task's cost unchanged, and a task that locks after it uses it; a future `effective_from` is refused (a v1 limit, operator-approved 2026-12-15); a backdated row older than the model's latest is refused; a first price for an unpriced model with a past date is accepted and locks. Migration 0011 is tried on a copy of the live database, after a backup, with the server stopped; `go test -race` is clean" (PLAN §3)
 - **Next action:** Build 8b, the store, API and core, after M6's exit check is run; the operator runs `bootstrap.sh --apply` for the milestone and issues.
 
 **Detail**
 
-Three phases, in order: 8b store, API and core (migration 0011, `usage_report`, `ModelPriceSet`, `model_price_list`, `usage_summary`; CONTRACT §9 items 64 to 79); 8c the plugin collector (`cairnbook hook usage`, five registrations, the `usage` setting); 8d the web UI (the `tokens` tab, the dashboard card, `/ui/prices`). v1 limits the operator accepted or the design set: two sessions at once, no re-lock of a wrong price, no future-dated price. The operator's answers are in DESIGN §9.
+Three phases, in order: 8b store, API and core (migration 0011, `usage_report`, `ModelPriceSet`, `model_price_list`, `usage_summary`; CONTRACT §9 items 64 to 79); 8c the plugin collector (`cairnbook hook usage`, five registrations, the `usage` setting); 8d the web UI (the `tokens` tab, the dashboard card, `/ui/prices`). v1 limits the operator accepted or the design set: two sessions at once, no re-lock of a wrong price, no future-dated price and no backdated row older than a model's latest (the last two operator-approved 2026-12-15). The operator's answers are in DESIGN §9.
 
 ### M6.6 Accounts (approved, not built)
 

@@ -480,8 +480,9 @@ change of pricing never changes a price already used. The operator's requirement
 changes and that prices never apply retroactively. The moment of the lock, the handling of an unpriced model, the
 per-row `price_id` for usage with no task and the absence of a re-lock are the shape the orchestrator proposed to
 the operator on 2026-12-15, open to change at sign-off of the pull request that records them. The rest is the
-design's choice: the table `task_price_locks` and its columns, the column `price_id`, and the refusal of a future
-`effective_from`.
+design's choice: the table `task_price_locks` and its columns, and the column `price_id`. The refusal of a future
+`effective_from`, and of a backdated row older than the model's latest, are operator-approved (2026-12-15, after
+#332).
 
 - **When a lock is made.** The first time usage of a model is attributed to a task (at report time, in the same
   transaction as the row), the server locks that task and model. Where the model has prices, the lock is to the
@@ -493,12 +494,20 @@ design's choice: the table `task_price_locks` and its columns, the column `price
   price", never as a zero. When a price row for that model is added (`ModelPriceSet`), in the same transaction the
   server locks every task that has usage of that model and no lock for it, and sets `price_id` on every usage
   row of that model that has no task and no `price_id`, both to the row just added. The lock takes the row just
-  added, even if its `effective_from` is in the past and even if another row would be in force that day.
+  added, even if its `effective_from` is in the past. A model with no price row may take any past day (that is how
+  earlier unpriced usage gets priced); a model that has one may not go earlier than its latest row (next point).
+- **No backdated row older than the model's latest.** For a model that already has a price row, `ModelPriceSet`
+  refuses an `effective_from` earlier than that model's latest `effective_from` (`invalid`, with the fixed reason
+  "effective_from must not be earlier than the latest price date for this model"). A day equal to the latest is
+  allowed: the higher id wins, and that affects only later locks. Operator-approved 2026-12-15, after #332.
 - **No future prices in v1.** `ModelPriceSet` refuses an `effective_from` after the server's current UTC day
-  (`invalid`, with a fixed reason sentence). So every price row is in force when it is added, and no lock or
-  `price_id` waits for a future day. This is a v1 limit: a vendor's price change is entered on its day. The cause
-  is that a task closed before a future price's day would get no more reports to lock it, and usage with no task
-  has none to report against.
+  (`invalid`, with the fixed reason "effective_from must not be after today (UTC)"). So every price row is in force
+  when it is added, and no lock or `price_id` waits for a future day. This is a v1 limit, operator-approved
+  2026-12-15 (after #332): a vendor's price change is entered on its day. The cause is that a task closed before a
+  future price's day would get no more reports to lock it, and usage with no task has none to report against. Two
+  consequences: usage reported on a vendor's price-change day, before the new row is entered, keeps the old price
+  for good, since a lock never changes; and dates are UTC days, so an operator ahead of UTC cannot enter their local
+  date just after midnight and must wait for the UTC day.
 - **A lock never changes.** Once made, a lock is not updated or deleted, whatever price rows are added later.
   A task's cost for a model is always its tokens times its locked price. Price rows stay append-only.
 - **Unattributed usage** (no task) has no task to lock. Each row stores its own `price_id`: the price in force
@@ -1257,7 +1266,7 @@ POST to one of them with no session is redirected like any form (#159).
 | POST | `/ui/directives/{code}/retire` | `DirectiveRetire`. Field `confirm` must be `yes`. Field `from`: `directive` on the forms of the directive's page and dialog, which return to `/ui/directives/{code}` on a success and show that page again on a failure; any other value is ignored and the action returns to `/ui/directives` (#322). | operator |
 | POST | `/ui/directives/{code}/reaffirm` | `DirectiveReaffirm` (CONTRACT §8). Field: `review_by`, optional. Field `from`, as for retire. | operator |
 | POST | `/ui/projects/{project}/settings` | `ProjectSettingsSet`. Fields: `display_name`, `parallel_tasks`, and the five close-policy switches. | operator |
-| POST | `/ui/prices` | Operator-approved 2026-12-15 (D43); not built yet (M6.5, 8d). `ModelPriceSet` (CONTRACT §8): appends one price row. Fields: `model`, `effective_from` (optional, today by default, never after today), and the five prices in US dollars for a million tokens. Redirects to `/ui/prices`; a refused form shows the page again with the message and what was typed. | operator |
+| POST | `/ui/prices` | Operator-approved 2026-12-15 (D43); not built yet (M6.5, 8d). `ModelPriceSet` (CONTRACT §8): appends one price row. Fields: `model`, `effective_from` (optional, today by default, never after today, and never earlier than the model's latest price date), and the five prices in US dollars for a million tokens. Redirects to `/ui/prices`; a refused form shows the page again with the message and what was typed. | operator |
 | POST | `/ui/settings` | Saves the refresh choice in the `cb_refresh` cookie (#324). Field: `refresh`, one of `off`, `15`, `30`, `60`; any other value is `400` with a fixed message that does not repeat it, and no cookie is set. It calls no core tool. It makes the session, origin, body and CSRF checks of Forms, and not the role check, so a viewer may post it. Redirects `303` to `/ui/settings?saved=1`. | operator, viewer |
 
 **Built so far.** Every route of the table is built: the read pages, the ratify form and
@@ -1697,8 +1706,9 @@ There is no chart: WEB-UI-DESIGN.md bars bar charts and donuts, and a table stat
 - **Prices** (`/ui/prices`). The price rows, newest first: the model, the day it takes effect, the five prices in
   US dollars for a million tokens, who set it and when. Under it, the models with usage that has no locked price,
   each with its token total, so the operator knows what to add. For an operator, one form adds a row: `model`
-  (a free field, filled from a link on an unpriced model), `effective_from` (a date, today by default, never after today: §3.8) and the
-  five prices, up to three decimal places. A row cannot be edited or deleted. A mistake is corrected by adding a
+  (a free field, filled from a link on an unpriced model), `effective_from` (a date, today by default, never after today, and for a model that already has a price never earlier than that
+  model's latest price date: §3.8) and the five prices, up to three decimal places. The form says both date rules,
+  and that a model with no price may take any past date. A row cannot be edited or deleted. A mistake is corrected by adding a
   row. The form says so, and says that a new row is used by tasks that lock a price after it, and never changes
   the cost of a task that has already locked that model (§3.8). A viewer sees the table and no form (D24).
 
@@ -2020,7 +2030,8 @@ were answered otherwise than the draft assumed, and the text above was changed t
     the rule that a lock never changes and that prices never apply retroactively. The moment of the lock, the
     handling of an unpriced model, the per-row `price_id` for usage with no task and the absence of a re-lock are
     the shape the orchestrator proposed to the operator on 2026-12-15, open to change at sign-off of this pull
-    request. The table and its columns and the refusal of a future `effective_from` are the design's choice. This replaces the draft's cost at read time from the price in force at
+    request. The table and its columns are the design's choice. The refusal of a future `effective_from`, and of a
+    backdated row older than the model's latest, are operator-approved (2026-12-15, after #332). This replaces the draft's cost at read time from the price in force at
     `occurred_at`.
 
 Checks left to 8c, with no operator decision: whether `SubagentStop` fires for every subagent (if not,

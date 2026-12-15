@@ -550,7 +550,7 @@ refuse a nameless call all the same.
 | `DirectiveRetire` | `code` | Sets `retired`, and `retired_at`. A `code` of the wrong form (not `D-` and four or more digits) is `invalid`, as for `DirectiveReaffirm`; a well-formed code with no row is `not_found`. A directive retires once: a second call for the same code is `refused`, and the first time stands. Retired directives are no longer listed. |
 | `DirectiveReaffirm` | `code`, `review_by` (optional) | Sets the `review_by` of an active directive, in place. Its rule and code do not change. A retired directive is `refused`. The rules are below. |
 | `ProjectSettingsSet` | `project`, `display_name`, `settings` (`parallel_tasks`, `close_policy`) | Replaces the project's settings, all of them: `settings` is required and must give every switch. An object with no `settings`, or missing any one switch, is `invalid`, and the message names the missing switch. The close policy has one switch per row of the table in §2 (`task_close`), except `outcome`, which is always required. A project with no row is `not_found` (see below). |
-| `ModelPriceSet` | `model`, `effective_from` (optional), `input_price`, `output_price`, `cache_read_price`, `cache_write_5m_price`, `cache_write_1h_price` | Operator-approved 2026-12-15 (D43); not built yet (M6.5, 8b). Appends one row to the model price table and returns it, with `set_by` (the operator's name) and `set_at`. In the same transaction it completes what the new row completes (§9 item 78): a lock, to the row just added, for every task that has usage of this model and no lock for it, and the `price_id`, set to the row just added, of every usage row of this model that has no task and no `price_id`. The row just added is taken even if its day is in the past and even if another row would be in force that day. `model` is text of at most 200 characters, with no control character and no space at either end. It need not have usage yet. `effective_from` is a `YYYY-MM-DD` day in UTC, today by default; today or a past day is allowed. A day after today (UTC, by server time) is `invalid`, with the fixed reason "effective_from must not be after today (UTC)". This is a v1 limit: a vendor's price change is entered on the day it takes effect, so every price row is in force when it is added. Each price is decimal text in US dollars for a million tokens, from 0 to 10000, with at most three decimal places: `"3.75"`, `"0.30"`. All five are required, since a missing price would read as free. A value with a fourth decimal place is `invalid`, never rounded. Core stores each as an integer count of nano-dollars for one token (DESIGN §3.8). The call never changes or deletes a row, and a second row for the same model and day wins over the first for a lock made after it (§9 items 72 and 78); it never changes a lock already made. Errors: `operator_only`; `invalid` for a missing name, a bad `model`, a bad day (a day after today included), or a missing or bad price. |
+| `ModelPriceSet` | `model`, `effective_from` (optional), `input_price`, `output_price`, `cache_read_price`, `cache_write_5m_price`, `cache_write_1h_price` | Operator-approved 2026-12-15 (D43); not built yet (M6.5, 8b). Appends one row to the model price table and returns it, with `set_by` (the operator's name) and `set_at`. In the same transaction it completes what the new row completes (§9 item 78): a lock, to the row just added, for every task that has usage of this model and no lock for it, and the `price_id`, set to the row just added, of every usage row of this model that has no task and no `price_id`. The row just added is taken even if its day is in the past. `model` is text of at most 200 characters, with no control character and no space at either end. It need not have usage yet. `effective_from` is a `YYYY-MM-DD` day in UTC, today by default; today or a past day is allowed. A day after today (UTC, by server time) is `invalid`, with the fixed reason "effective_from must not be after today (UTC)". This is a v1 limit, operator-approved 2026-12-15 (after #332): a vendor's price change is entered on the day it takes effect, so every price row is in force when it is added. For a model that already has a price row, a day earlier than that model's latest `effective_from` is `invalid`, with the fixed reason "effective_from must not be earlier than the latest price date for this model"; a day equal to it is allowed. A model with no price row may take any past day, which is how earlier unpriced usage is priced (§9 items 72 and 78). Each price is decimal text in US dollars for a million tokens, from 0 to 10000, with at most three decimal places: `"3.75"`, `"0.30"`. All five are required, since a missing price would read as free. A value with a fourth decimal place is `invalid`, never rounded. Core stores each as an integer count of nano-dollars for one token (DESIGN §3.8). The call never changes or deletes a row, and a second row for the same model and day wins over the first for a lock made after it (§9 items 72 and 78); it never changes a lock already made. Errors: `operator_only`; `invalid` for a missing name, a bad `model`, a bad day (a day after today, or earlier than the model's latest price day, included), or a missing or bad price. |
 
 **These two operator calls do not create a project (M3, issue #164).** `DirectiveRatify`
 with scope `project`, and `ProjectSettingsSet`, name a project. When that project has no
@@ -1275,8 +1275,18 @@ DESIGN §9 holds the operator's answers each item depends on.
     token, from decimal text of US dollars for a million tokens with at most three
     decimal places (§8). Two rows for one model and one day are both kept, and the
     later one wins for a lock made after it (item 78). An `effective_from` after
-    today (UTC) is `invalid` in v1, so every row is in force when it is added.
-    Every call needs the
+    today (UTC) is `invalid` in v1, so every row is in force when it is added
+    (operator-approved 2026-12-15, after #332). Two consequences follow. Usage
+    reported on a vendor's price-change day, before the new row is entered, keeps
+    the old price for good, since a lock or `price_id` never changes (item 78).
+    Dates are UTC days, so an operator ahead of UTC cannot enter their local date
+    just after midnight, and must wait for the UTC day. For a model that already
+    has a price row, an `effective_from` earlier than that model's latest
+    `effective_from` is `invalid` too, with the fixed reason "effective_from must
+    not be earlier than the latest price date for this model" (operator-approved
+    2026-12-15, after #332). A model with no price row may take any past day,
+    since that is how earlier unpriced usage is priced. A day equal to the latest
+    is allowed (the same-day rule above). Every call needs the
     operator's name (item 20), recorded as
     `set_by`. USD only; model names match exactly (DESIGN §9 question 2).
     *Operator-approved (2026-12-15).*
@@ -1338,8 +1348,9 @@ DESIGN §9 holds the operator's answers each item depends on.
     unpriced model, the per-row `price_id` for usage with no task and the absence
     of a re-lock are the shape the orchestrator proposed to the operator on
     2026-12-15, open to change at sign-off of the pull request that records them.
-    The table, its columns and the refusal of a future `effective_from` are the
-    design's choice (DESIGN §3.8).
+    The table and its columns are the design's choice (DESIGN §3.8). The refusal of
+    a future `effective_from`, and of a backdated row older than the model's latest
+    (item 72), are operator-approved (2026-12-15, after #332).
     - The server makes a lock for a task and a model the first time usage of that
       model is attributed to the task, in the same transaction as the row. Where
       the model has prices, the lock is to the price in force at report time: the
@@ -1354,9 +1365,10 @@ DESIGN §9 holds the operator's answers each item depends on.
       transaction, for every task that has usage of the model and no lock for it,
       and the same row is set as the `price_id` of every usage row of that model
       that has no task and no `price_id`. The lock takes the row just added, even
-      if its `effective_from` is in the past and even if another row would be in
-      force. A future `effective_from` is refused (item 72), so every row is in
-      force when it is added and no lock waits for a day to come.
+      if its `effective_from` is in the past: a model with no price row may take
+      any past day, and a model that has one may not go earlier than its latest
+      row (item 72). A future `effective_from` is refused (item 72), so every row is
+      in force when it is added and no lock waits for a day to come.
     - A lock is never updated or deleted, and the database refuses both. A task's
       cost for a model always uses its locked price, whatever price rows are
       added later. Price rows stay append-only (item 72).
