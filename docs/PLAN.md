@@ -181,8 +181,8 @@ Three phases, in order:
 
 **Operator-approved 2026-12-15 (D44).** Milestone M6.6, issue #330, in v1 (answer 10), built after M6.5 and before
 M7 Pilot (answer 11). Its phase A (design) may run alongside M6.5's build. The twelve questions are answered
-below, with one more rule, 13, added from issue #330. This milestone does not move the status line or the `cairn-milestone` marker, which follow §9's rule (M5 is current today). Phase A designs the change in DESIGN §5.5 and §8 and CONTRACT's role rules;
-nothing is designed or built yet.
+below, with one more rule, 13, added from issue #330. This milestone does not move the status line or the `cairn-milestone` marker, which follow §9's rule (M5 is current today). Phase A designs the change; the design is written (DESIGN §5.6, §8, CONTRACT items 80–92, proposed) and awaits
+the operator's written sign-off. Nothing is built.
 
 **Accounts: users, sign-in and self-service keys.** Today a person signs in to
 the web UI by pasting an API key on the sign-in page (D23, [DESIGN.md
