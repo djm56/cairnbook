@@ -10,7 +10,7 @@
 -- model is the exact model name. effective_from is a UTC calendar day, YYYY-MM-DD, so text order is
 -- day order. Each price is an integer count of nano-US dollars for one token, 0 to 10,000,000
 -- (CONTRACT §8, ModelPriceSet): exact, and a SUM over them in SQL is never needed, since a read
--- sums the token counts and core multiplies (DESIGN §3.8). set_by is the operator's name and set_at
+-- sums the token counts and the store multiplies (DESIGN §3.8). set_by is the operator's name and set_at
 -- is server time in the stored form of store/codec.go.
 CREATE TABLE model_prices (
     id                    INTEGER PRIMARY KEY,

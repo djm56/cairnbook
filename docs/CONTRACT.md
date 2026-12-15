@@ -1301,7 +1301,7 @@ DESIGN §9 holds the operator's answers each item depends on.
     exact, in nano-dollars written as US dollars with nine decimal places. One
     message's cost fits `int64`, but a sum of many at the limits does not, and
     SQLite's `SUM` raises "integer overflow" rather than wrap. So a read sums the
-    five counts in SQL for each group, model and locked price, and core
+    five counts in SQL for each group, model and locked price, and the store
     multiplies and adds the products in Go with `math/big`: no cost is ever
     summed in SQL, and an overflow cannot break a read or give a wrong figure
     (DESIGN §3.8). If a count sum itself ever overflowed, which needs about 9

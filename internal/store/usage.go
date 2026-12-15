@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math/big"
@@ -13,10 +14,15 @@ import (
 // Token usage and the per-task price lock (docs/DESIGN.md §3.8, docs/CONTRACT.md §4 usage_report,
 // §8 ModelPriceSet, model_price_list and usage_summary, §9 items 64 to 79).
 //
-// The store holds no clock. Every function that needs "today" or "now" takes it as a parameter,
-// and core passes its own clock reading, as it does for AllocateTaskID and the UI sessions. A test
-// therefore picks the day, and nothing depends on the wall clock near midnight. "Today" is the UTC
-// day of that reading.
+// The store holds no clock. A write that needs "today" or "now" takes a clock, a function core
+// supplies, and calls it once, inside the transaction, after WithTx holds the write lock. Reading
+// the time before the lock would let a call that waited for the lock use a stale day: a report
+// could miss a price added meanwhile. A test passes a fixed clock and so picks the day, and nothing
+// depends on the wall clock near midnight. "Today" is the UTC day of that reading.
+
+// Clock returns the current time. RecordUsage and AddModelPrice call it once, inside the caller's
+// write transaction, so the reading is taken after the write lock is held.
+type Clock func() time.Time
 
 // dayLayout is the form of a price's effective_from and of a day in a filter: a UTC calendar day.
 const dayLayout = "2006-01-02"
@@ -160,7 +166,7 @@ type UsageReport struct {
 	Project    string        // the caller's project; its row must exist (core's EnsureProject)
 	Harness    string        // the caller's client name, for example claude-code
 	RecordedBy string        // <project>:<agent>
-	Now        time.Time     // the server's clock reading: recorded_at, locked_at and "today" for the price in force
+	Clock      Clock         // the server's clock, read once inside the transaction: recorded_at, locked_at and "today" for the price in force
 	Records    []UsageRecord // in the order given; an id that repeats is handled as if sent in two calls
 }
 
@@ -196,15 +202,21 @@ type UsageResult struct {
 //
 // Write function: call it through WithTx, so every row, lock and price_id of the call commits
 // together or not at all. The write lock WithTx takes is what makes two racing reports for one
-// task and model produce one lock: the second finds the first's.
+// task and model produce one lock: the second finds the first's. r.Clock is called once, here,
+// inside that transaction, so the day used for the price in force is read after the lock is held.
+// A nil r.Clock is an error.
 func RecordUsage(ctx context.Context, q Querier, r UsageReport) (UsageResult, error) {
+	if r.Clock == nil {
+		return UsageResult{}, errors.New("store: record usage: clock is required")
+	}
+	now := r.Clock()
 	res := UsageResult{Outcomes: make([]UsageOutcome, 0, len(r.Records))}
-	today := r.Now.UTC().Format(dayLayout)
+	today := now.UTC().Format(dayLayout)
 	var attributed bool
 	var taskID string
 	var stepID *int64
 	for i, rec := range r.Records {
-		outcome, err := recordOne(ctx, q, r, rec, today, &attributed, &taskID, &stepID)
+		outcome, err := recordOne(ctx, q, r, rec, now, today, &attributed, &taskID, &stepID)
 		if err != nil {
 			return UsageResult{}, fmt.Errorf("store: record usage %d: %w", i, err)
 		}
@@ -228,8 +240,8 @@ func RecordUsage(ctx context.Context, q Querier, r UsageReport) (UsageResult, er
 
 // recordOne handles one record of RecordUsage. attributed, taskID and stepID are the call's
 // attribution, looked up when the first new row needs it and reused for the rest, since one
-// transaction sees one active task.
-func recordOne(ctx context.Context, q Querier, r UsageReport, rec UsageRecord, today string,
+// transaction sees one active task. now is the one clock reading of the call, and today its UTC day.
+func recordOne(ctx context.Context, q Querier, r UsageReport, rec UsageRecord, now time.Time, today string,
 	attributed *bool, taskID *string, stepID **int64) (UsageOutcome, error) {
 	if !rec.valid() {
 		return UsageRejected, nil
@@ -285,12 +297,12 @@ func recordOne(ctx context.Context, q Querier, r UsageReport, rec UsageRecord, t
 		r.Project, rec.SessionID, rec.MessageID, rec.Model, textOrNil(rec.AgentID), textOrNil(rec.AgentType),
 		r.Harness, textOrNil(*taskID), step, priceID,
 		rec.Counts.Input, rec.Counts.Output, rec.Counts.CacheRead, rec.Counts.CacheWrite5m, rec.Counts.CacheWrite1h,
-		formatTime(rec.OccurredAt), formatTime(r.Now), r.RecordedBy)
+		formatTime(rec.OccurredAt), formatTime(now), r.RecordedBy)
 	if err != nil {
 		return "", fmt.Errorf("insert row: %w", err)
 	}
 	if *taskID != "" {
-		if err := ensureLock(ctx, q, *taskID, rec.Model, today, r.RecordedBy, r.Now); err != nil {
+		if err := ensureLock(ctx, q, *taskID, rec.Model, today, r.RecordedBy, now); err != nil {
 			return "", err
 		}
 	}
@@ -383,7 +395,9 @@ type PriceAdded struct {
 // every task that has usage of the model and no lock for it, and sets price_id, to the new row, on
 // every usage row of the model that has no task and no price_id. The row is taken even when its
 // day is in the past: that is how earlier unpriced usage gets priced. p.ID and p.SetAt are
-// ignored: now is the time of the row, of its locks, and the clock for "today".
+// ignored: the clock is called once, at the start, inside the caller's transaction, after the write
+// lock is held; its reading is the time of the row and of its locks, and gives "today". A nil
+// clock is an error.
 //
 // Both date rules are checked before anything is written, so a refused call leaves no price row,
 // no lock and no price_id. A day after today (UTC) returns ErrPriceInFuture. For a model that
@@ -394,8 +408,12 @@ type PriceAdded struct {
 // too, but core checks those first, so it is a bug in the caller.
 //
 // Write function: call it through WithTx.
-func AddModelPrice(ctx context.Context, q Querier, p ModelPriceRow, now time.Time) (PriceAdded, error) {
+func AddModelPrice(ctx context.Context, q Querier, p ModelPriceRow, clock Clock) (PriceAdded, error) {
 	var zero PriceAdded
+	if clock == nil {
+		return zero, errors.New("store: add model price: clock is required")
+	}
+	now := clock()
 	if p.Model == "" || p.SetBy == "" {
 		return zero, errors.New("store: add model price: model and set_by are required")
 	}
@@ -701,20 +719,15 @@ type usageKeyDef struct {
 	order string                      // ORDER BY terms over the aliases; null sorts last
 }
 
-// usageKeys maps each group key to its definition. The aliases are k_task, k_step, k_stepnum,
-// k_steptitle, k_model, k_harness, k_agent_type and k_day.
+// usageKeys maps each group key to its definition. The aliases are k_task, k_step, k_model,
+// k_harness, k_agent_type and k_day. The step's number and title are not columns of the base: they
+// are read for the page's step groups only, by fillSteps.
 var usageKeys = map[string]usageKeyDef{
 	GroupTask: {func(bool) []string { return []string{"tu.task_id AS k_task"} }, "(k_task IS NULL), k_task"},
 	GroupStep: {func(hasTask bool) []string {
-		// The step's display number is its place among its task's steps in (position, id) order,
-		// as stepRanked in steps.go ranks it. The task comes from the step, so a row with no step
-		// has no task either: grouping by step alone makes one group of the rows with no step.
-		cols := []string{
-			"tu.step_id AS k_step",
-			`(SELECT COUNT(*) FROM steps s2 WHERE s2.task_id = st.task_id
-				AND (s2.position < st.position OR (s2.position = st.position AND s2.id <= st.id))) AS k_stepnum`,
-			"st.title AS k_steptitle",
-		}
+		// The task comes from the step, so a row with no step has no task either: grouping by step
+		// alone makes one group of the rows with no step.
+		cols := []string{"tu.step_id AS k_step"}
 		if !hasTask {
 			cols = append(cols, "st.task_id AS k_task")
 		}
@@ -731,7 +744,8 @@ var usageKeys = map[string]usageKeyDef{
 // clause that defines base, the key columns the groups are made of, the ORDER BY of the groups,
 // and the arguments of the WITH clause. base has one row for each message, with its key columns,
 // the price id it is costed at (pid: its task's lock, or for a message with no task its own
-// price_id, never a price chosen by occurred_at) and that price's five numbers.
+// price_id, never a price chosen by occurred_at), that price's five numbers, and when the task's
+// lock was made (null with no lock).
 func usageQuery(f UsageFilter) (with string, cols []string, order string, args []any, err error) {
 	if n := len(f.GroupBy); n < 1 || n > 3 {
 		return "", nil, "", nil, fmt.Errorf("store: usage summary: group_by has %d keys, want 1 to 3", n)
@@ -784,7 +798,7 @@ func usageQuery(f UsageFilter) (with string, cols []string, order string, args [
 		keySel = strings.Join(sel, ", ") + ", "
 	}
 	with = `WITH base AS (SELECT ` + keySel + `COALESCE(l.price_id, tu.price_id) AS pid,
-			mp.input_price AS p_in, mp.output_price AS p_out, mp.cache_read_price AS p_cr,
+			l.locked_at AS lk_at, mp.input_price AS p_in, mp.output_price AS p_out, mp.cache_read_price AS p_cr,
 			mp.cache_write_5m_price AS p_w5, mp.cache_write_1h_price AS p_w1,
 			tu.input_tokens AS c_in, tu.output_tokens AS c_out, tu.cache_read_tokens AS c_cr,
 			tu.cache_write_5m_tokens AS c_w5, tu.cache_write_1h_tokens AS c_w1
@@ -797,7 +811,8 @@ func usageQuery(f UsageFilter) (with string, cols []string, order string, args [
 
 // usageAgg is the aggregate CTE over base for the given key columns: one row for each group and
 // price id, with the message count, the five count sums and the price numbers. The prices are
-// the same for every row of one pid, so MAX picks them. Cost is never summed in SQL: a sum of
+// the same for every row of one pid, so MAX picks them; so is the lock time, for a group that
+// holds one task and one model. Cost is never summed in SQL: a sum of
 // costs could overflow int64, which SQLite reports as an error (DESIGN §3.8).
 func usageAgg(cols []string) string {
 	keys := strings.Join(cols, ", ")
@@ -807,7 +822,8 @@ func usageAgg(cols []string) string {
 	}
 	return `agg AS (SELECT ` + selKeys + `pid, COUNT(*) AS msgs,
 			SUM(c_in) AS s_in, SUM(c_out) AS s_out, SUM(c_cr) AS s_cr, SUM(c_w5) AS s_w5, SUM(c_w1) AS s_w1,
-			MAX(p_in) AS m_in, MAX(p_out) AS m_out, MAX(p_cr) AS m_cr, MAX(p_w5) AS m_w5, MAX(p_w1) AS m_w1
+			MAX(p_in) AS m_in, MAX(p_out) AS m_out, MAX(p_cr) AS m_cr, MAX(p_w5) AS m_w5, MAX(p_w1) AS m_w1,
+			MAX(lk_at) AS m_lk
 		FROM base GROUP BY ` + groupBy + `)`
 }
 
@@ -816,23 +832,30 @@ type usageSplit struct {
 	msgs   int64
 	counts UsageCounts
 	price  *PriceNano // nil: no locked price
+	pid    int64      // the price row's id; meaningful only when price is not nil
+	lockAt *string    // the stored form of the task lock's locked_at; nil when no lock made the price
 }
 
 // scanUsageSplit reads the columns after the key columns of an aggregate row: pid, the message
-// count, the five sums and the five prices.
+// count, the five sums, the five prices and the lock time.
 func scanUsageSplit(r rowScanner, keyDests []any, tail ...any) (usageSplit, error) {
 	var pid sql.NullInt64
+	var lk sql.NullString
 	var s usageSplit
 	var p [5]sql.NullInt64
 	dests := append([]any{}, keyDests...)
 	dests = append(dests, &pid, &s.msgs, &s.counts.Input, &s.counts.Output, &s.counts.CacheRead,
-		&s.counts.CacheWrite5m, &s.counts.CacheWrite1h, &p[0], &p[1], &p[2], &p[3], &p[4])
+		&s.counts.CacheWrite5m, &s.counts.CacheWrite1h, &p[0], &p[1], &p[2], &p[3], &p[4], &lk)
 	dests = append(dests, tail...)
 	if err := r.Scan(dests...); err != nil {
 		return s, err
 	}
 	if pid.Valid {
 		s.price = &PriceNano{p[0].Int64, p[1].Int64, p[2].Int64, p[3].Int64, p[4].Int64}
+		s.pid = pid.Int64
+	}
+	if lk.Valid {
+		s.lockAt = &lk.String
 	}
 	return s, nil
 }
@@ -915,6 +938,10 @@ func UsageSummary(ctx context.Context, q Querier, f UsageFilter) (UsageSummaryRe
 		return out, fmt.Errorf("store: usage summary: page: %w", err)
 	}
 	defer rows.Close()
+	hasTask, hasModel, hasStep := false, false, false
+	for _, g := range f.GroupBy {
+		hasTask, hasModel, hasStep = hasTask || g == GroupTask, hasModel || g == GroupModel, hasStep || g == GroupStep
+	}
 	var lastRank int64 = -1
 	for rows.Next() {
 		var key UsageKey
@@ -928,22 +955,84 @@ func UsageSummary(ctx context.Context, q Querier, f UsageFilter) (UsageSummaryRe
 			out.Rows = append(out.Rows, UsageRow{Key: key})
 			lastRank = rank
 		}
-		if err := out.Rows[len(out.Rows)-1].add(s); err != nil {
+		row := &out.Rows[len(out.Rows)-1]
+		if err := row.add(s); err != nil {
 			return out, fmt.Errorf("store: usage summary: page: %w", err)
+		}
+		// The price object: a group of one task and one model has one lock, so its split's price
+		// is that lock's, and a split with no lock time has none. No task key means usage with no
+		// task, which has no lock.
+		if s.lockAt != nil && hasModel && row.Key.Model != nil && (f.TaskID != "" || (hasTask && row.Key.TaskID != nil)) {
+			at, err := parseTime(*s.lockAt)
+			if err != nil {
+				return out, fmt.Errorf("store: usage summary: lock time: %w", err)
+			}
+			row.Price = &LockedPrice{PriceID: s.pid, Price: *s.price, LockedAt: at}
 		}
 	}
 	if err := rows.Err(); err != nil {
 		return out, fmt.Errorf("store: usage summary: page: %w", err)
 	}
-	rows.Close() // release the connection before the lock reads below, on a one-connection database
+	rows.Close() // release the connection before the step read below, on a one-connection database
 
-	for i := range out.Rows {
-		out.Rows[i].Price, err = lockedPriceOf(ctx, q, f, out.Rows[i].Key)
-		if err != nil {
+	if hasStep {
+		if err := fillSteps(ctx, q, out.Rows); err != nil {
 			return out, err
 		}
 	}
 	return out, nil
+}
+
+// fillSteps sets StepNumber and StepTitle on each row whose key has a step. One query reads them
+// for the whole page, so they are computed for the groups shown and never for the totals. A row
+// with no step is left as it is: both stay nil. The number is the step's place among its task's
+// steps in (position, id) order, as stepRanked in steps.go ranks it.
+func fillSteps(ctx context.Context, q Querier, rows []UsageRow) error {
+	var ids []int64
+	for _, r := range rows {
+		if r.Key.StepID != nil {
+			ids = append(ids, *r.Key.StepID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	list, err := json.Marshal(ids)
+	if err != nil {
+		return fmt.Errorf("store: usage summary: step ids: %w", err)
+	}
+	found, err := q.QueryContext(ctx, `SELECT s.id, s.title,
+			(SELECT COUNT(*) FROM steps s2 WHERE s2.task_id = s.task_id
+				AND (s2.position < s.position OR (s2.position = s.position AND s2.id <= s.id)))
+		FROM steps s WHERE s.id IN (SELECT value FROM json_each(?))`, string(list))
+	if err != nil {
+		return fmt.Errorf("store: usage summary: steps: %w", err)
+	}
+	defer found.Close()
+	type stepInfo struct {
+		title  string
+		number int64
+	}
+	info := map[int64]stepInfo{}
+	for found.Next() {
+		var id int64
+		var si stepInfo
+		if err := found.Scan(&id, &si.title, &si.number); err != nil {
+			return fmt.Errorf("store: usage summary: steps: %w", err)
+		}
+		info[id] = si
+	}
+	if err := found.Err(); err != nil {
+		return fmt.Errorf("store: usage summary: steps: %w", err)
+	}
+	for i := range rows {
+		if id := rows[i].Key.StepID; id != nil {
+			si := info[*id]
+			title, number := si.title, si.number
+			rows[i].Key.StepTitle, rows[i].Key.StepNumber = &title, &number
+		}
+	}
+	return nil
 }
 
 // keyDests returns one scan destination for each key column, in order, that fills key. The values
@@ -956,10 +1045,6 @@ func keyDests(cols []string, key *UsageKey) []any {
 			dests = append(dests, &nullStr{&key.TaskID})
 		case "k_step":
 			dests = append(dests, &nullInt{&key.StepID})
-		case "k_stepnum":
-			dests = append(dests, &nullInt{&key.StepNumber})
-		case "k_steptitle":
-			dests = append(dests, &nullStr{&key.StepTitle})
 		case "k_model":
 			dests = append(dests, &nullStr{&key.Model})
 		case "k_harness":
@@ -1001,37 +1086,4 @@ func (n *nullInt) Scan(v any) error {
 		*n.dst = &i.Int64
 	}
 	return nil
-}
-
-// lockedPriceOf returns the price object of a row, or nil when it carries none. A row carries one
-// when it is grouped by model and by task, or by model with a task filter, and that task has a
-// lock for the model.
-func lockedPriceOf(ctx context.Context, q Querier, f UsageFilter, k UsageKey) (*LockedPrice, error) {
-	hasTask, hasModel := false, false
-	for _, g := range f.GroupBy {
-		hasTask = hasTask || g == GroupTask
-		hasModel = hasModel || g == GroupModel
-	}
-	if !hasModel || k.Model == nil || (!hasTask && f.TaskID == "") {
-		return nil, nil
-	}
-	task := f.TaskID
-	if hasTask {
-		if k.TaskID == nil {
-			return nil, nil // usage with no task has no lock
-		}
-		task = *k.TaskID
-	}
-	lock, err := GetTaskPriceLock(ctx, q, task, *k.Model)
-	if errors.Is(err, ErrNotFound) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	p, err := GetModelPrice(ctx, q, lock.PriceID)
-	if err != nil {
-		return nil, err
-	}
-	return &LockedPrice{PriceID: lock.PriceID, Price: p.Price, LockedAt: lock.LockedAt}, nil
 }

@@ -537,7 +537,7 @@ in SQL. One message's cost fits `int64`: at the limits, five counts of 1,000,000
 not fit: about 185 such messages overflow it, and SQLite's `SUM` over integers raises "integer overflow" rather than
 wrap. So SQL never adds cost. A read sums the five counts of each group in SQL, for each model and each locked
 price row (a count sum cannot overflow before about 9 billion messages at the limit, and if it ever did, SQLite
-raises the same error, and the read answers `internal`, never a wrong figure), and core multiplies each sum by its
+raises the same error, and the read answers `internal`, never a wrong figure), and the store multiplies each sum by its
 price and adds the products in Go with `math/big`. The total has no limit to overflow, and is written as US dollars
 with nine decimal places. A locked price is joined in SQL through `task_price_locks` or `token_usage.price_id`.
 A price in US dollars for a million tokens is this number divided by 1,000, so every price with up to three decimal places is exact, and the known

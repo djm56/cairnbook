@@ -17,6 +17,9 @@ import (
 // under test takes its clock as an argument, so no test reads the wall clock.
 var usageNow = time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
 
+// fixedClock returns a Clock that always reads t.
+func fixedClock(t time.Time) Clock { return func() time.Time { return t } }
+
 // priceA and priceB are two prices for one model, in nano-dollars for one token. B is twice A.
 var (
 	priceA = PriceNano{Input: 1000, Output: 5000, CacheRead: 100, CacheWrite5m: 1250, CacheWrite1h: 2000}
@@ -55,7 +58,7 @@ func recordAs(t *testing.T, s *Store, project, harness string, now time.Time, re
 	err := s.WithTx(context.Background(), func(q Querier) error {
 		var err error
 		res, err = RecordUsage(context.Background(), q, UsageReport{
-			Project: project, Harness: harness, RecordedBy: project + ":main", Now: now, Records: recs,
+			Project: project, Harness: harness, RecordedBy: project + ":main", Clock: fixedClock(now), Records: recs,
 		})
 		return err
 	})
@@ -78,7 +81,7 @@ func setPrice(s *Store, model, day string, p PriceNano, now time.Time) (PriceAdd
 		var err error
 		out, err = AddModelPrice(context.Background(), q, ModelPriceRow{
 			Model: model, EffectiveFrom: day, Price: p, SetBy: "ops",
-		}, now)
+		}, fixedClock(now))
 		return err
 	})
 	return out, err
@@ -513,8 +516,21 @@ func TestRefusedPriceWritesNothing(t *testing.T) {
 		}
 	}
 
-	// Priced model: an older day is refused, and nothing it would have touched changes.
+	// Priced model: an older day is refused, and nothing it would have touched changes. A priced
+	// model has no unpriced work through RecordUsage, so two rows are inserted directly: a row
+	// with no task and no price_id, and a row of a task that has no lock. An accepted backdated
+	// price would price the first and lock the second, so this branch can fail.
 	mustSetPrice(t, s, "model-x", "2026-12-10", priceA, usageNow)
+	task2 := activeTask(t, s, "task-20261215-02", "acme-api", usageNow.Add(-time.Hour))
+	for id, taskID := range map[string]any{"raw-n": nil, "raw-t": task2} {
+		if _, err := s.db.Exec(`INSERT INTO token_usage (project, session_id, message_id, model, harness, task_id,
+			input_tokens, output_tokens, cache_read_tokens, cache_write_5m_tokens, cache_write_1h_tokens,
+			occurred_at, recorded_at, recorded_by)
+			VALUES ('acme-api', 's', ?, 'model-x', 'claude-code', ?, 1, 1, 0, 0, 0, ?, ?, 'acme-api:main')`,
+			id, taskID, formatTime(usageNow), formatTime(usageNow)); err != nil {
+			t.Fatalf("insert %s: %v", id, err)
+		}
+	}
 	locks := countRows(t, s, `SELECT COUNT(*) FROM task_price_locks`)
 	if _, err := setPrice(s, "model-x", "2026-12-01", priceB, usageNow); !errors.Is(err, ErrPriceBackdated) {
 		t.Fatalf("older day: err = %v, want ErrPriceBackdated", err)
@@ -524,6 +540,12 @@ func TestRefusedPriceWritesNothing(t *testing.T) {
 	}
 	if n := countRows(t, s, `SELECT COUNT(*) FROM task_price_locks`); n != locks {
 		t.Errorf("locks changed by a refused price: %d, want %d", n, locks)
+	}
+	if got := lockOf(t, s, task2, "model-x"); got != 0 {
+		t.Errorf("task with no lock was locked by a refused price: %d", got)
+	}
+	if r := readUsage(t, s, "raw-n"); r.price.Valid {
+		t.Errorf("no-task row was priced by a refused price: %+v", r)
 	}
 }
 
@@ -562,7 +584,7 @@ func TestRacingReportsMakeOneLock(t *testing.T) {
 			defer wg.Done()
 			errs <- s.WithTx(context.Background(), func(q Querier) error {
 				res, err := RecordUsage(context.Background(), q, UsageReport{
-					Project: "acme-api", Harness: "claude-code", RecordedBy: "acme-api:main", Now: usageNow,
+					Project: "acme-api", Harness: "claude-code", RecordedBy: "acme-api:main", Clock: fixedClock(usageNow),
 					Records: []UsageRecord{mkRec(fmt.Sprintf("race-%d", i), "model-a", 10, usageNow)},
 				})
 				if err == nil && res.Accepted != 1 {
@@ -584,6 +606,105 @@ func TestRacingReportsMakeOneLock(t *testing.T) {
 	}
 	if n := countRows(t, s, `SELECT COUNT(*) FROM token_usage`); n != racers {
 		t.Errorf("rows = %d, want %d", n, racers)
+	}
+}
+
+// TestClockIsReadInsideTheWriteLock holds the write lock in one transaction, which adds the first
+// price of a model, while a second transaction starts a report (and, in a second pass, a price).
+// The second one's clock must not be read until the first has committed, so the report sees the
+// price and the no-task row is priced. The clock's reading is logged with the order of events.
+func TestClockIsReadInsideTheWriteLock(t *testing.T) {
+	for _, withPrice := range []bool{false, true} {
+		name := "RecordUsage"
+		if withPrice {
+			name = "AddModelPrice"
+		}
+		t.Run(name, func(t *testing.T) {
+			s := openTemp(t)
+			seedProjects(t, s, "acme-api")
+			var mu sync.Mutex
+			var events []string
+			note := func(e string) {
+				mu.Lock()
+				defer mu.Unlock()
+				events = append(events, e)
+			}
+			clock := Clock(func() time.Time {
+				note("clock")
+				return usageNow
+			})
+
+			holding, release := make(chan struct{}), make(chan struct{})
+			holderDone := make(chan error, 1)
+			go func() {
+				holderDone <- s.WithTx(context.Background(), func(q Querier) error {
+					if _, err := AddModelPrice(context.Background(), q, ModelPriceRow{
+						Model: "model-a", EffectiveFrom: "2026-12-15", Price: priceA, SetBy: "ops",
+					}, fixedClock(usageNow)); err != nil {
+						return err
+					}
+					close(holding)
+					<-release
+					note("holder done")
+					return nil
+				})
+			}()
+			<-holding
+
+			waiterDone := make(chan error, 1)
+			go func() {
+				waiterDone <- s.WithTx(context.Background(), func(q Querier) error {
+					if withPrice {
+						_, err := AddModelPrice(context.Background(), q, ModelPriceRow{
+							Model: "model-a", EffectiveFrom: "2026-12-15", Price: priceB, SetBy: "ops",
+						}, clock)
+						return err
+					}
+					_, err := RecordUsage(context.Background(), q, UsageReport{
+						Project: "acme-api", Harness: "claude-code", RecordedBy: "acme-api:main", Clock: clock,
+						Records: []UsageRecord{mkRec("n1", "model-a", 10, usageNow)},
+					})
+					return err
+				})
+			}()
+			time.Sleep(200 * time.Millisecond) // let the waiter reach the lock
+			note("release")
+			close(release)
+			if err := <-holderDone; err != nil {
+				t.Fatalf("holder: %v", err)
+			}
+			if err := <-waiterDone; err != nil {
+				t.Fatalf("waiter: %v", err)
+			}
+			if got := strings.Join(events, ","); got != "release,holder done,clock" {
+				t.Errorf("events = %s, want release,holder done,clock: the clock was read before the lock was held", got)
+			}
+			if !withPrice {
+				if r := readUsage(t, s, "n1"); !r.price.Valid {
+					t.Errorf("no-task row has no price_id; the report did not see the price committed before it took the lock")
+				}
+			}
+		})
+	}
+}
+
+// TestNilClockIsAnError checks that RecordUsage and AddModelPrice refuse a call with no clock.
+func TestNilClockIsAnError(t *testing.T) {
+	s := openTemp(t)
+	seedProjects(t, s, "acme-api")
+	err := s.WithTx(context.Background(), func(q Querier) error {
+		_, err := RecordUsage(context.Background(), q, UsageReport{Project: "acme-api"})
+		return err
+	})
+	if err == nil {
+		t.Error("RecordUsage with no clock: no error")
+	}
+	err = s.WithTx(context.Background(), func(q Querier) error {
+		_, err := AddModelPrice(context.Background(), q, ModelPriceRow{Model: "m", EffectiveFrom: "2026-12-01", SetBy: "ops"}, nil)
+		return err
+	})
+	if err == nil {
+		t.Error("AddModelPrice with no clock: no error")
 	}
 }
 
@@ -724,8 +845,8 @@ func TestMigration0011AppliesOnV10WithData(t *testing.T) {
 		t.Errorf("triggers on the new tables = %d, err %v; want 9", triggers, err)
 	}
 	var indexes int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name LIKE 'idx_token_usage_%'
-		OR name LIKE 'idx_model_prices_%' OR name LIKE 'idx_task_price_locks_%'`).Scan(&indexes); err != nil || indexes != 6 {
+	if err := db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND (name LIKE 'idx_token_usage_%'
+		OR name LIKE 'idx_model_prices_%' OR name LIKE 'idx_task_price_locks_%')`).Scan(&indexes); err != nil || indexes != 6 {
 		t.Errorf("named indexes of the new tables = %d, err %v; want 6", indexes, err)
 	}
 	// The existing rows are as they were, and the old tables still take writes.
@@ -873,6 +994,10 @@ func TestUsageSummaryGroupings(t *testing.T) {
 	if nk := byStep.Rows[1].Key; nk.StepID != nil || nk.TaskID != nil || byStep.Rows[1].Messages != 2 {
 		t.Errorf("rows with no step = %+v messages %d, want a null step, no task and 2 messages", nk, byStep.Rows[1].Messages)
 	}
+	// The group with no step has no step number and no title: nil, never zero or empty.
+	if nk := byStep.Rows[1].Key; nk.StepNumber != nil || nk.StepTitle != nil {
+		t.Errorf("no-step group has step number %v and title %v, want both nil", nk.StepNumber, nk.StepTitle)
+	}
 
 	// Day: newest first.
 	byDay := summary(t, s, UsageFilter{GroupBy: []string{GroupDay}, Limit: 20})
@@ -916,6 +1041,62 @@ func TestUsageSummaryGroupings(t *testing.T) {
 	wantNoCost(t, "empty totals", none.Totals)
 	if got := summary(t, s, UsageFilter{Project: "acme-api", GroupBy: []string{GroupModel}, Limit: 20}); got.Totals.Messages != 5 {
 		t.Errorf("project filter: %d messages, want 5", got.Totals.Messages)
+	}
+}
+
+// TestUsageSummaryStepNumbers checks that each step group shows its place among its task's steps,
+// counting from 1, with its title, whichever step has usage; that a task filter with step and task
+// grouping agrees; and that a no-step group beside them has a nil number and title.
+func TestUsageSummaryStepNumbers(t *testing.T) {
+	s := openTemp(t)
+	seedProjects(t, s, "acme-api")
+	mustSetPrice(t, s, "model-a", "2026-12-01", priceA, usageNow)
+	task := activeTask(t, s, "task-20261215-01", "acme-api", usageNow.Add(-time.Hour))
+	first := insertStepAt(t, s, task, "first", "done")
+	second := insertStepAt(t, s, task, "second", "done")
+	third := insertStepAt(t, s, task, "third", "active")
+	record(t, s, mkRec("on-third", "model-a", 10, usageNow)) // the active step is the third
+	if r := readUsage(t, s, "on-third"); !r.step.Valid || r.step.Int64 != third {
+		t.Fatalf("on-third step = %+v, want %d", r.step, third)
+	}
+	for id, step := range map[string]int64{"on-first": first, "on-second": second} {
+		if _, err := s.db.Exec(`INSERT INTO token_usage (project, session_id, message_id, model, harness, task_id, step_id,
+			input_tokens, output_tokens, cache_read_tokens, cache_write_5m_tokens, cache_write_1h_tokens,
+			occurred_at, recorded_at, recorded_by)
+			VALUES ('acme-api', 's', ?, 'model-a', 'claude-code', ?, ?, 1, 1, 0, 0, 0, ?, ?, 'acme-api:main')`,
+			id, task, step, formatTime(usageNow), formatTime(usageNow)); err != nil {
+			t.Fatalf("insert %s: %v", id, err)
+		}
+	}
+	if _, err := s.db.Exec(`INSERT INTO token_usage (project, session_id, message_id, model, harness,
+			input_tokens, output_tokens, cache_read_tokens, cache_write_5m_tokens, cache_write_1h_tokens,
+			occurred_at, recorded_at, recorded_by)
+			VALUES ('acme-api', 's', 'no-step', 'model-a', 'claude-code', 1, 1, 0, 0, 0, ?, ?, 'acme-api:main')`,
+		formatTime(usageNow), formatTime(usageNow)); err != nil {
+		t.Fatalf("insert no-step: %v", err)
+	}
+
+	for name, f := range map[string]UsageFilter{
+		"step":           {GroupBy: []string{GroupStep}, Limit: 20},
+		"step and task":  {GroupBy: []string{GroupStep, GroupTask}, Limit: 20},
+		"step and model": {GroupBy: []string{GroupStep, GroupModel}, Limit: 20},
+	} {
+		got := summary(t, s, f)
+		if len(got.Rows) != 4 {
+			t.Fatalf("%s: %d rows, want 4", name, len(got.Rows))
+		}
+		for i, want := range []struct {
+			number int64
+			title  string
+		}{{1, "first"}, {2, "second"}, {3, "third"}} {
+			k := got.Rows[i].Key
+			if k.StepNumber == nil || *k.StepNumber != want.number || keyStr(k.StepTitle) != want.title {
+				t.Errorf("%s: row %d step number %v title %s, want %d %s", name, i, k.StepNumber, keyStr(k.StepTitle), want.number, want.title)
+			}
+		}
+		if k := got.Rows[3].Key; k.StepID != nil || k.StepNumber != nil || k.StepTitle != nil {
+			t.Errorf("%s: no-step row has %+v, want a nil step, number and title", name, k)
+		}
 	}
 }
 
