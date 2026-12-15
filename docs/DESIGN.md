@@ -381,7 +381,7 @@ not the shape of a Markdown table.
 
 ### 3.8 Token usage (operator-approved 2026-12-15, #325, 8b)
 
-**Operator-approved 2026-12-15 (D43); not built yet (M6.5).** The spike
+**Operator-approved 2026-12-15 (D43). 8b is built; 8c and 8d are not (M6.5).** The spike
 behind it is [TOKENS-SPIKE.md](TOKENS-SPIKE.md). The work is three phases: 8b is the store, the API and core
 (this section, CONTRACT §4, §8, §8.1 and §9 items 64 to 79), 8c is the plugin collector (§4.1), and 8d is the web
 UI (§5.5). The operator's answers to the fourteen questions are recorded in §9. Token tracking is milestone M6.5
@@ -469,6 +469,15 @@ that gap small (§4.1), and the fifth registration of §4.1 (§9, question 8) cl
 `parallel_tasks` on, two sessions may each work on their own task, and a report from either goes to the task
 started last, so one session's usage can land on the other's task. The operator accepted this limit for v1
 (§9, question 10) and will revisit it if parallel tasks turn out to be common.
+
+**A known limit: the reserved name is not tied to the collector.** CONTRACT §9 item 79 says the exception for
+`usage-collector` covers `usage_report` from the collector only. The server cannot tell the collector apart from
+any other caller: it sees a key, a project and an agent name, and the collector's key has the same scope as an
+agent's or an operator's. Any agent or operator key may call `usage_report` as `usage-collector`, so what the
+server enforces is that no other call takes the name (every other write that names it is `invalid`), and not that
+only the collector uses it. The row's `recorded_by` shows the name, and a key that is not the collector's can write
+it. This is a limit of the design and not a fault in the code. Item 79's rule is unchanged, and the operator may
+note this limit against it.
 
 A subagent's usage is attributed like any other: to the active task and its active step, whatever agent ran it.
 The row keeps `agent_id` and `agent_type`, so a summary can show a step's cost split by agent type (§9,
@@ -1046,7 +1055,7 @@ client and the CLI. This section is how the adapter reaches the server.
   `/v1/operator/<call>`. The names are the snake_case tool names: `task_current`,
   `task_start` … `search`, and `learning_decide`, `directive_ratify`,
   `directive_retire`, `directive_reaffirm`, `directive_proposal_decline` (#306),
-  `project_settings_set`. Operator-approved 2026-12-15 (D43); not built yet (M6.5, 8b): the agent route `usage_report`, the
+  `project_settings_set`. Operator-approved 2026-12-15 (D43); built in M6.5, 8b: the agent route `usage_report`, the
   operator write route `model_price_set`, and the two read routes `model_price_list` and `usage_summary`, which
   join the UI reads of CONTRACT §8.1. `usage_report` is not an MCP tool: the plugin's hook calls it through the
   client (§4.1). A path that is no call is `404`,

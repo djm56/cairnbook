@@ -57,15 +57,18 @@ func (l *Local) UsageReport(ctx context.Context, req UsageReportRequest) (*Usage
 	case n > MaxUsageRecords:
 		return nil, Invalid("usage_report takes at most %d records, got %d: send the rest in another call", MaxUsageRecords, n)
 	}
-	// The wire form refuses a body over its cap before core is reached. A call made in process
-	// has no body, so the size of the request as the client would encode it is checked here,
-	// and both are refused for the same reason.
-	raw, err := json.Marshal(req)
-	if err != nil {
-		return nil, fmt.Errorf("core: encode usage_report: %w", err)
-	}
-	if len(raw) > MaxUsageReportBytes {
-		return nil, Invalid("usage_report is %d bytes as encoded, over the limit of %d: send fewer records in a call", len(raw), MaxUsageReportBytes)
+	// Over HTTP the wire form has already refused a body over its cap, and measuring the decoded
+	// request again could refuse a body it accepted (Go's encoder writes < as six bytes, and
+	// replaces invalid UTF-8), so core skips the check then. A call made in process has no body:
+	// the size of the request as the Go client would encode it is checked here.
+	if !wireBodyChecked(ctx) {
+		raw, err := json.Marshal(req)
+		if err != nil {
+			return nil, fmt.Errorf("core: encode usage_report: %w", err)
+		}
+		if len(raw) > MaxUsageReportBytes {
+			return nil, Invalid("usage_report is %d bytes as encoded, over the limit of %d: send fewer records in a call", len(raw), MaxUsageReportBytes)
+		}
 	}
 
 	out := &UsageReportResult{}
@@ -126,16 +129,19 @@ func checkUsageRecord(r UsageRecord) (rec store.UsageRecord, field, reason strin
 			return rec, t.field, why
 		}
 	}
-	for _, n := range []struct {
+	var counts [5]int64
+	for i, n := range []struct {
 		field string
-		value int64
+		value Count
 	}{
 		{"input_tokens", r.InputTokens}, {"output_tokens", r.OutputTokens}, {"cache_read_tokens", r.CacheReadTokens},
 		{"cache_write_5m_tokens", r.CacheWrite5mTokens}, {"cache_write_1h_tokens", r.CacheWrite1hTokens},
 	} {
-		if n.value < 0 || n.value > MaxUsageCount {
+		v, ok := n.value.Value()
+		if !ok {
 			return rec, n.field, reasonCount
 		}
+		counts[i] = v
 	}
 	switch {
 	case r.OccurredAt == "":
@@ -151,8 +157,8 @@ func checkUsageRecord(r UsageRecord) (rec store.UsageRecord, field, reason strin
 	return store.UsageRecord{
 		MessageID: r.MessageID, Model: r.Model, SessionID: r.SessionID, AgentID: r.AgentID, AgentType: r.AgentType,
 		Counts: store.UsageCounts{
-			Input: r.InputTokens, Output: r.OutputTokens, CacheRead: r.CacheReadTokens,
-			CacheWrite5m: r.CacheWrite5mTokens, CacheWrite1h: r.CacheWrite1hTokens,
+			Input: counts[0], Output: counts[1], CacheRead: counts[2],
+			CacheWrite5m: counts[3], CacheWrite1h: counts[4],
 		},
 		OccurredAt: at.UTC(),
 	}, "", ""

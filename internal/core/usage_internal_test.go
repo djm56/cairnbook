@@ -69,8 +69,11 @@ func TestCheckUsageRecordPassesWhatTheStoreAccepts(t *testing.T) {
 			r.MessageID, r.Model, r.SessionID, r.AgentID, r.AgentType = string(long), string(long), string(long), string(long), string(long)
 		},
 		"the largest": func(r *UsageRecord) {
-			r.InputTokens, r.OutputTokens, r.CacheReadTokens, r.CacheWrite5mTokens, r.CacheWrite1hTokens = MaxUsageCount, MaxUsageCount, MaxUsageCount, MaxUsageCount, MaxUsageCount
+			top := NewCount(MaxUsageCount)
+			r.InputTokens, r.OutputTokens, r.CacheReadTokens, r.CacheWrite5mTokens, r.CacheWrite1hTokens = top, top, top, top, top
 		},
+		"the largest as 1e9": func(r *UsageRecord) { r.InputTokens, _ = ParseCount("1e9") },
+
 		"first year":  func(r *UsageRecord) { r.OccurredAt = "0001-01-01T00:00:01Z" },
 		"last year":   func(r *UsageRecord) { r.OccurredAt = "9999-12-31T23:59:59.999999999Z" },
 		"offset zone": func(r *UsageRecord) { r.OccurredAt = "2026-01-15T23:30:00-05:00" },

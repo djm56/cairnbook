@@ -404,7 +404,9 @@ func call[Req any, Res any](caller CallerFunc, onFailure FailureHook, spec route
 			writeError(w, status, bad)
 			return
 		}
-		res, err := fn(core.WithCaller(r.Context(), c), req)
+		// decode read the body under MaxBodyBytes, so core need not measure a request again
+		// (usage_report does, for a call made in process).
+		res, err := fn(core.WithWireBodyChecked(core.WithCaller(r.Context(), c)), req)
 		if err != nil {
 			writeFailure(w, r, onFailure, err)
 			return

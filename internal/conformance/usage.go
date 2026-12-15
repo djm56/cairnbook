@@ -52,9 +52,34 @@ const (
 func usageRec(id, model string, out int64) core.UsageRecord {
 	return core.UsageRecord{
 		MessageID: id, Model: model, SessionID: "sess-1", OccurredAt: stamp,
-		InputTokens: 1_000_000, OutputTokens: out, CacheReadTokens: 2_000_000,
-		CacheWrite5mTokens: 400_000, CacheWrite1hTokens: 100_000,
+		InputTokens: core.NewCount(1_000_000), OutputTokens: core.NewCount(out), CacheReadTokens: core.NewCount(2_000_000),
+		CacheWrite5mTokens: core.NewCount(400_000), CacheWrite1hTokens: core.NewCount(100_000),
 	}
+}
+
+// withCount returns r with the count of field (a key of CONTRACT §4, such as input_tokens) set to the
+// JSON number lit, written exactly so, which may be a number that is not a whole count. lit and field
+// are constants of the cases, so a mistake in one is a fault in the suite and panics.
+func withCount(r core.UsageRecord, field, lit string) core.UsageRecord {
+	c, err := core.ParseCount(lit)
+	if err != nil {
+		panic(err)
+	}
+	switch field {
+	case "input_tokens":
+		r.InputTokens = c
+	case "output_tokens":
+		r.OutputTokens = c
+	case "cache_read_tokens":
+		r.CacheReadTokens = c
+	case "cache_write_5m_tokens":
+		r.CacheWrite5mTokens = c
+	case "cache_write_1h_tokens":
+		r.CacheWrite1hTokens = c
+	default:
+		panic("conformance: no count field " + field)
+	}
+	return r
 }
 
 // report sends one usage_report of recs as ctx and fails the case on an error.
@@ -182,7 +207,8 @@ var usageCases = []Case{
 		report(t, s, mainCtx(), usageRec("m1", modelA, 100))
 
 		bigger := usageRec("m1", modelA, 200)
-		bigger.InputTokens, bigger.CacheReadTokens, bigger.CacheWrite5mTokens, bigger.CacheWrite1hTokens = 5, 6, 7, 8
+		bigger.InputTokens, bigger.CacheReadTokens = core.NewCount(5), core.NewCount(6)
+		bigger.CacheWrite5mTokens, bigger.CacheWrite1hTokens = core.NewCount(7), core.NewCount(8)
 		if got := report(t, s, mainCtx(), bigger); got.Updated != 1 || got.Accepted != 0 || got.TaskID != "" {
 			t.Errorf("a larger output = %+v, want updated 1, accepted 0, and no task named (no new row)", got)
 		}
@@ -330,8 +356,17 @@ var usageCases = []Case{
 			{"a control character", func() core.UsageRecord { r := usageRec("x", modelA, 1); r.SessionID = "secret\ntext"; return r }(), "session_id", "has a control character"},
 			{"a space at the start of an agent id", func() core.UsageRecord { r := usageRec("x", modelA, 1); r.AgentID = " secret"; return r }(), "agent_id", "has a space at an end"},
 			{"a space at the end of an agent type", func() core.UsageRecord { r := usageRec("x", modelA, 1); r.AgentType = "secret "; return r }(), "agent_type", "has a space at an end"},
-			{"a negative count", func() core.UsageRecord { r := usageRec("x", modelA, 1); r.InputTokens = -1; return r }(), "input_tokens", "is not from 0 to 1000000000"},
-			{"a count over the limit", func() core.UsageRecord { r := usageRec("x", modelA, 1); r.CacheWrite1hTokens = 1_000_000_001; return r }(), "cache_write_1h_tokens", "is not from 0 to 1000000000"},
+			{"a negative count", func() core.UsageRecord { r := usageRec("x", modelA, 1); r.InputTokens = core.NewCount(-1); return r }(), "input_tokens", "is not from 0 to 1000000000"},
+			{"a count over the limit", func() core.UsageRecord {
+				r := usageRec("x", modelA, 1)
+				r.CacheWrite1hTokens = core.NewCount(1_000_000_001)
+				return r
+			}(), "cache_write_1h_tokens", "is not from 0 to 1000000000"},
+			{"a count with a fraction", withCount(usageRec("x", modelA, 1), "output_tokens", "1.5"), "output_tokens", "is not from 0 to 1000000000"},
+			{"a count of 1.0000000001", withCount(usageRec("x", modelA, 1), "input_tokens", "1.0000000001"), "input_tokens", "is not from 0 to 1000000000"},
+			{"a count of 1e-1", withCount(usageRec("x", modelA, 1), "cache_read_tokens", "1e-1"), "cache_read_tokens", "is not from 0 to 1000000000"},
+			{"a count beyond any integer", withCount(usageRec("x", modelA, 1), "cache_write_5m_tokens", "99999999999999999999"), "cache_write_5m_tokens", "is not from 0 to 1000000000"},
+			{"a count of 1e1000", withCount(usageRec("x", modelA, 1), "input_tokens", "1e1000"), "input_tokens", "is not from 0 to 1000000000"},
 			{"an output over the limit", usageRec("x", modelA, 1_000_000_001), "output_tokens", "is not from 0 to 1000000000"},
 			{"no time", withTime(usageRec("x", modelA, 1), ""), "occurred_at", "is required"},
 			{"a time of 65 bytes", withTime(usageRec("x", modelA, 1), "2026-12-15T10:00:00."+strings.Repeat("0", 44)+"Z"), "occurred_at", "is longer than 64 bytes"},
@@ -374,6 +409,25 @@ var usageCases = []Case{
 		// No error list at all when nothing was rejected.
 		if ok := report(t, s, mainCtx(), usageRec("clean", modelA, 1)); ok.Errors != nil {
 			t.Errorf("errors on a clean report = %+v, want none", ok.Errors)
+		}
+	}},
+	{"usage/counts_written_as_whole_numbers_are_accepted", func(t T, s core.Service) {
+		// CONTRACT §4: a count is a whole number from 0 to 1,000,000,000, however the JSON writes it. 1e3 and
+		// 2.0 are 1000 and 2, with no rounding, and a rejected count beside them costs the others nothing.
+		odd := usageRec("odd", modelA, 1)
+		odd = withCount(odd, "input_tokens", "1e3")
+		odd = withCount(odd, "output_tokens", "2.0")
+		odd = withCount(odd, "cache_read_tokens", "1.5e1")
+		odd = withCount(odd, "cache_write_5m_tokens", "0")
+		odd = withCount(odd, "cache_write_1h_tokens", "0.0e5")
+		got := report(t, s, mainCtx(), usageRec("good", modelA, 7), odd, withCount(usageRec("bad", modelA, 1), "input_tokens", "1.5"))
+		if got.Accepted != 2 || got.Rejected != 1 || len(got.Errors) != 1 || got.Errors[0].Index != 2 || got.Errors[0].Field != "input_tokens" {
+			t.Fatalf("a good record, one written 1e3 and 2.0, and one with 1.5 = %+v, want 2 accepted and the third rejected", got)
+		}
+		f := totals(t, s)
+		if f.Messages != 2 || f.InputTokens != 1_001_000 || f.OutputTokens != 9 || f.CacheReadTokens != 2_000_015 ||
+			f.CacheWrite5mTokens != 400_000 || f.CacheWrite1hTokens != 100_000 {
+			t.Errorf("totals = %+v, want the counts as written: input 1001000, output 9, cache read 2000015", f)
 		}
 	}},
 	{"usage/another_projects_message_is_ignored", func(t T, s core.Service) {

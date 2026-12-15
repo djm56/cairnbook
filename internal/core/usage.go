@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"fmt"
 	"math/big"
 	"time"
@@ -21,9 +22,13 @@ const CollectorAgent = "usage-collector"
 const (
 	// MaxUsageRecords is the most records one usage_report call carries.
 	MaxUsageRecords = 500
-	// MaxUsageReportBytes is the largest usage_report request, as the JSON the client sends. It
-	// is the 1 MiB body cap of the wire form (api.MaxBodyBytes, a test keeps the two equal), so
-	// a call made in process is refused for the same size as one made over HTTP.
+	// MaxUsageReportBytes is the largest usage_report request, as the JSON the Go client would
+	// send. It is the 1 MiB body cap of the wire form (api.MaxBodyBytes, a test keeps the two
+	// equal). Over HTTP the wire form holds the body to the cap and core does not measure it again
+	// (WithWireBodyChecked). A call made in process is measured here as the Go client encodes it,
+	// which writes <, > and & as six bytes each, so it is refused where that client's body would
+	// be. A client that does not escape them may send a body the wire accepts and the Go client
+	// would not.
 	MaxUsageReportBytes = 1 << 20
 	// MaxUsageTextBytes is the longest message id, model, session id, agent id or agent type.
 	MaxUsageTextBytes = 200
@@ -62,12 +67,29 @@ type UsageRecord struct {
 	SessionID          string `json:"session_id"`
 	AgentID            string `json:"agent_id,omitempty"`
 	AgentType          string `json:"agent_type,omitempty"`
-	InputTokens        int64  `json:"input_tokens,omitempty"`
-	OutputTokens       int64  `json:"output_tokens,omitempty"`
-	CacheReadTokens    int64  `json:"cache_read_tokens,omitempty"`
-	CacheWrite5mTokens int64  `json:"cache_write_5m_tokens,omitempty"`
-	CacheWrite1hTokens int64  `json:"cache_write_1h_tokens,omitempty"`
+	InputTokens        Count  `json:"input_tokens,omitzero"`
+	OutputTokens       Count  `json:"output_tokens,omitzero"`
+	CacheReadTokens    Count  `json:"cache_read_tokens,omitzero"`
+	CacheWrite5mTokens Count  `json:"cache_write_5m_tokens,omitzero"`
+	CacheWrite1hTokens Count  `json:"cache_write_1h_tokens,omitzero"`
 	OccurredAt         string `json:"occurred_at"`
+}
+
+// wireBodyKey marks a context whose request body the wire form has already held to its size cap.
+type wireBodyKey struct{}
+
+// WithWireBodyChecked returns ctx marked as carrying a request whose body the API layer read
+// under its cap (api.MaxBodyBytes). UsageReport then skips its own size check, so a body the wire
+// accepted is never refused by core. Only the API layer sets it; a call made in process does not,
+// and UsageReport measures it instead.
+func WithWireBodyChecked(ctx context.Context) context.Context {
+	return context.WithValue(ctx, wireBodyKey{}, true)
+}
+
+// wireBodyChecked reports whether ctx carries the mark of WithWireBodyChecked.
+func wireBodyChecked(ctx context.Context) bool {
+	ok, _ := ctx.Value(wireBodyKey{}).(bool)
+	return ok
 }
 
 // UsageReportRequest is a batch of 1 to MaxUsageRecords usage records (CONTRACT §4). Each

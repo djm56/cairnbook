@@ -1,6 +1,8 @@
 package api_test
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -93,7 +95,8 @@ func TestUsageRoutesRefuseMalformedBodies(t *testing.T) {
 		{"an unknown key on a record", api.RouteUsageReport, `{"records":[{"message_id":"m1","model":"a","session_id":"s","occurred_at":"2026-01-15T10:00:00Z","cost":"1"}]}`},
 		{"an unknown top-level key", api.RouteUsageReport, `{"records":[],"project":"acme-web"}`},
 		{"a count that is text", api.RouteUsageReport, `{"records":[{"message_id":"m1","model":"a","session_id":"s","occurred_at":"2026-01-15T10:00:00Z","input_tokens":"5"}]}`},
-		{"a count with a fraction", api.RouteUsageReport, `{"records":[{"message_id":"m1","model":"a","session_id":"s","occurred_at":"2026-01-15T10:00:00Z","input_tokens":1.5}]}`},
+		{"a count that is a boolean", api.RouteUsageReport, `{"records":[{"message_id":"m1","model":"a","session_id":"s","occurred_at":"2026-01-15T10:00:00Z","input_tokens":true}]}`},
+		{"a count that is an object", api.RouteUsageReport, `{"records":[{"message_id":"m1","model":"a","session_id":"s","occurred_at":"2026-01-15T10:00:00Z","input_tokens":{"n":1}}]}`},
 		{"a key in the wrong case", api.RouteUsageReport, `{"records":[{"Message_ID":"m1","model":"a","session_id":"s","occurred_at":"2026-01-15T10:00:00Z"}]}`},
 		{"a repeated key", api.RouteUsageReport, `{"records":[{"message_id":"m1","message_id":"m2","model":"a","session_id":"s","occurred_at":"2026-01-15T10:00:00Z"}]}`},
 		{"bad JSON", api.RouteUsageReport, `{"records":[`},
@@ -120,6 +123,67 @@ func TestUsageRoutesRefuseMalformedBodies(t *testing.T) {
 	}
 	if list := serve(rig.h, http.MethodPost, api.Prefix+api.RouteModelPriceList, `{}`, bearer(rig.operator)); !strings.Contains(list.Body.String(), `"prices":[]`) {
 		t.Errorf("price list after the refused bodies = %s, want no price", list.Body.String())
+	}
+}
+
+// TestUsageReportCountsAreJudgedPerRecord checks that a count that is a JSON number but not a
+// whole number from 0 to 1,000,000,000 rejects its own record (200, with the contract's reason)
+// and keeps the good record beside it, and that a whole number written as 1.0 or 1e3 is accepted.
+func TestUsageReportCountsAreJudgedPerRecord(t *testing.T) {
+	rig := newUsageRig(t)
+	rec := func(id, count string) string {
+		return `{"message_id":"` + id + `","model":"a","session_id":"s","occurred_at":"2026-01-15T10:00:00Z","input_tokens":` + count + `}`
+	}
+	for _, c := range []struct {
+		count    string
+		accepted int
+		rejected int
+	}{
+		{"1.0", 2, 0}, {"1e3", 2, 0}, {"1.5", 1, 1}, {"-1", 1, 1}, {"99999999999999999999", 1, 1},
+		{"1e1000", 1, 1}, {"1.0000000001", 1, 1}, {"1000000001", 1, 1},
+	} {
+		body := `{"records":[` + rec("good-"+c.count, "5") + `,` + rec("odd-"+c.count, c.count) + `]}`
+		got := serve(rig.h, http.MethodPost, api.Prefix+api.RouteUsageReport, body, bearer(rig.agent))
+		if got.Code != http.StatusOK {
+			t.Errorf("count %s: status %d, want 200: %s", c.count, got.Code, got.Body.String())
+			continue
+		}
+		var res core.UsageReportResult
+		if err := json.Unmarshal(got.Body.Bytes(), &res); err != nil {
+			t.Fatalf("count %s: %v", c.count, err)
+		}
+		if res.Accepted != c.accepted || res.Rejected != c.rejected {
+			t.Errorf("count %s: %+v, want %d accepted and %d rejected", c.count, res, c.accepted, c.rejected)
+		}
+		if c.rejected == 1 && (len(res.Errors) != 1 || res.Errors[0].Index != 1 || res.Errors[0].Field != "input_tokens" ||
+			res.Errors[0].Reason != "is not from 0 to 1000000000") {
+			t.Errorf("count %s: errors %+v, want input_tokens of record 1, is not from 0 to 1000000000", c.count, res.Errors)
+		}
+	}
+}
+
+// TestUsageReportAcceptsWhatTheWireCapAccepts checks that a body under the 1 MiB wire cap is never
+// refused by core: 500 valid records whose ids and models are made of less-than signs are about
+// 200 KB as sent, and would be about 1.2 MB if re-encoded with each < written as six bytes.
+func TestUsageReportAcceptsWhatTheWireCapAccepts(t *testing.T) {
+	rig := newUsageRig(t)
+	wide := strings.Repeat("<", 150)
+	model := strings.Repeat("<", 200)
+	var b strings.Builder
+	b.WriteString(`{"records":[`)
+	for i := 0; i < core.MaxUsageRecords; i++ {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		fmt.Fprintf(&b, `{"message_id":"%s%03d","model":"%s","session_id":"s","occurred_at":"2026-01-15T10:00:00Z"}`, wide, i, model)
+	}
+	b.WriteString(`]}`)
+	if b.Len() >= api.MaxBodyBytes {
+		t.Fatalf("the body is %d bytes, want it under the cap of %d", b.Len(), api.MaxBodyBytes)
+	}
+	got := serve(rig.h, http.MethodPost, api.Prefix+api.RouteUsageReport, b.String(), bearer(rig.agent))
+	if got.Code != http.StatusOK || !strings.Contains(got.Body.String(), `"accepted":500`) {
+		t.Errorf("a body under the cap: status %d, %s; want 200 with 500 accepted", got.Code, got.Body.String())
 	}
 }
 
