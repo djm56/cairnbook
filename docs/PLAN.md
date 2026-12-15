@@ -249,11 +249,19 @@ above refer to them.
 checks, to be added to the rows if the operator signs the design off: **B** also tests the sign-in CSRF cookie, the
 per-address throttle and the 429 before hashing, the append-only `account_events`, the hash concurrency cap and the
 password length cap, `key add --owner` and its refusal without one once a user exists, and the rule that a key of
-an owner who is disabled is refused; **C** also tests that a key session gets `403` on every account write, that the
+an owner who is disabled is refused; and the rule that a session is made only if, inside the session transaction,
+the user row still has the verified hash, is enabled and is not locked (S-e: a reset, a password change, a disable
+or a lock that lands between a sign-in's verification and its session transaction gives that sign-in no session, for
+a normal and for a one-time password, and leaves a new one-time password unconsumed), the per-account gate (requests
+for one account sent together make one real guess at a lock's expiry), the /48 entry once 8 /64s are live, a full
+address table, and the two failure-row budgets (DESIGN §5.6.4 step 7, §5.6.6, §5.6.9); **C** also tests that a key session gets `403` on every account write, that the
 sign-in page's key form posts to its own route, and that a viewer may post only its own password change and
 `viewer` keys (question 5 of DESIGN §5.6); **D** also tests that an admin cannot reset their own password on the
-page, that a reassign respects the matrix, that the one-time password is shown once, and a race: two sign-ins with
-the same one-time password at the same moment give exactly one session (the conditional update of DESIGN §5.6.7); **E** also tests that every
+page, that a reassign respects the matrix, that the one-time password is shown once, and two races: two sign-ins with
+the same one-time password at the same moment give exactly one session, and an admin reset that lands after a
+sign-in with the old one-time password was verified and before its session transaction gives that sign-in no session
+and leaves the new one-time password unconsumed (the conditional update, with its hash condition, of DESIGN §5.6.7);
+**E** also tests that every
 UI session ends at the upgrade. Seven questions for the operator are at the end of DESIGN §5.6.
 
 ### Scope of v1

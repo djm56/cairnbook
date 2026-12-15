@@ -1416,12 +1416,20 @@ its case will check.
     expired or used one-time password; it takes the same time to within noise because every outcome runs one argon2id
     verification at the current cost or more (against a dummy hash when there is no usable account, and a verification
     against a stale hash, one with lower parameters than the current ones, is followed by a dummy hash at the current
-    parameters, so no failure costs less than the current cost). It never says which. It is the one call core answers
-    with kind `unauthenticated` (§1.2). An over-throttle sign-in
+    parameters, so no failure costs less than the current cost). It never says which. `UserSignIn` is the one call
+    core answers with kind `unauthenticated` (§1.2). **A session is made only if, inside the session transaction
+    (`BEGIN IMMEDIATE`), the user row is read again and still has the hash that was verified (the stored hash
+    string equals the verified one), the user is enabled, the user is not locked, and, for a one-time password, the
+    conditional update of item 87, which carries the same hash condition, changes exactly one row; otherwise no
+    session is made, nothing is consumed, and the answer is the one error.** The verification before that
+    transaction decides nothing alone. An over-throttle sign-in
     is a separate `429` answer of the wire and UI forms, before any hashing. `KeySignIn(key)` is the transition path for an
-    `operator` or `viewer` key and makes a key session. Both end the session the browser already held and make a new
+    `operator` or `viewer` key and makes a key session; a refused key is kind `refused`, with the messages of DESIGN
+    §5.5. Both end the session the browser already held and make a new
     token. Checked by: the three failures' answers equal, a hash run for each, a stale hash re-hashed after a good
-    sign-in, a new token on each sign-in (DESIGN §5.6.4).
+    sign-in, a new token on each sign-in, **and the reset race: an admin reset (or a password change, a disable, a
+    lock) that commits between a sign-in's verification and its session transaction gives that sign-in no session,
+    for a normal password and for a one-time one, and leaves a new one-time password unconsumed** (DESIGN §5.6.4).
 83. **Passwords.** *Proposed — awaiting operator sign-off of M6.6 phase A.* A password is at least 12 Unicode code
     points and at most 128 bytes of UTF-8, is not the username (case-folded), is not trimmed or normalised, and is
     not checked against any list of breached passwords. A break of the rule is `invalid`, with the fixed reason
@@ -1438,17 +1446,24 @@ its case will check.
     lifetimes and a test for each ending (DESIGN §5.6.5).
 85. **Lockout.** *Proposed — awaiting operator sign-off of M6.6 phase A.* From the 5th consecutive failure an
     account is locked for 30 s, 1, 2, 4 and 8 minutes for the 6th to 9th, and 15 minutes for the 10th and after. A
-    failure while locked is refused without a check and does not move the count or the end. A good sign-in, and 24
-    hours without a failure, set the count to 0. A wrong current password on `PasswordChange` counts. At most 20
+    failure while locked is refused without checking the password and does not move the count or the end. A good
+    sign-in, and 24 hours without a failure, set the count to 0. A wrong current password on `PasswordChange` counts.
+    **Attempts on one account run one at a time (a per-account gate, in memory, taken before the account's row is
+    read and given back after the outcome is written), so each reads the lock the one before it wrote; exactly one
+    attempt passes a lock's expiry.** At most 20
     failed sign-ins for one address in 15 minutes, an attempt counted when it is checked, before hashing, and released
-    on success; an IPv6 address counts by its /64; when the table of 10 000 addresses is full of live entries a new
-    address is refused `429` and none is evicted; later attempts are throttled before hashing. There is no permanent
+    on success; an IPv6 address counts by its /64, and by its /48 once 8 of that /48's /64s hold live entries; when the
+    table of 10 000 addresses is full of live entries a new address, the owner's included, is refused `429` with no
+    password checked, and none is evicted (about 11 requests a second from 10 000 addresses keep it full; one /48
+    cannot alone; a restart does not end it); later attempts are throttled before hashing. There is no permanent
     lock, **and no way to stop an attacker who knows a username from keeping the account locked**: one request every
     15 minutes relocks it, one address can do so for about 20 accounts, and the owner's correct password is refused
-    meanwhile. A locked account's answer is the one error of item 82. `cairnbook user unlock` and `user reset-password`
+    meanwhile. The total of guesses against one account is not capped (96 a day at the lock's cap). A locked
+    account's answer is the one error of item 82. `cairnbook user unlock` and `user reset-password`
     only clear the counter; the recovery that works during an attack is `user add --admin` under a username nobody
-    knows yet (DESIGN §5.6.6; question 7 offers a change). Checked with a fake clock, including requests sent at the same
-    moment from one address, an IPv6 /64 and a full table (DESIGN §5.6.6).
+    knows yet (DESIGN §5.6.6; question 7 offers a pass for clean addresses, bounded, and a daily cap). Checked with a
+    fake clock, including requests sent at the same moment from one address, requests for one account sent
+    together at a lock's expiry (one real guess), an IPv6 /64, a /48 with nine /64s, and a full table (DESIGN §5.6.6).
 86. **Key ownership and the creation matrix.** *Proposed — awaiting operator sign-off of M6.6 phase A.* Every key has
     an owner once a user exists. A user makes keys for themselves only. Allowed scopes by owner role: `admin` and
     `operator`, `agent`, `operator` and `viewer`; `viewer`, `viewer` only; anything else is `refused`. The stored name is
@@ -1461,17 +1476,23 @@ its case will check.
 87. **Reset and the one-time password.** *Proposed — awaiting operator sign-off of M6.6 phase A.* `UserPasswordReset`
     (and a user made by an admin) generates a one-time password of 20 characters from the 31 symbols
     `23456789ABCDEFGHJKMNPQRSTUVWXYZ` (about 99 bits, uniform by rejection sampling of `crypto/rand` bytes) and returns it once,
-    in that answer, to the admin, in groups of five. For this value only, the typed sign-in value is upper-cased and
+    in that answer, to the admin, in groups of five. It is stored only as an argon2id hash of its canonical form, the
+    20 upper-case symbols with no hyphens. For this value only, the typed sign-in value is upper-cased and
     its spaces and hyphens removed before it is verified. It is valid for 24 hours and for one sign-in, consumed by
-    `UPDATE users SET temp_consumed_at = ? WHERE id = ? AND temp_consumed_at IS NULL` in the same transaction as the
-    session, and the sign-in goes on only if exactly one row changed. It sets `must_change`, clears the lockout,
+    `UPDATE users SET temp_consumed_at = ? WHERE id = ? AND password_hash = ? AND temp_consumed_at IS NULL AND
+    temp_expires_at > ?` (the hash is the one verified) in the same transaction as the
+    session, and the sign-in goes on only if exactly one row changed: this update is one of the conditions
+    that decide the session (item 82), and nothing is decided before that transaction. It sets `must_change`, clears the lockout,
     ends the user's sessions and revokes no key. The sign-in with it opens a session that can only set a new password,
     asking for no current one; a second sign-in with it, or one after 24 hours, is refused with the error of item 82. An
     admin cannot reset their own password with the call; the server command can reset anyone. Checked by one sign-in
     that works and a second that does not, an expiry with a fake clock, a session that reaches nothing but the
     change, the alphabet and length (31 symbols, none of `0 O 1 I L`) and a flat distribution over many draws, the
-    same value typed in lower case, with spaces or with hyphens, and **a race: two sign-ins with the same one-time
-    password at the same moment give exactly one session and one refusal** (DESIGN §5.6.7).
+    same value typed in lower case, with spaces or with hyphens, **a race: two sign-ins with the same one-time
+    password at the same moment give exactly one session and one refusal**, and **a second race: an admin reset that
+    commits after a sign-in with the old one-time password has been verified and before its session transaction gives
+    that sign-in no session and leaves the new one-time password unconsumed, so the new one signs in once** (DESIGN
+    §5.6.7).
 88. **The last admin.** *Proposed — awaiting operator sign-off of M6.6 phase A.* `UserDisable` and `UserRoleSet` are
     `refused` when they would leave no enabled admin, counted in the same `BEGIN IMMEDIATE` transaction as the write, so two
     at once cannot both pass. Checked, including a race of two demotions (DESIGN §5.6.8).
@@ -1483,9 +1504,11 @@ its case will check.
     made with a key (the actor then being the key's owner), the target, the client address and a small detail that never
     holds a password, key, hash or typed username. An unknown name's failure event names nobody. The database
     refuses to change or delete a row. `AccountEventList` reads them, admin only, paged by number. The actions are the
-    table of DESIGN §5.6.9. At most 30 `signin.failure` rows are written in a minute; the rest are counted and one
-    `signin.failures_suppressed` row records them. Checked by one case for each action, and by a flood of failures that
-    writes no more than the bound.
+    table of DESIGN §5.6.9. Failure rows have two budgets: at most 30 `signin.failure` rows a minute for failures
+    against existing accounts and 10 for unknown names; the rest are counted and one `signin.failures_suppressed` row
+    for each kind that overflowed records the count, and, for existing accounts, the count for each target (the
+    largest 20). Checked by one case for each action, by a flood of unknown names that leaves the budget for existing
+    accounts whole, and by a flood of failures that writes no more than the bounds.
 90. **Server commands.** *Proposed — awaiting operator sign-off of M6.6 phase A.* `cairnbook user add [--admin]
     [--role operator|viewer] [--generate|--password-stdin] <username>`, `user list`, `user unlock <username>`,
     `user reset-password <username>`, and `key add --owner <username>` (with `key list` showing the owner). They act on the
@@ -1501,7 +1524,12 @@ its case will check.
 92. **Stated limits of v1.** *Proposed — awaiting operator sign-off of M6.6 phase A.* No second factor (TOTP, SSO and
     OIDC come later, operator answer 9), no breached-password check, no email, no self-registration, no user deletion, no
     password expiry. A known username can be kept locked for as long as an attacker likes, with one request every 15
-    minutes, and the owner's correct password is refused meanwhile (item 85; DESIGN §5.6.6, question 7). A stale hash
-    that fails takes one stale verification longer than an unknown name. Failure rows beyond 30 a minute are counted,
-    not written. API-key sign-in stays until M8 (answer 1), then its route is removed. The journal and other
+    minutes, and the owner's correct password is refused meanwhile (item 85; DESIGN §5.6.6, question 7). The total
+    of guesses against one account is not capped. The table of addresses can be kept full by about 11 requests a
+    second from 10 000 addresses, and a full table refuses every new address, the owner's included, until the source
+    is blocked; a restart does not end it. Attempts on one account run one at a time, so a busy account makes the owner
+    wait, and a full queue of 32 answers `503`. A stale hash
+    that fails takes one stale verification longer than an unknown name. Failure rows beyond their budgets (30 a
+    minute against existing accounts, 10 for unknown names) are counted, not written, so an attack over many accounts
+    can hide the exact rows of one, which the summary row's per-target counts and `lockout.start` still show. API-key sign-in stays until M8 (answer 1), then its route is removed. The journal and other
     tables keep the name a call claims; only `account_events` names the person (DESIGN §5.6.13, question 2).
