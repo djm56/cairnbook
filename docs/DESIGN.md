@@ -381,7 +381,7 @@ not the shape of a Markdown table.
 
 ### 3.8 Token usage (operator-approved 2026-12-15, #325, 8b)
 
-**Operator-approved 2026-12-15 (D43); not built yet (M6.5).** The spike
+**Operator-approved 2026-12-15 (D43). 8b is built; 8c and 8d are not (M6.5).** The spike
 behind it is [TOKENS-SPIKE.md](TOKENS-SPIKE.md). The work is three phases: 8b is the store, the API and core
 (this section, CONTRACT §4, §8, §8.1 and §9 items 64 to 79), 8c is the plugin collector (§4.1), and 8d is the web
 UI (§5.5). The operator's answers to the fourteen questions are recorded in §9. Token tracking is milestone M6.5
@@ -470,6 +470,15 @@ that gap small (§4.1), and the fifth registration of §4.1 (§9, question 8) cl
 started last, so one session's usage can land on the other's task. The operator accepted this limit for v1
 (§9, question 10) and will revisit it if parallel tasks turn out to be common.
 
+**A known limit: the reserved name is not tied to the collector.** CONTRACT §9 item 79 says the exception for
+`usage-collector` covers `usage_report` from the collector only. The server cannot tell the collector apart from
+any other caller: it sees a key, a project and an agent name, and the collector's key has the same scope as an
+agent's or an operator's. Any agent or operator key may call `usage_report` as `usage-collector`, so what the
+server enforces is that no other call takes the name (every other write that names it is `invalid`), and not that
+only the collector uses it. The row's `recorded_by` shows the name, and a key that is not the collector's can write
+it. This is a limit of the design and not a fault in the code. Item 79's rule is unchanged, and the operator may
+note this limit against it.
+
 A subagent's usage is attributed like any other: to the active task and its active step, whatever agent ran it.
 The row keeps `agent_id` and `agent_type`, so a summary can show a step's cost split by agent type (§9,
 question 3).
@@ -479,9 +488,10 @@ and new models may be added, so the pricing is locked per task. The pricing used
 change of pricing never changes a price already used. The operator's requirement is the rule that a lock never
 changes and that prices never apply retroactively. The moment of the lock, the handling of an unpriced model, the
 per-row `price_id` for usage with no task and the absence of a re-lock are the shape the orchestrator proposed to
-the operator on 2026-12-15, open to change at sign-off of the pull request that records them. The rest is the
-design's choice: the table `task_price_locks` and its columns, the column `price_id`, and the refusal of a future
-`effective_from`.
+the operator on 2026-12-15, open to change by the operator. The rest is the
+design's choice: the table `task_price_locks` and its columns, and the column `price_id`. The refusal of a future
+`effective_from`, and of a backdated row older than the model's latest, are operator-approved (2026-12-15, after
+#332).
 
 - **When a lock is made.** The first time usage of a model is attributed to a task (at report time, in the same
   transaction as the row), the server locks that task and model. Where the model has prices, the lock is to the
@@ -493,12 +503,20 @@ design's choice: the table `task_price_locks` and its columns, the column `price
   price", never as a zero. When a price row for that model is added (`ModelPriceSet`), in the same transaction the
   server locks every task that has usage of that model and no lock for it, and sets `price_id` on every usage
   row of that model that has no task and no `price_id`, both to the row just added. The lock takes the row just
-  added, even if its `effective_from` is in the past and even if another row would be in force that day.
+  added, even if its `effective_from` is in the past. A model with no price row may take any past day (that is how
+  earlier unpriced usage gets priced); a model that has one may not go earlier than its latest row (next point).
+- **No backdated row older than the model's latest.** For a model that already has a price row, `ModelPriceSet`
+  refuses an `effective_from` earlier than that model's latest `effective_from` (`invalid`, with the fixed reason
+  "effective_from must not be earlier than the latest price date for this model"). A day equal to the latest is
+  allowed: the higher id wins, and that affects only later locks. Operator-approved 2026-12-15, after #332.
 - **No future prices in v1.** `ModelPriceSet` refuses an `effective_from` after the server's current UTC day
-  (`invalid`, with a fixed reason sentence). So every price row is in force when it is added, and no lock or
-  `price_id` waits for a future day. This is a v1 limit: a vendor's price change is entered on its day. The cause
-  is that a task closed before a future price's day would get no more reports to lock it, and usage with no task
-  has none to report against.
+  (`invalid`, with the fixed reason "effective_from must not be after today (UTC)"). So every price row is in force
+  when it is added, and no lock or `price_id` waits for a future day. This is a v1 limit, operator-approved
+  2026-12-15 (after #332): a vendor's price change is entered on its day. The cause is that a task closed before a
+  future price's day would get no more reports to lock it, and usage with no task has none to report against. Two
+  consequences: usage reported on a vendor's price-change day, before the new row is entered, keeps the old price
+  for good, since a lock never changes; and dates are UTC days, so an operator ahead of UTC cannot enter their local
+  date just after midnight and must wait for the UTC day.
 - **A lock never changes.** Once made, a lock is not updated or deleted, whatever price rows are added later.
   A task's cost for a model is always its tokens times its locked price. Price rows stay append-only.
 - **Unattributed usage** (no task) has no task to lock. Each row stores its own `price_id`: the price in force
@@ -522,13 +540,13 @@ changes the cost of a task that has a lock for that model. Because rows are neve
 that was shown at any past time can be rebuilt from the locks and the prices.
 
 **Why integer nano-dollars, not decimal text.** SQLite has no exact decimal type. Text cannot be multiplied or
-summed in SQL, and a float rounds. An integer count of nano-US dollars for one token is exact and sums
-in SQL. One message's cost fits `int64`: at the limits, five counts of 1,000,000,000 times five prices of
+summed in SQL, and a float rounds. An integer count of nano-US dollars for one token is exact. The token
+counts are summed in SQL; the cost is not (see below), because a sum of costs can overflow `int64`. One message's cost fits `int64`: at the limits, five counts of 1,000,000,000 times five prices of
 10,000,000 is 5 x 10^16 nano-dollars, under the 9.2 x 10^18 of `int64`. A sum of many messages at the limits does
 not fit: about 185 such messages overflow it, and SQLite's `SUM` over integers raises "integer overflow" rather than
 wrap. So SQL never adds cost. A read sums the five counts of each group in SQL, for each model and each locked
 price row (a count sum cannot overflow before about 9 billion messages at the limit, and if it ever did, SQLite
-raises the same error, and the read answers `internal`, never a wrong figure), and core multiplies each sum by its
+raises the same error, and the read answers `internal`, never a wrong figure), and the store multiplies each sum by its
 price and adds the products in Go with `math/big`. The total has no limit to overflow, and is written as US dollars
 with nine decimal places. A locked price is joined in SQL through `task_price_locks` or `token_usage.price_id`.
 A price in US dollars for a million tokens is this number divided by 1,000, so every price with up to three decimal places is exact, and the known
@@ -1037,7 +1055,7 @@ client and the CLI. This section is how the adapter reaches the server.
   `/v1/operator/<call>`. The names are the snake_case tool names: `task_current`,
   `task_start` … `search`, and `learning_decide`, `directive_ratify`,
   `directive_retire`, `directive_reaffirm`, `directive_proposal_decline` (#306),
-  `project_settings_set`. Operator-approved 2026-12-15 (D43); not built yet (M6.5, 8b): the agent route `usage_report`, the
+  `project_settings_set`. Operator-approved 2026-12-15 (D43); built in M6.5, 8b: the agent route `usage_report`, the
   operator write route `model_price_set`, and the two read routes `model_price_list` and `usage_summary`, which
   join the UI reads of CONTRACT §8.1. `usage_report` is not an MCP tool: the plugin's hook calls it through the
   client (§4.1). A path that is no call is `404`,
@@ -1257,7 +1275,7 @@ POST to one of them with no session is redirected like any form (#159).
 | POST | `/ui/directives/{code}/retire` | `DirectiveRetire`. Field `confirm` must be `yes`. Field `from`: `directive` on the forms of the directive's page and dialog, which return to `/ui/directives/{code}` on a success and show that page again on a failure; any other value is ignored and the action returns to `/ui/directives` (#322). | operator |
 | POST | `/ui/directives/{code}/reaffirm` | `DirectiveReaffirm` (CONTRACT §8). Field: `review_by`, optional. Field `from`, as for retire. | operator |
 | POST | `/ui/projects/{project}/settings` | `ProjectSettingsSet`. Fields: `display_name`, `parallel_tasks`, and the five close-policy switches. | operator |
-| POST | `/ui/prices` | Operator-approved 2026-12-15 (D43); not built yet (M6.5, 8d). `ModelPriceSet` (CONTRACT §8): appends one price row. Fields: `model`, `effective_from` (optional, today by default, never after today), and the five prices in US dollars for a million tokens. Redirects to `/ui/prices`; a refused form shows the page again with the message and what was typed. | operator |
+| POST | `/ui/prices` | Operator-approved 2026-12-15 (D43); not built yet (M6.5, 8d). `ModelPriceSet` (CONTRACT §8): appends one price row. Fields: `model`, `effective_from` (optional, today by default, never after today, and never earlier than the model's latest price date), and the five prices in US dollars for a million tokens. Redirects to `/ui/prices`; a refused form shows the page again with the message and what was typed. | operator |
 | POST | `/ui/settings` | Saves the refresh choice in the `cb_refresh` cookie (#324). Field: `refresh`, one of `off`, `15`, `30`, `60`; any other value is `400` with a fixed message that does not repeat it, and no cookie is set. It calls no core tool. It makes the session, origin, body and CSRF checks of Forms, and not the role check, so a viewer may post it. Redirects `303` to `/ui/settings?saved=1`. | operator, viewer |
 
 **Built so far.** Every route of the table is built: the read pages, the ratify form and
@@ -1697,8 +1715,9 @@ There is no chart: WEB-UI-DESIGN.md bars bar charts and donuts, and a table stat
 - **Prices** (`/ui/prices`). The price rows, newest first: the model, the day it takes effect, the five prices in
   US dollars for a million tokens, who set it and when. Under it, the models with usage that has no locked price,
   each with its token total, so the operator knows what to add. For an operator, one form adds a row: `model`
-  (a free field, filled from a link on an unpriced model), `effective_from` (a date, today by default, never after today: §3.8) and the
-  five prices, up to three decimal places. A row cannot be edited or deleted. A mistake is corrected by adding a
+  (a free field, filled from a link on an unpriced model), `effective_from` (a date, today by default, never after today, and for a model that already has a price never earlier than that
+  model's latest price date: §3.8) and the five prices, up to three decimal places. The form says both date rules,
+  and that a model with no price may take any past date. A row cannot be edited or deleted. A mistake is corrected by adding a
   row. The form says so, and says that a new row is used by tasks that lock a price after it, and never changes
   the cost of a task that has already locked that model (§3.8). A viewer sees the table and no form (D24).
 
@@ -1973,7 +1992,7 @@ status; they only recommend.
   action that touches Cairnbook data (built in M3). The one exception is
   `POST /ui/settings`, which sets only the browser's refresh cookie (D24).
 - Request bodies are capped on every route.
-- Token usage (operator-approved 2026-12-15 (D43); not built yet (M6.5)) sends counts and ids only (§3.8). A usage record has no
+- Token usage (operator-approved 2026-12-15 (D43); 8b is built, 8c and 8d are not (M6.5)) sends counts and ids only (§3.8). A usage record has no
   field for text, a path or a prompt, and the server refuses an unknown field. The collector reads a transcript on
   the machine that holds it and decodes only the fields of `internal/transcript`. As with every agent call, a key is
   not bound to a project (above), so a key holder can report usage for a message id under its own project, and
@@ -1985,7 +2004,7 @@ status; they only recommend.
 
 ## 9. Token usage: the operator's decisions (2026-12-15, #325, D43)
 
-**Operator-approved 2026-12-15 (D43); not built yet (M6.5).** The operator answered the fourteen questions of the
+**Operator-approved 2026-12-15 (D43). 8b is built; 8c and 8d are not (M6.5).** The operator answered the fourteen questions of the
 draft on 2026-12-15, and added one requirement, the per-task price lock (§3.8). This section is the record of the
 answers, one line for each, with the question numbers kept. The design is in §3.8 (the store, the rules), §4.1 (the
 collector), §5.4 and §5.5 (the routes and pages), §6.1 (the plugin) and §8 (security), with the call rules in
@@ -2019,8 +2038,9 @@ were answered otherwise than the draft assumed, and the text above was changed t
     does not change prices retroactively. The rules are in §3.8 ("The price lock"). The operator's requirement is
     the rule that a lock never changes and that prices never apply retroactively. The moment of the lock, the
     handling of an unpriced model, the per-row `price_id` for usage with no task and the absence of a re-lock are
-    the shape the orchestrator proposed to the operator on 2026-12-15, open to change at sign-off of this pull
-    request. The table and its columns and the refusal of a future `effective_from` are the design's choice. This replaces the draft's cost at read time from the price in force at
+    the shape the orchestrator proposed to the operator on 2026-12-15, open to change by the operator.
+    The table and its columns are the design's choice. The refusal of a future `effective_from`, and of a
+    backdated row older than the model's latest, are operator-approved (2026-12-15, after #332). This replaces the draft's cost at read time from the price in force at
     `occurred_at`.
 
 Checks left to 8c, with no operator decision: whether `SubagentStop` fires for every subagent (if not,

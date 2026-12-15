@@ -137,11 +137,11 @@ Items 64 to 79, token usage (D43, #325), as approved on 2026-12-15 and not built
 - **69.** Usage with no active task is kept, unattributed
 - **70.** A subagent's usage counts toward the step it ran under
 - **71.** `occurred_at` is the one time a client sets
-- **72.** Prices are exact, append-only and the operator's
+- **72.** Prices are exact, append-only and the operator's; a price date after today (UTC), or earlier than the model's latest price date, is refused (operator-approved 2026-12-15, after #332)
 - **73.** Cost is computed when read from the task's locked price
 - **74.** A model with no locked price shows no cost
 - **75.** The usage reads are UI reads
 - **76.** `usage_summary` groups and filters as CONTRACT §8.1 says
 - **77.** An agent reports only for its own project
-- **78.** A task's price for a model is locked, and never changes (the operator's requirement)
+- **78.** A task's price for a model is locked, and never changes (the operator's requirement); a first price for an unpriced model may take any past date and locks (the date rules of item 72 are operator-approved 2026-12-15, after #332)
 - **79.** The collector writes as `usage-collector` when no agent name is set

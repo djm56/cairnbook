@@ -124,6 +124,22 @@ var clientCalls = map[string]func(context.Context, *client.Client) error{
 		return err
 	},
 	"Dashboard": func(ctx context.Context, c *client.Client) error { _, err := c.Dashboard(ctx); return err },
+	"UsageReport": func(ctx context.Context, c *client.Client) error {
+		_, err := c.UsageReport(ctx, core.UsageReportRequest{})
+		return err
+	},
+	"ModelPriceSet": func(ctx context.Context, c *client.Client) error {
+		_, err := c.ModelPriceSet(ctx, core.ModelPriceSetRequest{})
+		return err
+	},
+	"ModelPriceList": func(ctx context.Context, c *client.Client) error {
+		_, err := c.ModelPriceList(ctx, core.ModelPriceListRequest{})
+		return err
+	},
+	"UsageSummary": func(ctx context.Context, c *client.Client) error {
+		_, err := c.UsageSummary(ctx, core.UsageSummaryRequest{})
+		return err
+	},
 }
 
 // TestClientCallsListsEveryCall checks that clientCalls names every method of the client

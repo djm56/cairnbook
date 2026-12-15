@@ -319,7 +319,9 @@ func TestRefusedKeyIsTruncated(t *testing.T) {
 // docblock): no request type the handlers decode has an UnmarshalJSON, so the walk
 // reads each one as a plain struct. It walks the request type of every Service
 // call, and every type those reach. json.RawMessage is exempt: it is free-form,
-// and the walk reads event data that way.
+// and the walk reads event data that way. core.Count is exempt too: its unmarshaler takes a
+// JSON number and refuses everything else, so a count written as an object or an array fails
+// the decode whatever the walk makes of its keys (a case in TestUsageRoutesRefuseMalformedBodies).
 func TestRequestTypesHaveNoUnmarshaler(t *testing.T) {
 	svc := reflect.TypeOf((*core.Service)(nil)).Elem()
 	calls := 0
@@ -345,11 +347,12 @@ func TestRequestTypesHaveNoUnmarshaler(t *testing.T) {
 func unmarshalerTypes(root reflect.Type) []reflect.Type {
 	unmarshaler := reflect.TypeOf((*json.Unmarshaler)(nil)).Elem()
 	rawMessage := reflect.TypeOf(json.RawMessage(nil))
+	count := reflect.TypeOf(core.Count{})
 	seen := map[reflect.Type]bool{}
 	var out []reflect.Type
 	var visit func(rt reflect.Type)
 	visit = func(rt reflect.Type) {
-		if seen[rt] || rt == rawMessage {
+		if seen[rt] || rt == rawMessage || rt == count {
 			return
 		}
 		seen[rt] = true

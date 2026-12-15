@@ -28,9 +28,10 @@ func TestMigration0010BackfillsDecisionHistory(t *testing.T) {
 	if err != nil {
 		t.Fatalf("loadMigrations: %v", err)
 	}
-	if len(list) != 10 {
-		t.Fatalf("migrations = %d, want 10: this test upgrades from version 9", len(list))
+	if len(list) < 10 {
+		t.Fatalf("migrations = %d, want at least 10: this test upgrades from version 9 to 10", len(list))
 	}
+	list = list[:10] // a later migration has its own test
 	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "cairnbook.db")+"?"+dsnOptions)
 	if err != nil {
 		t.Fatalf("sql.Open: %v", err)

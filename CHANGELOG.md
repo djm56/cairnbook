@@ -240,6 +240,10 @@ adds its entry under Unreleased, unless it carries the `skip-changelog` label
 - Docs, proposed Accounts milestone: users, password sign-in and self-service keys (pending operator sign-off). (signed off 2026-12-15, below)
 - Docs, operator sign-off (2026-12-15): token usage (D43, M6.5) with a per-task price lock, and Accounts (D44, M6.6), recorded in DESIGN, CONTRACT, PLAN, PROGRESS and wiki; nothing built yet.
 - Roadmap: milestones M6.5 Token usage and M6.6 Accounts, labels `m6.5` and `m6.6`, and one issue per phase in `.github/roadmap.json`, for `scripts/github/bootstrap.sh`.
+- Docs: the operator approved (2026-12-15) refusing a future price date and a backdated price row older than a model's latest (CONTRACT items 72 and 78).
+- Store: migration 0011 (`token_usage`, `model_prices`, `task_price_locks`) and the store layer for token usage with the per-task price lock (M6.5 8b; no API yet).
+- Core and HTTP (no MCP tool, by the contract): usage_report, ModelPriceSet, model_price_list and usage_summary (M6.5 8b), with conformance cases for the per-task price lock.
+- Docs: the M6.5 status lines in PROGRESS, PLAN, `docs/TOKENS-SPIKE.md`, the wiki roadmap and `.github/roadmap.json` now say that 8b is built (PR #334) and 8c and 8d are not; the next action is 8c, the plugin collector.
 
 ### Fixed
 

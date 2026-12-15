@@ -13,8 +13,9 @@ type Service interface {
 	Reader
 }
 
-// Agent is the MCP tool surface (DESIGN.md §4), one method per tool. Every
-// call needs a Caller with a project; every write also needs an agent.
+// Agent is the MCP tool surface (DESIGN.md §4), one method per tool, and UsageReport, an
+// agent call that is not a tool. Every call needs a Caller with a project; every write
+// also needs an agent.
 type Agent interface {
 	TaskCurrent(ctx context.Context) (*TaskCurrent, error)
 	TaskStart(ctx context.Context, req TaskStartRequest) (*TaskStartResult, error)
@@ -38,6 +39,10 @@ type Agent interface {
 
 	Recall(ctx context.Context, req RecallRequest) (*RecallResult, error)
 	Search(ctx context.Context, req SearchRequest) (*SearchResult, error)
+
+	// UsageReport is an agent call that is not an MCP tool: the plugin's usage collector makes
+	// it through the client (CONTRACT §4, DESIGN §4.1).
+	UsageReport(ctx context.Context, req UsageReportRequest) (*UsageReportResult, error)
 }
 
 // Operator holds the decisions only an operator makes (DESIGN.md §3.4,
@@ -50,6 +55,8 @@ type Operator interface {
 	DirectiveReaffirm(ctx context.Context, req DirectiveReaffirmRequest) (*Directive, error)
 	DirectiveProposalDecline(ctx context.Context, req DirectiveProposalDeclineRequest) (*DirectiveProposal, error)
 	ProjectSettingsSet(ctx context.Context, req ProjectSettingsRequest) (*Project, error)
+	// ModelPriceSet appends one price row for a model (CONTRACT §8, §9 items 72 and 78).
+	ModelPriceSet(ctx context.Context, req ModelPriceSetRequest) (*ModelPrice, error)
 }
 
 // Reader holds the reads of the web UI (CONTRACT §8.1). An operator or a viewer may
@@ -60,6 +67,8 @@ type Reader interface {
 	TaskBrowse(ctx context.Context, req TaskBrowseRequest) (*TaskBrowse, error)
 	DirectiveBrowse(ctx context.Context, req DirectiveBrowseRequest) (*DirectiveBrowse, error)
 	Dashboard(ctx context.Context) (*Dashboard, error)
+	ModelPriceList(ctx context.Context, req ModelPriceListRequest) (*ModelPriceList, error)
+	UsageSummary(ctx context.Context, req UsageSummaryRequest) (*UsageSummary, error)
 }
 
 // ErrNotImplemented is returned by every Unimplemented call.
@@ -154,5 +163,17 @@ func (Unimplemented) DirectiveBrowse(context.Context, DirectiveBrowseRequest) (*
 	return nil, ErrNotImplemented
 }
 func (Unimplemented) Dashboard(context.Context) (*Dashboard, error) {
+	return nil, ErrNotImplemented
+}
+func (Unimplemented) UsageReport(context.Context, UsageReportRequest) (*UsageReportResult, error) {
+	return nil, ErrNotImplemented
+}
+func (Unimplemented) ModelPriceSet(context.Context, ModelPriceSetRequest) (*ModelPrice, error) {
+	return nil, ErrNotImplemented
+}
+func (Unimplemented) ModelPriceList(context.Context, ModelPriceListRequest) (*ModelPriceList, error) {
+	return nil, ErrNotImplemented
+}
+func (Unimplemented) UsageSummary(context.Context, UsageSummaryRequest) (*UsageSummary, error) {
 	return nil, ErrNotImplemented
 }
