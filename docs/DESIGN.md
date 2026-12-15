@@ -2267,8 +2267,7 @@ an admin session.
   `run_failed_count`) and is `403` with the same
   generic message "The password was not accepted." The current-password check of a locked or held account is made
   against the dummy and refused the same way (**for a held account this is the answer to question 8; for a locked
-  account it is a new rule and an open question for the operator, question 9: it stands as written until the
-  operator answers**), and a good check does not reset `run_failed_count` (only a sign-in does,
+  account it is a new rule, put as question 9, and the operator chose (a), the dummy, on 2026-12-15**), and a good check does not reset `run_failed_count` (only a sign-in does,
   as NIST words it). A good change follows the lock order of §5.6.2: the user's gate,
   then one slot, in which the current password is verified and the new one is hashed, then the slot is given back and
   one write transaction opens, conditional on the stored hash still being the one verified (otherwise the change is refused as a wrong password), which stores the new hash,
@@ -2527,10 +2526,10 @@ session." and "This needs an admin."
 
 #### Questions for the operator
 
-The operator answered all eight on **2026-12-15**. Each question keeps its number, its recommendation and now its
+The operator answered all nine on **2026-12-15**. Each question keeps its number, its recommendation and now its
 answer; the text above is written to the answers. Questions 1 to 6 were answered as recommended. **Question 7 was
-answered NO** and **question 8 was answered B**, each as stated under it. **Question 9 is new, raised in review, and
-is open: it waits for the operator.**
+answered NO** and **question 8 was answered B**, each as stated under it. **Question 9, raised in review, was
+answered (a)** as recommended: the text above stands.
 
 1. **What is the client address behind a proxy?** The per-address throttle (§5.6.6) needs it, and §5.3 gives none. With
    `--behind-proxy` every client looks like the proxy. *Recommend:* take the last `X-Forwarded-For` entry, the one the
@@ -2629,19 +2628,20 @@ is open: it waits for the operator.**
      expired and a used one-time password's failures still move `failed_count` as they did before the hold (a lock's
      and a hold's move neither); a refusal at step 7 (a reset landing after the verification) does not move
      `run_failed_count`.
-9. **OPEN, for the operator. During a timed lock, may the signed-in owner change their password?** §5.6.8 says the
+9. **During a timed lock, may the signed-in owner change their password?** §5.6.8 says the
    current-password check of a **locked** account is made against the dummy and refused, as a held account's is.
    Question 8 asked for this for a held account only; the locked half is a new rule that no answer asked for, put in
-   the text and flagged here. The options:
-   - **(a) The check goes against the dummy (the text as written).** The owner cannot change their password while the
+   the text and flagged here. **Answered 2026-12-15: (a).** The text stands as written. The options:
+   - **(a) The check goes against the dummy (the text as written). Chosen.** The owner cannot change their password while the
      account is locked. An attacker who keeps the account locked (one request every 15 minutes, §5.6.6) also keeps a
      signed-in owner from changing the password, and a stolen session cannot guess the current password past the lock.
-   - **(b) The check is a real one.** The owner can change their password during a lock. A stolen session can then
-     make current-password guesses during a lock, past the limit that a sign-in has, and a wrong guess counts on the
-     account's counters like any failure.
-   *Recommend (a)*: a lock is meant to stop guessing at the password, and a signed-in session is not proof of the
-   owner. **This is the design's recommendation and it is pending: the operator has not answered, and the text
-   follows (a) until they do.**
+   - **(b) The check is a real one. Rejected.** The owner could have changed their password during a lock. A stolen
+     session could then have made current-password guesses during a lock, past the limit that a sign-in has. Under (b)
+     the check would be a real verification, not a refusal without one, so the rule that a locked account's refusal
+     moves no counter would not apply to it: a wrong guess would add 1 to `run_failed_count` (and to `failed_count`),
+     as any failed real verification of a password change does (§5.6.4, step 6), and so would count toward a hold at 100.
+   *Recommended (a)*: a lock is meant to stop guessing at the password, and a signed-in session is not proof of the
+   owner. **The operator chose (a) on 2026-12-15, as recommended.**
 
 ## 6. Clients
 

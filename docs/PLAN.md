@@ -274,8 +274,8 @@ count; a held account is indistinguishable from a wrong password in answer and t
 and its test says so. Question 1's answer (the last `X-Forwarded-For` entry, one proxy assumed) is for phase B's
 address handling, and **phase B also changes `docs/DEPLOY.md`**: the proxy must set or overwrite `X-Forwarded-For`
 (never pass a client's value through), and exactly one proxy must sit in front of the server. **Question 9** (may a
-locked account's owner change their password) is open for the operator; phase B builds the text of DESIGN §5.6.8 as
-written, (a), unless the operator answers otherwise; **C** also tests that a key session gets `403` on every account write, that the
+locked account's owner change their password) was answered (a) by the operator on 2026-12-15; phase B builds the text of DESIGN §5.6.8 as
+written, (a); **C** also tests that a key session gets `403` on every account write, that the
 sign-in page's key form posts to its own route, and that a viewer may post only its own password change and
 `viewer` keys (question 5 of DESIGN §5.6); **D** also tests that an admin cannot reset their own password on the
 page, that a reassign respects the matrix, that the one-time password is shown once, and two races: two sign-ins with
