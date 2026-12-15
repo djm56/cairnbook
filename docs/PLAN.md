@@ -181,8 +181,8 @@ Three phases, in order:
 
 **Operator-approved 2026-12-15 (D44).** Milestone M6.6, issue #330, in v1 (answer 10), built after M6.5 and before
 M7 Pilot (answer 11). Its phase A (design) may run alongside M6.5's build. The twelve questions are answered
-below, with one more rule, 13, added from issue #330. This milestone does not move the status line or the `cairn-milestone` marker, which follow §9's rule (M5 is current today). Phase A designs the change; the design is written (DESIGN §5.6, §8, CONTRACT items 80–92, proposed) and awaits
-the operator's written sign-off. Nothing is built.
+below, with one more rule, 13, added from issue #330. This milestone does not move the status line or the `cairn-milestone` marker, which follow §9's rule (M5 is current today). Phase A designs the change; the design is written (DESIGN §5.6, §8, CONTRACT items 80–92) and the operator signed it off in writing on
+2026-12-15. Nothing is built.
 
 **Accounts: users, sign-in and self-service keys.** Today a person signs in to
 the web UI by pasting an API key on the sign-in page (D23, [DESIGN.md
@@ -248,9 +248,9 @@ above refer to them.
     session. An API key, of any scope, is refused on every admin route. Phase A
     must carry this rule into the design, and phases A and D check it.
 
-**Design notes for phases B to E (phase A, proposed 2026-12-15, awaiting sign-off).** The design is in DESIGN
+**Design notes for phases B to E (phase A, signed off by the operator on 2026-12-15).** The design is in DESIGN
 §5.6 and §8 and CONTRACT §9 items 80 to 92. It leaves the rows above as they are, and finds these gaps in the exit
-checks, to be added to the rows if the operator signs the design off: **B** also tests the sign-in CSRF cookie, the
+checks, to be added to the phase B to E rows at the start of phase B, before its build begins: **B** also tests the sign-in CSRF cookie, the
 per-address throttle and the 429 before hashing, the append-only `account_events`, the hash concurrency cap and the
 password length cap, `key add --owner` and its refusal without one once a user exists, and the rule that a key of
 an owner who is disabled is refused; and the rule that a session is made only if, inside the session transaction,

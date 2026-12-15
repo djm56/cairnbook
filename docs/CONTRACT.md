@@ -12,7 +12,7 @@ which follow item 63, with `usage_report` (§4), `ModelPriceSet` (§8),
 The store, core and HTTP side of them is built (M6.5, 8b); the plugin collector (8c)
 and the web UI (8d) are not. Items 78 and 79 were added at the sign-off: the per-task
 price lock, and the collector's reserved agent name. Items 80–92 (M6.6 Accounts, phase A,
-D44) are **proposed 2026-12-15, awaiting operator sign-off of phase A**; nothing in them is approved or built.
+D44) are **approved by the operator on 2026-12-15 (M6.6 phase A)**; nothing in them is built.
 `core.Local` passes every case in `internal/conformance` (117 as of
 2026-12-08), and none is deferred. The Go form is `internal/core` (`Service`,
 request and result types, errors). The conformance suite checks the behaviour
@@ -80,7 +80,7 @@ client, and a role. The adapter sets it; request types do not carry it.
   safe only while no listener existed (D19). The key-scope resolver
   (`api.KeyCaller`) replaces it for every served call. The reach guard keeps the
   header caller out of non-test code (DESIGN §5.4).
-  *Proposed (M6.6, awaiting operator sign-off of phase A):* a user adds the role
+  *Approved by the operator on 2026-12-15 (M6.6 phase A); not built:* a user adds the role
   `admin`, which holds every operator power. A key never has it: the resolver gives
   a key's caller `agent`, `operator` or `viewer` only, and `admin` comes from a
   signed-in password session alone. A caller also records how it signed in,
@@ -94,18 +94,18 @@ A failure the caller can act on has a kind and a message:
 |---|---|
 | `invalid` | The request is malformed: a required field is empty, a value is unknown, there is no project or agent. Fix the request. |
 | `not_found` | The task, step, learning or directive does not exist. For an agent call, that means **in the caller's project**: another project's rows are not found, not forbidden. An operator call (§8) finds its row by id or code in any project. An operator call that names a project with no row (§8) is also `not_found`. |
-| `refused` | Well formed, but a rule forbids it now: a status transition, a second active task, the close policy. `task_close` adds `missing`. *Proposed (M6.6, item 82):* `KeySignIn` returns it for every key it refuses, a malformed one included, with the messages of DESIGN §5.5. |
+| `refused` | Well formed, but a rule forbids it now: a status transition, a second active task, the close policy. `task_close` adds `missing`. *Approved by the operator on 2026-12-15 (M6.6 phase A, item 82); not built:* `KeySignIn` returns it for every key it refuses, a malformed one included, with the messages of DESIGN §5.5. |
 | `operator_only` | An operator call made without the operator role, or a UI read of §8.1 made with an agent key. |
 | `no_route` | Wire form only (DESIGN §5.4): the path is not a call. The message says to check the server base URL. Answered `404`. Core never returns it. |
 | `unsupported_media_type` | Wire form only (DESIGN §5.4): the body is not `application/json`. Answered `415`. Core never returns it. |
-| `unauthenticated` | Wire form only (DESIGN §5.4): the API key is missing, malformed, unknown or revoked. Answered `401`, and the answer does not echo the header. Core never returns it. *Proposed (M6.6, item 82), the one exception:* core's `UserSignIn` returns it, with the one fixed message, for every refused sign-in; the UI answers it `401`. This allows core to return `unauthenticated` for that call only, and adds no new kind, since a refused sign-in is an authentication failure and the wire form already answers that kind `401`. |
+| `unauthenticated` | Wire form only (DESIGN §5.4): the API key is missing, malformed, unknown or revoked. Answered `401`, and the answer does not echo the header. Core never returns it. *Approved by the operator on 2026-12-15 (M6.6 phase A, item 82); not built; the one exception:* core's `UserSignIn` returns it, with the one fixed message, for every refused sign-in; the UI answers it `401`. This allows core to return `unauthenticated` for that call only, and adds no new kind, since a refused sign-in is an authentication failure and the wire form already answers that kind `401`. |
 | `read_only` | Wire form only (DESIGN §5.4): a write made with a viewer key. Answered `403`. Core never sees the write. |
-| `session_required` | *Proposed (M6.6, item 81).* An admin or own-account action made with an API key, of any scope. Answered `403`. |
-| `admin_only` | *Proposed (M6.6, item 81).* An admin action made from a password session whose user is not an admin. Answered `403`. |
+| `session_required` | *Approved by the operator on 2026-12-15 (M6.6 phase A, item 81); not built.* An admin or own-account action made with an API key, of any scope. Answered `403`. |
+| `admin_only` | *Approved by the operator on 2026-12-15 (M6.6 phase A, item 81); not built.* An admin action made from a password session whose user is not an admin. Answered `403`. |
 
 Checks run in this order, so a request with several faults gets the first
 one: caller → request shape (`invalid`) → existence (`not_found`) → rules
-(`refused`). *Proposed (M6.6, item 81):* for an admin or own-account call,
+(`refused`). *Approved by the operator on 2026-12-15 (M6.6 phase A, item 81); not built:* for an admin or own-account call,
 `session_required` and then `admin_only` come before every other check, the caller
 check included. Any other error is an internal failure. On the wire, the key
 comes first (`unauthenticated`), then a viewer's write (`read_only`), then an
@@ -1403,11 +1403,11 @@ DESIGN §9 holds the operator's answers each item depends on.
     no-guess rule is otherwise unchanged. *Operator-approved (2026-12-15).*
 
 Items 80 to 92 are M6.6 Accounts (D44, issue #330), phase A. The design is DESIGN §5.6 and §8. The operator's
-answers are PLAN §3, Accounts milestone. Every item is *Proposed — awaiting operator sign-off of M6.6 phase A.*
+answers are PLAN §3, Accounts milestone. Every item is *Approved by the operator on 2026-12-15 (M6.6 phase A); not built.*
 None is built, and none is checked by a conformance case yet; phases B to D add the cases. Each item says what
 its case will check.
 
-80. **Users and roles.** *Proposed — awaiting operator sign-off of M6.6 phase A.* A user has a username, one role
+80. **Users and roles.** *Approved by the operator on 2026-12-15 (M6.6 phase A); not built.* A user has a username, one role
     (`admin`, `operator` or `viewer`) and an enabled or disabled state. A username is 3 to 32 ASCII letters, digits,
     dots, hyphens or underscores, starting with a letter or digit, compared case-folded; `Ana` and `ana` collide; it
     may not be `usage-collector` and may not equal a key name, and a key name may not equal a username. `admin` holds
@@ -1415,7 +1415,7 @@ its case will check.
     scope is still `agent`, `operator` or `viewer`; no key is `admin`. Checked by: names that collide, a name equal to a
     key name, a reserved name, an admin passing an `operator_only` call, a key of each scope never resolving to
     `admin` (DESIGN §5.6.1).
-81. **Admin actions need a password session (rule 13).** *Proposed — awaiting operator sign-off of M6.6 phase A.*
+81. **Admin actions need a password session (rule 13).** *Approved by the operator on 2026-12-15 (M6.6 phase A); not built.*
     The admin actions are `UserCreate`, `UserDisable`, `UserEnable`, `UserRoleSet`, `UserPasswordReset`, `UserList`,
     `KeyListAll`, `KeyRevokeAny`, `KeyReassign` and `AccountEventList`. The own-account actions are `PasswordChange`,
     `OwnKeyCreate`, `OwnKeyList` and `OwnKeyRevoke`. All are `core.Service` calls with no `/v1/` route. A call from a
@@ -1424,7 +1424,7 @@ its case will check.
     check (§1.2). Checked by: a table that runs every call of both lists as a key of each scope, a key session of each
     scope, an operator, a viewer and an admin session; and the same for each `/ui/admin` and `/ui/account` route
     (DESIGN §5.6.8).
-82. **The signed-in forms.** *Proposed — awaiting operator sign-off of M6.6 phase A.* `UserSignIn(username, password,
+82. **The signed-in forms.** *Approved by the operator on 2026-12-15 (M6.6 phase A); not built.* `UserSignIn(username, password,
     remote address)` returns the user and a session, or one error: kind `unauthenticated`, message "The username or
     password was not accepted.", for an unknown, malformed, disabled, locked, held or wrong-password sign-in alike, and for an
     expired or used one-time password; it takes the same time to within noise because every outcome runs one argon2id
@@ -1451,7 +1451,7 @@ its case will check.
     write of `locked_until` or `held_at` that commits in the hook gives that sign-in no session, for a normal password and for a
     one-time one, and leaves a new one-time password unconsumed**, and a refusal there still writes its failure row
     (DESIGN §5.6.4).
-83. **Passwords.** *Proposed — awaiting operator sign-off of M6.6 phase A.* A password is at least 12 Unicode code
+83. **Passwords.** *Approved by the operator on 2026-12-15 (M6.6 phase A); not built.* A password is at least 12 Unicode code
     points and at most 128 bytes of UTF-8, is not the username (case-folded), is not trimmed or normalised, and is
     not checked against any list of breached passwords. A break of the rule is `invalid`, with the fixed reason
     ("at least 12 characters", "at most 128 bytes", "not the username"), and nothing is hashed. It is stored as an
@@ -1462,13 +1462,13 @@ its case will check.
     reset's or a create's one-time password) is computed before the transaction that stores it opens.** Checked by: the length edges, a creation by
     each path (first admin command, admin create, reset) that finds no account with an empty password, the username
     or a short fixed list of common defaults.
-84. **Sessions.** *Proposed — awaiting operator sign-off of M6.6 phase A.* A user session lives 12 hours absolute and
+84. **Sessions.** *Approved by the operator on 2026-12-15 (M6.6 phase A); not built.* A user session lives 12 hours absolute and
     2 hours idle, and ends at once, with its row deleted in the same transaction, on a password change (all but the
     rotated one), a reset, a disable and a role change; a key session ends when its key is revoked, its owner disabled,
     or its scope is no longer `operator` or `viewer`. The role of a user session is read from the user each request.
     A session in the forced-change state (item 87) reaches only the password change. Checked by a fake clock for the
     lifetimes and a test for each ending (DESIGN §5.6.5).
-85. **Lockout.** *Proposed — awaiting operator sign-off of M6.6 phase A.* From the 5th consecutive failure an
+85. **Lockout.** *Approved by the operator on 2026-12-15 (M6.6 phase A); not built.* From the 5th consecutive failure an
     account is locked for 30 s, 1, 2, 4 and 8 minutes for the 6th to 9th, and 15 minutes for the 10th and after. A
     failure while locked is refused without checking the password and does not move the count or the end. A good
     sign-in, and 24 hours without a failure, set the count to 0. A wrong current password on `PasswordChange` counts. The
@@ -1508,7 +1508,7 @@ its case will check.
     and `unlock` does not; a held account answers byte for byte and in time as a wrong password; a refusal without
     a verification (a lock, a hold, an unknown name, a refusal at the session transaction) does not move the count; a
     lock's behaviour does not depend on the client's address having no failures.
-86. **Key ownership and the creation matrix.** *Proposed — awaiting operator sign-off of M6.6 phase A.* Every key has
+86. **Key ownership and the creation matrix.** *Approved by the operator on 2026-12-15 (M6.6 phase A); not built.* Every key has
     an owner once a user exists. A user makes keys for themselves only. Allowed scopes by owner role: `admin` and
     `operator`, `agent`, `operator` and `viewer`; `viewer`, `viewer` only; anything else is `refused`. The stored name is
     `<username>-<label>` (a label is 1 to 31 letters, digits, dots, hyphens or underscores), unique for good, and a
@@ -1517,7 +1517,7 @@ its case will check.
     change revokes the keys the new role does not allow; a key whose owner is disabled is refused at its call. Checked by
     each role and scope, the name rules, the cap, a reassign that breaks the matrix, and a call with a key after its
     owner is disabled (DESIGN §5.6.3).
-87. **Reset and the one-time password.** *Proposed — awaiting operator sign-off of M6.6 phase A.* `UserPasswordReset`
+87. **Reset and the one-time password.** *Approved by the operator on 2026-12-15 (M6.6 phase A); not built.* `UserPasswordReset`
     (and a user made by an admin) generates a one-time password of 20 characters from the 31 symbols
     `23456789ABCDEFGHJKMNPQRSTUVWXYZ` (about 99 bits, uniform by rejection sampling of `crypto/rand` bytes) and returns it once,
     in that answer, to the admin, in groups of five. It is stored only as an argon2id hash of its canonical form, the
@@ -1537,10 +1537,10 @@ its case will check.
     commits after a sign-in with the old one-time password has been verified and before its session transaction gives
     that sign-in no session and leaves the new one-time password unconsumed, so the new one signs in once** (DESIGN
     §5.6.7).
-88. **The last admin.** *Proposed — awaiting operator sign-off of M6.6 phase A.* `UserDisable` and `UserRoleSet` are
+88. **The last admin.** *Approved by the operator on 2026-12-15 (M6.6 phase A); not built.* `UserDisable` and `UserRoleSet` are
     `refused` when they would leave no enabled admin, counted in the same `BEGIN IMMEDIATE` transaction as the write, so two
     at once cannot both pass. Checked, including a race of two demotions (DESIGN §5.6.8).
-89. **Audit events.** *Proposed — awaiting operator sign-off of M6.6 phase A.* Every admin action, a password sign-in
+89. **Audit events.** *Approved by the operator on 2026-12-15 (M6.6 phase A); not built.* Every admin action, a password sign-in
     success and failure (a failure during a lock or a hold included, with outcome `locked` or `held`), a key sign-in, a lockout (`lockout.start`) and a hold (`lockout.hold`), a password
     change, a user's own key create and revoke, and a server command's key create (`key add`) and revoke (`key revoke`,
     actor `server`) writes one
@@ -1555,7 +1555,7 @@ its case will check.
     largest 20; a target outside them, which can hold 1 to 4 failures and so is not locked, is counted only in the rest).
     Checked by one case for each action, by a flood of unknown names that leaves the budget for existing
     accounts whole, and by a flood of failures that writes no more than the bounds.
-90. **Server commands.** *Proposed — awaiting operator sign-off of M6.6 phase A.* `cairnbook user add [--admin]
+90. **Server commands.** *Approved by the operator on 2026-12-15 (M6.6 phase A); not built.* `cairnbook user add [--admin]
     [--role operator|viewer] [--generate|--password-stdin] <username>`, `user list`, `user unlock <username>`,
     `user reset-password <username>`, and `key add --owner <username>` (with `key list` showing the owner). `user unlock`
     clears the timed lock only, and `user reset-password` also lifts a hold (item 85); `user list` shows a held account. They act on the
@@ -1563,12 +1563,12 @@ its case will check.
     only password any prints is a one-time one, once on standard output, with a warning on standard error. No error repeats
     an argument. `key add` without `--owner` is refused once a user exists. Each writes its event with the actor
     `server`, `key add` and `key revoke` as `key.create` and `key.revoke` (item 89). Exit codes follow DESIGN §5.2.2. Checked by CLI tests (DESIGN §5.6.11).
-91. **Existing keys at the upgrade.** *Proposed — awaiting operator sign-off of M6.6 phase A.* The migration changes no
+91. **Existing keys at the upgrade.** *Approved by the operator on 2026-12-15 (M6.6 phase A); not built.* The migration changes no
     key and ends every UI session. `cairnbook user add --admin` assigns every key with no owner, revoked ones too, to
     the new admin in the same transaction, and writes one `keys.claim` event with the count; afterwards no key has an
     empty owner, and an agent key from a `client.env` made before the upgrade still works. Checked on a copy of a real
     database, and rolled back from the backup (DESIGN §5.6.11; PLAN §3, phase E).
-92. **Stated limits of v1.** *Proposed — awaiting operator sign-off of M6.6 phase A.* No second factor (TOTP, SSO and
+92. **Stated limits of v1.** *Approved by the operator on 2026-12-15 (M6.6 phase A); not built.* No second factor (TOTP, SSO and
     OIDC come later, operator answer 9), no breached-password check, no email, no self-registration, no user deletion, no
     password expiry. A known username can be kept locked for as long as an attacker likes, with one request every 15
     minutes, and the owner's correct password is refused meanwhile, from any address (item 85; DESIGN §5.6.6, question 7,

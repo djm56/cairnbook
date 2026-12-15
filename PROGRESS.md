@@ -2,7 +2,7 @@
 
 Offline mirror. GitHub milestones, issues and the Cairnbook Roadmap board are the source of truth; if this file and GitHub disagree, GitHub wins and this file is fixed.
 
-Last synced: 2026-12-15, from origin/main at 84377f7, the merge commit of PR #332. This sync recorded the M6.5 and M6.6 sign-off, and the other sections were not re-checked against GitHub. The repository is `djm56/cairnbook` and the board is the Cairnbook Roadmap since 2026-11-30.
+Last synced: 2026-12-15, from origin/main at 8887f15, the merge commit of PR #333. This sync recorded the M6.5 and M6.6 sign-off and the M6.6 phase A sign-off, and the other sections were not re-checked against GitHub. The repository is `djm56/cairnbook` and the board is the Cairnbook Roadmap since 2026-11-30.
 
 Live progress: [milestones](https://github.com/djm56/cairnbook/milestones) and the [Cairnbook Roadmap board](https://github.com/djm56/cairnbook/projects). Issue counts come from the issue list, not the milestone API, which counts merged pull requests.
 
@@ -23,7 +23,7 @@ Install and update a test server: [docs/QUICK-INSTALL.md](docs/QUICK-INSTALL.md)
 | M5b Web UI: Carbon 3 | Opened 2026-12-04 | Not passed | Restyle of the M3 web UI in Carbon 3, beside M5 (D39); one progressive script (D40); epic #251 |
 | M6 Learnings review | Built | Not passed | Suggestions, deferral, directive proposals, the at-close review (#307) and auto-track (#299); the import moved to Later (D42) |
 | M6.5 Token usage | Approved 2026-12-15; 8b built (PR #334), 8c and 8d not built | Not passed | Token counts and cost for each task, step, model and harness, with prices locked per task; phases 8b store and API, 8c plugin collector, 8d web UI (D43); epic #325 |
-| M6.6 Accounts | Approved 2026-12-15; phase A designed, awaiting operator's written sign-off | Not passed | Users with passwords, an admin role, owned keys and self-service keys; phases A to E; API keys never reach admin actions (D44); epic #330 |
+| M6.6 Accounts | Approved 2026-12-15; phase A signed off 2026-12-15, not built | Not passed | Users with passwords, an admin role, owned keys and self-service keys; phases A to E; API keys never reach admin actions (D44); epic #330 |
 | M7 Pilot | Planned | Not passed | Two weeks of real use; operator decisions first |
 | M8 Roll-out | Planned | Not passed | Every project moves; bishop-memory goes read-only |
 | Later | Later | Opens after M8 | Review loop, per-harness plugins, public releases |
@@ -113,12 +113,12 @@ The import from bishop-memory (#29 epic, #89 mapping, #90 counts report) moved t
 
 Three phases, in order: 8b store, API and core (migration 0011, `usage_report`, `ModelPriceSet`, `model_price_list`, `usage_summary`; CONTRACT §9 items 64 to 79); 8c the plugin collector (`cairnbook hook usage`, five registrations, the `usage` setting); 8d the web UI (the `tokens` tab, the dashboard card, `/ui/prices`). v1 limits the operator accepted or the design set: two sessions at once, no re-lock of a wrong price, no future-dated price and no backdated row older than a model's latest (the last two operator-approved 2026-12-15). The operator's answers are in DESIGN §9.
 
-### M6.6 Accounts (approved; phase A designed, not built)
+### M6.6 Accounts (approved; phase A signed off, not built)
 
 - **Goal:** Users with passwords, an admin role, keys each owned by a person, and self-service keys, so a pilot with several people knows who did what (D44).
-- **Status:** Approved by the operator on 2026-12-15, in v1. Phase A, the design, is written and answered (DESIGN §5.6, CONTRACT items 80–92, Proposed) and awaits the operator's written sign-off, recorded in a separate docs change that moves CONTRACT items 80–92 and DESIGN §5.6 from Proposed. Nothing is built. Epic #330. API-key sign-in stays for a transition and is retired at M8.
+- **Status:** Approved by the operator on 2026-12-15, in v1. Phase A, the design (DESIGN §5.6, CONTRACT items 80–92), was signed off by the operator on 2026-12-15. Nothing is built. Epic #330. API-key sign-in stays for a transition and is retired at M8.
 - **Exit check:** "Each phase's exit check passes: the design signed off in writing; users, roles, owned keys and the audit trail in the store; sign-in, session and self-service keys in the UI, with CSRF and origin checks on every form; admin pages; an API key of any scope refused on every admin route; the upgrade run on a copy of a real database and rolled back from the backup; and the operator's own run of the check guide, with JavaScript on and off." (PLAN §3)
-- **Next action:** Phase B, the store and core, after phase A is signed off.
+- **Next action:** Phase B, the store and core.
 
 **Detail**
 
