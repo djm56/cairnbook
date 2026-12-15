@@ -26,6 +26,11 @@ func operatorFor(ctx context.Context) (Caller, error) {
 	if blank(c.Agent) {
 		return c, Invalid("an operator call needs the operator's name")
 	}
+	// An operator call is a write, so the collector's reserved name is refused here as it is
+	// for an agent write (CONTRACT §9 item 79).
+	if c.Agent == CollectorAgent {
+		return c, Invalid("the name %q is reserved for the usage collector: give the operator another name", c.Agent)
+	}
 	return c, nil
 }
 

@@ -54,7 +54,9 @@ func (e *depthError) Error() string {
 // UnmarshalJSON on a request type. A type with its own unmarshaler would be
 // walked as a struct, and the walk could refuse a key that type accepts. No
 // request type has one: TestRequestTypesHaveNoUnmarshaler keeps it so. The one
-// exception is json.RawMessage, which is free-form by design.
+// exception is json.RawMessage, which is free-form by design, and core.Count, whose
+// unmarshaler takes a JSON number and refuses an object or an array, so the walk's
+// reading of its keys cannot let a wrong value through.
 func checkKeys(body []byte, v any) *core.Error {
 	err := walkValue(json.NewDecoder(bytes.NewReader(body)), reflect.TypeOf(v), 0)
 	var ke *keyError

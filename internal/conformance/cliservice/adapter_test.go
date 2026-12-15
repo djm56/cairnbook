@@ -8,7 +8,10 @@
 // they reach the same server. Those calls are:
 //
 //	LearningDecide, DirectiveRatify, DirectiveRetire, DirectiveReaffirm, ProjectSettingsSet,
-//	ProjectList, TaskBrowse, DirectiveBrowse, Dashboard
+//	ProjectList, TaskBrowse, DirectiveBrowse, Dashboard, ModelPriceSet, ModelPriceList, UsageSummary
+//
+// UsageReport is an agent call that has no CLI verb either (the plugin's collector sends it, M6.5 8c), so
+// the embedded client supplies it too.
 //
 // The agent calls the CLI runs are:
 //

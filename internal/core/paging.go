@@ -81,6 +81,26 @@ func decodeDirectiveCursor(cursor string) (*store.DirectiveKey, error) {
 	return &store.DirectiveKey{At: at, Code: code}, nil
 }
 
+// encodePriceCursor returns the opaque cursor that resumes a price list below key: the set_at
+// and id of the last row of the page.
+func encodePriceCursor(key store.ModelPriceKey) string {
+	return encodeTimeKey(key.SetAt, strconv.FormatInt(key.ID, 10))
+}
+
+// decodePriceCursor reads a cursor from encodePriceCursor. An empty cursor is the first page
+// and returns nil. Anything else that does not decode is invalid.
+func decodePriceCursor(cursor string) (*store.ModelPriceKey, error) {
+	at, id, ok, err := decodeTimeKey(cursor)
+	if err != nil || !ok {
+		return nil, err
+	}
+	n, err := strconv.ParseInt(id, 10, 64)
+	if err != nil || n < 1 {
+		return nil, Invalid("cursor is not valid")
+	}
+	return &store.ModelPriceKey{SetAt: at, ID: n}, nil
+}
+
 // encodeNameCursor returns the opaque cursor that resumes a project list below name.
 func encodeNameCursor(name string) string {
 	return base64.RawURLEncoding.EncodeToString([]byte(name))

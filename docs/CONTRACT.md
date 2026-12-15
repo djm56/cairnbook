@@ -9,7 +9,8 @@ form the operator asked for. Items 31 and 32 are withdrawn. Items 55–61 (#305,
 item 63 (#319) is added and operator-approved the same day. Items 64–79 (#325, 8a),
 which follow item 63, with `usage_report` (§4), `ModelPriceSet` (§8),
 `model_price_list` and `usage_summary` (§8.1), are operator-approved (2026-12-15).
-They are not built (M6.5). Items 78 and 79 were added at the sign-off: the per-task
+The store, core and HTTP side of them is built (M6.5, 8b); the plugin collector (8c)
+and the web UI (8d) are not. Items 78 and 79 were added at the sign-off: the per-task
 price lock, and the collector's reserved agent name. Items 80–92 (M6.6 Accounts, phase A,
 D44) are **proposed 2026-12-15, awaiting operator sign-off of phase A**; nothing in them is approved or built.
 `core.Local` passes every case in `internal/conformance` (117 as of
@@ -36,7 +37,7 @@ one request type, and each result back, without adding rules.
 operator-approved (2026-10-28), item 12 is deferred, item 39 is adopted (D32,
 2026-11-07), item 54 is operator-approved (2026-12-05), items 13–30 and 33–53
 are operator-approved (2026-12-06), item 36 as changed, items 62 and 63 on
-2026-12-15, items 64–79 on 2026-12-15 (not built), and items 55–61 pending operator
+2026-12-15, items 64–79 on 2026-12-15 (built in 8b, except the collector, 8c, and the UI, 8d), and items 55–61 pending operator
 review. Items 31 and 32 are withdrawn.
 
 ## 1. Conventions
@@ -67,7 +68,7 @@ client, and a role. The adapter sets it; request types do not carry it.
   leaves `agent` out runs as the session's agent, `CAIRNBOOK_AGENT` when the
   process that serves MCP has it, and as no agent when it does not. A write never
   falls back: it stores the `agent` it passes (#218). There is one named exception
-  (operator-approved 2026-12-15, not built, M6.5): the plugin's usage collector, which is a hook
+  (operator-approved 2026-12-15; the server accepts the name since 8b, the collector hook, 8c, is not built): the plugin's usage collector, which is a hook
   and not an agent, writes as the reserved name `usage-collector` when `CAIRNBOOK_AGENT`
   is unset (`usage_report`, §4; §9 item 79).
 - **Role.** `agent`, `operator` or `viewer`. The MCP adapter always uses
@@ -123,7 +124,7 @@ shape from a lower role gets the role's refusal, not `400` or `415`.
   the previous result's `next`). An empty `next` means it is the last page.
   A cursor is opaque.
 - **Numbered paging** is optional and only some paged calls offer it (today
-  `task_browse`, §8.1, and `learning_list`, §5; operator-approved 2026-12-15, not built: `usage_summary`, §8.1, which pages by number
+  `task_browse`, §8.1, and `learning_list`, §5; operator-approved 2026-12-15, built in 8b: `usage_summary`, §8.1, which pages by number
   only, below). Such a call takes `offset` (0 or more: how many items to
   skip) in place of `cursor`; a request that sends both is `invalid`, and the
   message names both. Its answer carries `total`, the number of items that match
@@ -133,7 +134,7 @@ shape from a lower role gets the role's refusal, not `400` or `415`.
   left out. `task_browse` always carries `total` (§9 item 63); `learning_list` carries it only
   when the request sent an `offset`, so an agent's list is the size it was
   (§9 item 62).
-- **Exception (operator-approved 2026-12-15, not built, M6.5): `usage_summary` pages by number alone.** It takes
+- **Exception (operator-approved 2026-12-15, built in M6.5, 8b): `usage_summary` pages by number alone.** It takes
   `limit` and `offset` and no `cursor`, always carries `total`, and a `cursor` key is an unknown key and
   `invalid`. The rest of this section's rules for numbered paging hold. See §9 item 76.
 - In results, empty optional fields are left out.
@@ -365,9 +366,9 @@ along unread. The step is optional, and may be in any status.
 **Out:** the event, with `occurred_at` set by the server.
 There is no call that edits or deletes an event.
 
-### `usage_report` — write (operator-approved 2026-12-15, #325, 8b; not built, M6.5)
+### `usage_report` — write (operator-approved 2026-12-15, #325, 8b; built in M6.5, 8b)
 
-**Operator-approved 2026-12-15 (D43). Not built yet (M6.5).** An agent call that is not an MCP tool: the plugin's
+**Operator-approved 2026-12-15 (D43). Built in 8b: store, core and HTTP; the collector that calls it (8c) is not built.** An agent call that is not an MCP tool: the plugin's
 `cairnbook hook usage` makes it through the client (DESIGN §4.1). It reports the token counts of model messages,
 and nothing else (§9 item 64).
 
@@ -560,7 +561,7 @@ refuse a nameless call all the same.
 | `DirectiveRetire` | `code` | Sets `retired`, and `retired_at`. A `code` of the wrong form (not `D-` and four or more digits) is `invalid`, as for `DirectiveReaffirm`; a well-formed code with no row is `not_found`. A directive retires once: a second call for the same code is `refused`, and the first time stands. Retired directives are no longer listed. |
 | `DirectiveReaffirm` | `code`, `review_by` (optional) | Sets the `review_by` of an active directive, in place. Its rule and code do not change. A retired directive is `refused`. The rules are below. |
 | `ProjectSettingsSet` | `project`, `display_name`, `settings` (`parallel_tasks`, `close_policy`) | Replaces the project's settings, all of them: `settings` is required and must give every switch. An object with no `settings`, or missing any one switch, is `invalid`, and the message names the missing switch. The close policy has one switch per row of the table in §2 (`task_close`), except `outcome`, which is always required. A project with no row is `not_found` (see below). |
-| `ModelPriceSet` | `model`, `effective_from` (optional), `input_price`, `output_price`, `cache_read_price`, `cache_write_5m_price`, `cache_write_1h_price` | Operator-approved 2026-12-15 (D43); not built yet (M6.5, 8b). Appends one row to the model price table and returns it, with `set_by` (the operator's name) and `set_at`. In the same transaction it completes what the new row completes (§9 item 78): a lock, to the row just added, for every task that has usage of this model and no lock for it, and the `price_id`, set to the row just added, of every usage row of this model that has no task and no `price_id`. The row just added is taken even if its day is in the past and even if another row would be in force that day. `model` is text of at most 200 characters, with no control character and no space at either end. It need not have usage yet. `effective_from` is a `YYYY-MM-DD` day in UTC, today by default; today or a past day is allowed. A day after today (UTC, by server time) is `invalid`, with the fixed reason "effective_from must not be after today (UTC)". This is a v1 limit: a vendor's price change is entered on the day it takes effect, so every price row is in force when it is added. Each price is decimal text in US dollars for a million tokens, from 0 to 10000, with at most three decimal places: `"3.75"`, `"0.30"`. All five are required, since a missing price would read as free. A value with a fourth decimal place is `invalid`, never rounded. Core stores each as an integer count of nano-dollars for one token (DESIGN §3.8). The call never changes or deletes a row, and a second row for the same model and day wins over the first for a lock made after it (§9 items 72 and 78); it never changes a lock already made. Errors: `operator_only`; `invalid` for a missing name, a bad `model`, a bad day (a day after today included), or a missing or bad price. |
+| `ModelPriceSet` | `model`, `effective_from` (optional), `input_price`, `output_price`, `cache_read_price`, `cache_write_5m_price`, `cache_write_1h_price` | Operator-approved 2026-12-15 (D43); built in 8b (store, core and HTTP; the price page of 8d is not built). Appends one row to the model price table and returns it, with `set_by` (the operator's name) and `set_at`. In the same transaction it completes what the new row completes (§9 item 78): a lock, to the row just added, for every task that has usage of this model and no lock for it, and the `price_id`, set to the row just added, of every usage row of this model that has no task and no `price_id`. The row just added is taken even if its day is in the past. `model` is text of at most 200 characters, with no control character and no space at either end. It need not have usage yet. `effective_from` is a `YYYY-MM-DD` day in UTC, today by default; today or a past day is allowed. A day after today (UTC, by server time) is `invalid`, with the fixed reason "effective_from must not be after today (UTC)". This is a v1 limit, operator-approved 2026-12-15 (after #332): a vendor's price change is entered on the day it takes effect, so every price row is in force when it is added. For a model that already has a price row, a day earlier than that model's latest `effective_from` is `invalid`, with the fixed reason "effective_from must not be earlier than the latest price date for this model"; a day equal to it is allowed. A model with no price row may take any past day, which is how earlier unpriced usage is priced (§9 items 72 and 78). Each price is decimal text in US dollars for a million tokens, from 0 to 10000, with at most three decimal places: `"3.75"`, `"0.30"`. All five are required, since a missing price would read as free. A value with a fourth decimal place is `invalid`, never rounded. Core stores each as an integer count of nano-dollars for one token (DESIGN §3.8). The call never changes or deletes a row, and a second row for the same model and day wins over the first for a lock made after it (§9 items 72 and 78); it never changes a lock already made. Errors: `operator_only`; `invalid` for a missing name, a bad `model`, a bad day (a day after today, or earlier than the model's latest price day, included), or a missing or bad price. |
 
 **These two operator calls do not create a project (M3, issue #164).** `DirectiveRatify`
 with scope `project`, and `ProjectSettingsSet`, name a project. When that project has no
@@ -608,8 +609,8 @@ The web UI needs four reads that no agent read gives it: the project list with
 each project's settings, the tasks of every project, the directives of every
 state, and the dashboard figures. These four are the reads of this section.
 Item 50 adds a fifth call with the same role rule, `learning_list` with
-`all_projects` (§5), so the family is five calls in all. Operator-approved 2026-12-15 (not built, M6.5, 8b):
-item 75 adds two more, `model_price_list` and `usage_summary`, below, so the family will be
+`all_projects` (§5), so the family is five calls in all. Operator-approved 2026-12-15 (built in M6.5, 8b):
+item 75 adds two more, `model_price_list` and `usage_summary`, below, so the family is
 seven. They are reads, and
 they follow these rules (§9 item 50). They are not operator calls: a viewer may make them, and item 50
 gives them their own role rule. Their wire routes sit under `/v1/operator/` for
@@ -621,7 +622,7 @@ who may call them, not the path. No MCP tool exposes them.
   in the order operator calls use.
 - They need no project. They read across projects, and create no project row.
 - Each reads one snapshot of the database, as `task_current` does (§9 item 35).
-- A paged read takes `limit` and `cursor` as §1.3 gives them. Operator-approved 2026-12-15 (not built): `usage_summary` is the one
+- A paged read takes `limit` and `cursor` as §1.3 gives them. Operator-approved 2026-12-15 (built in 8b): `usage_summary` is the one
   exception. It takes `limit` and `offset` and no `cursor` (§1.3, §9 item 76).
 
 ### `project_list` — read
@@ -727,9 +728,9 @@ whole days, rounded down.
 The UI shows a rate as its count over its base, and a percentage beside it when
 the base is not zero. The read returns the counts only.
 
-### `model_price_list` — read (operator-approved 2026-12-15, #325, 8b; not built, M6.5)
+### `model_price_list` — read (operator-approved 2026-12-15, #325, 8b; built in M6.5, 8b)
 
-**Operator-approved 2026-12-15 (D43). Not built yet (M6.5).** A UI read with the role rule of this section
+**Operator-approved 2026-12-15 (D43). Built in 8b: store, core and HTTP; the price page that reads it (8d) is not built.** A UI read with the role rule of this section
 (§9 item 75).
 
 **In:** `model` (optional; an exact name); `limit` (default 20); `cursor`.
@@ -741,9 +742,9 @@ price (§9 items 74 and 78), most messages first, at most 50, each `{model, mess
 of the five counts. A `model` filter limits `prices` and `unpriced` to that name.
 **Errors:** `operator_only`. `invalid` for a bad `model`, `limit` or `cursor`.
 
-### `usage_summary` — read (operator-approved 2026-12-15, #325, 8b; not built, M6.5)
+### `usage_summary` — read (operator-approved 2026-12-15, #325, 8b; built in M6.5, 8b)
 
-**Operator-approved 2026-12-15 (D43). Not built yet (M6.5).** A UI read with the role rule of this section
+**Operator-approved 2026-12-15 (D43). Built in 8b: store, core and HTTP; the pages that read it (8d) are not built.** A UI read with the role rule of this section
 (§9 items 75 and 76). Token counts and cost, grouped. Cost comes from each task's locked prices (§9 item 78).
 
 **In:**
@@ -1193,7 +1194,8 @@ only a core test checks it. An item with no check of its own is marked
     *Operator-approved (2026-12-15).*
 
 Items 64–79 are the token usage design of #325, phase 8a. Each is operator-approved
-(2026-12-15), and nothing in them is built (M6.5). They follow item 63. Items 78 and 79 were
+(2026-12-15). Their store, core and HTTP side is built (M6.5, 8b); the collector (8c) and the UI (8d) are not.
+They follow item 63. Items 78 and 79 were
 added at the sign-off. The conformance cases for
 8b will check each of them. DESIGN §3.8 holds the store and the arithmetic, and
 DESIGN §9 holds the operator's answers each item depends on.
@@ -1285,8 +1287,18 @@ DESIGN §9 holds the operator's answers each item depends on.
     token, from decimal text of US dollars for a million tokens with at most three
     decimal places (§8). Two rows for one model and one day are both kept, and the
     later one wins for a lock made after it (item 78). An `effective_from` after
-    today (UTC) is `invalid` in v1, so every row is in force when it is added.
-    Every call needs the
+    today (UTC) is `invalid` in v1, so every row is in force when it is added
+    (operator-approved 2026-12-15, after #332). Two consequences follow. Usage
+    reported on a vendor's price-change day, before the new row is entered, keeps
+    the old price for good, since a lock or `price_id` never changes (item 78).
+    Dates are UTC days, so an operator ahead of UTC cannot enter their local date
+    just after midnight, and must wait for the UTC day. For a model that already
+    has a price row, an `effective_from` earlier than that model's latest
+    `effective_from` is `invalid` too, with the fixed reason "effective_from must
+    not be earlier than the latest price date for this model" (operator-approved
+    2026-12-15, after #332). A model with no price row may take any past day,
+    since that is how earlier unpriced usage is priced. A day equal to the latest
+    is allowed (the same-day rule above). Every call needs the
     operator's name (item 20), recorded as
     `set_by`. USD only; model names match exactly (DESIGN §9 question 2).
     *Operator-approved (2026-12-15).*
@@ -1301,7 +1313,7 @@ DESIGN §9 holds the operator's answers each item depends on.
     exact, in nano-dollars written as US dollars with nine decimal places. One
     message's cost fits `int64`, but a sum of many at the limits does not, and
     SQLite's `SUM` raises "integer overflow" rather than wrap. So a read sums the
-    five counts in SQL for each group, model and locked price, and core
+    five counts in SQL for each group, model and locked price, and the store
     multiplies and adds the products in Go with `math/big`: no cost is ever
     summed in SQL, and an overflow cannot break a read or give a wrong figure
     (DESIGN §3.8). If a count sum itself ever overflowed, which needs about 9
@@ -1347,9 +1359,10 @@ DESIGN §9 holds the operator's answers each item depends on.
     prices never apply retroactively. The moment of the lock, the handling of an
     unpriced model, the per-row `price_id` for usage with no task and the absence
     of a re-lock are the shape the orchestrator proposed to the operator on
-    2026-12-15, open to change at sign-off of the pull request that records them.
-    The table, its columns and the refusal of a future `effective_from` are the
-    design's choice (DESIGN §3.8).
+    2026-12-15, open to change by the operator.
+    The table and its columns are the design's choice (DESIGN §3.8). The refusal of
+    a future `effective_from`, and of a backdated row older than the model's latest
+    (item 72), are operator-approved (2026-12-15, after #332).
     - The server makes a lock for a task and a model the first time usage of that
       model is attributed to the task, in the same transaction as the row. Where
       the model has prices, the lock is to the price in force at report time: the
@@ -1364,9 +1377,10 @@ DESIGN §9 holds the operator's answers each item depends on.
       transaction, for every task that has usage of the model and no lock for it,
       and the same row is set as the `price_id` of every usage row of that model
       that has no task and no `price_id`. The lock takes the row just added, even
-      if its `effective_from` is in the past and even if another row would be in
-      force. A future `effective_from` is refused (item 72), so every row is in
-      force when it is added and no lock waits for a day to come.
+      if its `effective_from` is in the past: a model with no price row may take
+      any past day, and a model that has one may not go earlier than its latest
+      row (item 72). A future `effective_from` is refused (item 72), so every row is
+      in force when it is added and no lock waits for a day to come.
     - A lock is never updated or deleted, and the database refuses both. A task's
       cost for a model always uses its locked price, whatever price rows are
       added later. Price rows stay append-only (item 72).

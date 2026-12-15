@@ -100,6 +100,7 @@ var writeRoutes = []string{
 	"/agent/task_start", "/agent/task_update", "/agent/task_close",
 	"/agent/step_plan", "/agent/step_add", "/agent/step_update",
 	"/agent/event_log", "/agent/learning_add", "/agent/learning_recommend", "/agent/directive_propose",
+	"/agent/usage_report", "/operator/model_price_set",
 	"/operator/learning_decide", "/operator/directive_ratify", "/operator/directive_retire",
 	"/operator/directive_reaffirm", "/operator/directive_proposal_decline", "/operator/project_settings_set",
 }
@@ -295,6 +296,22 @@ func (r routedService) DirectiveBrowse(ctx context.Context, req core.DirectiveBr
 
 func (r routedService) Dashboard(ctx context.Context) (*core.Dashboard, error) {
 	return r.pick(ctx).Dashboard(ctx)
+}
+
+func (r routedService) UsageReport(ctx context.Context, req core.UsageReportRequest) (*core.UsageReportResult, error) {
+	return r.pick(ctx).UsageReport(ctx, req)
+}
+
+func (r routedService) ModelPriceSet(ctx context.Context, req core.ModelPriceSetRequest) (*core.ModelPrice, error) {
+	return r.pick(ctx).ModelPriceSet(ctx, req)
+}
+
+func (r routedService) ModelPriceList(ctx context.Context, req core.ModelPriceListRequest) (*core.ModelPriceList, error) {
+	return r.pick(ctx).ModelPriceList(ctx, req)
+}
+
+func (r routedService) UsageSummary(ctx context.Context, req core.UsageSummaryRequest) (*core.UsageSummary, error) {
+	return r.pick(ctx).UsageSummary(ctx, req)
 }
 
 // listenerService returns the suite's Service over a fresh database and a real listener: one

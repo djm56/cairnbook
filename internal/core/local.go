@@ -50,8 +50,28 @@ func (l *Local) now() time.Time {
 
 // callerFor returns the caller in ctx for an agent call. Every agent call needs
 // a project (CONTRACT §1.1), reads included, and every write also needs an
-// agent. A missing project is the error that names `cairnbook init`.
+// agent. A missing project is the error that names `cairnbook init`. A write that names
+// the reserved collector agent is invalid: only usage_report may (CONTRACT §9 item 79), and
+// it calls callerForUsage instead.
 func callerFor(ctx context.Context, write bool) (Caller, error) {
+	c, err := callerForUsage(ctx, write)
+	if err != nil {
+		return c, err
+	}
+	if write && c.Agent == CollectorAgent {
+		return c, Invalid("the agent name %q is reserved for the usage collector: give another name", c.Agent)
+	}
+	return c, nil
+}
+
+// callerForUsage is callerFor without the reserved-name refusal. usage_report uses it, since
+// the plugin's usage collector writes as CollectorAgent when no agent name is set (CONTRACT
+// §1.1, §9 item 79). Every other call goes through callerFor.
+//
+// Known limit (DESIGN §3.8): the reserved name cannot be kept to the collector. The server
+// cannot tell the collector from any other agent or operator key, so any of them may call
+// usage_report as CollectorAgent. What is enforced is that no other call takes the name.
+func callerForUsage(ctx context.Context, write bool) (Caller, error) {
 	c, ok := CallerFrom(ctx)
 	if !ok || c.Project == "" {
 		return c, ErrNoProject

@@ -25,8 +25,10 @@ import (
 const Prefix = "/v1"
 
 // The routes, one per call, relative to Prefix. The agent calls are the MCP
-// tool surface (DESIGN.md §4). The operator calls (CONTRACT §8) are never MCP
-// tools, and sit under their own prefix so a server can gate them apart.
+// tool surface (DESIGN.md §4), and usage_report, an agent call that is not a tool:
+// the plugin's usage collector makes it through the client (CONTRACT §4). The
+// operator calls (CONTRACT §8) are never MCP tools, and sit under their own prefix
+// so a server can gate them apart.
 const (
 	RouteTaskCurrent        = "/agent/task_current"
 	RouteTaskStart          = "/agent/task_start"
@@ -46,18 +48,22 @@ const (
 	RouteProposalList       = "/agent/directive_proposal_list"
 	RouteRecall             = "/agent/recall"
 	RouteSearch             = "/agent/search"
+	RouteUsageReport        = "/agent/usage_report"
 	RouteLearningDecide     = "/operator/learning_decide"
 	RouteDirectiveRatify    = "/operator/directive_ratify"
 	RouteDirectiveRetire    = "/operator/directive_retire"
 	RouteDirectiveReaffirm  = "/operator/directive_reaffirm"
 	RouteProposalDecline    = "/operator/directive_proposal_decline"
 	RouteProjectSettingsSet = "/operator/project_settings_set"
+	RouteModelPriceSet      = "/operator/model_price_set"
 	// The web UI's reads (CONTRACT §8.1). They sit under /operator/ for grouping only: an
 	// operator or a viewer key may make them, and an agent key is refused.
 	RouteProjectList     = "/operator/project_list"
 	RouteTaskBrowse      = "/operator/task_browse"
 	RouteDirectiveBrowse = "/operator/directive_browse"
 	RouteDashboard       = "/operator/dashboard"
+	RouteModelPriceList  = "/operator/model_price_list"
+	RouteUsageSummary    = "/operator/usage_summary"
 )
 
 // The headers that carry the caller (CONTRACT §1.1). None is required by the
@@ -166,16 +172,20 @@ var routeAccess = map[string]access{
 	RouteProposalList:       accessRead,
 	RouteRecall:             accessRead,
 	RouteSearch:             accessRead,
+	RouteUsageReport:        accessWrite,
 	RouteLearningDecide:     accessWrite,
 	RouteDirectiveRatify:    accessWrite,
 	RouteDirectiveRetire:    accessWrite,
 	RouteDirectiveReaffirm:  accessWrite,
 	RouteProposalDecline:    accessWrite,
 	RouteProjectSettingsSet: accessWrite,
+	RouteModelPriceSet:      accessWrite,
 	RouteProjectList:        accessRead,
 	RouteTaskBrowse:         accessRead,
 	RouteDirectiveBrowse:    accessRead,
 	RouteDashboard:          accessRead,
+	RouteModelPriceList:     accessRead,
+	RouteUsageSummary:       accessRead,
 }
 
 // RouteInfo is one route of the table, as a caller outside this package reads it. The
@@ -228,16 +238,19 @@ var operatorRoutes = map[string]bool{
 	RouteDirectiveReaffirm:  true,
 	RouteProposalDecline:    true,
 	RouteProjectSettingsSet: true,
+	RouteModelPriceSet:      true,
 }
 
 // uiReadRoutes are the web UI's reads (CONTRACT §8.1). They are reads, so a viewer key
 // passes them, and an operator key passes them. An agent key is refused with operator_only
-// before the body is read (CONTRACT §9 item 50). Core checks the role again on its side.
+// before the body is read (CONTRACT §9 items 50 and 75). Core checks the role again on its side.
 var uiReadRoutes = map[string]bool{
 	RouteProjectList:     true,
 	RouteTaskBrowse:      true,
 	RouteDirectiveBrowse: true,
 	RouteDashboard:       true,
+	RouteModelPriceList:  true,
+	RouteUsageSummary:    true,
 }
 
 // routeSpec is what call needs to know about a route before it reads a request.
@@ -324,6 +337,7 @@ func Handler(svc core.Service, caller CallerFunc, onFailure FailureHook) http.Ha
 	handle(RouteDirectiveList, call(caller, onFailure, specOf(RouteDirectiveList), svc.DirectiveList))
 	handle(RouteRecall, call(caller, onFailure, specOf(RouteRecall), svc.Recall))
 	handle(RouteSearch, call(caller, onFailure, specOf(RouteSearch), svc.Search))
+	handle(RouteUsageReport, call(caller, onFailure, specOf(RouteUsageReport), svc.UsageReport))
 
 	handle(RouteLearningDecide, call(caller, onFailure, specOf(RouteLearningDecide), svc.LearningDecide))
 	handle(RouteDirectiveRatify, call(caller, onFailure, specOf(RouteDirectiveRatify), svc.DirectiveRatify))
@@ -333,6 +347,7 @@ func Handler(svc core.Service, caller CallerFunc, onFailure FailureHook) http.Ha
 	handle(RouteProposalList, call(caller, onFailure, specOf(RouteProposalList), svc.DirectiveProposalList))
 	handle(RouteProposalDecline, call(caller, onFailure, specOf(RouteProposalDecline), svc.DirectiveProposalDecline))
 	handle(RouteProjectSettingsSet, call(caller, onFailure, specOf(RouteProjectSettingsSet), svc.ProjectSettingsSet))
+	handle(RouteModelPriceSet, call(caller, onFailure, specOf(RouteModelPriceSet), svc.ModelPriceSet))
 
 	handle(RouteProjectList, call(caller, onFailure, specOf(RouteProjectList), svc.ProjectList))
 	handle(RouteTaskBrowse, call(caller, onFailure, specOf(RouteTaskBrowse), svc.TaskBrowse))
@@ -340,6 +355,8 @@ func Handler(svc core.Service, caller CallerFunc, onFailure FailureHook) http.Ha
 	handle(RouteDashboard, call(caller, onFailure, specOf(RouteDashboard), func(ctx context.Context, _ struct{}) (*core.Dashboard, error) {
 		return svc.Dashboard(ctx)
 	}))
+	handle(RouteModelPriceList, call(caller, onFailure, specOf(RouteModelPriceList), svc.ModelPriceList))
+	handle(RouteUsageSummary, call(caller, onFailure, specOf(RouteUsageSummary), svc.UsageSummary))
 
 	mux.Handle("/", http.HandlerFunc(notFound))
 	return mux
@@ -387,7 +404,9 @@ func call[Req any, Res any](caller CallerFunc, onFailure FailureHook, spec route
 			writeError(w, status, bad)
 			return
 		}
-		res, err := fn(core.WithCaller(r.Context(), c), req)
+		// decode read the body under MaxBodyBytes, so core need not measure a request again
+		// (usage_report does, for a call made in process).
+		res, err := fn(core.WithWireBodyChecked(core.WithCaller(r.Context(), c)), req)
 		if err != nil {
 			writeFailure(w, r, onFailure, err)
 			return

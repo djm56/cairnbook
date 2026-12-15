@@ -242,6 +242,10 @@ adds its entry under Unreleased, unless it carries the `skip-changelog` label
 - Roadmap: milestones M6.5 Token usage and M6.6 Accounts, labels `m6.5` and `m6.6`, and one issue per phase in `.github/roadmap.json`, for `scripts/github/bootstrap.sh`.
 - Docs: M6.6 Accounts phase A design (proposed, awaiting operator sign-off): users, passwords, admin role, owned keys, sessions, lockout, reset, key migration; CONTRACT items 80 on.
 - Docs: the Accounts design (DESIGN §5.6, §8, CONTRACT items 80 to 92, PLAN §3) now records the operator's answers 1 to 9 of 2026-12-15 (question 7 no, question 8 option B: a hold after 100 failed attempts in a row, lifted only by a password reset, from the admin page or with `cairnbook user reset-password`; question 9 option (a): a locked account's owner cannot change their password, the check goes against the dummy); items stay proposed.
+- Docs: the operator approved (2026-12-15) refusing a future price date and a backdated price row older than a model's latest (CONTRACT items 72 and 78).
+- Store: migration 0011 (`token_usage`, `model_prices`, `task_price_locks`) and the store layer for token usage with the per-task price lock (M6.5 8b; no API yet).
+- Core and HTTP (no MCP tool, by the contract): usage_report, ModelPriceSet, model_price_list and usage_summary (M6.5 8b), with conformance cases for the per-task price lock.
+- Docs: the M6.5 status lines in PROGRESS, PLAN, `docs/TOKENS-SPIKE.md`, the wiki roadmap and `.github/roadmap.json` now say that 8b is built (PR #334) and 8c and 8d are not; the next action is 8c, the plugin collector.
 
 ### Fixed
 
