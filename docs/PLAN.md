@@ -272,7 +272,10 @@ a password reset; 99, a good sign-in and 99 more do not hold it; 24 hours withou
 `unlock` leaves a hold; a refusal made without checking the password, or at the session transaction, does not move the
 count; a held account is indistinguishable from a wrong password in answer and time. **D**'s reset page lifts a hold
 and its test says so. Question 1's answer (the last `X-Forwarded-For` entry, one proxy assumed) is for phase B's
-address; **C** also tests that a key session gets `403` on every account write, that the
+address handling, and **phase B also changes `docs/DEPLOY.md`**: the proxy must set or overwrite `X-Forwarded-For`
+(never pass a client's value through), and exactly one proxy must sit in front of the server. **Question 9** (may a
+locked account's owner change their password) is open for the operator; phase B builds the text of DESIGN §5.6.8 as
+written, (a), unless the operator answers otherwise; **C** also tests that a key session gets `403` on every account write, that the
 sign-in page's key form posts to its own route, and that a viewer may post only its own password change and
 `viewer` keys (question 5 of DESIGN §5.6); **D** also tests that an admin cannot reset their own password on the
 page, that a reassign respects the matrix, that the one-time password is shown once, and two races: two sign-ins with
@@ -769,7 +772,7 @@ that is not a numbered decision here, and the table says what.
   `viewer` keys and viewer `viewer` keys only; existing keys go to the first admin
   at `cairnbook user add --admin`; a growing per-account delay plus a per-IP
   throttle, never a permanent lock but for a hold after 100 failures in a row that only a
-  password reset lifts (amended 2026-12-15), with a server command to clear a lock; a reset is
+  password reset lifts, from the admin page or with `cairnbook user reset-password` (amended 2026-12-15), with a server command to clear a lock; a reset is
   a generated one-time password, shown once to the admin, valid 24 hours and one
   sign-in, with a forced change; sessions last 12 hours absolute and 2 hours idle;
   TOTP, SSO and OIDC later; Accounts is in v1; the order is M6, M6.5, M6.6, M7,

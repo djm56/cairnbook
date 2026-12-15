@@ -1957,8 +1957,9 @@ subdomain is out of scope and stated in §5.6.13.
    wait at all, is the `503` of §5.6.2. Holding the gate, when the name is an existing user the server reads the user
    row: the hash it reads is **the hash verified**, and the lock state it reads is the state this attempt is judged
    by, since the attempt before it on the name has finished writing. Then one argon2id verification: against the
-   user's hash when the user exists, is enabled, is not locked and is not held; against the dummy hash otherwise (an
-   unknown name, a bad shape, a disabled user, a locked user, a held user). A stale hash that fails is followed by a dummy verification
+   user's hash when the user exists, is enabled, is not locked, is not held and, for a one-time password, has not
+   expired and is not used; against the dummy hash otherwise (an unknown name, a bad shape, a disabled user, a locked
+   user, a held user, an expired or used one-time password, which "verifies no more", §5.6.7). A stale hash that fails is followed by a dummy verification
    (§5.6.2). For a user whose one-time password is live, the typed value is first normalised (§5.6.7); a normal
    password is never changed. When the verification passes for a stale hash, the re-hash is computed now, in the same
    slot. The slot is then given back, so that **no transaction opens while a slot is held** (§5.6.2). The gate is held
@@ -1971,10 +1972,12 @@ subdomain is out of scope and stated in §5.6.13.
 6. **Failure.** One status, `401`, and one message for every failure: "The username or password was not accepted."
    The page does not say which, whether the account exists, is disabled, is locked, or is held. The per-address throttle keeps
    the slot reserved at step 2 as a failure. If the user exists and was neither locked nor held, the account's counters move
-   (§5.6.6): `failed_count` for every such failure, and `run_failed_count`, the count in a row that leads to a hold, only
-   for a **failed real verification** (a verification against the account's own hash that did not pass: a wrong password,
-   or an expired or used one-time password). A refusal made without checking the password (an unknown name, a bad shape, a
-   disabled, locked or held account) moves neither. A `signin.failure` event is written for every failure of an existing account, a locked or held one included
+   (§5.6.6): `failed_count` for every such failure, a disabled account's and an expired or used one-time password's
+   included (a disabled account's failures moved it before the hold was added, and that is unchanged), and
+   `run_failed_count`, the count in a row that leads to a hold, only for a **failed real verification** (a verification
+   against the account's own hash that did not pass: a wrong password). A refusal made without checking the password
+   (an unknown name, a bad shape, a disabled account, an expired or used one-time password, a locked or held account)
+   never moves `run_failed_count`; and a locked or held account's refusal moves neither counter. A `signin.failure` event is written for every failure of an existing account, a locked or held one included
    (detail `outcome`: `wrong`, `expired`, `locked` or `held`), and an unknown name writes one with no username
    (§5.6.9), all subject to the bounds on failure rows in §5.6.9. No message repeats what was typed. **The failure's
    writes are one `BEGIN IMMEDIATE` transaction of their own**: the counters, a `lockout.start` if the account locks, a
@@ -2065,7 +2068,8 @@ reset-password`). The layers are:
 
 - **Per account (stored).** `users.failed_count`, `last_failed_at` and `locked_until` for the lock, and
   `run_failed_count` and `held_at` for the hold. Each failed sign-in, and
-  each wrong current password on a password change (§5.6.8), against an account that is neither locked nor held adds one to `failed_count`. From the
+  each wrong current password on a password change (§5.6.8), against an account that is neither locked nor held adds one to `failed_count`
+  (a disabled account's, and an expired or used one-time password's, included). From the
   5th consecutive failure the account is locked for 30 seconds, then 1, 2, 4 and 8 minutes for the 6th to 9th, and
   15 minutes for the 10th and every one after. A failure while locked is refused without checking the password and
   does not move the count or the end time, so a guesser cannot stretch a lock. A good sign-in sets the count to 0, and
@@ -2074,10 +2078,11 @@ reset-password`). The layers are:
   many addresses it uses, and about 104 in the first 24 hours (the first ten arrive in the first 15.5 minutes, then
   one every 15 minutes: 10 + 94). The lock alone does not bound the total, and the hold does:
 - **Per account, the hold (stored).** `users.run_failed_count` is the number of **failed real verifications in a
-  row**: a verification of the account's own hash that failed (a wrong password, an expired or used one-time password,
-  a wrong current password on a password change). It is separate from `failed_count`: **time never clears it**, where
+  row**: a verification of the account's own hash that failed (a wrong password, a wrong current password on a
+  password change). It is separate from `failed_count`: **time never clears it**, where
   24 hours without a failure restarts `failed_count`'s schedule. A good sign-in sets it to 0. A refusal made without
-  checking the password (an unknown name, a bad shape, a disabled, locked or held account, and a refusal at step 7 of
+  checking the password (an unknown name, a bad shape, a disabled, locked or held account, an expired or used one-time
+  password, which verifies no more, §5.6.7, and a refusal at step 7 of
   §5.6.4, whose verification passed) does not move it. The 100th failure sets `held_at` in the same transaction and
   writes `lockout.hold`. **A held account is refused as a wrong password, without checking the password** (it is
   verified against the dummy, so the answer and its time are those of any failure), and a failure while held moves no
@@ -2126,7 +2131,7 @@ reset-password`). The layers are:
   and a good sign-in releases it, so attempts sent together count together. The 21st attempt and those after it, until
   the window has room, get `429` with `Retry-After`, whatever the username. **The address** is the connection's, or
   behind a proxy (`--behind-proxy`) the **last `X-Forwarded-For` entry**, the one the proxy adds (question 1, answered
-  2026-12-15); DEPLOY.md requires the proxy to set it. **This assumes exactly one proxy in front of the server**: with
+  2026-12-15); DEPLOY.md will require the proxy to set or overwrite it, a change made in phase B. **This assumes exactly one proxy in front of the server**: with
   two, the last entry is the first proxy's address, and every client looks like it. An IPv4 address is kept whole, an IPv6 address by its **/64 prefix** (one
   client holds a /64, so its addresses must share one count), and an IPv4-mapped IPv6 address as its IPv4 form. **A
   wider prefix once a /48 holds many /64s:** when a /48 already has 8 live /64 entries, a new /64 of that /48 is
@@ -2213,8 +2218,9 @@ reset-password`). The layers are:
   and the answer is the one error of §5.6.4. That update is **one of five conditions, read inside that transaction,
   that decide the session** (step 7 of §5.6.4): the stored hash is still the verified one, the user is enabled, the
   user is not locked, the user is not held, and this update changed one row. The verification and the first decision of steps 4 and 5
-  run before the transaction and outside it, so they decide nothing alone. After `temp_expires_at` it is refused,
-  with the one error of §5.6.4. The same holds for the password of a user made by an admin (below).
+  run before the transaction and outside it, so they decide nothing alone. After `temp_expires_at` it **verifies no more**, as a used one does: it is verified against the dummy
+  and refused with the one error of §5.6.4, and it is not a failed real verification (it does not add to
+  `run_failed_count`, §5.6.6). The same holds for the password of a user made by an admin (below).
 - **The forced change.** That one sign-in opens a session in the forced-change state (§5.6.5). The change form of that
   state asks for the new password and its confirmation and **not** the current one: the session has just proved the
   one-time password, and the session reaches nothing else. A normal password change needs the current password
@@ -2260,7 +2266,9 @@ an admin session.
   confirmation. A wrong current password is a failure on the account's counters (§5.6.6: it adds to both `failed_count` and
   `run_failed_count`) and is `403` with the same
   generic message "The password was not accepted." The current-password check of a locked or held account is made
-  against the dummy and refused the same way, and a good check does not reset `run_failed_count` (only a sign-in does,
+  against the dummy and refused the same way (**for a held account this is the answer to question 8; for a locked
+  account it is a new rule and an open question for the operator, question 9: it stands as written until the
+  operator answers**), and a good check does not reset `run_failed_count` (only a sign-in does,
   as NIST words it). A good change follows the lock order of §5.6.2: the user's gate,
   then one slot, in which the current password is verified and the new one is hashed, then the slot is given back and
   one write transaction opens, conditional on the stored hash still being the one verified (otherwise the change is refused as a wrong password), which stores the new hash,
@@ -2521,12 +2529,13 @@ session." and "This needs an admin."
 
 The operator answered all eight on **2026-12-15**. Each question keeps its number, its recommendation and now its
 answer; the text above is written to the answers. Questions 1 to 6 were answered as recommended. **Question 7 was
-answered NO** and **question 8 was answered B**, each as stated under it.
+answered NO** and **question 8 was answered B**, each as stated under it. **Question 9 is new, raised in review, and
+is open: it waits for the operator.**
 
 1. **What is the client address behind a proxy?** The per-address throttle (§5.6.6) needs it, and §5.3 gives none. With
    `--behind-proxy` every client looks like the proxy. *Recommend:* take the last `X-Forwarded-For` entry, the one the
    proxy adds, and have DEPLOY.md require the proxy to set it; without the flag use the connection's address.
-   **Answered 2026-12-15: as recommended.** The last `X-Forwarded-For` entry; DEPLOY.md requires the proxy to set it.
+   **Answered 2026-12-15: as recommended.** The last `X-Forwarded-For` entry; DEPLOY.md will require the proxy to set or overwrite it, a change made in phase B.
    This assumes exactly one proxy in front of the server (§5.6.6).
 2. **How far does "every call traces to a person" (answer 3) reach?** Today a journal row records the agent name a call
    claims. *Recommend:* in M6.6 only `account_events` names the person, with the key's owner one join from every key; and
@@ -2587,9 +2596,9 @@ answered NO** and **question 8 was answered B**, each as stated under it.
      failed real verifications, **never cleared by time** (it is separate from `failed_count`, which keeps the lock's
      schedule and does restart after 24 hours without a failure), and `held_at TEXT`, set when the account is held.
    - *§5.6.4, step 6 (in the failure's own transaction).* A failed **real** verification, one of an existing, enabled
-     account's own hash (a wrong password, an expired or used one-time password, and a wrong current password on a
+     account's own hash (a wrong password, and a wrong current password on a
      password change), adds 1 to `run_failed_count`. A refusal without a verification (an unknown name, a bad shape, a
-     disabled, locked or held account) adds nothing, and **neither does a refusal at step 7**, whose verification passed.
+     disabled, locked or held account, an expired or used one-time password, which verifies no more) adds nothing, and **neither does a refusal at step 7**, whose verification passed.
      At 100, `held_at` is set in the same transaction and `lockout.hold` is written (the target; the count; never
      capped, as `lockout.start` is not).
    - *§5.6.4, steps 4, 5 and 7.* A held account is verified against the dummy, as a locked one is, and a hold is a
@@ -2615,9 +2624,24 @@ answered NO** and **question 8 was answered B**, each as stated under it.
      passing of time); 99 failures, then a good sign-in, then 99 more do not hold it (the count is consecutive); 24
      hours without a failure leaves `run_failed_count` and clears `failed_count`; `reset-password` and the page's
      reset clear the hold and `unlock` does not (it leaves `run_failed_count` too); a held account answers as a wrong
-     password, byte for byte and in time; a refusal without a verification (a lock, a hold, an unknown name) does not
-     move `run_failed_count`; a refusal at step 7 (a reset landing after the verification) does not move
+     password, byte for byte and in time; a refusal without a verification (a lock, a hold, an unknown name, a disabled
+     account, an expired or used one-time password) does not move `run_failed_count`, and a disabled account's, an
+     expired and a used one-time password's failures still move `failed_count` as they did before the hold (a lock's
+     and a hold's move neither); a refusal at step 7 (a reset landing after the verification) does not move
      `run_failed_count`.
+9. **OPEN, for the operator. During a timed lock, may the signed-in owner change their password?** §5.6.8 says the
+   current-password check of a **locked** account is made against the dummy and refused, as a held account's is.
+   Question 8 asked for this for a held account only; the locked half is a new rule that no answer asked for, put in
+   the text and flagged here. The options:
+   - **(a) The check goes against the dummy (the text as written).** The owner cannot change their password while the
+     account is locked. An attacker who keeps the account locked (one request every 15 minutes, §5.6.6) also keeps a
+     signed-in owner from changing the password, and a stolen session cannot guess the current password past the lock.
+   - **(b) The check is a real one.** The owner can change their password during a lock. A stolen session can then
+     make current-password guesses during a lock, past the limit that a sign-in has, and a wrong guess counts on the
+     account's counters like any failure.
+   *Recommend (a)*: a lock is meant to stop guessing at the password, and a signed-in session is not proof of the
+   owner. **This is the design's recommendation and it is pending: the operator has not answered, and the text
+   follows (a) until they do.**
 
 ## 6. Clients
 

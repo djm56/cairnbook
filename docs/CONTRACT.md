@@ -1414,7 +1414,8 @@ its case will check.
     remote address)` returns the user and a session, or one error: kind `unauthenticated`, message "The username or
     password was not accepted.", for an unknown, malformed, disabled, locked, held or wrong-password sign-in alike, and for an
     expired or used one-time password; it takes the same time to within noise because every outcome runs one argon2id
-    verification at the current cost or more (against a dummy hash when there is no usable account, and a verification
+    verification at the current cost or more (against a dummy hash when there is no usable account or the one-time password
+    has expired or been used, which "verifies no more", and a verification
     against a stale hash, one with lower parameters than the current ones, is followed by a dummy hash at the current
     parameters, so no failure costs less than the current cost). It never says which. `UserSignIn` is the one call
     core answers with kind `unauthenticated` (§1.2). **A session is made only if, inside the session transaction
@@ -1456,7 +1457,8 @@ its case will check.
 85. **Lockout.** *Proposed — awaiting operator sign-off of M6.6 phase A.* From the 5th consecutive failure an
     account is locked for 30 s, 1, 2, 4 and 8 minutes for the 6th to 9th, and 15 minutes for the 10th and after. A
     failure while locked is refused without checking the password and does not move the count or the end. A good
-    sign-in, and 24 hours without a failure, set the count to 0. A wrong current password on `PasswordChange` counts.
+    sign-in, and 24 hours without a failure, set the count to 0. A wrong current password on `PasswordChange` counts. The
+    count moves for every failure of an account that is neither locked nor held, a disabled account's included.
     **Attempts on one name run one at a time (a gate, in memory, one of a fixed 1 024 selected by a keyed hash of the
     folded typed name, whether or not an account has that name, taken before the account's row is read and given back
     after the outcome is committed; at most 4 wait for one gate, and the next is `503`), so each reads the lock the one
@@ -1472,8 +1474,9 @@ its case will check.
     (there is no pass for an address with no recent failures, in any form; operator answer to question 7, 2026-12-15)**.
     **The hold** (operator's choice of option B for question 8, 2026-12-15, which amends answer 6, "never a permanent
     lock", for this case; NIST SP 800-63B-4 §3.2.2): after **100 failed password attempts in a row** on an account
-    (`run_failed_count`: failed real verifications, including a wrong current password on `PasswordChange`; not a
-    refusal made without checking the password, and not a refusal at the session transaction of item 82) the account
+    (`run_failed_count`: failed real verifications, a wrong password or a wrong current password on `PasswordChange`; not a
+    refusal made without checking the password (an unknown name, a bad shape, a disabled, locked or held account, an
+    expired or used one-time password), and not a refusal at the session transaction of item 82) the account
     is put on hold (`held_at`), and a `lockout.hold` event is written. A good sign-in sets the count to 0; **time
     never does**. **A hold is lifted only by a password reset**, from the admin page (`UserPasswordReset`) or with
     `cairnbook user reset-password`, which sets a new one-time password (item 87), clears `held_at` and every lockout
