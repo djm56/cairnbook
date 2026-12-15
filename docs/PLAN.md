@@ -161,6 +161,99 @@ the only thing that moves the status line (§9).
 | M8 Roll-out | Cut-over (§5.3) | `.cairnbook.toml` in every active project; operator keys to the people who rule on findings, viewer keys to the people who only read; harnesses move between tasks; bishop-memory read-only, then archived, with its history left there (D42) | No harness writes to bishop-memory; backups verified by a restore to a scratch server |
 | Later | Phases 8–10, Postgres | Scheduled review loop; per-harness plugins; public releases; Postgres store; documentation ingestion; the optional import from bishop-memory (§5, D42) | Opened only after M8 |
 
+### Accounts milestone (proposed, pending operator sign-off)
+
+**Proposed, pending operator sign-off.** Nothing here is adopted, built or on
+the status line until the operator signs off (D44). This is a proposal, not a
+milestone: it has no row in the Milestone table, because §9 defines milestones
+as the rows of that table, each with a GitHub milestone and an entry in
+`.github/roadmap.json`. The §2 build order, the table, the status line, §7,
+Scope of v1, `.github/roadmap.json` and the GitHub milestone do not change
+until the operator signs off. On sign-off, §3's table row, `roadmap.json` and
+the GitHub milestone are added together (§9), and §2 gets the order that
+question 11 settles. Whether this is in v1 at all is question 10.
+
+**Accounts: users, sign-in and self-service keys.** Today a person signs in to
+the web UI by pasting an API key on the sign-in page (D23, [DESIGN.md
+§5.5](DESIGN.md#55-the-web-ui)). The key is shared by whoever holds it, its
+scope (`agent`, `operator` or `viewer`, D13, [DESIGN.md §8](DESIGN.md#8-security))
+is the only role there is, and an operator makes every key with `cairnbook key
+add` on the server. The audit trail records the name a call claims, not the key
+that made it (DESIGN §8). This milestone adds people as users: a username and a
+password, a central admin who creates users, and keys that each user makes,
+names and revokes for their own machines. A pilot with several people needs to
+know who did what, and to end one person's access without touching anyone
+else's.
+
+Five phases, in order. Each has an exit check a reviewer can run.
+
+| Phase | Work | Exit check |
+| --- | --- | --- |
+| A. Design and sign-off | DESIGN and CONTRACT changes for users, sessions, keys, the admin role and security (DESIGN §5.5 and §8, CONTRACT's role rules); the operator answers the open questions below | DESIGN.md and CONTRACT.md describe the whole change and the operator has signed it off in writing; the open questions are answered and recorded. The design settles each of these, and the exit check fails if one is missing: the argon2id parameters, the re-hash rule on sign-in, and a cap on concurrent hashing and on password length; one error and one timing for unknown user and wrong password, with a dummy hash; the lockout policy (question 6) and the recovery path; session identifier rotation at sign-in, and what ends a session (password change, disable, role change); CSRF and origin checks on the sign-in form and every new form; password change by the user, which needs the current password; how a reset password reaches the user, and that it works once (question 7); the audit events and their attribution to a key's owner; the last-admin rule; the role-to-scope matrix (question 4); existing keys at the upgrade (question 5); user session lifetimes (question 8) |
+| B. Store and core | A `users` table: unique case-folded username, argon2id password hash with its parameters stored beside it, role, disabled flag, `created_by`, timestamps. The first admin is created only by a server command, `cairnbook user add --admin`, so no default password exists. Password sign-in in `core`, with the parameters and caps the design sets: a stale hash is re-hashed after a good sign-in, concurrent hashing is bounded, and a password has a maximum length. An unknown username is checked against a dummy hash and returns the same error as a wrong password. Sign-in rate limit and lockout per the policy chosen in question 6, with a server command to clear a lockout and to reset a password, so a locked-out admin can recover. A new session identifier at every sign-in. A user's sessions end when the password changes, the user is disabled, or the role changes. The last enabled admin cannot be disabled or demoted. Audit events for admin actions, sign-in success and failure, lockouts, password changes, and a user's own key create and revoke. `ui_sessions` keyed by user, not by key, subject to question 1: if key sign-in stays for a transition, sessions carry a user or a key, and the design covers both | Conformance and store tests pass: sign-in with a right and a wrong password; unknown user and wrong password return the same error, and both run a hash; case-folded names collide; sessions end on password change, on disable and on role change; a stale hash is re-hashed after a good sign-in; the lockout engages after the set number of failures, then a right password signs in once the lockout period has passed (a test with a fake clock) or after the server command clears it; the last enabled admin cannot be disabled or demoted; every admin action, sign-in success and failure, lockout, password change and own-key create or revoke writes an audit event naming the user, and a call made with a key is attributed to the key's owner; every creation path (first admin command, admin create, reset) either requires a supplied password or generates a random one, and a test creates a user by each path and finds no account that signs in with an empty password, the username, or a fixed list of common defaults |
+| C. UI sign-in and self-service keys | A sign-in page with username and password (and the key field too, if question 1 keeps it for a transition). A CSRF token and an origin check on the sign-in form and on every new form, so login CSRF is covered. A user changes their own password, giving the current one. Each user creates, names, lists and revokes their own keys, each shown once. A key's scope must be allowed for its owner's role by the matrix in question 4. `api_keys` gain an owner | UI tests: a user signs in and makes a key; the key is shown once and never again; a user sees and revokes only their own keys; for each role, creating a key with a scope the matrix allows works and one it does not allow is refused; a revoked key is refused at its next call; a form post with no token or a foreign origin is refused, the sign-in form included; a password change with a wrong current password is refused, and with the right one ends the user's other sessions |
+| D. Admin pages | An admin creates and disables users, resets a password, changes a role, and sees and revokes any key. A reset sets a generated password, shown once to the admin, to pass on as question 7 sets; it forces a change at the next sign-in and is refused after that change or after its expiry. A role change or a disable revokes the user's keys the new role does not allow (all of them, for a disable) and ends the user's sessions. The last enabled admin cannot be disabled or demoted | UI tests: only an admin reaches the pages (an operator or viewer session gets 403, and an agent key presented at the sign-in or on an admin route is refused, D23); each action works and writes its audit event; a disabled user's sessions and keys stop working at the next request; after a role change, keys outside the new role are refused and the user's sessions are ended, while allowed keys still work; a reset password works for one sign-in only, the user must then set a new one, and the old one is refused; disabling or demoting the last enabled admin is refused |
+| E. Migration and operator check | One-way schema change, so a backup comes first. An upgrade guide in the style of [wiki/Upgrade.md](../wiki/Upgrade.md), with the steps in this order: back up, upgrade, run `cairnbook user add --admin`, sign in, review the keys. Existing keys, including agent keys deployed in `client.env` files and the operator and viewer keys, keep working through the upgrade; the first `cairnbook user add --admin` assigns every key without an owner to that admin, who can then reassign or revoke them (question 5), so no ownerless key survives it. Existing key sessions end at the upgrade, subject to question 1. An operator check guide, in the style of [M6R1-UI-CHECK.md](M6R1-UI-CHECK.md) | The upgrade runs on a copy of a real database and rolls back from the backup; after the first admin is created no key has an empty owner, and an agent key taken from a `client.env` made before the upgrade still works; the operator runs the check guide on a test server, once with JavaScript on and once off, and every item passes |
+
+**Open questions for the operator.** Each has a recommendation, so a plain
+"as recommended" answers all twelve.
+
+1. **Keep API-key sign-in for the UI once passwords exist?** Recommended: keep
+   it for a transition, then retire it, so no one is locked out at the upgrade
+   and the shared-key path does not stay for good. Phases B, C and E are
+   written subject to this answer.
+2. **Is admin a separate role, or a flag on operator?** Recommended: a separate
+   role that holds operator powers too. A separate role means one field to
+   check, a clear matrix (question 4) and a short list of people who manage
+   users, but a person who both rules on findings and manages users needs the
+   admin role to include operator powers, and every role check gains a fourth
+   case. A flag is granted per person and needs no new role, but it adds a
+   second field that every check, the matrix, the audit trail and the last-admin
+   rule must read, and it allows odd cases such as an admin flag on a viewer.
+3. **Do agent keys belong to a user?** Recommended: yes, every key has an
+   owner, so every call traces to a person and disabling a user ends their keys.
+4. **Which key scopes may each role create?** Roles and scopes have no natural
+   order, so the rule is a matrix. Proposed: admin may create `agent`,
+   `operator` and `viewer` keys; operator may create `agent`, `operator` and
+   `viewer` keys; viewer may create `viewer` keys only. A role change or a
+   disable revokes keys outside the new role and ends the user's sessions
+   (Phase D). Recommended: as proposed. If question 2 chooses a flag, the admin
+   row becomes the operator row.
+5. **What happens to existing keys at the upgrade?** The options are revoke all
+   of them, assign each to a user, or allow a key with no owner. Recommended:
+   assign every existing key to the first admin when `cairnbook user add
+   --admin` is run, who can reassign or revoke them, so agent keys in
+   `client.env` files keep working and no ownerless key survives.
+6. **Lockout policy.** Options: a permanent lock until an admin clears it (an
+   attacker can lock anyone out), a per-account delay that grows with failures,
+   or a per-IP throttle. Recommended: a per-account delay that grows with
+   failures, plus a per-IP throttle, never a permanent lock, with a server
+   command to clear a lockout or reset a password as the recovery path.
+7. **How does a reset password reach the user?** Options: the admin sees a
+   generated one-time password and passes it on out of band, or an emailed link,
+   which needs outside calls the server does not make. Recommended: a generated
+   password shown once to the admin, valid for one sign-in and 24 hours, forcing
+   a change at that sign-in.
+8. **User session lifetimes.** DESIGN §5.5 lists 12 hours absolute and 2 hours
+   idle as a Bishop default, still pending operator approval. Recommended: the
+   same two values for user sessions, approved with this decision.
+9. **Is two-factor sign-in (TOTP) in this milestone, or later?** Recommended:
+   later, and SSO or OIDC later too. Passwords with a rate limit are enough for
+   a pilot behind TLS; both can be added without changing the user model.
+10. **Is Accounts in v1 scope?** V1 is defined in §7 (M1 to M8), the preface to
+    §3 and the Scope of v1 table, none of which names users or passwords, and
+    Scope of v1 lists SSO and hosting as cut. Recommended: yes, since the pilot
+    needs to know who did what. On sign-off, §7, the §3 preface and the Scope of
+    v1 table are updated together.
+11. **Where does this milestone sit?** Recommended: before M7 Pilot, since the
+    pilot is when other people start signing in, so a row between M6 Learnings
+    review and M7 Pilot in the table and a place in the §2 build order. The
+    alternative is outside the build order, beside the current milestone, as D39
+    placed M5b. Neither is shown until the operator answers.
+12. **Password policy.** Recommended: a minimum of 12 characters, and no
+    external breached-password check in v1, since the server makes no outside
+    calls today.
+
 ### Scope of v1
 
 V1 is what the pilot on one project needs, and nothing that only a product
@@ -610,6 +703,21 @@ that is not a numbered decision here, and the table says what.
   adopted. *Why: the operator wants token use and cost per task, step, harness and
   model, without any transcript text leaving the machine.*
 
+**Proposed, pending operator sign-off: D44.**
+
+- **D44. People, not shared keys: users with passwords, and keys they own
+  (proposed).** The web UI signs a person in with a username and password, and
+  an admin creates the users. Each user makes, names and revokes their own API
+  keys, and the scopes a key may have depend on its owner's role by a matrix (open
+  question 4). The milestone and its
+  five phases are in §3, Accounts milestone. *Why: an audited multi-user pilot
+  needs to know which person did what, and to end one person's access alone;
+  shared keys cannot do either. Changes: D23's key-based UI sign-in (the key is
+  pasted once on the sign-in page) is replaced by password sign-in, and whether
+  the key path stays for a transition is open question 1. D13's three scopes
+  stay for keys. On sign-off, `.github/roadmap.json` and the GitHub milestone
+  are added, as §9 requires.*
+
 ## 9. Project management
 
 - **Milestones** are the rows of the milestone table in §3: M1 to M8, M5b, and
@@ -655,6 +763,9 @@ that is not a numbered decision here, and the table says what.
 ## 10. Open questions
 
 - [ ] Pilot project and the two developers (M7).
+- [ ] Accounts milestone (proposed, D44): the twelve questions in [§3, Accounts
+  milestone](#accounts-milestone-proposed-pending-operator-sign-off), among them
+  whether it is in v1 and whether it sits before M7.
 - [ ] A second operator besides the first, so that daily review does not
   depend on one person.
 - [x] Does the proxy in front of the server terminate TLS, or does `cairnbook serve`
