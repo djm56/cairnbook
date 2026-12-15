@@ -2,7 +2,7 @@
 
 _Status as of 2026-11-30: M5 (Plugin) is current. D38 (the rename to Cairnbook) was adopted on 2026-11-27; the repository and module followed on 2026-11-30. The exit checks for M1 (the MCP stdio flow test), M2 (the live run, #19) and M3 (the web UI exit-check test) have passed. M4 (hooks and CLI) passed its /compact hand check by operator ruling, recorded 2026-11-06; sections 4 and 5 of the [hand-check guide](https://github.com/djm56/cairnbook/blob/main/docs/M4-HAND-CHECK.md) have not been run, and #206 is open. Phases 0 to 2 are done. D34 to D37 were adopted on 2026-11-17. Live progress is on the [milestones](https://github.com/djm56/cairnbook/milestones) and the [Cairnbook Roadmap board](https://github.com/djm56/cairnbook/projects)._
 
-D1 to D10 were adopted on 2026-10-27, D11 to D19 on 2026-10-30 (D19 from issue #71), and D20 on 2026-10-31 (operator decision, issue #78). D21 was chosen by Bishop under the operator's veto on 2026-10-31 (issue #109). D22 was adopted on 2026-11-03 (operator decision, issue #72). D23 to D25 were adopted on 2026-11-03 by the operator (D24 from issue #82, D25 from issue #143), and D26 was chosen by Bishop under the operator's veto the same day. D30 and D31 were adopted by the operator on 2026-11-06 (issues #198 and #199). D32 and D33 were adopted by the operator on 2026-11-07 (issues #219 and #220). D34 to D37 were adopted by the operator on 2026-11-17 (D34 and D35 from issues #193 and #206, D37 from issues #20 and #23, and D36 with no issue). D38 was adopted by the operator on 2026-11-27. D27 to D29 are Bishop defaults from the M3 follow-up review. They are pending operator approval and are not yet adopted, so they sit under their own heading below the adopted list. The wording of each adopted decision is in [PLAN.md §8](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#8-decisions), and the wording of each pending one is in its source issue. The lines below only name each one. Reopening a decision needs the operator.
+D1 to D10 were adopted on 2026-10-27, D11 to D19 on 2026-10-30 (D19 from issue #71), and D20 on 2026-10-31 (operator decision, issue #78). D21 was chosen by Bishop under the operator's veto on 2026-10-31 (issue #109). D22 was adopted on 2026-11-03 (operator decision, issue #72). D23 to D25 were adopted on 2026-11-03 by the operator (D24 from issue #82, D25 from issue #143), and D26 was chosen by Bishop under the operator's veto the same day. D30 and D31 were adopted by the operator on 2026-11-06 (issues #198 and #199). D32 and D33 were adopted by the operator on 2026-11-07 (issues #219 and #220). D34 to D37 were adopted by the operator on 2026-11-17 (D34 and D35 from issues #193 and #206, D37 from issues #20 and #23, and D36 with no issue). D38 was adopted by the operator on 2026-11-27. D43 and D44 were adopted by the operator on 2026-12-15. D27 to D29 are Bishop defaults from the M3 follow-up review. They are pending operator approval and are not yet adopted, so they sit under their own heading below the adopted list. The wording of each adopted decision is in [PLAN.md §8](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#8-decisions), and the wording of each pending one is in its source issue. The lines below only name each one. Reopening a decision needs the operator.
 
 ## Adopted decisions
 
@@ -50,6 +50,10 @@ D1 to D10 were adopted on 2026-10-27, D11 to D19 on 2026-10-30 (D19 from issue #
 
 - **D42. Cairnbook starts clean.** Nothing is imported from bishop-memory in v1. M6 is renamed M6 Learnings review, holding the learnings review (#307) and auto-track (#299). The import (#29, #89, #90) moves to Later, with PLAN §5.1 as its design; in M8, bishop-memory is archived with its history in place. Operator decision, 2026-12-08. [PLAN §8](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#8-decisions)
 
+- **D43. Token usage is milestone M6.5.** Built after M6 and before M6.6 and M7, in three phases: the store, API and core (8b), the plugin collector (8c) and the web UI (8d). Only counts leave the machine. `usage` is on by default, `harness` holds the client's name, and the collector writes as the reserved name `usage-collector` when no agent name is set. Prices are locked per task: a price added later never changes the cost of a task that has locked that model. Operator decision, 2026-12-15 (issue [#325](https://github.com/djm56/cairnbook/issues/325)). Not built yet. [PLAN §8](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#8-decisions)
+
+- **D44. Accounts is milestone M6.6, in v1.** Users with passwords, an admin role that also holds operator powers, keys each owned by a person, and self-service keys. Built after M6.5 and before M7. API-key sign-in stays for a transition and is retired at M8. API keys never reach admin actions, which need a signed-in password session. Operator decision, 2026-12-15 (issue [#330](https://github.com/djm56/cairnbook/issues/330)). Not built yet. [PLAN §8](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#8-decisions)
+
 To reopen one, open a [decision issue](https://github.com/djm56/cairnbook/issues/new?template=decision.yml). The form asks which decision it touches, the options with their costs, and a recommendation.
 
 ## Pending operator approval
@@ -60,7 +64,7 @@ To reopen one, open a [decision issue](https://github.com/djm56/cairnbook/issues
 
 ## Settled in the contract
 
-[CONTRACT.md §9](https://github.com/djm56/cairnbook/blob/main/docs/CONTRACT.md#9-settled-here-for-review) lists the questions the design left open and how the contract answers them. Items 1 to 11 were approved by the operator on 2026-10-28. Item 12 is deferred to phase 8 ([#41](https://github.com/djm56/cairnbook/issues/41)), which Plan v1 moves to Later. Items 13 and later are Bishop's defaults, written during phase 2 and after. The operator adopted item 39 as D32 on 2026-11-07, approved item 54 on 2026-12-05, and approved items 13 to 30 and 33 to 53 on 2026-12-06, with item 36 in the changed form the operator asked for (a move out of `blocked` keeps its reason). Items 62 and 63 were approved on 2026-12-15. Items 55 to 61 are pending operator review. Items 31 and 32 were withdrawn and are not listed.
+[CONTRACT.md §9](https://github.com/djm56/cairnbook/blob/main/docs/CONTRACT.md#9-settled-here-for-review) lists the questions the design left open and how the contract answers them. Items 1 to 11 were approved by the operator on 2026-10-28. Item 12 is deferred to phase 8 ([#41](https://github.com/djm56/cairnbook/issues/41)), which Plan v1 moves to Later. Items 13 and later are Bishop's defaults, written during phase 2 and after. The operator adopted item 39 as D32 on 2026-11-07, approved item 54 on 2026-12-05, and approved items 13 to 30 and 33 to 53 on 2026-12-06, with item 36 in the changed form the operator asked for (a move out of `blocked` keeps its reason). Items 62 and 63 were approved on 2026-12-15, and so were items 64 to 79 (token usage, not built yet). Items 55 to 61 are pending operator review. Items 31 and 32 were withdrawn and are not listed.
 
 1. Operator calls are part of `Service`
 2. The project is needed for reads too
@@ -122,3 +126,22 @@ Items 62 and 63, as approved on 2026-12-15:
 
 - **62.** Decision history and re-decisions (#320). The inferred backfill rows are kept as built.
 - **63.** The `task_browse` fields `query`, `offset` and `total` (#319).
+
+Items 64 to 79, token usage (D43, #325), as approved on 2026-12-15 and not built yet (M6.5):
+
+- **64.** Only counts leave the machine
+- **65.** `usage_report` is a batch of 1 to 500, and each record stands alone
+- **66.** A message id is reported once, however often it is sent
+- **67.** A larger output replaces the counts, and attribution stays
+- **68.** The server attributes usage when the report arrives
+- **69.** Usage with no active task is kept, unattributed
+- **70.** A subagent's usage counts toward the step it ran under
+- **71.** `occurred_at` is the one time a client sets
+- **72.** Prices are exact, append-only and the operator's
+- **73.** Cost is computed when read from the task's locked price
+- **74.** A model with no locked price shows no cost
+- **75.** The usage reads are UI reads
+- **76.** `usage_summary` groups and filters as CONTRACT §8.1 says
+- **77.** An agent reports only for its own project
+- **78.** A task's price for a model is locked, and never changes (the operator's requirement)
+- **79.** The collector writes as `usage-collector` when no agent name is set

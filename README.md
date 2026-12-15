@@ -267,14 +267,14 @@ is in [docs/M3-UI-CHECK.md](docs/M3-UI-CHECK.md).
 | [docs/M2-LIVE-RUN.md](docs/M2-LIVE-RUN.md) | The M2 live run on a second machine: the checklist and what to report back |
 | [docs/M4-HAND-CHECK.md](docs/M4-HAND-CHECK.md) | The M4 hand check: the `/compact` check on Claude Code, and the OpenCode and pi checks |
 | [docs/CONTRACT.md](docs/CONTRACT.md) | Every tool's inputs, outputs, errors and rules; the operator calls |
-| [docs/PLAN.md](docs/PLAN.md) | Build order: milestones M1 to M8 and Later with exit checks, what is guided by bishop-memory, migration, decisions |
+| [docs/PLAN.md](docs/PLAN.md) | Build order: milestones M1 to M8 (with M6.5 and M6.6) and Later with exit checks, what is guided by bishop-memory, migration, decisions |
 | [CHANGELOG.md](CHANGELOG.md) | What changed, by pull request, under Unreleased |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Building, the checks CI runs, the review rule, and keeping the docs current |
 
 ## Project management
 
 - [Wiki](https://github.com/djm56/cairnbook/wiki): summaries and how the work is run.
-- [Milestones](https://github.com/djm56/cairnbook/milestones): one per milestone, M1 to M8 (with M5b) and Later, beside the closed Phase 0 to 2 milestones and the empty Phase 9 and Phase 10 ones.
+- [Milestones](https://github.com/djm56/cairnbook/milestones): one per milestone, M1 to M8 (with M5b, M6.5 and M6.6) and Later, beside the closed Phase 0 to 2 milestones and the empty Phase 9 and Phase 10 ones.
 - [Issues](https://github.com/djm56/cairnbook/issues): the work, from forms.
 - [Projects](https://github.com/djm56/cairnbook/projects): the board that tracks each issue.
 - [CHANGELOG.md](CHANGELOG.md): what each pull request changed.

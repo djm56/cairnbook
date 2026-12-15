@@ -41,7 +41,7 @@ The labels are defined in [labels.json](https://github.com/djm56/cairnbook/blob/
 
 ## Milestones, epics and tasks
 
-- Each milestone (M1 to M8, and Later) is a GitHub milestone.
+- Each milestone (M1 to M8, with M6.5 and M6.6, and Later) is a GitHub milestone.
 - A milestone's epic, a `type:epic` issue, holds its work, its exit check and a list of its child issues.
 - Not every milestone has an epic. Where one is missing, the milestone's work is task issues listed in [roadmap.json](https://github.com/djm56/cairnbook/blob/main/.github/roadmap.json). Check the [milestones page](https://github.com/djm56/cairnbook/milestones) for which milestones have an epic now.
 - Each piece of work is a `type:task` issue. The roadmap task form asks for the milestone, the area, what to build and an acceptance check a reviewer can run.
