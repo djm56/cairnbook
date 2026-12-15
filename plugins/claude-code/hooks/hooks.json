@@ -20,7 +20,8 @@
           },
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/bin/cairnbook-launch hook usage"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/bin/cairnbook-launch hook usage",
+            "timeout": 5
           }
         ]
       }
@@ -34,7 +35,8 @@
           },
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/bin/cairnbook-launch hook usage"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/bin/cairnbook-launch hook usage",
+            "timeout": 5
           }
         ]
       }
@@ -44,7 +46,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/bin/cairnbook-launch hook usage"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/bin/cairnbook-launch hook usage",
+            "timeout": 5
           }
         ]
       }
@@ -80,11 +83,12 @@
         ]
       },
       {
-        "matcher": "mcp__(plugin_cairnbook_)?cairnbook__(step_update|task_close)",
+        "matcher": "^mcp__(plugin_cairnbook_)?cairnbook__(step_update|task_close)$",
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/bin/cairnbook-launch hook usage"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/bin/cairnbook-launch hook usage",
+            "timeout": 5
           }
         ]
       }

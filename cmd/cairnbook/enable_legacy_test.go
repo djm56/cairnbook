@@ -28,7 +28,7 @@ func TestEnableRenamesTheOldHookCommands(t *testing.T) {
 		t.Fatalf("exit %d, stderr %q: want 0 and nothing on stderr", code, stderr)
 	}
 	hooks := freshHooks()
-	hooks["Stop"] = []any{entryJSON("", "notify-send done"), entryJSON("", "cairnbook hook stop"), entryJSON("", "cairnbook hook usage")}
+	hooks["Stop"] = []any{entryJSON("", "notify-send done"), entryJSON("", "cairnbook hook stop"), usageEntryJSON("")}
 	if got := decodeJSON(t, readBytes(t, settingsIn(dir))); !reflect.DeepEqual(got, map[string]any{"hooks": hooks}) {
 		t.Errorf("settings file holds %v, want the old commands renamed in place", got)
 	}

@@ -666,9 +666,10 @@ the operator approved (§9, question 8), on `PreToolUse` for the two tools `step
 usage already spent is reported before the step or the task changes. The plugin's `hooks/hooks.json` registers it
 for all five, beside the hooks already there. The fifth registration is part of the collector: it takes the same
 code and the same offset file as the other four, with the matcher naming `step_update` and `task_close`. The
-matcher is `mcp__(plugin_cairnbook_)?cairnbook__(step_update|task_close)`, the form `post-close` uses for
-`task_close`, since an MCP tool's name carries the `mcp__` prefix and a bare `step_update|task_close` would match no
-tool. `cairnbook enable` writes the same five, and `cairnbook doctor --agent claude-code` checks them: one line
+matcher is `^mcp__(plugin_cairnbook_)?cairnbook__(step_update|task_close)$`, the form `post-close` uses for
+`task_close` (that one without the anchors), since an MCP tool's name carries the `mcp__` prefix and a bare
+`step_update|task_close` would match no tool. Claude Code tests a matcher with regular expression characters as an
+unanchored JavaScript regular expression, so the `^` and `$` are what keep it from matching a longer tool name. `cairnbook enable` writes the same five, and `cairnbook doctor --agent claude-code` checks them: one line
 for each registration, named `usage <event>`, and a `usage` line that shows the setting below. Its dry run runs the
 command once, with an empty event, so it reads no transcript and makes no call. It is the first hook that writes.
 Every other hook only reads.
@@ -761,15 +762,27 @@ Every other hook only reads.
   reason on stderr. On success it prints nothing at all, to the model or to the user. It sets its own deadline
   of one second for the whole run, well inside the 1.5 seconds `SessionEnd` allows (TOKENS-SPIKE.md, section 1).
   The spike's reads took a few milliseconds for the new part of a file, and under a tenth of a second for a first
-  read of 15 MB. It does not use `hookTimeout`, which is five seconds. The plugin's `hooks.json` sets no
-  `timeout` for it: the run bounds itself. Two known v1 limits, stated as limits and not as guarantees:
-  - Finishing the current line after the read deadline is not bounded. The read ends at the first newline after
-    the time is up, so on slow storage a very long line can run past the one second deadline, and that run saves
-    nothing: the offset stays where the last answered batch put it, and the next run reads the line again.
-  - An over-budget line in a swept subagent file is not skipped at `SessionEnd`. The skip (see "How it reads") runs
-    only when nothing else has been read in the run, and the sweep reads the session's file first. Such a line is
-    left in place, and what lies behind it in that file waits until a run reads that file first, as a
-    `SubagentStop` run does.
+  read of 15 MB. It does not use `hookTimeout`, which is five seconds. The run bounds itself, and the hard cap is a
+  `timeout` of 5 seconds that the plugin's `hooks.json` sets on the four registrations other than `SessionEnd`
+  (`Stop`, `SubagentStop`, `PreCompact` and the `PreToolUse` one), and that `cairnbook enable` writes on the same
+  four. Claude Code's default for a command hook is 600 seconds, and the self-bound does not cover finishing the
+  current line (the first limit below), so without it a run could hold the session. `SessionEnd` has none, and needs
+  none: Claude Code gives its hooks a shared 1.5 second budget, and a `timeout` set by a plugin does not raise that
+  budget (one in a settings file would, for every `SessionEnd` hook, which is why `enable` writes none). A run that
+  Claude Code kills at the cap resumes from the offset it last saved, since the offset file is written to a
+  temporary name and renamed. Two known v1 limits, stated as limits and not as guarantees:
+  - Finishing the current line after the read deadline is not bounded by the run. The read ends at the first newline
+    after the time is up, so on slow storage a very long line can run past the one second deadline. When the read
+    has records to send, the run then has no time left and saves nothing past the last answered batch: the next run
+    reads the line again. When the read has no sendable records, the run still saves the reader's offset. On storage
+    that stays slow, the same line can miss the deadline on every run, so that file can stop making progress. That
+    is a second stall besides the whole-call refusal above. The `timeout` caps how long any one run can take.
+  - An over-budget line is skipped to its newline only when nothing has been read yet in the run (see "How it
+    reads"). In a `SessionEnd` sweep that is the case only when the session's own file had nothing new, since the
+    sweep reads that file first and a file with nothing new uses none of the budget. Otherwise the line is left in
+    place in a swept subagent file. What lies behind it waits until a run reads that file first, as a `SubagentStop`
+    run does. For a swept file whose `SubagentStop` never fired, which is the case the sweep is for, such a line may
+    never be collected.
 - **The setting.** `usage = "on" | "off"` in `.cairnbook.toml`, as `track` and `review` are. At `off` the hook
   reads only the project file, makes no call, reads no transcript and saves no state. A value that is neither is
   reported on stderr and taken as the default. The default is `on` (§9, question 1), so a project that installs the
@@ -2763,8 +2776,9 @@ rules, written in terms of the same tools.
 
 **Operator-approved 2026-12-15 (D43); built in M6.5, 8c (plugin 0.7.0).** The plugin's `hooks/hooks.json` also registers
 `cairnbook hook usage` for `Stop`, `PreCompact`, `SubagentStop`, `SessionEnd` and, with the matcher
-`mcp__(plugin_cairnbook_)?cairnbook__(step_update|task_close)` (the two tools under both names Claude Code gives
-them, as `post-close` matches `task_close`), `PreToolUse`, each through `bin/cairnbook-launch`. `Stop` and
+`^mcp__(plugin_cairnbook_)?cairnbook__(step_update|task_close)$` (the two tools under both names Claude Code gives
+them, as `post-close` matches `task_close`, anchored), `PreToolUse`, each through `bin/cairnbook-launch`, all but
+`SessionEnd` with a `timeout` of 5 seconds as the hard cap on a run. `Stop` and
 `PreCompact` already have a group, so the new command is a second handler in it, and `SubagentStop` and
 `SessionEnd` are new keys. `PreToolUse` gets a new group beside the one already there. The hook is described in
 §4.1. It adds no skill text, since the agent does nothing for it.

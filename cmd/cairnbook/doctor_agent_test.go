@@ -59,7 +59,7 @@ const (
 )
 
 // usageEntries is a settings file with the usage collector under all five of its registrations, as enable writes them.
-const usageEntries = `{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"cairnbook hook usage"}]}],"SubagentStop":[{"hooks":[{"type":"command","command":"cairnbook hook usage"}]}],"PreCompact":[{"hooks":[{"type":"command","command":"cairnbook hook usage"}]}],"SessionEnd":[{"hooks":[{"type":"command","command":"cairnbook hook usage"}]}],"PreToolUse":[{"matcher":"mcp__(plugin_cairnbook_)?cairnbook__(step_update|task_close)","hooks":[{"type":"command","command":"cairnbook hook usage"}]}]}}`
+const usageEntries = `{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"cairnbook hook usage"}]}],"SubagentStop":[{"hooks":[{"type":"command","command":"cairnbook hook usage"}]}],"PreCompact":[{"hooks":[{"type":"command","command":"cairnbook hook usage"}]}],"SessionEnd":[{"hooks":[{"type":"command","command":"cairnbook hook usage"}]}],"PreToolUse":[{"matcher":"^mcp__(plugin_cairnbook_)?cairnbook__(step_update|task_close)$","hooks":[{"type":"command","command":"cairnbook hook usage"}]}]}}`
 
 // TestDoctorAgentReportsTheUsageHooks checks the usage collector's lines. Each registration is reported under its own name,
 // "usage <event>", with the file it is in and its matcher, and a hook of the same event that is not the collector is
@@ -78,7 +78,7 @@ func TestDoctorAgentReportsTheUsageHooks(t *testing.T) {
 		{name: "usage SubagentStop", status: "ok", detail: "installed in " + local + ", no matcher"},
 		{name: "usage PreCompact", status: "ok", detail: "installed in " + local + ", no matcher"},
 		{name: "usage SessionEnd", status: "ok", detail: "installed in " + local + ", no matcher"},
-		{name: "usage PreToolUse", status: "ok", detail: "installed in " + local + ", matcher mcp__(plugin_cairnbook_)?cairnbook__(step_update|task_close)"},
+		{name: "usage PreToolUse", status: "ok", detail: "installed in " + local + ", matcher ^mcp__(plugin_cairnbook_)?cairnbook__(step_update|task_close)$"},
 	}
 	for _, w := range want {
 		c := checkNamed(checks, w.name)

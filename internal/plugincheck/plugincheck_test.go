@@ -354,6 +354,7 @@ type hooksFile struct {
 		Hooks   []struct {
 			Type    string `json:"type"`
 			Command string `json:"command"`
+			Timeout int    `json:"timeout"`
 		} `json:"hooks"`
 	} `json:"hooks"`
 }
@@ -398,7 +399,7 @@ func TestHooksRunOnlyTheLauncher(t *testing.T) {
 // `hook usage` under Stop, SubagentStop, PreCompact and SessionEnd with no matcher, and under PreToolUse with a matcher
 // that names step_update and task_close under both names Claude Code gives an MCP tool, and nothing else. The matcher is
 // run as the regular expression it is: it must match those four names and no other cairnbook tool, and not the bare tool
-// name, which is not what Claude Code calls an MCP tool.
+// name, which is not what Claude Code calls an MCP tool. Every registration but SessionEnd's carries a timeout of 5 s.
 func TestHooksRegisterTheUsageCollector(t *testing.T) {
 	doc := readHooksFile(t)
 	got := map[string][]string{} // event to the matchers that run the usage hook
@@ -407,6 +408,14 @@ func TestHooksRegisterTheUsageCollector(t *testing.T) {
 			for _, h := range g.Hooks {
 				if h.Command == hookCommandPrefix+"usage" {
 					got[event] = append(got[event], g.Matcher)
+					// SessionEnd carries no timeout: a plugin's timeout does not raise Claude Code's 1.5 s budget for it.
+					wantTimeout := 5
+					if event == "SessionEnd" {
+						wantTimeout = 0
+					}
+					if h.Timeout != wantTimeout {
+						t.Errorf("%s runs the usage hook with timeout %d, want %d", event, h.Timeout, wantTimeout)
+					}
 				}
 			}
 		}
@@ -423,8 +432,10 @@ func TestHooksRegisterTheUsageCollector(t *testing.T) {
 	if len(got) != 5 {
 		t.Errorf("the usage hook is under %d events (%v), want exactly Stop, SubagentStop, PreCompact, SessionEnd and PreToolUse", len(got), got)
 	}
-	// Claude Code anchors a matcher that holds a regular expression, so the test does too.
-	re, err := regexp.Compile("^(?:" + pre[0] + ")$")
+	// Claude Code tests a matcher that holds regular expression characters as an unanchored JavaScript regular
+	// expression, a match anywhere in the tool name. So the test compiles the matcher as it is: it is the matcher's own
+	// ^ and $ that keep it from matching a longer name, and an over-matching alternative fails the cases below.
+	re, err := regexp.Compile(pre[0])
 	if err != nil {
 		t.Fatalf("the PreToolUse matcher %q is not a regular expression: %v", pre[0], err)
 	}
@@ -434,8 +445,12 @@ func TestHooksRegisterTheUsageCollector(t *testing.T) {
 		"mcp__plugin_cairnbook_cairnbook__step_update":  true,
 		"mcp__plugin_cairnbook_cairnbook__task_close":   true,
 		"mcp__cairnbook__task_start":                    false,
+		"mcp__plugin_cairnbook_cairnbook__task_start":   false,
 		"mcp__plugin_cairnbook_cairnbook__task_current": false,
 		"mcp__other__step_update":                       false,
+		"mcp__plugin_other_cairnbook__step_update":      false,
+		"mcp__cairnbook__step_update_more":              false,
+		"xmcp__cairnbook__task_close":                   false,
 		"step_update":                                   false,
 		"Write":                                         false,
 	} {

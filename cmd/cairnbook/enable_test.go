@@ -136,16 +136,25 @@ func entryJSON(matcher, cmdline string) map[string]any {
 	return entry
 }
 
-// freshHooks is the hooks object enable writes into a file that had none.
+// usageEntryJSON is the entry enable writes for the usage collector: entryJSON with the usage hook's timeout, which
+// decodeJSON reads back as the number's text.
+func usageEntryJSON(matcher string) map[string]any {
+	entry := entryJSON(matcher, "cairnbook hook usage")
+	entry["hooks"].([]any)[0].(map[string]any)["timeout"] = json.Number("5")
+	return entry
+}
+
+// freshHooks is the hooks object enable writes into a file that had none. The usage collector carries a timeout under
+// every event but SessionEnd.
 func freshHooks() map[string]any {
 	return map[string]any{
 		"SessionStart":     []any{entryJSON("startup|resume|clear|compact", "cairnbook hook session-start")},
-		"PreCompact":       []any{entryJSON("", "cairnbook hook pre-compact"), entryJSON("", "cairnbook hook usage")},
-		"Stop":             []any{entryJSON("", "cairnbook hook stop"), entryJSON("", "cairnbook hook usage")},
-		"SubagentStop":     []any{entryJSON("", "cairnbook hook usage")},
+		"PreCompact":       []any{entryJSON("", "cairnbook hook pre-compact"), usageEntryJSON("")},
+		"Stop":             []any{entryJSON("", "cairnbook hook stop"), usageEntryJSON("")},
+		"SubagentStop":     []any{usageEntryJSON("")},
 		"SessionEnd":       []any{entryJSON("", "cairnbook hook usage")},
 		"UserPromptSubmit": []any{entryJSON("", "cairnbook hook prompt-submit")},
-		"PreToolUse":       []any{entryJSON("Write|Edit|MultiEdit|NotebookEdit", "cairnbook hook pre-tool-use"), entryJSON(usageToolMatcher, "cairnbook hook usage")},
+		"PreToolUse":       []any{entryJSON("Write|Edit|MultiEdit|NotebookEdit", "cairnbook hook pre-tool-use"), usageEntryJSON(usageToolMatcher)},
 		"PostToolUse":      []any{entryJSON(closeToolMatcher, "cairnbook hook post-close")},
 	}
 }
@@ -257,7 +266,7 @@ func TestEnableKeepsEveryOtherKeyAndEntry(t *testing.T) {
 	if !reflect.DeepEqual(hooks["PostToolUse"], wantPost) {
 		t.Errorf("PostToolUse is %v, want the entry it had and then the cairnbook hook", hooks["PostToolUse"])
 	}
-	wantStop := append(slices.Clone(beforeHooks["Stop"].([]any)), entryJSON("", "cairnbook hook stop"), entryJSON("", "cairnbook hook usage"))
+	wantStop := append(slices.Clone(beforeHooks["Stop"].([]any)), entryJSON("", "cairnbook hook stop"), usageEntryJSON(""))
 	if !reflect.DeepEqual(hooks["Stop"], wantStop) {
 		t.Errorf("Stop is %v, want the two entries it had and then the cairnbook hooks, the usage collector last", hooks["Stop"])
 	}
@@ -283,7 +292,7 @@ func TestEnableKeepsEveryOtherKeyAndEntry(t *testing.T) {
 func TestEnableLeavesAnIdenticalEntryAlone(t *testing.T) {
 	dir := enableProject(t)
 	path := settingsIn(dir)
-	existing := `{"hooks":{"SessionStart":[{"matcher":"startup|resume|clear|compact","hooks":[{"type":"command","command":"cairnbook hook session-start"}]}],"PreCompact":[{"hooks":[{"type":"command","command":"cairnbook hook pre-compact"}]},{"hooks":[{"type":"command","command":"cairnbook hook usage"}]}],"Stop":[{"hooks":[{"type":"command","command":"cairnbook hook stop"}]},{"hooks":[{"type":"command","command":"cairnbook hook usage"}]}],"SubagentStop":[{"hooks":[{"type":"command","command":"cairnbook hook usage"}]}],"SessionEnd":[{"hooks":[{"type":"command","command":"cairnbook hook usage"}]}],"UserPromptSubmit":[{"hooks":[{"type":"command","command":"cairnbook hook prompt-submit"}]}],"PreToolUse":[{"matcher":"Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"cairnbook hook pre-tool-use"}]},{"matcher":"mcp__(plugin_cairnbook_)?cairnbook__(step_update|task_close)","hooks":[{"type":"command","command":"cairnbook hook usage"}]}],"PostToolUse":[{"matcher":"mcp__(plugin_cairnbook_)?cairnbook__task_close","hooks":[{"type":"command","command":"cairnbook hook post-close"}]}]}}`
+	existing := `{"hooks":{"SessionStart":[{"matcher":"startup|resume|clear|compact","hooks":[{"type":"command","command":"cairnbook hook session-start"}]}],"PreCompact":[{"hooks":[{"type":"command","command":"cairnbook hook pre-compact"}]},{"hooks":[{"type":"command","command":"cairnbook hook usage"}]}],"Stop":[{"hooks":[{"type":"command","command":"cairnbook hook stop"}]},{"hooks":[{"type":"command","command":"cairnbook hook usage"}]}],"SubagentStop":[{"hooks":[{"type":"command","command":"cairnbook hook usage"}]}],"SessionEnd":[{"hooks":[{"type":"command","command":"cairnbook hook usage"}]}],"UserPromptSubmit":[{"hooks":[{"type":"command","command":"cairnbook hook prompt-submit"}]}],"PreToolUse":[{"matcher":"Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"cairnbook hook pre-tool-use"}]},{"matcher":"^mcp__(plugin_cairnbook_)?cairnbook__(step_update|task_close)$","hooks":[{"type":"command","command":"cairnbook hook usage"}]}],"PostToolUse":[{"matcher":"mcp__(plugin_cairnbook_)?cairnbook__task_close","hooks":[{"type":"command","command":"cairnbook hook post-close"}]}]}}`
 	writeSettings(t, path, existing)
 
 	code, stdout, stderr := runCmd(t, "enable", "--agent", "claude-code")
