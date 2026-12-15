@@ -11,7 +11,7 @@
 > "build it from `main`" therefore builds such a binary once #320 has merged. The viewer wording
 > below (a viewer "gets 403 on every action", and step 8.2's "no `method="post"`") is also M5b's:
 > from #324, `POST /ui/settings`, which sets only the browser's refresh cookie, is the one action a
-> viewer may send (D24, pending the operator's confirmation). The operator's run for #319 to #324
+> viewer may send (D24, confirmed by the operator 2026-12-15). The operator's run for #319 to #324
 > is [M6R1-UI-CHECK.md](M6R1-UI-CHECK.md).
 
 Status as of 2026-12-05: not run. This is the exit check of M5b ([PLAN §3](PLAN.md#milestone-table)):
