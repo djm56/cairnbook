@@ -13,13 +13,13 @@ const line = `{"type":"assistant","message":{"id":"m1","model":"opus","usage":{"
 
 func TestRunFileAndSubagents(t *testing.T) {
 	dir := t.TempDir()
-	main := filepath.Join(dir, "main.jsonl")
+	mainFile := filepath.Join(dir, "main.jsonl")
 	sub := filepath.Join(dir, "subs")
 	if err := os.Mkdir(sub, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	for path, body := range map[string]string{
-		main:                                    line + line,
+		mainFile:                                line + line,
 		filepath.Join(sub, "agent-a.jsonl"):     line,
 		filepath.Join(sub, "agent-a.meta.json"): "{}",
 		filepath.Join(sub, "other.jsonl"):       line, // not agent-*: ignored
@@ -29,7 +29,7 @@ func TestRunFileAndSubagents(t *testing.T) {
 		}
 	}
 	var out, errb bytes.Buffer
-	if code := run([]string{"-subagents", sub, main}, &out, &errb); code != 0 {
+	if code := run([]string{"-subagents", sub, mainFile}, &out, &errb); code != 0 {
 		t.Fatalf("exit %d: %s", code, errb.String())
 	}
 	got := out.String()
@@ -37,6 +37,27 @@ func TestRunFileAndSubagents(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("output lacks %q:\n%s", want, got)
 		}
+	}
+}
+
+// TestRunPrintsNoText checks that text in a line's content and in an unlisted field never reaches the output.
+func TestRunPrintsNoText(t *testing.T) {
+	const marker = "MARKER-TEXT-MUST-NOT-APPEAR"
+	body := `{"type":"assistant","cwd":"` + marker + `","message":{"id":"m1","model":"opus","content":[{"type":"text","text":"` +
+		marker + `"}],"usage":{"input_tokens":1,"output_tokens":2,"cache_read_input_tokens":3,"cache_creation_input_tokens":4}}}` + "\n"
+	path := filepath.Join(t.TempDir(), "t.jsonl")
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errb bytes.Buffer
+	if code := run([]string{path}, &out, &errb); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	if !strings.Contains(out.String(), "model opus: messages 1") {
+		t.Errorf("the line was not read:\n%s", out.String())
+	}
+	if strings.Contains(out.String(), marker) || strings.Contains(errb.String(), marker) {
+		t.Errorf("transcript text reached the output:\n%s%s", out.String(), errb.String())
 	}
 }
 

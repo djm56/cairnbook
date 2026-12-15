@@ -22,9 +22,9 @@ import (
 	"os"
 )
 
-// MaxLineBytes is the longest line Scan decodes: 16 MiB. Transcript lines hold whole tool results and can run to a
-// few MiB, so this leaves a wide margin and still bounds memory. A longer line is skipped without being decoded
-// and counted in Result.Oversized.
+// MaxLineBytes is the longest line Scan decodes: 16 MiB, counting the line's newline. Transcript lines hold whole
+// tool results and can run to a few MiB, so this leaves a wide margin and still bounds memory. A longer line is
+// skipped without being decoded and counted in Result.Oversized.
 const MaxLineBytes = 16 << 20
 
 // syntheticModel is the model name Claude Code gives lines it wrote itself, such as a reply to an interrupt. No
@@ -86,8 +86,9 @@ type Result struct {
 	Assistant int
 	// Duplicates is how many of those repeated an id already seen in this read.
 	Duplicates int
-	// Conflicts is how many duplicates differed from the first occurrence in any count. The spike's real files
-	// had none; a non-zero value means the "larger output wins" rule was used.
+	// Conflicts is how many duplicates differed in any count from the record kept so far for their id (the first
+	// occurrence, or a later one that had won). The spike's real files had none; a non-zero value means the
+	// "larger output wins" rule was used.
 	Conflicts int
 	// Synthetic is how many assistant lines were skipped for the <synthetic> model.
 	Synthetic int

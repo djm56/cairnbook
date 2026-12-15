@@ -14,6 +14,13 @@ the real files, to the token. A run costs milliseconds.
 reply, tool input or output, or path from inside a message is in this report, in the tests or in the commit. What is
 written below is counts, field names, model names and timings. Test fixtures are synthetic lines written by hand.
 
+**The snapshot.** The session the files come from was still running while the spike was written, so its files grew
+between runs. Every figure about the real files in this report (counts, totals, sizes, timings) comes from one frozen
+copy, taken at about 06:36 UTC on 2026-12-15: the main transcript (15,683,308 bytes) and a copy of its `subagents`
+folder (124 `agent-*.jsonl` files, 79,364,850 bytes), 95,048,158 bytes in all. The reader (`tokenscan`) and the
+independent `jq` counts were both run on that copy and on nothing else. Figures from earlier, smaller runs were
+dropped. The copy stays on the author's machine and is not in the repository.
+
 ## 1. Hook inputs
 
 Source: the Claude Code hooks reference, <https://code.claude.com/docs/en/hooks> (read 2026-12-15). Field names only.
@@ -60,8 +67,8 @@ Confirmed on the real files:
 - The main file does **not** hold the subagents' assistant lines. In the main file, every assistant line has
   `isSidechain` false and no `agentId`. In the subagent files, every assistant line has `isSidechain` true and an
   `agentId`. A subagent's usage is in its own file and nowhere else.
-- The two sets share no message id: 1,717 distinct ids over the main file and 120 subagent files, none in more than
-  one file. So summing the main file and the subagent files does not double count.
+- The two sets share no message id: 1,757 distinct ids over the main file and the 124 subagent files (377 + 1,380),
+  none in more than one file (a `jq` count over all 125 files at once gave 1,757 as well). So summing the main file and the subagent files does not double count.
 - `.meta.json` holds: `agentType`, `description`, `finished`, `isBuiltIn`, `launchedWithDefaults`, `model`,
   `modelNotNamed`, `pickedEffortModel`, `requestNonInteractive`, `requestShape`, `spawnDepth`, `toolUseId`. It has no
   token counts and no `agentId`: the id is in the file name. `finished` suggests whether the subagent is done (not
@@ -95,7 +102,8 @@ in `message.usage` on every assistant line of both the main file and the subagen
 | `output_tokens_details.thinking_tokens` | always | no |
 | `iterations` | always, one element of type `message` | no |
 
-Checks on all 759 main-file and 3,295 subagent-file usage objects:
+Checks (`jq`, on the snapshot) on all 776 main-file and 3,380 subagent-file usage objects, one for each assistant
+line, duplicates included:
 
 - `cache_creation_input_tokens` equals the 5m plus the 1h count on every line. So the split is a breakdown of the
   total, not extra tokens, and cost must use the split, not both.
@@ -115,15 +123,15 @@ Claude Code writes a reply once for each content block, so one `message.id` appe
 
 | File set | Assistant lines | Distinct ids | Ids on more than one line | Most lines for one id | Ids whose duplicates differ |
 |----------|-----------------|--------------|---------------------------|-----------------------|------------------------------|
-| Main file (snapshot) | 759 | 367 | 232 | 6 | 0 |
-| 120 subagent files, together | 3,264 | 1,330 | 1,109 | 12 | 0 |
+| Main file | 776 | 377 | 238 | 6 | 0 |
+| 124 subagent files, together | 3,380 | 1,380 | 1,150 | 12 | 0 |
 
-(The subagent folder was still being written during the spike; the counts come from one `jq` run over the folder, and
-the reader's later runs saw a few more lines. The sets agree with themselves in each run.)
+(All from the snapshot, by `jq`. The reader gives the same line and id counts: 776 and 377, 3,380 and 1,380.)
 
-For every id, `input_tokens`, `output_tokens`, `cache_read_input_tokens`, `cache_creation_input_tokens`,
-`cache_creation`, `server_tool_use` and `service_tier` were identical on every line. No duplicate differs in any
-usage field, so "first", "last" and "max" give the same totals on this data.
+For every id, the whole `usage` object was identical on every line (`jq` `unique` over each id's `usage` objects
+gave one object for every id), so `input_tokens`, `output_tokens`, `cache_read_input_tokens`,
+`cache_creation_input_tokens`, `cache_creation`, `server_tool_use` and `service_tier` match. No duplicate differs in
+any usage field, so "first", "last" and "max" give the same totals on this data.
 
 **The rule the reader uses:** one record for each `message.id`; when an id repeats, keep the occurrence with the
 larger `output_tokens`, the earlier one on a tie. Why: output tokens are the only count that grows while a reply
@@ -136,54 +144,50 @@ both reads; the store must de-duplicate across reads by id (open question 2).
 
 ## 5. Independent count
 
-The reader (`tokenscan`, section 6) against `jq` on the same file. The `jq` count is the one in the brief:
-`select(.type=="assistant")`, `unique_by(.message.id)` (keeps the first line of each id, which equals the reader's
-rule since no duplicates differ), `group_by(.message.model)`, summed. The main file is a copy taken at one moment,
-since the session writes to it as it runs. Subagent files A, B and C were finished files.
+The reader (`tokenscan`, section 6) against `jq`, both run on the snapshot (see the top of this report) and on
+nothing else. The `jq` count is the one in the brief: `select(.type=="assistant")`, `unique_by(.message.id)` (keeps
+the first line of each id, which equals the reader's rule since no duplicates differ), `group_by(.message.model)`,
+summed. The `jq` program was kept in a file and run as `jq -s -f <program> <files>`; for the folder, `find` passed all
+124 `agent-*.jsonl` files to one `jq` run, so the count is over the whole folder at once.
 
-| File | Model | Messages | Input (reader / jq) | Output (reader / jq) | Cache-read (reader / jq) | Cache-write (reader / jq) |
-|------|-------|----------|---------------------|----------------------|--------------------------|---------------------------|
-| Main (15,404,910 bytes) | claude-opus-5-5 | 367 / 367 | 748 / 748 | 311,280 / 311,280 | 93,645,546 / 93,645,546 | 1,227,427 / 1,227,427 |
-| Subagent A (2,303,080 bytes) | claude-sonnet-5-5 | 66 / 66 | 132 / 132 | 58,554 / 58,554 | 9,612,326 / 9,612,326 | 185,894 / 185,894 |
-| Subagent B (1,191,658 bytes) | claude-haiku-5-5 | 21 / 21 | 42 / 42 | 29,616 / 29,616 | 1,510,131 / 1,510,131 | 97,276 / 97,276 |
-| Subagent C (696,337 bytes) | claude-opus-5-5 | 13 / 13 | 26 / 26 | 7,213 / 7,213 | 707,636 / 707,636 | 63,163 / 63,163 |
+| File set | Model | Messages (reader / jq) | Input (reader / jq) | Output (reader / jq) | Cache-read (reader / jq) | Cache-write (reader / jq) |
+|----------|-------|------------------------|---------------------|----------------------|--------------------------|---------------------------|
+| Main file | claude-opus-5-5 | 377 / 377 | 768 / 768 | 317,497 / 317,497 | 96,613,307 / 96,613,307 | 1,246,889 / 1,246,889 |
+| 124 subagent files | claude-haiku-5-5 | 383 / 383 | 794 / 794 | 321,297 / 321,297 | 15,960,680 / 15,960,680 | 3,048,466 / 3,048,466 |
+| 124 subagent files | claude-opus-5-5 | 448 / 448 | 896 / 896 | 353,063 / 353,063 | 35,167,040 / 35,167,040 | 2,340,788 / 2,340,788 |
+| 124 subagent files | claude-sonnet-5-5 | 549 / 549 | 1,106 / 1,106 | 532,402 / 532,402 | 77,772,636 / 77,772,636 | 2,095,806 / 2,095,806 |
 
-All four agree on every count. The main file's 1h split (the reader's `CacheWrite1h`) was 1,227,427 and its 5m split 0;
-the `jq` count of those two fields gave the same.
+The reader and `jq` agree on every count in every row. The cache-write split also matches: the main file's was all 1h
+(1,246,889 at 1h, 0 at 5m) and every subagent file's was all 5m (haiku 3,048,466, opus 2,340,788, sonnet 2,095,806, 0
+at 1h), by both. A `jq` run over all 125 files at once gave 4,156 assistant lines and 1,757 distinct ids, equal to
+776 + 3,380 and 377 + 1,380, and per-model totals equal to the sums of the rows above (claude-opus-5-5 across both
+sets: 825 messages, 670,560 output, 131,780,347 cache-read, 3,587,677 cache-write).
 
-Not done: a `jq` count over the whole subagent folder. The command was refused by the gh guard hook (it matched
-braces in the `jq` program next to `find -exec ... {} +`), and was not retried or rephrased. The reader's totals for
-the folder, from the run with the most lines, were these (a live folder, so later runs read a few more lines):
-
-| Model | Messages | Input | Output | Cache-read | Cache-write (all 5m) |
-|-------|----------|-------|--------|------------|----------------------|
-| claude-haiku-5-5 | 376 | 778 | 318,054 | 15,766,595 | 2,986,762 |
-| claude-opus-5-5 | 442 | 884 | 343,777 | 34,866,803 | 2,273,984 |
-| claude-sonnet-5-5 | 530 | 1,068 | 516,959 | 75,840,673 | 2,022,913 |
-
-The reader found 0 malformed, 0 oversized, 0 synthetic and 0 no-usage lines on every file it read.
+In the offset-0 reads of the whole files above, the reader found 0 malformed, 0 oversized, 0 synthetic and 0 no-usage
+lines, in the main file and in the folder. (The one malformed line in section 6 is from a read started at a chosen
+offset inside a line, not from the files themselves.)
 
 ## 6. Cost of a run
 
 Measured with `internal/transcript/tokenscan`, a development tool that is not part of the `cairnbook` command, on this
-machine (macOS, Go 1.26, files in the page cache). Single runs, so the figures are rough.
+machine (macOS, Go 1.26, files in the page cache), on the snapshot. Two or three runs each, so the figures are rough.
 
 | Read | Size read | Lines | Wall time |
 |------|-----------|-------|-----------|
-| Main file, from offset 0 | 15,404,910 bytes | 6,019 | 68 ms |
-| Main file, from offset 15,300,000 (the incremental case) | 104,910 bytes | 51 | about 1 ms |
-| 120 subagent files, from offset 0 | 77,112,184 bytes | 13,700 | 328 to 509 ms |
-| Subagent file A | 2,303,080 bytes | 593 | 17 ms |
+| Main file, from offset 0 | 15,683,308 bytes | 6,162 | 58 to 82 ms |
+| Main file, from offset 15,300,000 (the incremental case) | 383,308 bytes | 194 | about 2 ms |
+| 124 subagent files, from offset 0 | 79,364,850 bytes | 14,033 | 314 to 317 ms |
 
-The reader costs about 4 to 6 ms for each MB, mostly JSON decoding of lines that are mostly not usage. A hook that
-reads only the new part (a few lines to a few hundred KB) finishes in about a millisecond, well inside SessionEnd's
+The reader costs about 4 to 5 ms for each MB, mostly JSON decoding of lines that are mostly not usage. A hook that
+reads only the new part (a few lines to a few hundred KB) finishes in a few milliseconds, well inside SessionEnd's
 1.5 second budget. A first read of a long session is the slow case, and is still under a tenth of a second for a
 15 MB file. A pre-filter that skips decoding lines without `"usage"` would be faster, but it would stop counting
 malformed lines, and was not needed.
 
-An offset that falls inside a line starts the read mid-line: that fragment is read as one malformed line and skipped
-(the run from offset 15,300,000 counted exactly one). A saved offset is always a line end, so this only happens to a
-hand-chosen offset.
+An offset that falls inside a line starts the read mid-line: that fragment is read as one malformed line and skipped.
+The offset 15,300,000 read above was a hand-chosen one, and that read counted exactly one malformed line (the
+fragment); the offset-0 reads of the same files counted none. A saved offset is always a line end, so this only
+happens to a hand-chosen offset. A test pins it (`TestOffsetInsideALine`).
 
 ## 7. Open questions for 8b to 8d
 
@@ -198,7 +202,10 @@ hand-chosen offset.
    the key must not include the session, or the copy counts again.
 4. **Where the saved offset lives.** Per transcript path, on the machine (a file under the plugin's data folder), or
    on the server. A transcript that shrinks or is replaced makes the offset invalid; `Read` returns an error for an
-   offset past the end, and the collector must then restart from 0 and rely on id de-duplication.
+   offset past the end, and the collector must then restart from 0 and rely on id de-duplication. A file replaced by
+   a longer one is not caught: the offset is still inside the file, so the read starts mid-line, or at the wrong
+   place, with no error. The collector should save the file's size or a checksum of its first bytes with the offset,
+   and restart from 0 when they no longer match.
 5. **Timestamps and clocks.** Each line has a `timestamp`; it is kept as a string. A step's start and finish come from
    the server's clock. Attributing a message to a step by comparing the two needs both on one clock, or a rule that
    uses the hook's arrival time instead.
@@ -216,7 +223,7 @@ hand-chosen offset.
     priced differently. The store needs both counts, not only the total, to price a write.
 11. **Thinking tokens.** `output_tokens` already includes thinking tokens on every line, so the price table needs only
     one output price.
-12. **Line size.** The reader skips any line over 16 MiB (`MaxLineBytes`) and counts it. No line anywhere near that was
+12. **Line size.** The reader skips any line of more than 16 MiB (`MaxLineBytes`, counting the newline) and counts it. No line anywhere near that was
     seen, but a skipped line is lost usage; 8c should log the count.
 13. **Hook timing.** SessionEnd has a 1.5 second budget; reads fit. Whether Stop and PreCompact have a similar limit
     was not checked.

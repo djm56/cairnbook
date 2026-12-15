@@ -1,6 +1,7 @@
 package transcript
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -206,6 +207,85 @@ func TestFieldsAndCacheSplit(t *testing.T) {
 		Timestamp: "2026-12-15T10:00:00Z", Input: 1, Output: 2, CacheRead: 3, CacheWrite: 9, CacheWrite5m: 4, CacheWrite1h: 5}
 	if len(res.Records) != 1 || res.Records[0] != want {
 		t.Errorf("record = %+v, want %+v", res.Records, want)
+	}
+}
+
+// TestCRLFLines checks a line ending in \r\n is decoded, and that the offset counts both bytes of the ending.
+func TestCRLFLines(t *testing.T) {
+	l1 := strings.TrimSuffix(asst("m1", "opus", 1, 10, 0, 0), "\n") + "\r\n"
+	l2 := strings.TrimSuffix(asst("m2", "opus", 2, 20, 0, 0), "\n") + "\r\n"
+	res := scan(t, l1+l2)
+	if len(res.Records) != 2 || res.Malformed != 0 {
+		t.Errorf("records %d malformed %d; want 2, 0", len(res.Records), res.Malformed)
+	}
+	if want := int64(len(l1) + len(l2)); res.Offset != want {
+		t.Errorf("offset = %d, want %d (the \\r bytes count)", res.Offset, want)
+	}
+}
+
+// TestOffsetInsideALine starts a read in the middle of a line, as a hand-chosen offset would. The fragment is one
+// malformed line, the lines after it are read, and the offset still ends at the file's end.
+func TestOffsetInsideALine(t *testing.T) {
+	l1 := asst("m1", "opus", 1, 10, 0, 0)
+	l2 := asst("m2", "opus", 2, 20, 0, 0)
+	path := filepath.Join(t.TempDir(), "t.jsonl")
+	if err := os.WriteFile(path, []byte(l1+l2), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res, err := Read(path, int64(len(l1)/2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Malformed != 1 || len(res.Records) != 1 || res.Records[0].MessageID != "m2" {
+		t.Errorf("malformed %d records %+v; want 1 and only m2", res.Malformed, res.Records)
+	}
+	if res.Offset != int64(len(l1)+len(l2)) {
+		t.Errorf("offset = %d, want %d", res.Offset, len(l1)+len(l2))
+	}
+}
+
+// TestNegativeOffsetIsAnError checks Read refuses an offset below zero, as it does one past the end.
+func TestNegativeOffsetIsAnError(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "t.jsonl")
+	if err := os.WriteFile(path, []byte(asst("m1", "opus", 1, 1, 0, 0)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Read(path, -1); err == nil {
+		t.Error("a negative offset should be an error")
+	}
+}
+
+// TestUnfinishedLongLineLeftUnread checks a long line with no newline yet is left unread, with the offset where it
+// began: one longer than the 64 KiB read chunk, and one past MaxLineBytes. Neither may be counted as malformed or
+// oversized, since the line is not finished.
+func TestUnfinishedLongLineLeftUnread(t *testing.T) {
+	whole := asst("m1", "opus", 1, 1, 0, 0)
+	for name, tail := range map[string]string{
+		"past the chunk size": `{"type":"user","message":{"content":"` + strings.Repeat("a", 200<<10), // no newline
+		"past MaxLineBytes":   strings.Repeat("b", MaxLineBytes+10),                                   // no newline
+		"just past one chunk": strings.Repeat("c", 64<<10+1),
+	} {
+		res := scan(t, whole+tail)
+		if len(res.Records) != 1 || res.Offset != int64(len(whole)) || res.Malformed != 0 || res.Oversized != 0 {
+			t.Errorf("%s: records %d offset %d malformed %d oversized %d; want 1, %d, 0, 0",
+				name, len(res.Records), res.Offset, res.Malformed, res.Oversized, len(whole))
+		}
+	}
+}
+
+// TestNoTextInRecords checks that text in a line's content and in an unlisted top-level field reaches neither the
+// records nor their printed form.
+func TestNoTextInRecords(t *testing.T) {
+	const marker = "MARKER-TEXT-MUST-NOT-APPEAR"
+	in := `{"type":"assistant","sessionId":"s1","cwd":"` + marker + `","timestamp":"2026-12-15T10:00:00Z",` +
+		`"message":{"id":"m1","model":"opus","content":[{"type":"text","text":"` + marker + `"}],` +
+		`"usage":{"input_tokens":1,"output_tokens":2,"cache_read_input_tokens":3,"cache_creation_input_tokens":4}}}` + "\n"
+	res := scan(t, in)
+	if len(res.Records) != 1 {
+		t.Fatalf("records = %d, want 1", len(res.Records))
+	}
+	if got := fmt.Sprintf("%+v", res); strings.Contains(got, marker) {
+		t.Errorf("the result holds text from the line: %s", got)
 	}
 }
 
