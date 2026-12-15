@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -72,14 +73,54 @@ func ListProjects(ctx context.Context, q Querier, after *string, limit int) ([]P
 }
 
 // TaskBrowseFilter narrows BrowseTasks. Project, when set, keeps one project's tasks;
-// empty lists every project. Statuses is a list, and empty means every status. After,
-// when set, starts the list below that key (keyset paging, most recently updated first).
-// Limit is the page size and must be at least 1.
+// empty lists every project. Statuses is a list, and empty means every status. Terms, when
+// set, keeps the tasks whose title or goal holds every term as a substring, ignoring ASCII
+// case; the terms are text, and BrowseTasks escapes any LIKE wildcard in them. After, when
+// set, starts the list below that key (keyset paging, most recently updated first). Offset
+// skips that many rows instead; core never sets both. Limit is the page size and must be at
+// least 1.
 type TaskBrowseFilter struct {
 	Project  string
 	Statuses []string
+	Terms    []string
 	After    *TaskKey
+	Offset   int
 	Limit    int
+}
+
+// likeEscaper escapes the three characters that mean something inside a LIKE pattern when
+// the pattern is declared ESCAPE '\': the escape character itself, and the two wildcards.
+var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
+// containsPattern returns the LIKE pattern that matches any text holding term as a
+// substring, with the wildcards in term taken literally. Use it with ESCAPE '\'.
+func containsPattern(term string) string {
+	return "%" + likeEscaper.Replace(term) + "%"
+}
+
+// browseWhere returns the WHERE conditions of f, without the paging position, and their
+// arguments. BrowseTasks and CountBrowseTasks share it, so the page and its total always
+// describe the same set. The conditions start with "1 = 1" so each can be added with AND.
+func browseWhere(f TaskBrowseFilter) (string, []any) {
+	where := `1 = 1`
+	var args []any
+	if f.Project != "" {
+		where += ` AND project = ?`
+		args = append(args, f.Project)
+	}
+	if len(f.Statuses) > 0 {
+		where += ` AND status IN (` + placeholders(len(f.Statuses)) + `)`
+		for _, s := range f.Statuses {
+			args = append(args, s)
+		}
+	}
+	// Every term must appear in the title or the goal. LIKE ignores ASCII case in SQLite.
+	for _, term := range f.Terms {
+		where += ` AND (title LIKE ? ESCAPE '\' OR goal LIKE ? ESCAPE '\')`
+		p := containsPattern(term)
+		args = append(args, p, p)
+	}
+	return where, args
 }
 
 // BrowseTasks returns up to f.Limit tasks that match f, most recently updated first with
@@ -91,24 +132,21 @@ func BrowseTasks(ctx context.Context, q Querier, f TaskBrowseFilter) ([]TaskRow,
 	if f.Limit < 1 {
 		return nil, false, fmt.Errorf("store: browse tasks: limit %d is below 1", f.Limit)
 	}
-	query := `SELECT ` + taskColumns + ` FROM tasks WHERE 1 = 1`
-	var args []any
-	if f.Project != "" {
-		query += ` AND project = ?`
-		args = append(args, f.Project)
+	if f.Offset < 0 {
+		return nil, false, fmt.Errorf("store: browse tasks: offset %d is below 0", f.Offset)
 	}
-	if len(f.Statuses) > 0 {
-		query += ` AND status IN (` + placeholders(len(f.Statuses)) + `)`
-		for _, s := range f.Statuses {
-			args = append(args, s)
-		}
-	}
+	where, args := browseWhere(f)
+	query := `SELECT ` + taskColumns + ` FROM tasks WHERE ` + where
 	if f.After != nil {
 		query += ` AND (updated_at, id) < (?, ?)`
 		args = append(args, formatTime(f.After.UpdatedAt), f.After.ID)
 	}
 	query += ` ORDER BY updated_at DESC, id DESC LIMIT ?`
 	args = append(args, f.Limit+1)
+	if f.Offset > 0 {
+		query += ` OFFSET ?`
+		args = append(args, f.Offset)
+	}
 
 	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -131,6 +169,19 @@ func BrowseTasks(ctx context.Context, q Querier, f TaskBrowseFilter) ([]TaskRow,
 		out = out[:f.Limit]
 	}
 	return out, more, nil
+}
+
+// CountBrowseTasks returns how many tasks match f: the size of the whole filtered set,
+// whatever f.After, f.Offset and f.Limit say, so a pager can show the number of pages.
+//
+// Read function: call it on s, or inside a read transaction.
+func CountBrowseTasks(ctx context.Context, q Querier, f TaskBrowseFilter) (int, error) {
+	where, args := browseWhere(f)
+	var n int
+	if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM tasks WHERE `+where, args...).Scan(&n); err != nil {
+		return 0, fmt.Errorf("store: count browse tasks: %w", err)
+	}
+	return n, nil
 }
 
 // CountTasksByStatus returns how many tasks in every project have status.

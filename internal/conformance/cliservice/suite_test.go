@@ -26,7 +26,8 @@ type deferral struct {
 // viewer role, client name or session, so it cannot send what they check.
 //
 // The three empty step reference cases and the two all_projects cases are permanent by operator decision
-// (PLAN §8, D30 and D31; issues #198 and #199): the CLI will not add a flag for them.
+// (PLAN §8, D30 and D31; issues #198 and #199): the CLI will not add a flag for them. The two cases added
+// with #320 rest on D31 too: they read over all projects.
 var deferrals = []deferral{
 	// Permanent: D33 (#220) for this case and the next two.
 	{
@@ -84,6 +85,19 @@ var deferrals = []deferral{
 	{
 		name:   "web/learning_all_projects_for_readers",
 		reason: "learning list over all projects by an operator or a viewer: the CLI lists one project and cannot carry a reader role",
+		match:  []string{"all_projects is not offered"},
+	},
+
+	// The two cases of #320 read learnings over all projects, as the web page does, with an offset or an
+	// id the CLI does not offer: the same permanent gap as the case above (D31, #199).
+	{
+		name:   "web/learning_list_offset_and_total",
+		reason: "learning list over all projects with an offset, by an operator or a viewer: the CLI lists one project, offers no offset and cannot carry a reader role",
+		match:  []string{"all_projects is not offered"},
+	},
+	{
+		name:   "web/learning_read_by_id_carries_history",
+		reason: "learning list over all projects by id, by an operator or a viewer: the CLI lists one project, offers no id and cannot carry a reader role",
 		match:  []string{"all_projects is not offered"},
 	},
 }

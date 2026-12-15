@@ -1,0 +1,8 @@
+{{define "body"}}{{with .Page}}{{with .Directive}}<p class="crumb"><a href="/ui/directives">Directives</a>{{if $.Page.ListHref}} · <a href="{{$.Page.ListHref}}">retired</a>{{end}}</p>
+<h1>{{.Title}}</h1>
+<article class="card dir dir-{{.State}}" aria-labelledby="directive-record">
+<h2 id="directive-record" class="visually-hidden">The directive</h2>
+{{template "directive-detail" .}}
+</article>{{end}}
+{{end}}{{end}}
+{{define "help"}}<p>One directive: its rule, why it exists, when it applies, who ratified it and where it came from. It is also the page a retired directive is read on.</p>{{if .Page.Directive.Actions}}<p>Reaffirm moves its review date and keeps the rule. Retire ends the rule for every agent, and it is final.</p>{{end}}{{end}}

@@ -128,6 +128,20 @@ func (u *ui) readForm(w http.ResponseWriter, r *http.Request, limit int64) bool 
 //
 // A refused check does not end the session.
 func (u *ui) form(h func(http.ResponseWriter, *http.Request, signedIn)) http.HandlerFunc {
+	return u.checkedForm(true, h)
+}
+
+// formAnyRole is form for a POST that only changes the browser's own preference and writes nothing
+// to core: the settings page's (#324). It makes the same checks in the same order, except the role
+// step, so an operator and a viewer may both post it. The session, origin, body and CSRF checks are
+// not relaxed.
+func (u *ui) formAnyRole(h func(http.ResponseWriter, *http.Request, signedIn)) http.HandlerFunc {
+	return u.checkedForm(false, h)
+}
+
+// checkedForm is the form chain of form and formAnyRole. operatorOnly is set to refuse a viewer at
+// the role step.
+func (u *ui) checkedForm(operatorOnly bool, h func(http.ResponseWriter, *http.Request, signedIn)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		s, ok := u.session(w, r)
 		if !ok {
@@ -142,7 +156,7 @@ func (u *ui) form(h func(http.ResponseWriter, *http.Request, signedIn)) http.Han
 		// operator and viewer, so no request reaches this line with another scope, and no test
 		// can make this branch fail on a scope it refuses. It is defence in depth, kept on
 		// purpose.
-		if s.Key.Scope != auth.ScopeOperator {
+		if operatorOnly && s.Key.Scope != auth.ScopeOperator {
 			u.fail(w, http.StatusForbidden, msgReadOnly)
 			return
 		}

@@ -160,6 +160,24 @@ button:active, .button:active { transform: translateY(0) scale(.98); }
 }
 .filter label { margin: 0; }
 .filter input, .filter select { min-width: 10rem; }
+/* A label that takes the room left on its row, and wraps below the others on a narrow screen. */
+.filter .grow { flex: 1 1 14rem; min-width: 0; }
+.filter .grow input { max-width: none; }
+
+/* ---- Pager: the numbered paging of a list (the "pager" block) ---- */
+.pager { margin: var(--cb-space-4) 0; }
+.pager-count { margin: 0 0 var(--cb-space-2); font-size: var(--cb-size-14); color: var(--cb-graphite); }
+.pager nav { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cb-space-2); }
+.pager-nums { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cb-space-1); margin: 0; padding: 0; list-style: none; }
+.pager-num, .pager-gap {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 2.5rem; min-height: 2.5rem; padding: 0 var(--cb-space-2);
+  border-radius: var(--cb-radius); font: 500 var(--cb-size-14)/1 var(--font-head);
+}
+a.pager-num { color: var(--cb-carbon); text-decoration: none; }
+a.pager-num:hover { background: var(--cb-carbon-wash); color: var(--cb-carbon-deep); }
+.pager-num[aria-current="page"] { background: var(--cb-carbon); color: var(--cb-surface); }
+.pager-gap { color: var(--cb-graphite); }
 .action { margin: var(--cb-space-4) 0 0; padding-top: var(--cb-space-4); border-top: 1px solid var(--cb-line); }
 
 /* Red is only for blocked, refused and expired: a refusal or a failed form. */
@@ -232,7 +250,7 @@ a.figure:hover { color: var(--cb-ink); box-shadow: var(--cb-shadow-2); transform
 .meta .id { color: var(--cb-graphite); }
 .button.quiet, button.quiet { background: var(--cb-surface); color: var(--cb-carbon); border-color: var(--cb-rule-strong); }
 .button.quiet:hover, button.quiet:hover { background: var(--cb-carbon-wash); color: var(--cb-carbon-deep); }
-h2.label { margin: 0 0 var(--cb-space-2); font: 500 var(--cb-size-12)/1.3 var(--font-head); color: var(--cb-graphite); letter-spacing: 0; font-variation-settings: normal; }
+h2.label, h3.label { margin: 0 0 var(--cb-space-2); font: 500 var(--cb-size-12)/1.3 var(--font-head); color: var(--cb-graphite); letter-spacing: 0; font-variation-settings: normal; }
 
 /* A list in a card with no padding: the table runs to the card's edge. */
 main > section.flush { padding: var(--cb-space-2) 0; }
@@ -245,6 +263,17 @@ main > section.flush { padding: var(--cb-space-2) 0; }
 .row-title a:hover { color: var(--cb-carbon); text-decoration: underline; }
 .row-id { display: block; margin-top: 2px; font-family: var(--font-mono); font-size: var(--cb-size-12); color: var(--cb-graphite); }
 td.id { color: var(--cb-ink-soft); white-space: nowrap; }
+
+/* ---- One task: five sections (#323). Stacked, with a row of in-page links, until app.js makes
+   them tabs (D40). The selected tab is marked from aria-selected, as the nav's blaze is from
+   aria-current; the Carbon underline is the phone nav's. Nothing here moves. ---- */
+.tab-nav { display: flex; flex-wrap: wrap; gap: var(--cb-space-1) var(--cb-space-2); margin: 0 0 var(--cb-space-6); border-bottom: 1px solid var(--cb-line); }
+.tab-nav a { padding: var(--cb-space-2) var(--cb-space-3); color: var(--cb-ink-soft); text-decoration: none; font-weight: 500; border-radius: var(--cb-radius-md) var(--cb-radius-md) 0 0; }
+.tab-nav a:hover { background: var(--cb-carbon-wash); color: var(--cb-carbon); }
+.tab-nav a[aria-selected="true"] { color: var(--cb-carbon); box-shadow: inset 0 -3px 0 var(--cb-carbon); }
+.tab-panel[hidden] { display: none; }
+.tab-panel > .card { margin: 0 0 var(--cb-space-6); }
+.panel-title { margin: 0 0 var(--cb-space-4); }
 
 /* ---- One task: the trail and the journal beside its facts ---- */
 .task-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 20rem); gap: var(--cb-space-6); align-items: start; }
@@ -451,6 +480,31 @@ kbd { display: inline-block; min-width: 1.5em; padding: 1px 6px; border-radius: 
 .palette input[type="search"]:focus-visible { outline: 0; }
 .palette-hint { margin: var(--cb-space-2) 0 0; padding-top: var(--cb-space-2); border-top: 1px solid var(--cb-line); font-size: var(--cb-size-12); color: var(--cb-graphite); }
 
+/* ---- Decision links, and the decision dialog of app.js (#321) ---- */
+.decide-links { display: flex; flex-wrap: wrap; gap: var(--cb-space-2); margin: var(--cb-space-4) 0 0; }
+.decide-dialog { width: min(34rem, calc(100% - 2rem)); max-height: calc(100% - 2rem); margin: 6vh auto auto; padding: 0; overflow-y: auto; border: 0; border-radius: var(--cb-radius-lg); background: var(--cb-surface); color: var(--cb-ink); box-shadow: var(--cb-shadow-3); }
+.decide-dialog::backdrop { background: color-mix(in srgb, var(--cb-ink) 35%, transparent); }
+.decide-dialog [hidden] { display: none; }
+.decide-modal { margin: 0; padding: var(--cb-space-4); }
+.decide-modal input, .decide-modal select, .decide-modal textarea { max-width: none; }
+.decide-modal .decide-title { font-size: var(--cb-size-18); }
+.decide-modal .decide-row { grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); }
+.decide-warning { margin: 0 0 var(--cb-space-3); padding: var(--cb-space-3) var(--cb-space-4); border-radius: var(--cb-radius-md); background: var(--cb-paper-sunk); box-shadow: inset 4px 0 0 var(--cb-margin); font-size: var(--cb-size-14); overflow-wrap: anywhere; }
+.decide-buttons { display: flex; flex-wrap: wrap; gap: var(--cb-space-2); }
+
+/* ---- The compact directives list, and the directive dialog of app.js (#322) ---- */
+.row-id a { color: var(--cb-graphite); text-decoration: none; }
+.row-id a:hover { color: var(--cb-carbon); text-decoration: underline; }
+/* A box-shadow on a table row is not drawn everywhere, so the red edge of an expired row sits on its first cell. */
+tr.dir-expired { box-shadow: none; }
+tr.dir-expired > td:first-child { box-shadow: inset 4px 0 0 var(--cb-margin); }
+.directive-dialog { width: min(40rem, calc(100% - 2rem)); max-height: calc(100% - 2rem); margin: 6vh auto auto; padding: 0; overflow-y: auto; border: 0; border-radius: var(--cb-radius-lg); background: var(--cb-surface); color: var(--cb-ink); box-shadow: var(--cb-shadow-3); }
+.directive-dialog::backdrop { background: color-mix(in srgb, var(--cb-ink) 35%, transparent); }
+.directive-modal { padding: var(--cb-space-4); }
+.directive-modal .dir-heading { margin: var(--cb-space-3) 0 var(--cb-space-2); font: 600 var(--cb-size-18)/1.3 var(--font-head); font-variation-settings: normal; letter-spacing: -0.015em; }
+.directive-modal .decide-buttons { margin-top: var(--cb-space-4); }
+.directive-modal input { max-width: none; }
+
 /* ---- Phone: the nav becomes a top bar ---- */
 @media (max-width: 52rem) {
   .shell { display: block; }
@@ -484,6 +538,8 @@ kbd { display: inline-block; min-width: 1.5em; padding: 1px 6px; border-radius: 
   .stack td.lead { display: block; padding-bottom: var(--cb-space-2); }
   .stack td.lead::before { content: none; }
   .flush th:first-child, .flush td:first-child, .flush th:last-child, .flush td:last-child { padding-left: 0; padding-right: 0; }
+  /* The red edge of an expired row is 4px wide; keep the title and code clear of it. */
+  .stack tr.dir-expired > td:first-child { padding-left: var(--cb-space-2); }
   main > section.flush { padding: var(--cb-space-1) var(--cb-space-4); }
   .task-grid { grid-template-columns: minmax(0, 1fr); }
   .search-form, .hit { padding-left: var(--cb-space-4); padding-right: var(--cb-space-4); }

@@ -193,6 +193,7 @@ func pagePaths(f pageFixture) []string {
 		"/ui/learnings?status=all",
 		"/ui/directives",
 		"/ui/directives?state=retired",
+		"/ui/directives/D-0001",
 		"/ui/projects",
 		"/ui/projects/acme-api/settings",
 	}
@@ -393,10 +394,11 @@ func TestQueryValueReflectedInAnInvalidMessageIsEscaped(t *testing.T) {
 	checkPageHeaders(t, path, resp)
 }
 
-// TestPagingAndInvalidCursor checks the paging of the lists: the first page holds 20 tasks and a
+// TestPagingAndInvalidCursorOrPage checks the paging of the lists: the first page holds 20 tasks and a
 // next link that carries the cursor, the next link leads to the rest, and a cursor that does not
-// decode, or a status that is not one, is 400 on every paged page.
-func TestPagingAndInvalidCursor(t *testing.T) {
+// decode, a page number that is not a whole number of 1 or more (the learnings lists), or a status
+// that is not one, is 400 on every paged page.
+func TestPagingAndInvalidCursorOrPage(t *testing.T) {
 	st := openStore(t)
 	f := seedPages(t, st, plainText)
 	svc := core.NewLocal(st)
@@ -416,7 +418,8 @@ func TestPagingAndInvalidCursor(t *testing.T) {
 	if first.StatusCode != http.StatusOK {
 		t.Fatalf("first page: status %d", first.StatusCode)
 	}
-	next := regexp.MustCompile(`href="(/ui/tasks\?cursor=[^"]+)"`).FindStringSubmatch(body)
+	// The tasks list pages by number (#319): the next link is /ui/tasks?page=2.
+	next := regexp.MustCompile(`<a class="button quiet" href="(/ui/tasks\?page=2)" rel="next">`).FindStringSubmatch(body)
 	if next == nil {
 		t.Fatal("the first page has no next link")
 	}
@@ -430,16 +433,20 @@ func TestPagingAndInvalidCursor(t *testing.T) {
 	if got := strings.Count(body2, `<tr class="task-row">`); got != 4 {
 		t.Errorf("next page rows = %d, want the last 4", got)
 	}
-	if strings.Contains(body2, "Next page") {
+	if strings.Contains(body2, `rel="next"`) {
 		t.Error("the last page has a next link")
 	}
 
 	for _, path := range []string{
-		"/ui/tasks?cursor=%25%25",
-		"/ui/learnings?cursor=zz",
-		"/ui/p/acme-api/learnings?cursor=zz",
+		"/ui/tasks?page=abc",
+		// The learnings lists page by number from #320, as the tasks list does: a page that is not a
+		// whole number is 400, and the lists no longer read a cursor.
+		"/ui/learnings?page=abc",
+		"/ui/p/acme-api/learnings?page=0",
 		"/ui/p/acme-api/tasks/" + f.closedID + "?cursor=zz",
-		"/ui/directives?cursor=zz",
+		// The directives list pages by number from #322, as the learnings lists do: it reads no cursor.
+		"/ui/directives?page=abc",
+		"/ui/directives?page=0",
 		"/ui/projects?cursor=zz",
 		"/ui/tasks?status=pending",
 		"/ui/directives?state=pending",

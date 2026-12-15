@@ -9,9 +9,11 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/djm56/cairnbook/internal/auth"
 	"github.com/djm56/cairnbook/internal/core"
@@ -320,7 +322,9 @@ func (u *ui) dashboard(w http.ResponseWriter, r *http.Request, s signedIn) {
 		u.pageError(ctx, w, r, s, err)
 		return
 	}
-	u.render(w, http.StatusOK, "dashboard", view{Title: "Dashboard", Nav: u.navFor(ctx, s), Page: dashboardOf(d)})
+	u.render(w, http.StatusOK, "dashboard", view{
+		Title: "Dashboard", Nav: u.navFor(ctx, s), Refresh: refreshOf(r), Page: dashboardOf(d),
+	})
 }
 
 // dashboardOf converts the dashboard figures to the page.
@@ -387,20 +391,92 @@ func taskRowOf(t core.TaskSummary) taskRow {
 	}
 }
 
-// tasksPage is the tasks list across projects, with its filters.
+// tasksPage is the tasks list across projects, with its filters and its numbered pager.
 type tasksPage struct {
-	Project       string
-	StatusOptions []option
-	Tasks         []taskRow
-	Next          string
+	Project        string
+	ProjectOptions []option
+	StatusOptions  []option
+	// Query is the search text, as the form shows it: trimmed, and cut to maxQueryRunes.
+	Query string
+	// Filtered is set when any filter is set, which is when the form offers Clear.
+	Filtered bool
+	Tasks    []taskRow
+	// Pager is nil when no task matches. PastEnd is set when the page asked for is past the last
+	// one: the list is empty, and the page shows a link back to page 1 from Pager.
+	Pager   *pager
+	PastEnd bool
+	// Requested is the page number the query asked for.
+	Requested int
 }
 
+// maxQueryRunes is how many characters of the search text the page uses. It is core's own cap
+// (core.MaxTaskQueryLength), so a longer text is cut here and never answered with an error.
+const maxQueryRunes = core.MaxTaskQueryLength
+
+// msgBadPage is the fixed message of a page number that is not a whole number from 1 up. It
+// never repeats the value.
+const msgBadPage = "The page number is not valid."
+
+// truncateRunes returns s cut to at most n characters (runes), never in the middle of one.
+func truncateRunes(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	return string([]rune(s)[:n])
+}
+
+// pageNumber reads the page parameter: 1 when it is absent, else a whole number from 1 to
+// maxPageNumber. ok is false for anything else.
+func pageNumber(v string) (page int, ok bool) {
+	if v == "" {
+		return 1, true
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 1 || n > maxPageNumber {
+		return 0, false
+	}
+	return n, true
+}
+
+// projectNames returns the names of every project, in name order, for a filter's select. It
+// reads the list a page at a time, up to maxProjectOptions names, and creates no project row.
+func (u *ui) projectNames(ctx context.Context) ([]string, error) {
+	var names []string
+	cursor := ""
+	for len(names) < maxProjectOptions {
+		list, err := u.cfg.Service.ProjectList(ctx, core.ProjectListRequest{Limit: core.MaxLimit, Cursor: cursor})
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range list.Projects {
+			names = append(names, p.Name)
+		}
+		if list.Next == "" {
+			break
+		}
+		cursor = list.Next
+	}
+	return names, nil
+}
+
+// maxProjectOptions bounds the project select, so a page costs a bounded number of reads however
+// many projects there are. A project past it is still reachable by a link or a typed address.
+const maxProjectOptions = 500
+
 // tasks lists the tasks of every project, or of the project named in the query, filtered by
-// status. The project filter is checked first, as a project page's is.
+// status and by the words of the q search, 20 to a page. The query is project, status
+// (repeatable), q and page. The project filter is checked first, as a project page's is.
 func (u *ui) tasks(w http.ResponseWriter, r *http.Request, s signedIn) {
 	q := r.URL.Query()
 	ctx := readerCtx(r, s, "")
-	req := core.TaskBrowseRequest{Cursor: q.Get("cursor"), Limit: pageSize}
+	page, ok := pageNumber(q.Get("page"))
+	if !ok {
+		u.pageFail(ctx, w, s, http.StatusBadRequest, msgBadPage)
+		return
+	}
+	search := truncateRunes(strings.TrimSpace(q.Get("q")), maxQueryRunes)
+	offset := (page - 1) * pageSize
+	req := core.TaskBrowseRequest{Query: search, Offset: &offset, Limit: pageSize}
 	project := q.Get("project")
 	if project != "" {
 		if !core.ValidProjectName(project) {
@@ -426,18 +502,43 @@ func (u *ui) tasks(w http.ResponseWriter, r *http.Request, s signedIn) {
 	if len(statuses) > 0 {
 		status = string(statuses[0])
 	}
-	page, err := u.cfg.Service.TaskBrowse(ctx, req)
+	list, err := u.cfg.Service.TaskBrowse(ctx, req)
 	if err != nil {
 		u.pageError(ctx, w, r, s, err)
 		return
 	}
+	names, err := u.projectNames(ctx)
+	if err != nil {
+		u.pageError(ctx, w, r, s, err)
+		return
+	}
+	if project != "" && !slices.Contains(names, project) {
+		names = append(names, project) // past the bound, but it has a row: the select still shows it
+	}
+	// The links of the pager carry the filters as the page read them, not as they were typed.
+	links := url.Values{}
+	if project != "" {
+		links.Set("project", project)
+	}
+	for _, st := range statuses {
+		links.Add("status", string(st))
+	}
+	if search != "" {
+		links.Set("q", search)
+	}
+	href := pageHrefFunc("/ui/tasks", links)
 	out := tasksPage{
-		Project: project,
+		Project:        project,
+		ProjectOptions: optionsOf(project, "All projects", append([]string{""}, names...)...),
 		StatusOptions: optionsOf(status, "any status", "", "open", "active", "blocked",
 			"done", "failed", "abandoned"),
-		Next: pageHref(r, "/ui/tasks", page.Next),
+		Query:     search,
+		Filtered:  len(links) > 0,
+		Pager:     newPager(page, list.Total, pageSize, "task", "tasks", href),
+		Requested: page,
 	}
-	for _, t := range page.Tasks {
+	out.PastEnd = out.Pager != nil && page > out.Pager.Pages
+	for _, t := range list.Tasks {
 		row := taskRowOf(t)
 		var lessons, mistakes int
 		if closed(t.Status) {
@@ -451,7 +552,7 @@ func (u *ui) tasks(w http.ResponseWriter, r *http.Request, s signedIn) {
 			countOf(len(u.taskLearnings(r, s, t.Project, t.ID)), "learning", "learnings"), "#learnings")
 		out.Tasks = append(out.Tasks, row)
 	}
-	u.render(w, http.StatusOK, "tasks", view{Title: "Tasks", Nav: u.navFor(ctx, s), Page: out})
+	u.render(w, http.StatusOK, "tasks", view{Title: "Tasks", Nav: u.navFor(ctx, s), Refresh: refreshOf(r), Page: out})
 }
 
 // ---- one task ----
@@ -570,7 +671,7 @@ func (u *ui) task(w http.ResponseWriter, r *http.Request, s signedIn) {
 		out.Learnings = append(out.Learnings, row)
 	}
 	out.LearningsCount = countOf(len(out.Learnings), "learning", "learnings")
-	u.render(w, http.StatusOK, "task", view{Title: id, Nav: u.navFor(pctx, s), Page: out})
+	u.render(w, http.StatusOK, "task", view{Title: id, Nav: u.navFor(pctx, s), Refresh: refreshOf(r), Page: out})
 }
 
 // taskPageOf converts a task's detail, and its journal page, to the page.
@@ -667,9 +768,163 @@ type learningRow struct {
 	Suggestion *suggestionView
 	// Href is the learning on its project's learnings page, filtered to its status; it is set
 	// on the task page's list (#303).
-	Href       string
+	Href string
+	// PageHref is the learning's own page, /ui/learnings/{id} (#320).
+	PageHref   string
 	Ratifiable bool
 	Decide     *decideForm
+	// Verbs are the decision links of the learning, in a row: Accept, Reject, Defer and Supersede
+	// as they apply. They are set for an operator only (#321).
+	Verbs []decideLink
+}
+
+// decideLink is one verb of a learning's row of decisions (#321). Without the script it is a plain
+// link to the learning's page, with the decision preselected and the return target in the address.
+// With app.js a click opens the page's one decision dialog instead, and the script reads what it
+// needs from the data attributes the template draws from these fields.
+type decideLink struct {
+	// Verb is the word on the button, Status the decision it chooses, and Href the page link.
+	Verb, Status, Href string
+	// ID is the learning, Action the form's action, From the form's from value (the return target,
+	// or "learning") and Current the learning's status now.
+	ID                    int64
+	Action, From, Current string
+	// Sources holds the codes of the directives the learning is a source of, space apart.
+	Sources string
+	// Note and SupersededBy start the dialog's fields when an agent's suggestion is this decision.
+	Note, SupersededBy string
+}
+
+// decideDialog is what the one decision dialog of a page needs (#321): the csrf value of its form,
+// and the day a deferral ends by default and the first day it may end. It is set for an operator
+// only, so a viewer's page carries no dialog and no csrf field.
+type decideDialog struct {
+	CSRF, Until, MinUntil string
+}
+
+// newDecideDialog returns the dialog of an operator's page, with the same deferral days as the
+// page's decide forms.
+func newDecideDialog(csrf string) *decideDialog {
+	now := time.Now().UTC()
+	return &decideDialog{
+		CSRF:     csrf,
+		Until:    now.AddDate(0, 0, core.DeferDays).Format("2006-01-02"),
+		MinUntil: now.AddDate(0, 0, 1).Format("2006-01-02"),
+	}
+}
+
+// decideChoices are the verbs of a learning's decisions, in the order they are shown.
+var decideChoices = []struct{ Verb, Status string }{
+	{"Accept", string(core.LearningAccepted)},
+	{"Reject", string(core.LearningRejected)},
+	{"Defer", statusDeferred},
+	{"Supersede", string(core.LearningSuperseded)},
+}
+
+// decideLinksOf returns the decision links of learning l. A proposed learning gets all four verbs.
+// A learning that is not proposed is decided again, which has no Defer (only a proposed learning is
+// deferred, CONTRACT §9 item 56) and no verb for the status it already has. ret is the return
+// target, a path returnTarget accepted, or "" when the link comes from the learning's own page with
+// no list to go back to: the form then posts from=learning.
+func decideLinksOf(l core.Learning, ret string) []decideLink {
+	proposed := l.Status == core.LearningProposed
+	from := ret
+	if from == "" {
+		from = fromLearning
+	}
+	var sources []string
+	for _, c := range l.SourceOf {
+		if core.ValidDirectiveCode(c) { // the script splits this on spaces, so only a plain code goes in
+			sources = append(sources, c)
+		}
+	}
+	var out []decideLink
+	for _, c := range decideChoices {
+		if c.Status == statusDeferred && !proposed {
+			continue
+		}
+		if !proposed && c.Status == string(l.Status) {
+			continue
+		}
+		q := url.Values{"decide": {c.Status}}
+		if ret != "" {
+			q.Set("from", ret)
+		}
+		link := decideLink{
+			Verb: c.Verb, Status: c.Status,
+			Href: learningPageHref(l.ID) + "?" + q.Encode() + "#decide",
+			ID:   l.ID, Action: decideAction(l.ID, ""), From: from, Current: string(l.Status),
+			Sources: strings.Join(sources, " "),
+		}
+		// An agent's suggestion starts the form only when the operator chooses what it suggested.
+		if r := l.Recommendation; proposed && r != nil && decisionOf(r.Verdict) == c.Status {
+			link.Note = r.Reason
+			if r.SupersededBy != nil {
+				link.SupersededBy = strconv.FormatInt(*r.SupersededBy, 10)
+			}
+		}
+		out = append(out, link)
+	}
+	return out
+}
+
+// fromLearning is the value of the decide form's from field on the learning's own page, when there
+// is no list to return to.
+const fromLearning = "learning"
+
+// returnTarget checks a from value that names where a decision returns to, and gives the path to go
+// back to, or "" when the value is not one (#321). It is a fixed kind of local address and nothing
+// else: the learnings list, /ui/learnings, or one project's, /ui/p/{project}/learnings, with an
+// optional query. It has no scheme, no host, no fragment, no space or control character and no
+// backslash, so it can never lead off the site. The query is parsed and written again, so what is
+// returned is the one form of it. The value "learning" is not a path and gives "".
+func returnTarget(raw string) string {
+	if raw == "" || len(raw) > 1024 || raw[0] != '/' {
+		return ""
+	}
+	for _, r := range raw {
+		if r <= ' ' || r == 0x7f || r == '\\' || r == '#' {
+			return ""
+		}
+	}
+	path, query, hasQuery := strings.Cut(raw, "?")
+	if path != pathLearnings {
+		project, ok := strings.CutPrefix(path, "/ui/p/")
+		if !ok {
+			return ""
+		}
+		if project, ok = strings.CutSuffix(project, "/learnings"); !ok || projectLearningsHref(project) != path {
+			return ""
+		}
+	}
+	if !hasQuery || query == "" {
+		return path
+	}
+	q, err := url.ParseQuery(query)
+	if err != nil {
+		return ""
+	}
+	return path + "?" + q.Encode()
+}
+
+// preselect starts the decide form d on the decision the address asked for (#321). A value that is
+// not a decision this form offers is ignored, never an error. The agent's suggested note starts the
+// form only when the choice is what the agent suggested; any other choice starts with no note, so
+// the operator writes their own.
+func preselect(d *decideForm, decide string) {
+	switch decide {
+	case string(core.LearningAccepted), string(core.LearningRejected), string(core.LearningSuperseded):
+	case statusDeferred:
+		if d.NoDefer {
+			return
+		}
+	default:
+		return
+	}
+	if d.Status != decide {
+		d.Note, d.SupersededBy, d.Suggested = "", "", false
+	}
+	d.Status = decide
 }
 
 // suggestionView is an agent's suggested decision on a learning, as the page shows it (#305).
@@ -700,19 +955,54 @@ type decideForm struct {
 	// Action is where the form posts. It carries the page's filter, so a failed decision shows
 	// the same list again; a deferred learning is only on the deferred list (#305).
 	Action string
+	// CSRF is the value of the form's hidden csrf field (DESIGN §5.5).
+	CSRF string
+	// FromPage is set on the form of the learning's own page: it posts a hidden from field, so the
+	// decision returns to that page, on success and on failure (#320).
+	FromPage bool
+	// Return is the list the decision returns to, a path returnTarget accepted: the form posts it
+	// as its from field, in place of "learning" (#321).
+	Return string
+	// Redecision is set when the learning is not proposed any more: the note is then required by
+	// core as well as by the UI, and the form says why (#320).
+	Redecision bool
+	// NoDefer leaves the deferred choice and its day out. Only a proposed learning is deferred
+	// (CONTRACT §9 item 56), and a form of one that is not proposed is the page's (#320).
+	NoDefer bool
+	// Sources are the directives the learning is a source of, shown above the fields (#320).
+	Sources []directiveLink
 }
 
-// learningsPage is a list of learnings, one project's or every project's, with its filters.
+// directiveLink is a directive's code and the link to it.
+type directiveLink struct {
+	Code, Href string
+}
+
+// learningsPage is a list of learnings, one project's or every project's, with its filters and
+// its numbered pager (#320).
 type learningsPage struct {
-	Project       string
-	AllProjects   bool
-	Operator      bool
-	StatusOptions []option
-	KindOptions   []option
-	Category      string
-	Learnings     []learningRow
-	Next          string
-	FormAction    string
+	Project     string
+	AllProjects bool
+	Operator    bool
+	// ProjectOptions is the project filter's choices on the list across projects, and nil on a
+	// project's own page, whose project is fixed by its address.
+	ProjectOptions []option
+	StatusOptions  []option
+	KindOptions    []option
+	Category       string
+	// Filtered is set when any filter is not its default, which is when the form offers Clear. It
+	// links to ClearHref, the list with no filter.
+	Filtered  bool
+	ClearHref string
+	Learnings []learningRow
+	// Pager is nil when no learning matches. PastEnd is set when the page asked for is past the
+	// last one: the list is empty, and the page links back to page 1 from Pager.
+	Pager      *pager
+	PastEnd    bool
+	Requested  int
+	FormAction string
+	// Dialog is the page's one decision dialog, set for an operator only (#321).
+	Dialog *decideDialog
 }
 
 // closed reports whether a task of status st has a close record.
@@ -821,15 +1111,41 @@ func (u *ui) renderLearnings(w http.ResponseWriter, r *http.Request, s signedIn,
 	u.learningsList(ctx, w, r, s, project == "", project, f)
 }
 
-// learningsList answers a learnings page. The status defaults to proposed, and "all" lifts the
-// status filter. The kind is one of the three kinds, or every kind.
+// learningsList answers a learnings page, 20 to a page by number (#320). The query is status,
+// kind, category, page and, on the list across projects, project. The status defaults to
+// proposed, and "all" lifts the status filter. The kind is one of the three kinds, or every kind.
+// The project filter is checked before the list is read, as a project page's is; a project with
+// no row is 404 and no row is created. The page does not read a cursor.
 func (u *ui) learningsList(ctx context.Context, w http.ResponseWriter, r *http.Request, s signedIn, all bool, project string, f failed) {
 	q := r.URL.Query()
+	page, ok := pageNumber(q.Get("page"))
+	if !ok {
+		u.pageFail(readerCtx(r, s, ""), w, s, http.StatusBadRequest, msgBadPage)
+		return
+	}
 	status := q.Get("status")
 	if status == "" {
 		status = string(core.LearningProposed)
 	}
-	req := core.LearningListRequest{AllProjects: all, Cursor: q.Get("cursor"), Limit: pageSize}
+	offset := (page - 1) * pageSize
+	req := core.LearningListRequest{AllProjects: all, Offset: &offset, Limit: pageSize}
+	// On the list across projects, a project filter reads that one project, as its own page does,
+	// and the page stays at /ui/learnings.
+	filterProject := ""
+	if all {
+		if filterProject = q.Get("project"); filterProject != "" {
+			if !core.ValidProjectName(filterProject) {
+				u.pageFail(readerCtx(r, s, ""), w, s, http.StatusNotFound, msgNotFound)
+				return
+			}
+			ctx = readerCtx(r, s, filterProject)
+			if _, err := u.project(ctx, filterProject); err != nil {
+				u.pageError(readerCtx(r, s, ""), w, r, s, err)
+				return
+			}
+			req.AllProjects = false
+		}
+	}
 	switch status {
 	case "all":
 	case string(core.LearningProposed), statusDeferred:
@@ -856,14 +1172,56 @@ func (u *ui) learningsList(ctx context.Context, w http.ResponseWriter, r *http.R
 		base = projectLearningsHref(project)
 	}
 	operator := s.Key.Scope == auth.ScopeOperator
+	nav := u.navFor(ctx, s)
+	total := 0
+	if list.Total != nil {
+		total = *list.Total
+	}
+	// The links of the pager carry the filters as the page read them, not as they were typed.
+	links := url.Values{}
+	if filterProject != "" {
+		links.Set("project", filterProject)
+	}
+	if status != string(core.LearningProposed) {
+		links.Set("status", status)
+	}
+	if kind != "" {
+		links.Set("kind", kind)
+	}
+	if category != "" {
+		links.Set("category", category)
+	}
 	out := learningsPage{
 		Project: project, AllProjects: all, Operator: operator,
 		StatusOptions: optionsOf(status, "", "proposed", statusDeferred, "accepted", "rejected",
 			"applied", "retired", "superseded", "all"),
 		Category:    category,
 		KindOptions: optionsOf(kind, "any kind", "", "finding", "pattern", "agent-note"),
-		Next:        pageHref(r, base, list.Next),
+		Filtered:    len(links) > 0,
+		ClearHref:   base,
+		Pager:       newPager(page, total, pageSize, "learning", "learnings", pageHrefFunc(base, links)),
+		Requested:   page,
 		FormAction:  base,
+	}
+	out.PastEnd = out.Pager != nil && page > out.Pager.Pages
+	if all {
+		names, err := u.projectNames(readerCtx(r, s, ""))
+		if err != nil {
+			u.pageError(readerCtx(r, s, ""), w, r, s, err)
+			return
+		}
+		if filterProject != "" && !slices.Contains(names, filterProject) {
+			names = append(names, filterProject) // past the bound, but it has a row: the select still shows it
+		}
+		out.ProjectOptions = optionsOf(filterProject, "All projects", append([]string{""}, names...)...)
+	}
+	// A failed decision re-renders this page, so each form's action carries the filter and the page.
+	formQuery := pageHrefFunc("", links)(page)
+	formQuery = strings.TrimPrefix(formQuery, "?")
+	// A decision started from a row returns to this list, with its filters and its page (#321).
+	returnTo := pageHrefFunc(base, links)(page)
+	if operator {
+		out.Dialog = newDecideDialog(nav.CSRF)
 	}
 	for _, l := range list.Learnings {
 		row := learningRowOf(l)
@@ -872,7 +1230,9 @@ func (u *ui) learningsList(ctx context.Context, w http.ResponseWriter, r *http.R
 			row.Ratifiable = l.Status == core.LearningAccepted
 			if l.Status == core.LearningProposed {
 				row.Decide = decideFormOf(l, project, f)
-				row.Decide.Action = decideAction(l.ID, filterQuery(status, kind, category))
+				row.Decide.Action = decideAction(l.ID, formQuery)
+				row.Decide.CSRF = nav.CSRF
+				row.Verbs = decideLinksOf(l, returnTo)
 			}
 		}
 		out.Learnings = append(out.Learnings, row)
@@ -881,7 +1241,144 @@ func (u *ui) learningsList(ctx context.Context, w http.ResponseWriter, r *http.R
 	if f.active() {
 		code = f.Status
 	}
-	u.render(w, code, "learnings", view{Title: "Learnings", Nav: u.navFor(ctx, s), Notice: f.Message, Page: out})
+	u.render(w, code, "learnings", view{Title: "Learnings", Nav: nav, Notice: f.Message, Page: out})
+}
+
+// msgBadLearning is the fixed message of a learning address whose number is not a whole number
+// from 1 up. It never repeats the value.
+const msgBadLearning = "The learning number is not valid."
+
+// decisionRow is one entry of a learning's decision history, as the page shows it. SupersededBy is
+// "#12" with its link, DeferredUntil is a day, and Backfilled marks a decision recorded before
+// history was kept (#320). Inferred marks a backfilled row that is a deduction, not a record: the
+// data fits it and fits another history, and the page says so.
+type decisionRow struct {
+	Status, DecidedBy, DecidedAt, Note string
+	SupersededBy, SupersededHref       string
+	DeferredUntil                      string
+	Backfilled, Inferred               bool
+}
+
+// learningPage is one learning with its decision history and, for an operator, the decision form.
+// Sources are the directives the learning is a source of; a viewer sees them as a warning, and an
+// operator sees them in the form, so the warning shows once (#320).
+type learningPage struct {
+	Learning learningRow
+	Operator bool
+	Sources  []directiveLink
+	History  []decisionRow
+	Decide   *decideForm
+	// ListHref is the learnings list, filtered to the status the learning has.
+	ListHref string
+	// Dialog is the page's one decision dialog, set for an operator only (#321).
+	Dialog *decideDialog
+}
+
+// historyRowsOf converts a learning's decision history, oldest first as core gives it, to rows.
+func historyRowsOf(h []core.LearningDecision) []decisionRow {
+	rows := make([]decisionRow, 0, len(h))
+	for _, d := range h {
+		row := decisionRow{
+			Status: string(d.Status), DecidedBy: d.DecidedBy, DecidedAt: stamp(d.DecidedAt),
+			Note: d.Note, Backfilled: d.Backfilled, Inferred: d.Inferred,
+		}
+		if d.SupersededBy != nil {
+			row.SupersededBy = "#" + strconv.FormatInt(*d.SupersededBy, 10)
+			row.SupersededHref = learningPageHref(*d.SupersededBy)
+		}
+		if d.DeferredUntil != nil {
+			row.DeferredUntil = d.DeferredUntil.UTC().Format("2006-01-02")
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+// directiveLinksOf links each directive code in codes to the directive's own page, which also
+// answers for a retired directive (#322). A code that is not of the form D-0001 gets no link, since
+// it is not a valid path part.
+func directiveLinksOf(codes []string) []directiveLink {
+	out := make([]directiveLink, 0, len(codes))
+	for _, c := range codes {
+		l := directiveLink{Code: c}
+		if core.ValidDirectiveCode(c) {
+			l.Href = directivePageHref(c)
+		}
+		out = append(out, l)
+	}
+	return out
+}
+
+// learning shows one learning: the record, the decision history oldest first, and for an operator
+// the decision form (#320). The id in the path is checked first: a number that is not a whole number
+// from 1 up is 400, and a learning that does not exist is 404.
+func (u *ui) learning(w http.ResponseWriter, r *http.Request, s signedIn) {
+	u.renderLearning(w, r, s, failed{})
+}
+
+// renderLearning answers the learning page of the id in the path. f is the failed decision to show,
+// if any, with the typed values in the form. The same page answers a failed decision that came
+// from its own form, at the status of the failure.
+func (u *ui) renderLearning(w http.ResponseWriter, r *http.Request, s signedIn, f failed) {
+	ctx := readerCtx(r, s, "")
+	id, ok := parseID(r.PathValue("id"))
+	if !ok {
+		u.pageFail(ctx, w, s, http.StatusBadRequest, msgBadLearning)
+		return
+	}
+	list, err := u.cfg.Service.LearningList(ctx, core.LearningListRequest{AllProjects: true, ID: id, Limit: 1})
+	if err != nil {
+		u.pageError(ctx, w, r, s, err)
+		return
+	}
+	if len(list.Learnings) != 1 {
+		u.pageFail(ctx, w, s, http.StatusNotFound, msgNotFound)
+		return
+	}
+	l := list.Learnings[0]
+	nav := u.navFor(ctx, s)
+	row := learningRowOf(l)
+	row.CategoryHref = categoryHref(pathLearnings, l.Category)
+	listStatus := string(l.Status)
+	if deferred(l, time.Now()) {
+		listStatus = statusDeferred
+	}
+	out := learningPage{
+		Learning: row, Operator: nav.Operator, Sources: directiveLinksOf(l.SourceOf),
+		History:  historyRowsOf(l.History),
+		ListHref: pathLearnings + "?status=" + url.QueryEscape(listStatus),
+	}
+	if nav.Operator {
+		out.Learning.Ratifiable = l.Status == core.LearningAccepted
+		// An agent's suggestion is for a learning still proposed; once decided it no longer starts the form.
+		c := l
+		if l.Status != core.LearningProposed {
+			c.Recommendation = nil
+		}
+		d := decideFormOf(c, "", f)
+		d.Action = decideAction(l.ID, "")
+		d.CSRF, d.FromPage, d.Sources = nav.CSRF, true, out.Sources
+		d.Redecision = l.Status != core.LearningProposed
+		d.NoDefer = d.Redecision
+		// A decision started from a list returns there, on success and on a failure shown here. The
+		// target is the query's on the first view and the form's own after a failed post (#321).
+		ret := returnTarget(r.URL.Query().Get("from"))
+		if ret == "" {
+			ret = returnTarget(r.PostForm.Get("from"))
+		}
+		d.Return = ret
+		if !f.active() {
+			preselect(d, r.URL.Query().Get("decide"))
+		}
+		out.Decide = d
+		out.Dialog = newDecideDialog(nav.CSRF)
+		out.Learning.Verbs = decideLinksOf(l, ret)
+	}
+	code := http.StatusOK
+	if f.active() {
+		code = f.Status
+	}
+	u.render(w, code, "learning", view{Title: "Learning " + strconv.FormatInt(id, 10), Nav: nav, Notice: f.Message, Page: out})
 }
 
 // decideFormOf returns the decide form of learning l. The form shows the typed values when the
@@ -922,21 +1419,6 @@ func decideAction(id int64, query string) string {
 		a += "?" + query
 	}
 	return a
-}
-
-// filterQuery is a learnings page's filter as a query, the default status left out.
-func filterQuery(status, kind, category string) string {
-	v := url.Values{}
-	if status != string(core.LearningProposed) {
-		v.Set("status", status)
-	}
-	if kind != "" {
-		v.Set("kind", kind)
-	}
-	if category != "" {
-		v.Set("category", category)
-	}
-	return v.Encode()
 }
 
 // decisionOf is the operator's decision a suggestion maps to, or "" for one it does not know.
@@ -987,7 +1469,7 @@ func suggestionOf(l core.Learning) *suggestionView {
 	for _, c := range r.Cites.Directives {
 		href := ""
 		if core.ValidDirectiveCode(c) {
-			href = "/ui/directives#d-" + c
+			href = directivePageHref(c)
 		}
 		v.Cites = append(v.Cites, citeLink{Label: c, Href: href})
 	}
@@ -1009,8 +1491,13 @@ func learningRowOf(l core.Learning) learningRow {
 		DecidedBy: l.DecidedBy, DecidedAt: stampPtr(l.DecidedAt), DecisionNote: l.DecisionNote,
 		TaskID: l.TaskID, TaskHref: taskHrefAt(l.Project, l.TaskID, "learning-"+strconv.FormatInt(l.ID, 10)),
 		Category: l.Category, Suggestion: suggestionOf(l),
-		DeferredUntil: deferredUntil(l),
+		DeferredUntil: deferredUntil(l), PageHref: learningPageHref(l.ID),
 	}
+}
+
+// learningPageHref is the page of learning id: /ui/learnings/{id} (#320).
+func learningPageHref(id int64) string {
+	return pathLearnings + "/" + strconv.FormatInt(id, 10)
 }
 
 // deferredUntil is the day l's deferral ends, or "" when it is not deferred now.
@@ -1030,15 +1517,20 @@ type directiveRow struct {
 	AppliesWhen, Rule, Rationale, ReviewerCheck string
 	Example, ReviewBy, RatifiedBy, RatifiedAt   string
 	RetiredAt, SourceLearning, SourceProposal   string
+	// Href is the directive's own page, and SourceLearningHref its source learning's page. Each is
+	// "" when there is nothing valid to link to (#322).
+	Href, SourceLearningHref string
 	// Actions is set for an operator on a directive that is not retired. ReaffirmBy is the day
-	// its reaffirm form offers.
+	// its reaffirm form offers, and CSRF the value of the hidden csrf field of its two forms.
 	Actions    bool
 	ReaffirmBy string
+	CSRF       string
 }
 
 // directivesPage is the directives across projects, of one state, with the head figures.
-// Operator is set for an operator's key: an active directive then carries the reaffirm and
-// retire forms, and the page links to the ratify form.
+// Operator is set for an operator's key: the detail of an active directive then carries the
+// reaffirm and retire forms, and the page links to the ratify form. Pager, Filtered, Requested
+// and PastEnd are the numbered paging, as the tasks page has them (#322).
 type directivesPage struct {
 	// Proposals are the directive proposals waiting on the operator, from every project (#306).
 	Proposals      []proposalView
@@ -1050,7 +1542,109 @@ type directivesPage struct {
 	OldestReview   string
 	OldestRatified string
 	Directives     []directiveRow
-	Next           string
+	// Filtered is set when the list is not the default one (a state other than active), so the
+	// page offers the Clear link.
+	Filtered bool
+	// Pager is nil when the list is empty. PastEnd is set when the page asked for is beyond the last
+	// one, and Requested is the number asked for.
+	Pager     *pager
+	Requested int
+	PastEnd   bool
+	// Truncated is the number of directives listed when the read stopped at its bound (directiveReads)
+	// with more to read, so the page says it lists only that many; 0 when the list is whole.
+	Truncated int
+}
+
+// directiveReads bounds eachDirective: that many reads of core.MaxLimit directives each. The page
+// reads the whole list on every request, one store read per core.MaxLimit directives, so the bound
+// keeps one request's work finite however many directives a state holds. It is a variable so a test
+// can lower it. Hitting it is never silent: eachDirective reports it (#322).
+var directiveReads = 100
+
+// errDirectivesTruncated is what directiveByCode returns when it did not find the code and the scan
+// stopped at directiveReads: the directive may exist, so the answer is a failure (500), not a 404.
+var errDirectivesTruncated = errors.New("ui: directive list read stopped at its bound")
+
+// eachDirective calls fn with every directive of state, in the order directive_browse gives, until
+// fn returns false or the list ends. It reads the list a page at a time through the cursor, since
+// directive_browse has no offset (#322). truncated is true when it stopped at directiveReads reads
+// with more directives still to read; fn then saw only the first directives of the list.
+func (u *ui) eachDirective(ctx context.Context, state core.DirectiveStatus, fn func(core.BrowsedDirective) bool) (truncated bool, err error) {
+	cursor := ""
+	for i := 0; i < directiveReads; i++ {
+		page, err := u.cfg.Service.DirectiveBrowse(ctx, core.DirectiveBrowseRequest{
+			State: state, Limit: core.MaxLimit, Cursor: cursor,
+		})
+		if err != nil {
+			return false, err
+		}
+		for _, b := range page.Directives {
+			if !fn(b) {
+				return false, nil
+			}
+		}
+		if page.Next == "" {
+			return false, nil
+		}
+		cursor = page.Next
+	}
+	return true, nil
+}
+
+// directiveByCode returns the directive with code, active or retired, or nil when there is none.
+// directive_browse has no read by code, so it looks through the active list and then the retired
+// one, and stops at the first match. When it finds none and either scan stopped at its bound, it
+// returns errDirectivesTruncated rather than nil: the directive may be past the bound.
+func (u *ui) directiveByCode(ctx context.Context, code string) (*core.BrowsedDirective, error) {
+	var found *core.BrowsedDirective
+	anyTruncated := false
+	for _, state := range []core.DirectiveStatus{core.DirectiveActive, core.DirectiveRetired} {
+		truncated, err := u.eachDirective(ctx, state, func(b core.BrowsedDirective) bool {
+			if b.Directive.Code == code {
+				found = &b
+				return false
+			}
+			return true
+		})
+		if err != nil || found != nil {
+			return found, err
+		}
+		anyTruncated = anyTruncated || truncated
+	}
+	if anyTruncated {
+		return nil, errDirectivesTruncated
+	}
+	return nil, nil
+}
+
+// directivePageHref is the page of directive code: /ui/directives/{code} (#322). The code must have
+// passed core.ValidDirectiveCode.
+func directivePageHref(code string) string {
+	return pathDirectives + "/" + code
+}
+
+// fromDirective is the value of the reaffirm and retire forms' from field when the form sits on a
+// directive's page or in its dialog: the action then returns to that page, on success and on
+// failure. A form with no from field returns to the list, as before (#322).
+const fromDirective = "directive"
+
+// msgBadDirective is the fixed message of a directive address whose code is not of the form D-0001.
+// It never repeats the value.
+const msgBadDirective = "The directive code is not valid."
+
+// armDirective sets the operator's parts of row: the forms of an active or expired directive, with
+// the csrf value and the day the reaffirm form offers. f is the failed form to show, if any: the day
+// typed before a failed reaffirm stays in that directive's form. A viewer's row is left bare, so no
+// form is drawn for it (D24).
+func armDirective(row *directiveRow, nav *navView, f failed) {
+	if !nav.Operator || row.State == "retired" || row.Href == "" {
+		return
+	}
+	row.Actions, row.CSRF = true, nav.CSRF
+	row.ReaffirmBy = defaultReviewBy()
+	if f.active() && f.Target == row.Code && f.Draft["review_by"] != "" {
+		row.ReaffirmBy = f.Draft["review_by"]
+	}
 }
 
 // directives lists the directives of the state in the query, active by default, with the head
@@ -1059,12 +1653,19 @@ func (u *ui) directives(w http.ResponseWriter, r *http.Request, s signedIn) {
 	u.renderDirectives(w, r, s, failed{})
 }
 
-// renderDirectives answers the directives page. f is the failed form to show, if any; the page
+// renderDirectives answers the directives page: a compact list, 20 to a page, with each row's
+// detail in a <template> for app.js's dialog (#322). f is the failed form to show, if any; the page
 // shows the state in the query, which a re-rendered page of a failed POST does not carry, so it
-// is the active list.
+// is the active list. The list is read through directive_browse and paged here, since that read has
+// no offset.
 func (u *ui) renderDirectives(w http.ResponseWriter, r *http.Request, s signedIn, f failed) {
 	q := r.URL.Query()
 	ctx := readerCtx(r, s, "")
+	page, ok := pageNumber(q.Get("page"))
+	if !ok {
+		u.pageFail(ctx, w, s, http.StatusBadRequest, msgBadPage)
+		return
+	}
 	state := q.Get("state")
 	if state == "" {
 		state = string(core.DirectiveActive)
@@ -1074,8 +1675,10 @@ func (u *ui) renderDirectives(w http.ResponseWriter, r *http.Request, s signedIn
 		u.pageError(ctx, w, r, s, err)
 		return
 	}
-	browse, err := u.cfg.Service.DirectiveBrowse(ctx, core.DirectiveBrowseRequest{
-		State: core.DirectiveStatus(state), Cursor: q.Get("cursor"), Limit: pageSize,
+	var all []core.BrowsedDirective
+	truncated, err := u.eachDirective(ctx, core.DirectiveStatus(state), func(b core.BrowsedDirective) bool {
+		all = append(all, b)
+		return true
 	})
 	if err != nil {
 		u.pageError(ctx, w, r, s, err)
@@ -1088,38 +1691,92 @@ func (u *ui) renderDirectives(w http.ResponseWriter, r *http.Request, s signedIn
 		u.pageError(ctx, w, r, s, err)
 		return
 	}
-	operator := s.Key.Scope == auth.ScopeOperator
+	nav := u.navFor(ctx, s)
+	links := url.Values{}
+	if state != string(core.DirectiveActive) {
+		links.Set("state", state)
+	}
 	out := directivesPage{
 		State:        state,
 		StateOptions: optionsOf(state, "", "active", "retired"),
-		Operator:     operator,
+		Operator:     nav.Operator,
 		Active:       d.Directives.Active,
 		Expired:      d.Directives.Expired,
 		OldestReview: d.Directives.OldestReviewBy,
-		Next:         pageHref(r, "/ui/directives", browse.Next),
+		Filtered:     len(links) > 0,
+		Pager:        newPager(page, len(all), pageSize, "directive", "directives", pageHrefFunc(pathDirectives, links)),
+		Requested:    page,
+	}
+	out.PastEnd = out.Pager != nil && page > out.Pager.Pages
+	if truncated {
+		out.Truncated = len(all)
 	}
 	if d.Directives.OldestAgeDays != nil {
 		out.OldestRatified = fmt.Sprintf("%d days ago", *d.Directives.OldestAgeDays)
 	}
 	for _, p := range props.Proposals {
-		out.Proposals = append(out.Proposals, proposalViewOf(p, operator, f))
+		out.Proposals = append(out.Proposals, proposalViewOf(p, nav.Operator, f))
 	}
-	for _, b := range browse.Directives {
-		row := directiveRowOf(b)
-		if operator && row.State != "retired" && core.ValidDirectiveCode(row.Code) {
-			row.Actions = true
-			row.ReaffirmBy = defaultReviewBy()
-			if f.active() && f.Target == row.Code && f.Draft["review_by"] != "" {
-				row.ReaffirmBy = f.Draft["review_by"]
-			}
-		}
+	start := (page - 1) * pageSize // pageNumber keeps page at or below maxPageNumber, so this cannot overflow
+	for i := start; i < len(all) && i < start+pageSize; i++ {
+		row := directiveRowOf(all[i])
+		armDirective(&row, nav, f)
 		out.Directives = append(out.Directives, row)
 	}
 	code := http.StatusOK
 	if f.active() {
 		code = f.Status
 	}
-	u.render(w, code, "directives", view{Title: "Directives", Nav: u.navFor(ctx, s), Notice: f.Message, Page: out})
+	u.render(w, code, "directives", view{Title: "Directives", Nav: nav, Notice: f.Message, Page: out})
+}
+
+// directivePage is one directive with, for an operator, its reaffirm and retire forms (#322).
+type directivePage struct {
+	Directive directiveRow
+	// ListHref is the retired list, set for a retired directive so the page can link back to it;
+	// "" for any other, whose list is the plain one.
+	ListHref string
+}
+
+// directive shows one directive by its code (#322), active, expired or retired. A code that is not
+// of the form D-0001 is 400, and a code with no directive is 404.
+func (u *ui) directive(w http.ResponseWriter, r *http.Request, s signedIn) {
+	u.renderDirective(w, r, s, failed{})
+}
+
+// renderDirective answers the page of the directive in the path. f is the failed reaffirm or retire
+// to show, if any, at the status of the failure: an action posted with from=directive that core
+// refused shows this page again, with the message and the day typed (DESIGN §5.5).
+func (u *ui) renderDirective(w http.ResponseWriter, r *http.Request, s signedIn, f failed) {
+	ctx := readerCtx(r, s, "")
+	code := r.PathValue("code")
+	if !core.ValidDirectiveCode(code) {
+		u.pageFail(ctx, w, s, http.StatusBadRequest, msgBadDirective)
+		return
+	}
+	b, err := u.directiveByCode(ctx, code)
+	if err != nil {
+		u.pageError(ctx, w, r, s, err)
+		return
+	}
+	if b == nil {
+		u.pageFail(ctx, w, s, http.StatusNotFound, msgNotFound)
+		return
+	}
+	nav := u.navFor(ctx, s)
+	row := directiveRowOf(*b)
+	armDirective(&row, nav, f)
+	list := ""
+	if row.State == "retired" {
+		list = pathDirectives + "?state=retired"
+	}
+	status := http.StatusOK
+	if f.active() {
+		status = f.Status
+	}
+	u.render(w, status, "directive", view{
+		Title: "Directive " + code, Nav: nav, Notice: f.Message, Page: directivePage{Directive: row, ListHref: list},
+	})
 }
 
 // proposalView is a directive proposal on the directives page and the ratify form (#306). Length
@@ -1207,6 +1864,10 @@ func directiveRowOf(b core.BrowsedDirective) directiveRow {
 	}
 	if d.SourceLearning != nil {
 		row.SourceLearning = strconv.FormatInt(*d.SourceLearning, 10)
+		row.SourceLearningHref = learningPageHref(*d.SourceLearning)
+	}
+	if core.ValidDirectiveCode(d.Code) {
+		row.Href = directivePageHref(d.Code)
 	}
 	switch {
 	case d.Status == core.DirectiveRetired:

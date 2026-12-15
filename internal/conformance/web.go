@@ -3,6 +3,7 @@ package conformance
 import (
 	"context"
 	"slices"
+	"strings"
 
 	"github.com/djm56/cairnbook/internal/core"
 )
@@ -115,6 +116,58 @@ var webCases = []Case{
 		_, err = s.TaskBrowse(op(), core.TaskBrowseRequest{Status: []core.TaskStatus{"sleeping"}})
 		wantKind(t, err, core.KindInvalid, "task_browse with an unknown status")
 	}},
+	{"web/task_browse_offset_total_and_query", func(t T, s core.Service) {
+		// CONTRACT §8.1: offset pages by position, total counts the whole filtered set, query keeps
+		// the tasks whose title or goal holds every word (a literal % or _ included), and offset
+		// with cursor is invalid, naming both.
+		titles := []string{"Fix the login form", "Save 50% of the time", "Save 50 percent", "Rename snake_case helper", "Tidy the docs"}
+		byTitle := map[string]string{}
+		var ids []string
+		for i, title := range titles {
+			project := projA
+			if i%2 == 1 {
+				project = projB
+			}
+			res := must(s.TaskStart(as(project, "main"), core.TaskStartRequest{Title: title, Goal: "g", Queue: true}))(t)
+			byTitle[title] = res.ID
+			ids = append(ids, res.ID)
+		}
+		slices.Reverse(ids)
+
+		two := 2
+		page := must(s.TaskBrowse(op(), core.TaskBrowseRequest{Offset: &two, Limit: 2}))(t)
+		if got := taskIDsOf(page.Tasks); !slices.Equal(got, ids[2:4]) || page.Total != 5 {
+			t.Errorf("offset 2, limit 2 = %v, total %d; want %v and 5", got, page.Total, ids[2:4])
+		}
+		far := 50
+		past := must(s.TaskBrowse(viewer(), core.TaskBrowseRequest{Offset: &far}))(t)
+		if len(past.Tasks) != 0 || past.Total != 5 {
+			t.Errorf("offset past the end = %v, total %d; want no task and 5", taskIDsOf(past.Tasks), past.Total)
+		}
+		for _, tc := range []struct {
+			query string
+			want  []string
+		}{
+			{"50%", []string{byTitle["Save 50% of the time"]}},
+			{"%", []string{byTitle["Save 50% of the time"]}},
+			{"e_c", []string{byTitle["Rename snake_case helper"]}},
+			{"SAVE 50", []string{byTitle["Save 50 percent"], byTitle["Save 50% of the time"]}},
+			{"login docs", nil},
+		} {
+			got := must(s.TaskBrowse(op(), core.TaskBrowseRequest{Query: tc.query}))(t)
+			if ids := taskIDsOf(got.Tasks); !slices.Equal(ids, tc.want) || got.Total != len(tc.want) {
+				t.Errorf("query %q = %v, total %d; want %v and %d", tc.query, ids, got.Total, tc.want, len(tc.want))
+			}
+		}
+		zero := 0
+		_, err := s.TaskBrowse(op(), core.TaskBrowseRequest{Offset: &zero, Cursor: page.Next})
+		wantKind(t, err, core.KindInvalid, "task_browse with an offset and a cursor")
+		if err != nil && (!strings.Contains(err.Error(), "offset") || !strings.Contains(err.Error(), "cursor")) {
+			t.Errorf("offset with cursor: %q does not name both", err)
+		}
+		_, err = s.TaskBrowse(op(), core.TaskBrowseRequest{Query: strings.Repeat("a", core.MaxTaskQueryLength+1)})
+		wantKind(t, err, core.KindInvalid, "task_browse with a query over the cap")
+	}},
 	{"web/directive_browse_states", func(t T, s core.Service) {
 		// CONTRACT §8.1: active by default, retired on request, nothing capped, the refusals.
 		kept := must(s.DirectiveRatify(op(), core.DirectiveRatifyRequest{Scope: core.ScopeGlobal, Title: "kept", Rule: "r"}))(t)
@@ -169,5 +222,94 @@ var webCases = []Case{
 		noProject := core.WithCaller(context.Background(), core.Caller{Agent: "main", Role: core.RoleAgent})
 		_, err := s.LearningList(noProject, core.LearningListRequest{AllProjects: true})
 		wantKind(t, err, core.KindInvalid, "learning_list all_projects by an agent with no project")
+	}},
+	{"web/learning_list_offset_and_total", func(t T, s core.Service) {
+		// CONTRACT §1.3, §5 and item 62: offset pages by position, total counts the whole filtered
+		// set, an offset with a cursor is invalid and the message names both, and a request with no
+		// offset answers as before, with no total.
+		var ids []int64
+		for i, project := range []string{projA, projB, projA, projB, projA} {
+			l := must(s.LearningAdd(as(project, "main"), core.LearningAddRequest{Kind: core.LearningFinding, Title: "t", Body: "b"}))(t)
+			if i == 4 {
+				must(s.LearningDecide(op(), core.LearningDecideRequest{ID: l.ID, Status: core.LearningRejected, Note: "no"}))(t)
+			}
+			ids = append(ids, l.ID)
+		}
+		slices.Reverse(ids) // newest first
+		learningIDs := func(l *core.LearningList) []int64 {
+			var out []int64
+			for _, x := range l.Learnings {
+				out = append(out, x.ID)
+			}
+			return out
+		}
+
+		one := 1
+		page := must(s.LearningList(op(), core.LearningListRequest{AllProjects: true, Offset: &one, Limit: 2}))(t)
+		if got := learningIDs(page); !slices.Equal(got, ids[1:3]) || page.Total == nil || *page.Total != 5 {
+			t.Errorf("offset 1, limit 2 = %v, total %v; want %v and 5", got, page.Total, ids[1:3])
+		}
+		rejected := must(s.LearningList(viewer(), core.LearningListRequest{AllProjects: true, Offset: ptr(0), Status: []core.LearningStatus{core.LearningRejected}}))(t)
+		if got := learningIDs(rejected); !slices.Equal(got, ids[:1]) || rejected.Total == nil || *rejected.Total != 1 {
+			t.Errorf("rejected = %v, total %v; want %v and 1", got, rejected.Total, ids[:1])
+		}
+		past := must(s.LearningList(op(), core.LearningListRequest{AllProjects: true, Offset: ptr(50)}))(t)
+		if len(past.Learnings) != 0 || past.Total == nil || *past.Total != 5 {
+			t.Errorf("offset past the end = %v, total %v; want no learning and 5", learningIDs(past), past.Total)
+		}
+		plain := must(s.LearningList(op(), core.LearningListRequest{AllProjects: true}))(t)
+		if plain.Total != nil || len(plain.Learnings) != 5 {
+			t.Errorf("a request with no offset = %d learnings, total %v; want 5 and no total", len(plain.Learnings), plain.Total)
+		}
+		_, err := s.LearningList(op(), core.LearningListRequest{AllProjects: true, Offset: ptr(0), Cursor: "x"})
+		wantKind(t, err, core.KindInvalid, "learning_list with an offset and a cursor")
+		if err != nil && (!strings.Contains(err.Error(), "offset") || !strings.Contains(err.Error(), "cursor")) {
+			t.Errorf("offset with cursor: %q does not name both", err)
+		}
+		_, err = s.LearningList(op(), core.LearningListRequest{AllProjects: true, Offset: ptr(-1)})
+		wantKind(t, err, core.KindInvalid, "learning_list with a negative offset")
+	}},
+	{"web/learning_read_by_id_carries_history", func(t T, s core.Service) {
+		// CONTRACT §5 and item 62: a read by id returns the learning with its decision history, oldest
+		// first, and the directives it is a source of. A list read with no id carries neither.
+		l := must(s.LearningAdd(mainCtx(), core.LearningAddRequest{Kind: core.LearningFinding, Title: "t", Body: "b"}))(t)
+		other := must(s.LearningAdd(mainCtx(), core.LearningAddRequest{Kind: core.LearningFinding, Title: "other", Body: "b"}))(t)
+		must(s.LearningDecide(op(), core.LearningDecideRequest{ID: l.ID, Status: core.LearningAccepted, Note: "first"}))(t)
+		must(s.LearningDecide(op(), core.LearningDecideRequest{ID: l.ID, Status: core.LearningRejected, Note: "second"}))(t)
+		must(s.LearningDecide(op(), core.LearningDecideRequest{ID: l.ID, Status: core.LearningAccepted, Note: "third"}))(t)
+		d := must(s.DirectiveRatify(op(), core.DirectiveRatifyRequest{FromLearning: &l.ID, Scope: core.ScopeGlobal, Title: "From it", Rule: "r"}))(t)
+
+		for _, who := range []context.Context{op(), viewer()} {
+			got := must(s.LearningList(who, core.LearningListRequest{AllProjects: true, ID: l.ID}))(t)
+			if len(got.Learnings) != 1 || got.Learnings[0].ID != l.ID {
+				t.Fatalf("learning_list by id = %+v, want only learning %d", got.Learnings, l.ID)
+			}
+			var notes []string
+			for _, h := range got.Learnings[0].History {
+				notes = append(notes, h.Note)
+			}
+			// Item 62: the ratification is the last decision, an applied row made in the same call.
+			if !slices.Equal(notes, []string{"first", "second", "third", "Applied in " + d.Code}) {
+				t.Errorf("history notes = %v, want first, second, third, Applied in %s", notes, d.Code)
+			}
+			if h := got.Learnings[0].History; len(h) == 0 || h[len(h)-1].Status != core.LearningApplied {
+				t.Errorf("history after ratifying from the learning = %+v, want it to end with applied", h)
+			}
+			if so := got.Learnings[0].SourceOf; !slices.Equal(so, []string{d.Code}) {
+				t.Errorf("source_of = %v, want %s", so, d.Code)
+			}
+		}
+		list := must(s.LearningList(op(), core.LearningListRequest{AllProjects: true}))(t)
+		for _, x := range list.Learnings {
+			if len(x.History) != 0 || len(x.SourceOf) != 0 {
+				t.Errorf("learning %d in a list with no id carries history %v and source_of %v", x.ID, x.History, x.SourceOf)
+			}
+		}
+		none := must(s.LearningList(op(), core.LearningListRequest{AllProjects: true, ID: other.ID + 1000}))(t)
+		if len(none.Learnings) != 0 {
+			t.Errorf("learning_list of an unknown id = %+v, want none", none.Learnings)
+		}
+		_, err := s.LearningList(op(), core.LearningListRequest{AllProjects: true, ID: -1})
+		wantKind(t, err, core.KindInvalid, "learning_list with a negative id")
 	}},
 }

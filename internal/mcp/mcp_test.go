@@ -265,6 +265,27 @@ func TestTaskFlowReachesEveryTool(t *testing.T) {
 	if len(list) != 1 {
 		t.Fatalf("learning_list = %v, want the one proposed learning", learnings)
 	}
+	// Without id and offset the answer is as it was: no total. With them it is the one learning, and
+	// a numbered page that carries the total (#320).
+	if _, has := learnings["total"]; has {
+		t.Errorf("learning_list with no offset carries total: %v", learnings)
+	}
+	listedID := list[0].(map[string]any)["id"]
+	byID := mustCall(t, cs, "learning_list", map[string]any{"id": listedID})
+	if got, _ := byID["learnings"].([]any); len(got) != 1 || got[0].(map[string]any)["id"] != listedID {
+		t.Errorf("learning_list by id = %v, want only learning %v", byID, listedID)
+	}
+	if none := mustCall(t, cs, "learning_list", map[string]any{"id": 987654}); len(none["learnings"].([]any)) != 0 {
+		t.Errorf("learning_list of an unknown id = %v, want none", none)
+	}
+	paged := mustCall(t, cs, "learning_list", map[string]any{"offset": 0, "limit": 5})
+	if got, _ := paged["learnings"].([]any); len(got) != 1 || paged["total"] != float64(1) {
+		t.Errorf("learning_list offset 0 = %v, want the learning and total 1", paged)
+	}
+	past := mustCall(t, cs, "learning_list", map[string]any{"offset": 5})
+	if got, _ := past["learnings"].([]any); len(got) != 0 || past["total"] != float64(1) {
+		t.Errorf("learning_list offset past the end = %v, want no learnings and total 1", past)
+	}
 
 	// A recommendation on it comes back on the learning, and its status stays proposed (#305).
 	id := list[0].(map[string]any)["id"]

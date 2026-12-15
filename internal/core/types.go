@@ -272,6 +272,35 @@ type Learning struct {
 	// Recommendation is the newest suggested decision, on the reads that return it:
 	// learning_list and learning_recommend (#305).
 	Recommendation *Recommendation `json:"recommendation,omitempty"`
+	// History is every decision the operator made on the learning, oldest first (#320, CONTRACT
+	// §9 item 62). It is returned by learning_decide, and by learning_list when the request names
+	// an id; every other read leaves it out.
+	History []LearningDecision `json:"history,omitempty"`
+	// SourceOf holds the codes of the directives this learning is a source of: it is the
+	// source_learning of the directive, or evidence of the proposal the directive was ratified
+	// from. It is returned with History, and never changes a directive (#320).
+	SourceOf []string `json:"source_of,omitempty"`
+}
+
+// LearningDecision is one decision of the operator on a learning, kept in its history (#320).
+// Status is what was decided: any status learning_decide sets, or deferred, which keeps the
+// learning proposed. Backfilled marks a row migration 0010 wrote when history began. Those rows
+// hold the decision in the learning's own columns at that time and nothing earlier: one row from
+// those columns, and, where a directive's ratification applied, or is taken to have applied, that decision, a second, applied row
+// from the directive's ratifier and ratification time. Inferred marks a
+// backfilled row that is a deduction, not a record: both rows (accepted, then applied by the
+// directive) of an applied learning that a directive proposal ratified after its decision cites.
+// The columns cannot tell that from a learning applied by hand which the ratification then left
+// alone (CONTRACT §9 item 62).
+type LearningDecision struct {
+	Status        LearningStatus `json:"status"`
+	Note          string         `json:"note,omitempty"`
+	SupersededBy  *int64         `json:"superseded_by,omitempty"`
+	DeferredUntil *time.Time     `json:"deferred_until,omitempty"`
+	DecidedBy     string         `json:"decided_by"`
+	DecidedAt     time.Time      `json:"decided_at"`
+	Backfilled    bool           `json:"backfilled,omitempty"`
+	Inferred      bool           `json:"inferred,omitempty"`
 }
 
 type DirectiveScope string

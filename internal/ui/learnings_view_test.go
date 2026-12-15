@@ -50,18 +50,20 @@ func TestLearningsShowStatusAsAWord(t *testing.T) {
 
 // TestExpiredDirectiveIsFlaggedInRed checks the directives page (#258): an expired directive
 // carries the word expired in the red pill and the red edge; an active one carries neither; a
-// viewer's page has no action form and no ratify link.
+// viewer's page has no action form and no ratify link. Since #322 the list is a table of rows, and
+// each row's detail, with its pill again and its two forms, is in a <template> beside it, so a pill
+// shows twice a directive: in the row and in its template.
 func TestExpiredDirectiveIsFlaggedInRed(t *testing.T) {
 	rows := []directiveRow{
-		{Code: "D-0001", Scope: "global", State: "expired", Title: "Old rule", Rule: "r", Actions: true},
-		{Code: "D-0002", Scope: "project acme-api", State: "active", Title: "New rule", Rule: "r", Actions: true},
+		{Code: "D-0001", Href: "/ui/directives/D-0001", Scope: "global", State: "expired", Title: "Old rule", Rule: "r", Actions: true, CSRF: "c"},
+		{Code: "D-0002", Href: "/ui/directives/D-0002", Scope: "project acme-api", State: "active", Title: "New rule", Rule: "r", Actions: true, CSRF: "c"},
 	}
 	op := renderPage(t, "directives", view{Title: "Directives", Nav: &navView{CSRF: "c"},
 		Page: directivesPage{Operator: true, Expired: 1, Active: 2, Directives: rows}})
 	for want, n := range map[string]int{
-		`<span class="pill pill-expired">expired</span>`: 1,
-		`class="card dir dir-expired"`:                   1,
-		`<span class="pill pill-active">active</span>`:   1,
+		`<span class="pill pill-expired">expired</span>`: 2,
+		`<tr class="dir-row dir-expired"`:                1,
+		`<span class="pill pill-active">active</span>`:   2,
 		`<div class="figure alert">`:                     1,
 		`method="post"`:                                  4,
 		`href="/ui/directives/new"`:                      1,

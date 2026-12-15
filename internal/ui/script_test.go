@@ -71,6 +71,102 @@ func TestAppScriptOnlyAddsToThePage(t *testing.T) {
 	}
 }
 
+// TestAppScriptHoldsTheTaskTabs checks the task page tabs of app.js (#323) by the strings the
+// ARIA tabs pattern and D40 need; there is no JavaScript runner. The no-fetch and no-storage
+// rules are checked for the whole script by TestAppScriptOnlyAddsToThePage.
+func TestAppScriptHoldsTheTaskTabs(t *testing.T) {
+	b, err := fs.ReadFile(staticFiles, "static/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(b)
+	for _, want := range []string{
+		`"role", "tablist"`, `"role", "tab"`, `"role", "tabpanel"`, `"aria-selected"`, `"aria-controls"`,
+		`"aria-labelledby"`, "hashchange", "replaceState", "panel.hidden", "ArrowRight", "ArrowLeft", "Home:", "End:",
+	} {
+		if !strings.Contains(src, want) {
+			t.Errorf("app.js lacks %q", want)
+		}
+	}
+	if strings.Contains(src, "pushState") || strings.Contains(src, "location.hash =") {
+		t.Error("app.js adds a history entry for a tab")
+	}
+}
+
+// TestAppScriptTabsKeepTheirSelectionOnAnyOtherHash pins the fix of review warning W1 on #323: a hash
+// that names an element outside every panel, such as the skip link's #main, must not reset the tabs
+// to Overview. Only a first load with no tab chosen falls back to the first tab.
+func TestAppScriptTabsKeepTheirSelectionOnAnyOtherHash(t *testing.T) {
+	b, err := fs.ReadFile(staticFiles, "static/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(b)
+	if strings.Contains(src, `selectTab(panel ? panel.id : "")`) {
+		t.Error("showHashTab selects Overview for any hash outside a panel")
+	}
+	for _, want := range []string{"if (panel) selectTab(panel.id);", "else if (!tabChosen()) selectTab(", "var tabChosen"} {
+		if !strings.Contains(src, want) {
+			t.Errorf("app.js lacks %q", want)
+		}
+	}
+	// The skip link is the case the fix is for: it points outside the five panels.
+	layout, err := fs.ReadFile(templateFiles, "templates/layout.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(layout), `href="#main"`) {
+		t.Error("the layout has no skip link to #main, so this test no longer pins the case")
+	}
+}
+
+// TestAppScriptKeepsTheTabAndSelectDefaults pins two details of the auto-refresh by strings, as there
+// is no JavaScript runner: the tab hash is written back before the reload when the hash names nothing
+// inside a panel, and a single select is compared by index so an untouched one cannot block refresh.
+func TestAppScriptKeepsTheTabAndSelectDefaults(t *testing.T) {
+	b, err := fs.ReadFile(staticFiles, "static/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(b)
+	for _, want := range []string{
+		"keepTabForReload", "window.location.pathname + window.location.search", "selectedIndex", "el.multiple",
+	} {
+		if !strings.Contains(src, want) {
+			t.Errorf("app.js lacks %q", want)
+		}
+	}
+	if keep, reload := strings.Index(src, "keepTabForReload();"), strings.Index(src, "location.reload()"); keep < 0 || keep > reload {
+		t.Error("app.js does not call keepTabForReload before location.reload()")
+	}
+}
+
+// TestAppScriptHoldsTheAutoRefresh checks the auto-refresh of app.js (#324) by the strings it needs,
+// as there is no JavaScript runner: the interval is read from data-refresh and nowhere else, a tick
+// reloads, and it waits for typing, a changed field, an open dialog and a hidden page. The no-fetch,
+// no-storage and no-cookie rules of D40 are checked for the whole script by
+// TestAppScriptOnlyAddsToThePage.
+func TestAppScriptHoldsTheAutoRefresh(t *testing.T) {
+	b, err := fs.ReadFile(staticFiles, "static/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(b)
+	for _, want := range []string{
+		`"data-refresh"`, `"15"`, `"30"`, `"60"`, "location.reload()", "setTimeout", "visibilitychange", "document.hidden",
+		"document.activeElement", "typing(", "defaultValue", "defaultChecked", "defaultSelected", "dialog[open]",
+	} {
+		if !strings.Contains(src, want) {
+			t.Errorf("app.js lacks %q", want)
+		}
+	}
+	for _, bad := range []string{"setInterval", "fetch(", "localStorage", "document.cookie"} {
+		if strings.Contains(src, bad) {
+			t.Errorf("app.js carries %q", bad)
+		}
+	}
+}
+
 // TestSnippetMarksTheMatchedWords checks how a snippet is split at the store's square brackets.
 func TestSnippetMarksTheMatchedWords(t *testing.T) {
 	got := snippetParts("before [match] middle [two] end")
@@ -100,7 +196,8 @@ func TestHitOpensItsPage(t *testing.T) {
 		{core.SearchHit{Kind: core.HitTask, ID: "task-20261205-01", Project: "acme-api"}, "/ui/p/acme-api/tasks/task-20261205-01"},
 		{core.SearchHit{Kind: core.HitEvent, ID: "9", TaskID: "task-20261205-01", Project: "acme-api"}, "/ui/p/acme-api/tasks/task-20261205-01"},
 		{core.SearchHit{Kind: core.HitLearning, ID: "4", Project: "acme-api"}, "/ui/p/acme-api/learnings?status=all"},
-		{core.SearchHit{Kind: core.HitDirective, ID: "D-0001"}, "/ui/directives"},
+		{core.SearchHit{Kind: core.HitDirective, ID: "D-0001"}, "/ui/directives/D-0001"},
+		{core.SearchHit{Kind: core.HitDirective, ID: "not-a-code"}, "/ui/directives"},
 		{core.SearchHit{Kind: core.HitNote, ID: "2", Project: "Not Valid"}, ""},
 	} {
 		if got := hitRowOf(c.hit).Href; got != c.href {

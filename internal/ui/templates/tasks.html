@@ -1,9 +1,11 @@
 {{define "body"}}{{with .Page}}<h1>Tasks</h1>
 <p class="lede">Agents record tasks through the MCP tools and the CLI. Open one to follow its steps.</p>
-<form method="get" action="/ui/tasks" class="filter">
-<label>Project <input type="text" name="project" value="{{.Project}}" maxlength="64"></label>
+<form method="get" action="/ui/tasks" class="filter" role="search">
+<label>Project <select name="project">{{range .ProjectOptions}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
 <label>Status <select name="status">{{range .StatusOptions}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
-<button type="submit">Filter</button>
+<label class="grow">Search title and goal <input type="search" name="q" value="{{.Query}}" maxlength="200"></label>
+<button type="submit">Filter tasks</button>
+{{if .Filtered}}<a class="button quiet" href="/ui/tasks">Clear filters</a>{{end}}
 </form>
 {{if .Tasks}}<section class="flush" aria-label="Tasks">
 <table class="stack">
@@ -13,7 +15,8 @@
 {{end}}</tbody>
 </table>
 </section>
-{{with .Next}}<p><a class="button quiet" href="{{.}}">Next page</a></p>{{end}}
+{{template "pager" .Pager}}
+{{else if .PastEnd}}<section class="card notice"><p>There is no page {{.Requested}}. These filters match {{.Pager.Count}}, on {{.Pager.Pages}} {{if eq .Pager.Pages 1}}page{{else}}pages{{end}}.</p><p><a class="button quiet" href="{{.Pager.First}}">Go to page 1</a></p></section>
 {{else}}<section class="card notice"><p>No task matches these filters.</p></section>{{end}}
 {{end}}{{end}}
-{{define "help"}}<p>Every task across projects, newest first. Filter by project and status; the title opens the task with its steps and journal.</p>{{end}}
+{{define "help"}}<p>Every task across projects, newest first, 20 to a page. Filter by project and status, or search the words of a title or goal; the title opens the task with its steps and journal.</p>{{end}}

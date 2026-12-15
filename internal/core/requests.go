@@ -266,13 +266,23 @@ type LearningListRequest struct {
 	// Deferred, when set, lists only the learnings deferred past now (true), or only
 	// those that are not (false) (#305).
 	Deferred *bool  `json:"deferred,omitempty"`
-	Limit    int    `json:"limit,omitempty"` // default 20
-	Cursor   string `json:"cursor,omitempty"`
+	Limit    int    `json:"limit,omitempty"`  // default 20
+	Cursor   string `json:"cursor,omitempty"` // exclusive with offset
+	// ID, when set, lists only the learning with that id, and each learning comes back with its
+	// History and SourceOf (#320). It is 1 or more; 0 is no filter.
+	ID int64 `json:"id,omitempty"`
+	// Offset, when set, skips that many learnings instead of resuming at a Cursor, and the
+	// answer carries Total. A request that sets both is invalid (#320). 0 or more.
+	Offset *int `json:"offset,omitempty"`
 }
 
+// LearningList is a page of learnings, newest first. Total is set when the request sent an
+// offset: the number of learnings that match its filters, whatever page it asked for, counted in
+// the same snapshot as the page (#320). Without an offset it is left out, as before.
 type LearningList struct {
 	Learnings []Learning `json:"learnings"` // newest first
 	Next      string     `json:"next,omitempty"`
+	Total     *int       `json:"total,omitempty"`
 }
 
 // ---- directive_list ----
@@ -377,19 +387,32 @@ type ProjectList struct {
 	Next     string    `json:"next,omitempty"`
 }
 
+// MaxTaskQueryLength is the longest Query a TaskBrowseRequest may carry, in characters
+// (runes). A longer one is invalid.
+const MaxTaskQueryLength = 200
+
 // TaskBrowseRequest asks for tasks of every project, or of Project when it is set.
 // Status is a list, and empty means every status.
+//
+// Query keeps the tasks that match it: it is split on white space, and a task matches when
+// every word appears in its title or its goal, ignoring case. Offset, when set, skips that
+// many tasks instead of resuming at a Cursor; a request that sets both is invalid. Both
+// are optional, and a request without them behaves as it did before they were added.
 type TaskBrowseRequest struct {
 	Project string       `json:"project,omitempty"`
 	Status  []TaskStatus `json:"status,omitempty"`
-	Limit   int          `json:"limit,omitempty"` // default 20
-	Cursor  string       `json:"cursor,omitempty"`
+	Query   string       `json:"query,omitempty"`  // at most MaxTaskQueryLength characters
+	Limit   int          `json:"limit,omitempty"`  // default 20
+	Cursor  string       `json:"cursor,omitempty"` // exclusive with offset
+	Offset  *int         `json:"offset,omitempty"` // exclusive with cursor; 0 or more
 }
 
-// TaskBrowse is a page of tasks, most recently updated first.
+// TaskBrowse is a page of tasks, most recently updated first. Total is the number of tasks
+// that match the request's filters, whatever page it asked for.
 type TaskBrowse struct {
 	Tasks []TaskSummary `json:"tasks"`
 	Next  string        `json:"next,omitempty"`
+	Total int           `json:"total"`
 }
 
 // DirectiveBrowseRequest asks for the directives of one state, every one of them and

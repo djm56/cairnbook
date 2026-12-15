@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/djm56/cairnbook/internal/store"
 )
@@ -110,7 +112,9 @@ func (l *Local) ProjectList(ctx context.Context, req ProjectListRequest) (*Proje
 
 // TaskBrowse returns the tasks of every project, or of req.Project, most recently updated
 // first, with id descending breaking a tie (CONTRACT §8.1). A named project with no row is
-// not_found, and no row is created.
+// not_found, and no row is created. req.Query keeps the tasks whose title or goal holds every
+// word of it; req.Offset pages by position, and with a cursor it is invalid. The answer's
+// Total counts every task that matches, from the same snapshot as the page.
 func (l *Local) TaskBrowse(ctx context.Context, req TaskBrowseRequest) (*TaskBrowse, error) {
 	if _, err := readerFor(ctx); err != nil {
 		return nil, err
@@ -124,6 +128,19 @@ func (l *Local) TaskBrowse(ctx context.Context, req TaskBrowseRequest) (*TaskBro
 			return nil, Invalid("unknown task status %q", s)
 		}
 		statuses = append(statuses, string(s))
+	}
+	if utf8.RuneCountInString(req.Query) > MaxTaskQueryLength {
+		return nil, Invalid("query is too long: at most %d characters", MaxTaskQueryLength)
+	}
+	if req.Offset != nil && req.Cursor != "" {
+		return nil, Invalid("offset and cursor cannot be used together: send one or the other")
+	}
+	offset := 0
+	if req.Offset != nil {
+		if *req.Offset < 0 {
+			return nil, Invalid("offset must be 0 or more")
+		}
+		offset = *req.Offset
 	}
 	size, err := pageSize(req.Limit, 20)
 	if err != nil {
@@ -142,9 +159,16 @@ func (l *Local) TaskBrowse(ctx context.Context, req TaskBrowseRequest) (*TaskBro
 				return err
 			}
 		}
-		rows, more, err := store.BrowseTasks(ctx, q, store.TaskBrowseFilter{
-			Project: req.Project, Statuses: statuses, After: after, Limit: size,
-		})
+		filter := store.TaskBrowseFilter{
+			Project: req.Project, Statuses: statuses, Terms: strings.Fields(req.Query),
+		}
+		total, err := store.CountBrowseTasks(ctx, q, filter)
+		if err != nil {
+			return err
+		}
+		out.Total = total
+		filter.After, filter.Offset, filter.Limit = after, offset, size
+		rows, more, err := store.BrowseTasks(ctx, q, filter)
 		if err != nil {
 			return err
 		}

@@ -180,6 +180,28 @@ type RecommendationRow struct {
 	CreatedAt    time.Time
 }
 
+// LearningDecisionRow is one row of learning_decisions (#320): one decision of the operator on a
+// learning, kept after a later decision overwrites the learning's own columns. Status is the
+// decision made, which may be "deferred". DeferredUntil is set for a deferral only. Backfilled is
+// set on every row migration 0010 wrote, before history was kept: one row from the learning's
+// columns, and, in the from_learning case and case B of the migration, a second, applied row from
+// the directive's code, ratifier and ratified_at.
+// Inferred is set, by that migration only, on a backfilled row that is a deduction: both rows of an
+// applied learning that a directive proposal ratified after its decision cites (case B of the
+// migration). InsertLearningDecision does not write it.
+type LearningDecisionRow struct {
+	ID            int64
+	LearningID    int64
+	Status        string
+	Note          string
+	SupersededBy  *int64
+	DeferredUntil *time.Time
+	DecidedBy     string
+	DecidedAt     time.Time
+	Backfilled    bool
+	Inferred      bool
+}
+
 // ReaffirmationRow is one row of directive_reaffirmations (CONTRACT §8, D26): one call of
 // DirectiveReaffirm, with the review_by the directive had before and after it.
 type ReaffirmationRow struct {

@@ -111,7 +111,7 @@ func register(s *Server, svc core.Service) {
 		func(ctx context.Context, in learningListIn) (any, error) {
 			return svc.LearningList(ctx, core.LearningListRequest{
 				Status: in.Status, Kind: in.Kind, AllProjects: in.AllProjects, Target: in.Target, TaskID: in.TaskID, Category: in.Category, Deferred: in.Deferred,
-				Limit: in.Limit, Cursor: in.Cursor,
+				Limit: in.Limit, Cursor: in.Cursor, ID: in.ID, Offset: in.Offset,
 			})
 		})
 
@@ -283,6 +283,8 @@ type learningListIn struct {
 	Deferred    *bool                 `json:"deferred,omitempty" jsonschema:"true lists only learnings the operator deferred; false leaves them out"`
 	Limit       int                   `json:"limit,omitempty" jsonschema:"page size, 20 by default, 100 at most"`
 	Cursor      string                `json:"cursor,omitempty" jsonschema:"the next value from the last page"`
+	ID          int64                 `json:"id,omitempty" jsonschema:"only the learning with this id, with its decision history and the directives it is a source of"`
+	Offset      *int                  `json:"offset,omitempty" jsonschema:"skip this many learnings instead of resuming at a cursor, and return total; not with cursor"`
 }
 
 type directiveProposeIn struct {

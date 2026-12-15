@@ -264,6 +264,11 @@ learnings
   decided_by, decided_at, decision_note
   created_at
 
+learning_decisions                (schema 10, #320; CONTRACT §9 item 62)
+  id, learning_id (references learnings), status (accepted | rejected | applied |
+  retired | superseded | deferred), note, superseded_by, deferred_until,
+  decided_by, decided_at, backfilled, inferred   append-only: one row per decision
+
 directives
   id, code TEXT UNIQUE      D-0001
   scope    TEXT NOT NULL    global | project | agent
@@ -982,23 +987,27 @@ POST to one of them with no session is redirected like any form (#159).
 | GET | `/ui/signin` | Sign-in page. A signed-in browser is sent to `/ui/`. | none |
 | GET | `/ui/signout` | Ends the session and clears the cookie, then redirects to `/ui/signin`. | any session |
 | GET | `/ui/` | Dashboard: the figures of CONTRACT §8.1. | operator, viewer |
-| GET | `/ui/tasks` | Tasks across projects. Query: `project` (optional), `status` (repeatable), `cursor`. Each row names the task's lesson, mistake and learning counts, leaving out a count of zero. | operator, viewer |
-| GET | `/ui/p/{project}/tasks/{task_id}` | One task: brief, steps, journal, reviews and close record. A closed task shows its close record before the journal, and its header links to it with the lesson and mistake counts. "Learnings from this task" lists the learnings proposed with it, from `learning_list` with `task_id`, each linked to its project's learnings page (#303). | operator, viewer |
-| GET | `/ui/p/{project}/learnings` | A project's learnings. Query: `status` (default `proposed`; `deferred` lists the proposed learnings set aside, #305), `kind`, `category`, `cursor`. | operator, viewer |
-| GET | `/ui/learnings` | Learnings across projects, from `learning_list` with `all_projects` (CONTRACT §5, item 50). Query: `status` (default `proposed`, or `deferred`), `kind`, `category`, `cursor`. | operator, viewer |
-| GET | `/ui/directives` | Directives across projects. Query: `state` (`active` by default, or `retired`), `cursor`. | operator, viewer |
+| GET | `/ui/tasks` | Tasks across projects. Query: `project` (optional), `status` (repeatable), `q` (optional search text), `page` (optional, from 1; 20 tasks a page). Each row names the task's lesson, mistake and learning counts, leaving out a count of zero. | operator, viewer |
+| GET | `/ui/p/{project}/tasks/{task_id}` | One task, in five sections with the ids `overview` (brief, facts, next action), `steps`, `journal`, `learnings` and `close`, always in that order. A nav of in-page links reaches each; with `app.js` they are tabs, picked by the URL hash (D40, #323). A closed task's header links to its close record with the lesson and mistake counts. `learnings` lists the learnings proposed with the task, from `learning_list` with `task_id`, each linked to its project's learnings page (#303), then the close lessons (`#lessons`) and mistakes (`#mistakes`); `close` holds the outcome, summary and deliverables. | operator, viewer |
+| GET | `/ui/p/{project}/learnings` | A project's learnings. Query: `status` (default `proposed`; `deferred` lists the proposed learnings set aside, #305), `kind`, `category`, `page` (optional, from 1; 20 learnings a page, #320). | operator, viewer |
+| GET | `/ui/learnings` | Learnings across projects, from `learning_list` with `all_projects` (CONTRACT §5, item 50). Query: `status` (default `proposed`, or `deferred`), `kind`, `category`, `project` (optional, a project with a row), `page` (optional, from 1; 20 learnings a page, #320). A Clear link shows when a filter is set. Each row's title links to the learning's page. | operator, viewer |
+| GET | `/ui/learnings/{id}` | One learning (#320): the record, the decisions made on it oldest first (who, when, status, note, the superseded_by link and a deferral's day), and for an operator the decision form. A learning that is a source of a directive carries a warning that names it. From `learning_list` with `id` (CONTRACT §5, item 62). A number that is not a whole number from 1 up is `400`, and a learning that does not exist is `404`. | operator, viewer |
+| GET | `/ui/directives` | Directives across projects, as a compact list (#322). Query: `state` (`active` by default, or `retired`), `page` (optional, from 1; 20 directives a page). A Clear link shows when a filter is set. Each row's code and title link to the directive's page. | operator, viewer |
+| GET | `/ui/directives/{code}` | One directive (#322), active, expired or retired: code, title, scope and its project or role, status, rule, applies when, rationale, reviewer check, example, review by, who ratified it and when, and its source, a learning (linked to `/ui/learnings/{id}`) or a proposal. For an operator, on a directive that is not retired, the reaffirm and retire forms. A code that is not of the form `D-0001` (`core.ValidDirectiveCode`) is `400` with a fixed message, and a code with no directive is `404`. | operator, viewer |
 | GET | `/ui/directives/new` | Ratify form. Query: `from_learning` (optional learning id), or `from_proposal` (optional proposal id), which fills the form from that waiting proposal and lists its evidence (#306). | operator (a viewer gets `403`) |
 | GET | `/ui/projects` | Project list. | operator, viewer |
 | GET | `/ui/projects/{project}/settings` | A project's settings, as a form for an operator and as text for a viewer. | operator, viewer |
 | GET | `/ui/search` | M5b (#260). Search across projects through `search` (CONTRACT §6) with `all_projects`, which needs no project for these roles (CONTRACT §9 item 54). Query: `q`, `kind` (repeatable), `cursor`. A blank `q` shows the form alone. The palette of `app.js` submits here. | operator, viewer |
+| GET | `/ui/settings` | The browser's own settings (#324): one form, "Refresh pages", with Off, 15, 30 and 60 seconds, showing the value of the `cb_refresh` cookie (Off when there is none or it is not one of those). `?saved=1` adds "Saved." This is not a project's settings page. | operator, viewer |
 | GET | `/ui/static/{file}` | The embedded files: `tokens.css` (generated from `internal/ui/tokens/tokens.json`), `app.css`, the fonts in `fonts/` and the pictures in `img/`; from #260, `app.js`. Each is served with its type. A name that is not an embedded file, a directory, or a file of another kind is `404`. | none |
 | POST | `/ui/signin` | Sign-in. Field: `key`. | none (no session yet) |
-| POST | `/ui/learnings/{id}/decide` | `LearningDecide`. Fields: `status`, `superseded_by`, `note`, `until` (for `deferred`). The action carries the page's filter query, so a failed decision shows the same list. Redirects to the learning's project page. | operator |
+| POST | `/ui/learnings/{id}/decide` | `LearningDecide`. Fields: `status`, `superseded_by`, `note`, `until` (for `deferred`), `from` (`learning` on the form of the learning's own page, or a list address, below). The action carries the page's filter query and page number, so a failed decision shows the same list page. Redirects to the learning's project page; with `from=learning`, a success redirects to `/ui/learnings/{id}` and a failure shows that page again (#320). A `from` that is a list address, `/ui/learnings` or `/ui/p/{project}/learnings` with an optional query (no scheme, host, fragment, space or backslash), sends a success back to that list, with its filters and page, and a failure shows the learning's page with the same `from` kept; any other `from` is ignored, so the field is never an open redirect (#321). | operator |
 | POST | `/ui/directives` | `DirectiveRatify`. The fields of CONTRACT §8, and `from_learning` or `from_proposal` when given. Redirects to `/ui/directives`. | operator |
 | POST | `/ui/directives/proposals/{id}/decline` | `DirectiveProposalDecline` (CONTRACT §8, #306). Field: `note`, required: a blank note re-renders the directives page with the message. Redirects to `/ui/directives`. | operator |
-| POST | `/ui/directives/{code}/retire` | `DirectiveRetire`. Field `confirm` must be `yes`. | operator |
-| POST | `/ui/directives/{code}/reaffirm` | `DirectiveReaffirm` (CONTRACT §8). Field: `review_by`, optional. | operator |
+| POST | `/ui/directives/{code}/retire` | `DirectiveRetire`. Field `confirm` must be `yes`. Field `from`: `directive` on the forms of the directive's page and dialog, which return to `/ui/directives/{code}` on a success and show that page again on a failure; any other value is ignored and the action returns to `/ui/directives` (#322). | operator |
+| POST | `/ui/directives/{code}/reaffirm` | `DirectiveReaffirm` (CONTRACT §8). Field: `review_by`, optional. Field `from`, as for retire. | operator |
 | POST | `/ui/projects/{project}/settings` | `ProjectSettingsSet`. Fields: `display_name`, `parallel_tasks`, and the five close-policy switches. | operator |
+| POST | `/ui/settings` | Saves the refresh choice in the `cb_refresh` cookie (#324). Field: `refresh`, one of `off`, `15`, `30`, `60`; any other value is `400` with a fixed message that does not repeat it, and no cookie is set. It calls no core tool. It makes the session, origin, body and CSRF checks of Forms, and not the role check, so a viewer may post it. Redirects `303` to `/ui/settings?saved=1`. | operator, viewer |
 
 **Built so far.** Every route of the table is built: the read pages, the ratify form and
 the action routes. A path not in the table is `404`, and a wrong method on a listed path
@@ -1102,6 +1111,15 @@ browser refuses the cookie unless it is marked `Secure`. Value: the token.
 so it is a browser session cookie, and the server's lifetimes decide when a
 session ends.
 
+**Refresh cookie (#324).** A second cookie, `cb_refresh`, holds the browser's auto-refresh
+choice: `off`, `15`, `30` or `60` (seconds). It has no `__Secure-` prefix, since it carries no
+credential. `Path=/ui`, `HttpOnly`, `SameSite=Lax`, `Max-Age=31536000` (one year), and `Secure`
+on the same rule as the session cookie. Choosing Off stores `off`; it does not delete the cookie.
+It is read on the server only, on the dashboard, the tasks list and a task page, which draw the
+interval as `data-refresh` on `<body>` when it is not off; `app.js` never reads a cookie. A missing
+cookie, or a value that is not one of the four, is read as off. It changes nothing but that
+interval, and is not part of the session: signing out leaves it.
+
 Cookies are not scoped by port. Two Cairnbook servers on one host share the name, so
 each one signs the other out. The `__Secure-` prefix does not separate them. DEPLOY.md
 says so, and it is accepted for a host that runs one server.
@@ -1145,7 +1163,8 @@ Each POST is checked in this order:
    is quoted and cut to 200 bytes before it is logged, since either is text the
    client chose. The page never shows them. It shows the message under **CSRF**.
 3. The role. A viewer's POST is `403` with the kind `read_only`, answered before
-   the body is read, as §5.4 does for the wire form.
+   the body is read, as §5.4 does for the wire form. The one exception is
+   `POST /ui/settings` (D24), which skips only this role check.
 4. The body, read up to 64 KiB. A larger body is `413`.
 5. The `csrf` field, then the action.
 
@@ -1207,9 +1226,16 @@ the stylesheets load the embedded fonts and nothing else.
 
 **Viewer mode (D24).** A viewer sees every page in the table above, proposed
 learnings included, read-only. No action form is rendered for a viewer: no
-decide, ratify, retire, reaffirm or settings form. A viewer who requests an
+decide, ratify, retire or reaffirm form. A viewer who requests an
 action page (`/ui/directives/new`) gets `403`, kind `read_only`. Every POST from a
-viewer is `403`, `read_only`, and core never sees it. Core treats the viewer as
+viewer is `403`, `read_only`, and core never sees it, with one exception:
+`POST /ui/settings`. That route sets only the browser's `cb_refresh` cookie, writes
+nothing on the server and calls no core tool. It keeps the session, origin,
+body-size and CSRF checks and skips only the role check, so the viewer can choose
+an auto-refresh interval and the settings form is rendered for a viewer. The viewer
+is still read-only for every piece of Cairnbook data. This exception was added on
+2026-12-14 for #324 by the orchestrator in the operator's absence, pending the
+operator's confirmation. Core treats the viewer as
 an agent for reads and refuses no read on that account (`internal/core/caller.go`),
 so the UI's role check is the only guard on the viewer's writes, and it runs
 before the body is read.
@@ -1231,8 +1257,15 @@ form is named.
   list of their own, so they carry no link. The page shows each rate as a count
   and a percentage, with the percentage left out when its base is zero.
 - **Tasks** (`/ui/tasks`). A table of id, project, title, status, priority and
-  `updated_at`. A filter form (GET) for project and status, and a `next` link.
-  No action forms: the UI makes no task writes in M3.
+  `updated_at`. A filter form (GET) with a project select (All projects, then
+  every project), a status select and a search field `q`, and a Clear link to the
+  plain list that shows only while a filter is set. Below the table, a numbered
+  pager (`<nav aria-label="Pages">`) with "Page N of M" and the total in words;
+  the numbers show a window round the current page, with ellipses, and the
+  current one is `aria-current="page"`. The pager is a shared view type and
+  template block, so the other lists can use it. The page reads `task_browse`
+  with `offset` and takes `total` from it. No action forms: the UI makes no task
+  writes in M3.
 - **Task** (`/ui/p/{project}/tasks/{task_id}`). The header: status, priority,
   owner, next action and blockers. The brief: goal, context, constraints,
   criteria and key files. The steps: number, title, agent, status, attempts and
@@ -1258,21 +1291,85 @@ form is named.
   rejected or deferred in the focused card's form, or the first one, and move to
   the note; nothing is sent until the operator submits. The status filter's
   `proposed` leaves out learnings deferred past now, and `deferred` lists them.
+  From #320 the list pages by number, 20 to a page, through the shared pager
+  (`internal/ui/pager.go`, the `pager` block of `layout.html`), reading
+  `learning_list` with `offset` and taking `total` from it. Each title links to
+  the learning's own page.
 - **Learnings across projects** (`/ui/learnings`). The rows of the project page,
   each with its project, from `learning_list` with `all_projects` (CONTRACT §5 and
   item 50). It needs no project and creates no row. The dashboard's proposed
   learnings figure links here. An operator's decide form on a row posts to
   `/ui/learnings/{id}/decide`, and the redirect goes to that learning's project
-  page.
+  page. From #320 the filter row also has a project select: a project with a row
+  reads that project's learnings and the page stays at `/ui/learnings`; a name
+  with no row is `404`. A Clear link, shown only when a filter is set, leads back
+  to the list with no filter. The filter row wraps, so there is no sideways
+  scroll at 320 px. From #321 each proposed row also has its verbs as links in a
+  row: Accept, Reject, Defer and Supersede. Each is a plain link to
+  `/ui/learnings/{id}?decide={status}&from={this list}#decide`, so it works
+  without JavaScript; `app.js` opens one decision dialog instead. A viewer sees
+  none of them and no dialog (D24).
+- **Learning** (`/ui/learnings/{id}`, #320). The learning's title, kind, category,
+  status as a word in a pill, project, task link, body, rationale, example and
+  target; then **Decisions**, every decision made on it oldest first, each with
+  who, when, its status, its note, the `superseded_by` learning as a link and the
+  day of a deferral. A row written when history began says it was recorded before
+  history was kept. For an operator, the decision form follows: a status, the
+  `superseded_by` field, a note, and for a learning still proposed the Defer
+  choice and its day. A learning that is no longer proposed offers no Defer, and
+  its form says the note is needed because it changes an earlier decision (core
+  refuses a re-decision without one, CONTRACT §9 item 62); the UI also requires a
+  note on every decision, as above. The form posts to `/ui/learnings/{id}/decide`
+  with `from=learning`, and the decision returns to this page. From #321 the
+  page reads two query parameters. `decide` (`accepted`, `rejected`,
+  `superseded`, or `deferred` while proposed) starts the form on that choice; any
+  other value is ignored, not an error. `from` is a list address (`/ui/learnings`
+  or `/ui/p/{project}/learnings`, with an optional query); when it is one, the
+  form posts it as its `from` field and a decision returns to that list, and any
+  other value is ignored. Under the learning is a row of verb links, Accept,
+  Reject, Defer (only while proposed) and Supersede, with none for the status the
+  learning already has; they go to this page with `decide` and `from`. With
+  `app.js` a click opens the page's one `<dialog>` instead, filled from the
+  link's `data-` attributes, with the source warning when the learning is a
+  source of a directive. The dialog is drawn for an operator only, once. A
+  viewer sees everything but the form (D24). When the learning is a source of a directive, the
+  page says: "This learning is a source of directive D-XXXX. Changing its decision
+  does not change the directive.", with the code linked. It shows in the form for
+  an operator and on the page for a viewer, never twice. The page works without
+  JavaScript.
 - **Directives** (`/ui/directives`). Every directive of the chosen state, across
-  projects, from `directive_browse` (CONTRACT §8.1): code, scope with its project
-  or role, title, rule, `review_by`, and state (`active`, `expired` or `retired`).
-  The head shows the active count, the expired count and the oldest
-  `review_by`, from the dashboard figures. For an operator, each active
-  directive carries two forms. A reaffirm form with a `review_by` date, which
-  defaults to 90 days from today (UTC), and a retire form with a `confirm`
-  checkbox. The retire form says that retiring is final, and that to keep the
-  rule the operator should reaffirm it. A button leads to the ratify form.
+  projects, from `directive_browse` (CONTRACT §8.1), as a compact list (#322): one
+  row each with the code, the title, the scope with its project or role, the state
+  as a word in a pill (`active`, `expired` or `retired`) and the `review_by` day.
+  The rule and the other text are not in the row. The code and the title link to
+  the directive's page. The list pages by number, 20 to a page, through the shared
+  pager. `directive_browse` has no offset, so the page reads the whole list a page
+  at a time through its cursor (up to 100 reads of 100) and pages it here; it
+  needs no change to CONTRACT. A Clear link, shown only when a filter is set (a
+  state other than `active`), leads back to the plain list. On a phone the table
+  stacks, each cell under its label, with no sideways scroll at 320 px. Each
+  row's detail, the same as the directive's page shows, is already in the page, in
+  a `<template data-directive="{code}">`; with `app.js` a click on the code or the
+  title copies it into the page's one `<dialog>` instead of leaving the page (D40).
+  The dialog has a Close button and an "Open the page" link, and Esc closes it,
+  with focus back on the link. It does not close on a click on its backdrop, so
+  a day typed in a form is not lost to a stray click. Without the script the links
+  go to the directive's page. The head shows the active count, the expired count
+  and the oldest `review_by`, from the dashboard figures. A button leads to the
+  ratify form.
+- **Directive** (`/ui/directives/{code}`, #322). The one directive: its code, title,
+  scope and target, state, rule, applies when, rationale, reviewer check, example,
+  review by, who ratified it and when, and where it came from (a learning, linked
+  to its page, or a proposal). Reaffirmations are stored (D26) but no read gives
+  them, so the page lists none. It answers for a retired directive too, so a link
+  from a learning that is a source of a retired directive resolves. For an
+  operator, a directive that is not retired carries two forms. A reaffirm form with
+  a `review_by` date, which defaults to 90 days from today (UTC), and a retire form
+  with a `confirm` checkbox. The retire form says that retiring is final, and
+  that to keep the rule the operator should reaffirm it. Both post `from=directive`,
+  so an action returns to this page. The same two forms are in each row's dialog.
+  `directive_browse` has no read by code, so the page looks for the code in the
+  active list and then the retired one.
   From #306 a "Proposed" section comes first, listing the directive proposals
   waiting in every project (`directive_proposal_list` with `all_projects`): each
   one's fields, its project and agent, its evidence linked to the learnings and
@@ -1317,10 +1414,25 @@ listed set is `400`, and a `cursor` that does not decode is `400` on each paged 
 
 - `/ui/tasks`: `project` (a name that must have a row, else `404`), and `status`,
   which repeats. Every value in the query is a filter, and the form sets one.
+  `q` is search text: it is trimmed and cut to 200 characters, never an error. `page`
+  is a whole number from 1 to 100000, else `400` with a fixed message; a page past
+  the last is `200` with an empty state and a link to page 1. The page does not read
+  `cursor`.
 - `/ui/learnings` and `/ui/p/{project}/learnings`: `status`, default `proposed`.
   The value `all` lifts the status filter, so every status is listed. `kind` is
-  `finding`, `pattern` or `agent-note`, and empty is every kind.
-- `/ui/directives`: `state`, `active` by default, or `retired`.
+  `finding`, `pattern` or `agent-note`, and empty is every kind. `category` is a
+  category, as `learning_add` gives them. `page` is a whole number from 1 to
+  100000, else `400` with a fixed message; a page past the last is `200` with an
+  empty state and a link to page 1. From #320 neither page reads `cursor`. On
+  `/ui/learnings` only, `project` is a name that must have a row, else `404`.
+- `/ui/learnings/{id}`: `id` is a whole number from 1, else `400` with a fixed
+  message; a learning that does not exist is `404`.
+- `/ui/directives`: `state`, `active` by default, or `retired`. From #322 `page` is
+  a whole number from 1 to 100000, else `400` with a fixed message; a page past the
+  last is `200` with an empty state and a link to page 1. The page does not read
+  `cursor`.
+- `/ui/directives/{code}`: `code` is of the form `D-0001`, else `400` with a fixed
+  message; a directive that does not exist is `404`.
 
 **Escaping.** All output goes through `html/template`'s contextual escaping. A
 stored value (a title, a rule, a note, a piece of evidence) is text. No
@@ -1558,5 +1670,6 @@ status; they only recommend.
   become a write on every call.
 - An agent key cannot reach operator routes. The web UI asks for an operator
   or a viewer key (§5.5). A viewer key sees every page and gets 403 on every
-  action (built in M3).
+  action that touches Cairnbook data (built in M3). The one exception is
+  `POST /ui/settings`, which sets only the browser's refresh cookie (D24).
 - Request bodies are capped on every route.

@@ -61,9 +61,10 @@ func TestTasksListCounts(t *testing.T) {
 	}
 }
 
-// TestClosedTaskShowsItsCloseRecordFirst checks the task page (#299): a closed task puts its close record above
-// the journal and names its counts in the header, with a link to it; an open task keeps the close record last.
-func TestClosedTaskShowsItsCloseRecordFirst(t *testing.T) {
+// TestClosedTaskLinksToItsCloseRecord checks the task page (#299, #323): a closed task names its counts in the
+// header, with a link to its close record; an open task has no such link. Since #323 the five sections keep one
+// order, journal before close, for a closed task and an open one, so the close record no longer moves.
+func TestClosedTaskLinksToItsCloseRecord(t *testing.T) {
 	st := openStore(t)
 	f := seedPages(t, st, plainText)
 	s := startPages(t, st)
@@ -72,8 +73,8 @@ func TestClosedTaskShowsItsCloseRecordFirst(t *testing.T) {
 	if !strings.Contains(body, `<a href="#close">Close record: 1 lesson · 1 mistake</a>`) {
 		t.Error("the closed task's header does not link to its close record with the counts")
 	}
-	if c, j := strings.Index(body, `id="close"`), strings.Index(body, `id="journal"`); c < 0 || j < 0 || c > j {
-		t.Errorf("closed task: close record at %d, journal at %d; want the close record first", c, j)
+	if c, j := strings.Index(body, `id="close"`), strings.Index(body, `id="journal"`); c < 0 || j < 0 || c < j {
+		t.Errorf("closed task: close record at %d, journal at %d; want the close section after the journal", c, j)
 	}
 	if n := strings.Count(body, `id="close"`); n != 1 {
 		t.Errorf("closed task: %d close records, want one", n)
@@ -88,9 +89,10 @@ func TestClosedTaskShowsItsCloseRecordFirst(t *testing.T) {
 	}
 }
 
-// TestTaskPageListsItsLearnings checks the task page's "Learnings from this task" section (#303): the closed task
+// TestTaskPageListsItsLearnings checks the task page's "Learnings from this task" list (#303): the closed task
 // lists the learning proposed with it, linked to the learning on its project's page and counted in the header, to
-// an operator and to a viewer. The open task, with no learning, has no section.
+// an operator and to a viewer. Since #323 the Learnings section is always there, before Close; the open task, with
+// no learning, says so and lists none.
 func TestTaskPageListsItsLearnings(t *testing.T) {
 	st := openStore(t)
 	f := seedPages(t, st, plainText)
@@ -98,7 +100,7 @@ func TestTaskPageListsItsLearnings(t *testing.T) {
 	for role, c := range map[string]*http.Cookie{"operator": s.ops, "viewer": s.viewers} {
 		_, body := readPage(t, noRedirect(), s.base+"/ui/p/acme-api/tasks/"+f.closedID, c)
 		for _, want := range []string{
-			`<h2 id="learnings">Learnings from this task</h2>`,
+			`<h3>Learnings from this task</h3>`,
 			`<a href="#learnings">1 learning</a>`,
 			`href="/ui/p/acme-api/learnings?status=proposed#l-`,
 		} {
@@ -106,12 +108,12 @@ func TestTaskPageListsItsLearnings(t *testing.T) {
 				t.Errorf("closed task as %s lacks %q", role, want)
 			}
 		}
-		if cl, l := strings.Index(body, `id="close"`), strings.Index(body, `id="learnings"`); cl < 0 || l < cl {
-			t.Errorf("closed task as %s: learnings at %d, close record at %d; want the learnings after it", role, l, cl)
+		if cl, l := strings.Index(body, `id="close"`), strings.Index(body, `id="learnings"`); cl < 0 || l > cl {
+			t.Errorf("closed task as %s: learnings at %d, close record at %d; want the learnings before it", role, l, cl)
 		}
 	}
 	_, body := readPage(t, noRedirect(), s.base+"/ui/p/acme-api/tasks/"+f.activeID, s.ops)
-	if strings.Contains(body, `id="learnings"`) {
-		t.Error("the open task, with no learning, shows a learnings section")
+	if strings.Contains(body, `id="learning-`) || !strings.Contains(body, "No learning was proposed with this task.") {
+		t.Error("the open task, with no learning, lists a learning or does not say there is none")
 	}
 }

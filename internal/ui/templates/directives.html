@@ -39,37 +39,24 @@
 <form method="get" action="/ui/directives" class="filter">
 <label>Show <select name="state">{{range .StateOptions}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
 <button type="submit" class="quiet">Filter</button>
+{{if .Filtered}}<a class="button quiet" href="/ui/directives">Clear filters</a>{{end}}
 </form>
-<div class="dirs">
-{{range .Directives}}<article class="card dir dir-{{.State}}" aria-labelledby="d-{{.Code}}">
-<p class="meta"><span class="id">{{.Code}}</span><span class="pill pill-{{.State}}">{{.State}}</span><span class="pill pill-kind">{{.Scope}}</span></p>
-<h2 id="d-{{.Code}}">{{.Title}}</h2>
-<div class="pre rule">{{.Rule}}</div>
-<dl class="facts">
-{{with .AppliesWhen}}<dt>Applies when</dt><dd><div class="pre">{{.}}</div></dd>{{end}}
-{{with .Rationale}}<dt>Rationale</dt><dd><div class="pre">{{.}}</div></dd>{{end}}
-{{with .ReviewerCheck}}<dt>Reviewer check</dt><dd><div class="pre">{{.}}</div></dd>{{end}}
-{{with .Example}}<dt>Example</dt><dd><div class="pre example">{{.}}</div></dd>{{end}}
-<dt>Ratified</dt><dd><span class="id">{{.RatifiedBy}}</span> · <span class="id">{{.RatifiedAt}}</span>{{with .SourceLearning}} · from learning {{.}}{{end}}{{with .SourceProposal}} · from proposal {{.}}{{end}}</dd>
-{{with .ReviewBy}}<dt>Review by</dt><dd class="id">{{.}}</dd>{{end}}
-{{with .RetiredAt}}<dt>Retired</dt><dd class="id">{{.}}</dd>{{end}}
-</dl>
-{{if .Actions}}<div class="dir-actions">
-<form method="post" action="/ui/directives/{{.Code}}/reaffirm" class="inline-form">
-<input type="hidden" name="csrf" value="{{$.Nav.CSRF}}">
-<label>Review by, a day in UTC <input type="date" name="review_by" value="{{.ReaffirmBy}}" required></label>
-<button type="submit" class="quiet">Reaffirm</button>
-</form>
-<form method="post" action="/ui/directives/{{.Code}}/retire" class="inline-form">
-<input type="hidden" name="csrf" value="{{$.Nav.CSRF}}">
-<label class="check"><input type="checkbox" name="confirm" value="yes"> Confirm. Retiring is final; to keep the rule, reaffirm it instead.</label>
-<button type="submit" class="quiet">Retire</button>
-</form>
-</div>{{end}}
-</article>
-{{else}}<section class="notice"><p>No directive is listed.</p></section>
-{{end}}
-</div>
-{{with .Next}}<p><a class="button quiet" href="{{.}}">Next page</a></p>{{end}}
+{{if .Truncated}}<section class="card notice"><p>This list shows only the first {{.Truncated}} directives. There are more than that in this state.</p></section>
+{{end}}{{if .Directives}}<section class="flush" aria-label="Directives">
+<table class="stack">
+<thead><tr><th>Directive</th><th>Scope</th><th>Status</th><th>Review by</th></tr></thead>
+<tbody>
+{{range .Directives}}<tr class="dir-row dir-{{.State}}" id="d-{{.Code}}"><td class="lead"><span class="row-title">{{if .Href}}<a class="dir-link" href="{{.Href}}" data-code="{{.Code}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</span><span class="row-id">{{if .Href}}<a class="dir-link" href="{{.Href}}" data-code="{{.Code}}">{{.Code}}</a>{{else}}{{.Code}}{{end}}</span></td><td data-label="Scope"><span class="pill pill-kind">{{.Scope}}</span></td><td data-label="Status"><span class="pill pill-{{.State}}">{{.State}}</span></td><td class="id" data-label="Review by">{{if .ReviewBy}}{{.ReviewBy}}{{else}}not set{{end}}</td></tr>
+{{end}}</tbody>
+</table>
+</section>
+{{range .Directives}}{{if .Href}}<template data-directive="{{.Code}}"><h2 class="dir-heading">{{.Title}}</h2>
+{{template "directive-detail" .}}</template>
 {{end}}{{end}}
-{{define "help"}}<p>The rules agents read first. Each has a scope and a review date. After that date it shows as expired, and still applies, until you reaffirm or retire it.</p><p>Proposed directives are drafts agents made from two or more learnings or tasks. Ratifying one applies the learnings it cites; declining keeps your note and leaves them alone. Every directive reaches each session, so keep each one within 800 characters.</p>{{end}}
+{{template "directive-dialog"}}
+{{template "pager" .Pager}}
+{{else if .PastEnd}}<section class="card notice"><p>There is no page {{.Requested}}. This list holds {{.Pager.Count}}, on {{.Pager.Pages}} {{if eq .Pager.Pages 1}}page{{else}}pages{{end}}.</p><p><a class="button quiet" href="{{.Pager.First}}">Go to page 1</a></p></section>
+{{else}}<section class="card notice"><p>No directive is listed.</p></section>
+{{end}}
+{{end}}{{end}}
+{{define "help"}}<p>The rules agents read first, 20 to a page. Each has a scope and a review date. After that date it shows as expired, and still applies, until you reaffirm or retire it.</p><p>The title or code opens the directive{{if .Page.Operator}}, with its reaffirm and retire forms{{end}}. With the script it opens in a dialog; without it, on its own page.</p><p>Proposed directives are drafts agents made from two or more learnings or tasks. Ratifying one applies the learnings it cites; declining keeps your note and leaves them alone. Every directive reaches each session, so keep each one within 800 characters.</p>{{end}}

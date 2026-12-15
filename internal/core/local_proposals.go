@@ -188,7 +188,8 @@ func (l *Local) DirectiveProposalDecline(ctx context.Context, req DirectivePropo
 
 // ratifyProposal marks proposal id ratified as directive (its row id directiveID, code code)
 // inside DirectiveRatify's transaction, and makes each learning of its evidence that is
-// proposed or accepted applied (#306). A learning decided otherwise since is left alone.
+// proposed or accepted applied (#306), appending an applied row to its decision history (#320). A
+// learning decided otherwise since is left alone.
 func ratifyProposal(ctx context.Context, q store.Querier, row store.ProposalRow, directiveID int64, code, operator string, now time.Time) error {
 	row.Status = string(ProposalRatified)
 	row.DirectiveID = &directiveID
@@ -208,10 +209,11 @@ func ratifyProposal(ctx context.Context, q store.Querier, row store.ProposalRow,
 		if err != nil {
 			return err
 		}
+		note := fmt.Sprintf("Applied in %s, ratified from directive proposal %d.", code, row.ID)
 		switch LearningStatus(lrn.Status) {
 		case LearningProposed:
 			lrn.DecidedBy, lrn.DecidedAt = operator, &now
-			lrn.DecisionNote = fmt.Sprintf("Applied in %s, ratified from directive proposal %d.", code, row.ID)
+			lrn.DecisionNote = note
 			lrn.DeferredUntil = nil
 		case LearningAccepted:
 		default:
@@ -219,6 +221,15 @@ func ratifyProposal(ctx context.Context, q store.Querier, row store.ProposalRow,
 		}
 		lrn.Status = string(LearningApplied)
 		if err := store.UpdateLearning(ctx, q, lrn); err != nil {
+			return err
+		}
+		// The application is a decision: it goes in the history, in this transaction. An accepted
+		// learning keeps its acceptance in its own columns, so the row is built from the values
+		// above and not read back from lrn.
+		if _, err := store.InsertLearningDecision(ctx, q, store.LearningDecisionRow{
+			LearningID: lrn.ID, Status: string(LearningApplied), Note: note,
+			DecidedBy: operator, DecidedAt: now,
+		}); err != nil {
 			return err
 		}
 	}

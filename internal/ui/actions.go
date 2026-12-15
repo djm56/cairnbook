@@ -251,9 +251,13 @@ func (u *ui) directiveRatify(w http.ResponseWriter, r *http.Request, s signedIn)
 }
 
 // learningDecide records the operator's decision on a learning (CONTRACT §8). The page requires a
-// note for all three decisions (DESIGN §5.5, Pages). Success redirects to the learning's project
+// note for every decision (DESIGN §5.5, Pages). Success redirects to the learning's project
 // page. A failure re-renders the page the form sat on, which is the project's when the form was on
-// a project page, and the all-projects list otherwise.
+// a project page, and the all-projects list otherwise. A form on the learning's own page (field
+// from=learning) returns to that page instead, on success and on failure (#320). A from that is a
+// list address (returnTarget) comes from a decision started on a list (#321): a success goes back to
+// that list, with its filters and page, and a failure shows the learning's page, where the form is.
+// Any other from value is ignored, so the field cannot send the browser anywhere else.
 func (u *ui) learningDecide(w http.ResponseWriter, r *http.Request, s signedIn) {
 	id, ok := parseID(r.PathValue("id"))
 	if !ok {
@@ -269,10 +273,17 @@ func (u *ui) learningDecide(w http.ResponseWriter, r *http.Request, s signedIn) 
 		"status": f.Get("status"), "superseded_by": f.Get("superseded_by"),
 		"note": f.Get("note"), "until": f.Get("until"),
 	}
+	// The form on a learning's own page posts a from field: its decisions return to that page, on
+	// success and on failure. The forms of the lists post none, and return to the list (#320).
+	ret := returnTarget(f.Get("from"))
+	fromPage := f.Get("from") == fromLearning || ret != ""
 	again := func(status int, msg string) {
-		u.renderLearnings(w, r, s, project, failed{
-			Status: status, Message: msg, Target: strconv.FormatInt(id, 10), Draft: draft,
-		})
+		fail := failed{Status: status, Message: msg, Target: strconv.FormatInt(id, 10), Draft: draft}
+		if fromPage {
+			u.renderLearning(w, r, s, fail)
+			return
+		}
+		u.renderLearnings(w, r, s, project, fail)
 	}
 	if strings.TrimSpace(f.Get("note")) == "" {
 		again(http.StatusBadRequest, msgNoteNeeded)
@@ -296,6 +307,14 @@ func (u *ui) learningDecide(w http.ResponseWriter, r *http.Request, s signedIn) 
 		u.failedAction(w, r, s, err, again)
 		return
 	}
+	if ret != "" {
+		http.Redirect(w, r, ret, http.StatusSeeOther)
+		return
+	}
+	if fromPage {
+		http.Redirect(w, r, learningPageHref(l.ID), http.StatusSeeOther)
+		return
+	}
 	dest := projectLearningsHref(l.Project)
 	if dest == "" {
 		dest = pathLearnings
@@ -305,16 +324,16 @@ func (u *ui) learningDecide(w http.ResponseWriter, r *http.Request, s signedIn) 
 
 // directiveRetire retires a directive (CONTRACT §8). The form needs the confirm box, since
 // retiring is final (DESIGN §5.5, Pages): without it the directives page is re-rendered with the
-// message and nothing is retired. Success redirects to the directives page.
+// message and nothing is retired. Success redirects to the directives page. A form that posts
+// from=directive (the directive's page and its dialog, #322) returns to that directive's page
+// instead, on success and on failure; any other from value is ignored.
 func (u *ui) directiveRetire(w http.ResponseWriter, r *http.Request, s signedIn) {
 	code := r.PathValue("code")
 	if !core.ValidDirectiveCode(code) {
 		u.pageFail(readerCtx(r, s, ""), w, s, http.StatusNotFound, msgNotFound)
 		return
 	}
-	again := func(status int, msg string) {
-		u.renderDirectives(w, r, s, failed{Status: status, Message: msg, Target: code})
-	}
+	again, dest := u.directiveReturn(w, r, s, code, nil)
 	if r.PostForm.Get("confirm") != "yes" {
 		again(http.StatusBadRequest, msgConfirmNeeded)
 		return
@@ -323,12 +342,13 @@ func (u *ui) directiveRetire(w http.ResponseWriter, r *http.Request, s signedIn)
 		u.failedAction(w, r, s, err, again)
 		return
 	}
-	http.Redirect(w, r, pathDirectives, http.StatusSeeOther)
+	http.Redirect(w, r, dest, http.StatusSeeOther)
 }
 
 // directiveReaffirm moves a directive's review_by (CONTRACT §8, D26). An empty review_by means 90
 // days from now. Success redirects to the directives page. A failure re-renders the page with the
-// typed day in the directive's own form.
+// typed day in the directive's own form. A form that posts from=directive returns to that
+// directive's page instead, as directiveRetire does (#322).
 func (u *ui) directiveReaffirm(w http.ResponseWriter, r *http.Request, s signedIn) {
 	code := r.PathValue("code")
 	if !core.ValidDirectiveCode(code) {
@@ -336,17 +356,33 @@ func (u *ui) directiveReaffirm(w http.ResponseWriter, r *http.Request, s signedI
 		return
 	}
 	reviewBy := r.PostForm.Get("review_by")
-	again := func(status int, msg string) {
-		u.renderDirectives(w, r, s, failed{
-			Status: status, Message: msg, Target: code, Draft: map[string]string{"review_by": reviewBy},
-		})
-	}
+	again, dest := u.directiveReturn(w, r, s, code, map[string]string{"review_by": reviewBy})
 	req := core.DirectiveReaffirmRequest{Code: code, ReviewBy: reviewBy}
 	if _, err := u.cfg.Service.DirectiveReaffirm(operatorCtx(r, s), req); err != nil {
 		u.failedAction(w, r, s, err, again)
 		return
 	}
-	http.Redirect(w, r, pathDirectives, http.StatusSeeOther)
+	http.Redirect(w, r, dest, http.StatusSeeOther)
+}
+
+// directiveReturn gives the two ways back of a reaffirm or retire of directive code: again, which
+// re-renders the page the form was on with a failure (draft is the typed values it keeps), and
+// dest, where a success redirects. The page is the directive's own when the form posted
+// from=directive, and the directives list otherwise (#322).
+func (u *ui) directiveReturn(w http.ResponseWriter, r *http.Request, s signedIn, code string, draft map[string]string) (again func(int, string), dest string) {
+	fromPage := r.PostForm.Get("from") == fromDirective
+	again = func(status int, msg string) {
+		fail := failed{Status: status, Message: msg, Target: code, Draft: draft}
+		if fromPage {
+			u.renderDirective(w, r, s, fail)
+			return
+		}
+		u.renderDirectives(w, r, s, fail)
+	}
+	if fromPage {
+		return again, directivePageHref(code)
+	}
+	return again, pathDirectives
 }
 
 // ratifyFromProposal opens the ratify form filled in from directive proposal fp (#306). The

@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="/ui/static/app.css">
 {{if .Nav}}<script src="/ui/static/app.js" defer></script>
 {{end}}</head>
-<body class="{{if .Nav}}shell{{else if .Gate}}gate{{else}}bare{{end}}">
+<body class="{{if .Nav}}shell{{else if .Gate}}gate{{else}}bare{{end}}"{{with .Refresh}} data-refresh="{{.}}"{{end}}>
 <a class="skip" href="#main">Skip to the page</a>
 {{with .Nav}}<header class="side">
 <a class="brand" href="/ui/"><img src="/ui/static/img/mark.svg" alt="" width="24" height="24">Cairnbook</a>
@@ -19,6 +19,7 @@
 <a href="/ui/directives"{{if eq $.Section "directives"}} aria-current="page"{{end}}>Directives</a>
 <a href="/ui/projects"{{if eq $.Section "projects"}} aria-current="page"{{end}}>Projects</a>
 <a href="/ui/search"{{if eq $.Section "search"}} aria-current="page"{{end}}>Search</a>
+<a href="/ui/settings"{{if eq $.Section "settings"}} aria-current="page"{{end}}>Settings</a>
 </nav>
 {{if .Projects}}<nav class="projects" aria-label="Projects"><span class="nav-label">Projects</span>{{range .Projects}} <a href="/ui/p/{{.}}/learnings">{{.}}</a>{{end}}{{if .More}} <a href="/ui/projects">more…</a>{{end}}</nav>{{end}}
 <div class="who"><span class="who-name">{{.Name}} ({{.Role}})</span> <a href="/ui/signout">Sign out</a></div>
@@ -41,4 +42,128 @@
 {{define "term-directive"}}<span class="term" tabindex="0" aria-describedby="tip-directive">directive<span class="tip" id="tip-directive" role="tooltip">A rule you ratify. Agents read it at session start and from recall until it is retired.</span></span>{{end}}
 {{define "term-recall"}}<span class="term" tabindex="0" aria-describedby="tip-recall">recall<span class="tip" id="tip-recall" role="tooltip">Before work starts, Cairnbook returns the directives, lessons and similar past tasks that apply.</span></span>{{end}}
 {{define "term-scope"}}<span class="term" tabindex="0" aria-describedby="tip-scope">scope<span class="tip" id="tip-scope" role="tooltip">Who a directive applies to: every project, one project, or one agent role.</span></span>{{end}}
+{{/* pager draws the numbered paging of a list from a *pager (internal/ui/pager.go): the count in
+words, then the previous link, the numbers and the next link. It is generic, so any list page
+may use it with {{template "pager" .Pager}}. A nil pager, or one with one page, draws no row of
+numbers. The current number is not a link. */}}
+{{define "pager"}}{{with .}}<div class="pager">
+<p class="pager-count">Page {{.Page}} of {{.Pages}} · {{.Count}}</p>
+{{if .Links}}<nav aria-label="Pages">
+{{if .Prev}}<a class="button quiet" href="{{.Prev}}" rel="prev">Previous</a>{{end}}
+<ol class="pager-nums">
+{{range .Links}}{{if .Gap}}<li class="pager-gap" aria-hidden="true">…</li>{{else if .Current}}<li><span class="pager-num" aria-current="page">{{.Number}}</span></li>{{else}}<li><a class="pager-num" href="{{.Href}}" aria-label="Page {{.Number}}">{{.Number}}</a></li>{{end}}
+{{end}}</ol>
+{{if .Next}}<a class="button quiet" href="{{.Next}}" rel="next">Next</a>{{end}}
+</nav>{{end}}
+</div>{{end}}{{end}}
+{{/* source-warning draws the plain warning of a learning that is a source of directives, one line
+for each directive, from a []directiveLink. It changes nothing: a decision on the learning does not
+change a directive. An empty list draws nothing. */}}
+{{define "source-warning"}}{{range .}}<div class="card blocked source-warning" role="note">
+<p>This learning is a source of directive {{if .Href}}<a class="id" href="{{.Href}}">{{.Code}}</a>{{else}}<span class="id">{{.Code}}</span>{{end}}. Changing its decision does not change the directive.</p>
+</div>
+{{end}}{{end}}
+{{/* decide-form draws the decision form of one learning from a *decideForm: the list's and the
+learning page's. A re-decision form (Redecision) has no deferred choice, and says why the note is
+needed; a form with Sources shows the warning above its fields. */}}
+{{define "decide-form"}}<form method="post" action="{{.Action}}" class="decide">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="project" value="{{.Project}}">
+{{if .Return}}<input type="hidden" name="from" value="{{.Return}}">
+{{else if .FromPage}}<input type="hidden" name="from" value="learning">
+{{end}}{{template "source-warning" .Sources}}<p class="decide-title">{{if .Redecision}}Decide again{{else}}Your decision{{end}}{{if .Suggested}} <span class="decide-hint">starts on the suggestion; change it if you disagree</span>{{end}}{{if .Redecision}} <span class="decide-hint">the earlier decision stays in the history above</span>{{end}}</p>
+<div class="decide-row">
+<label>Decision <select name="status" required>
+<option value=""{{if not .Status}} selected{{end}} disabled>Choose a decision</option>
+<option value="accepted"{{if eq .Status "accepted"}} selected{{end}}>accepted</option>
+<option value="rejected"{{if eq .Status "rejected"}} selected{{end}}>rejected</option>
+<option value="superseded"{{if eq .Status "superseded"}} selected{{end}}>superseded</option>
+{{if not .NoDefer}}<option value="deferred"{{if eq .Status "deferred"}} selected{{end}}>deferred</option>
+{{end}}</select></label>
+<label class="for-superseded">Superseded by, a learning id (for superseded) <input type="text" name="superseded_by" value="{{.SupersededBy}}" inputmode="numeric"></label>
+{{if not .NoDefer}}<label class="for-deferred">Deferred until (for deferred) <input type="date" name="until" value="{{.Until}}" min="{{.MinUntil}}"></label>
+{{end}}</div>
+<label>Note, required{{if .Redecision}}: say why you are changing the decision{{end}} <textarea name="note" rows="2" required>{{.Note}}</textarea></label>
+<button type="submit">Record decision</button>
+</form>{{end}}
+{{/* decide-links draws the row of decision verbs of one learning from a []decideLink (#321). Each is a
+plain link to the learning's page with the decision preselected, so it works without the script;
+app.js opens the page's one dialog instead and reads the data- attributes. The row is drawn only for
+an operator, since only then are there links. */}}
+{{define "decide-links"}}{{with .}}<div class="decide-links" role="group" aria-label="Decide on this learning">
+{{range .}}<a class="button quiet decide-link" href="{{.Href}}" data-decide="{{.Status}}" data-id="{{.ID}}" data-action="{{.Action}}" data-from="{{.From}}" data-current="{{.Current}}"{{with .Sources}} data-sources="{{.}}"{{end}}{{with .Note}} data-note="{{.}}"{{end}}{{with .SupersededBy}} data-superseded-by="{{.}}"{{end}}>{{.Verb}}</a>
+{{end}}</div>{{end}}{{end}}
+{{/* decide-dialog draws the page's one decision dialog from a *decideDialog (#321), hidden until app.js
+opens it with showModal. Without the script it never shows. The script fills the learning's id, the
+form's action and from, the status, the note and the warning from the clicked link, and shows the
+superseded-by and until fields only for their decisions. The words of the source warning are in the
+script, which builds one line a directive from the codes on the link, so a page with no such
+directive carries no warning text. A page draws it for an operator only, and once. */}}
+{{define "decide-dialog"}}<dialog class="decide-dialog" id="decide-dialog" aria-labelledby="decide-dialog-title">
+<form method="post" class="decide-modal">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="from" value="">
+<h2 id="decide-dialog-title" class="decide-title">Decide on learning <span class="id" data-field="id"></span></h2>
+<div data-field="sources"></div>
+<p class="decide-hint" data-field="redecision" hidden>The earlier decision stays in the history. Say why you are changing it.</p>
+<div class="decide-row">
+<label>Decision <select name="status" required>
+<option value="accepted">accepted</option>
+<option value="rejected">rejected</option>
+<option value="superseded">superseded</option>
+<option value="deferred">deferred</option>
+</select></label>
+<label data-for="superseded" hidden>Superseded by, a learning id <input type="text" name="superseded_by" inputmode="numeric" disabled></label>
+<label data-for="deferred" hidden>Deferred until <input type="date" name="until" value="{{.Until}}" min="{{.MinUntil}}" disabled></label>
+</div>
+<label>Note, required <textarea name="note" rows="3" required></textarea></label>
+<div class="decide-buttons">
+<button type="submit">Record decision</button>
+<button type="button" class="quiet" data-cancel>Cancel</button>
+</div>
+</form>
+</dialog>{{end}}
+{{/* directive-detail draws one directive's detail from a directiveRow (#322): the page of
+/ui/directives/{code} draws it, and each row of the list draws it again inside a <template> that
+app.js copies into the page's one dialog. It holds no id, so the copies cannot clash. The caller
+draws the title above it. The reaffirm and retire forms are drawn for an operator only (Actions),
+and post from=directive, so an action returns to the directive's page. A viewer's copy has no form
+and no csrf field (D24). */}}
+{{define "directive-detail"}}<p class="meta"><span class="id">{{.Code}}</span><span class="pill pill-{{.State}}">{{.State}}</span><span class="pill pill-kind">{{.Scope}}</span></p>
+<div class="pre rule">{{.Rule}}</div>
+<dl class="facts">
+{{with .AppliesWhen}}<dt>Applies when</dt><dd><div class="pre">{{.}}</div></dd>{{end}}
+{{with .Rationale}}<dt>Rationale</dt><dd><div class="pre">{{.}}</div></dd>{{end}}
+{{with .ReviewerCheck}}<dt>Reviewer check</dt><dd><div class="pre">{{.}}</div></dd>{{end}}
+{{with .Example}}<dt>Example</dt><dd><div class="pre example">{{.}}</div></dd>{{end}}
+<dt>Ratified</dt><dd><span class="id">{{.RatifiedBy}}</span> · <span class="id">{{.RatifiedAt}}</span></dd>
+{{with .SourceLearning}}<dt>Source</dt><dd>from learning <a class="id" href="{{$.SourceLearningHref}}">#{{.}}</a></dd>{{end}}
+{{with .SourceProposal}}<dt>Source</dt><dd>from proposal {{.}}</dd>{{end}}
+{{with .ReviewBy}}<dt>Review by</dt><dd class="id">{{.}}</dd>{{end}}
+{{with .RetiredAt}}<dt>Retired</dt><dd class="id">{{.}}</dd>{{end}}
+</dl>
+{{if .Actions}}<div class="dir-actions">
+<form method="post" action="/ui/directives/{{.Code}}/reaffirm" class="inline-form">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="from" value="directive">
+<label>Review by, a day in UTC <input type="date" name="review_by" value="{{.ReaffirmBy}}" required></label>
+<button type="submit" class="quiet">Reaffirm</button>
+</form>
+<form method="post" action="/ui/directives/{{.Code}}/retire" class="inline-form">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="from" value="directive">
+<label class="check"><input type="checkbox" name="confirm" value="yes"> Confirm. Retiring is final; to keep the rule, reaffirm it instead.</label>
+<button type="submit" class="quiet">Retire</button>
+</form>
+</div>{{end}}{{end}}
+{{/* directive-dialog draws the list page's one directive dialog (#322), hidden until app.js opens it
+with showModal. Without the script it never shows. The script copies the <template> of the clicked
+row into data-field="body" and gives that copy's heading the id the dialog is labelled by. There is
+no backdrop-close: a click on the backdrop leaves it open, so a typed day or a ticked box is not lost. */}}
+{{define "directive-dialog"}}<dialog class="directive-dialog" id="directive-dialog" aria-labelledby="directive-dialog-title">
+<div class="directive-modal">
+<div data-field="body"></div>
+<div class="decide-buttons"><a class="button quiet" href="/ui/directives" data-open-page>Open the page</a><button type="button" class="quiet" data-close>Close</button></div>
+</div>
+</dialog>{{end}}
 {{define "term-policy"}}<span class="term" tabindex="0" aria-describedby="tip-policy">close policy<span class="tip" id="tip-policy" role="tooltip">The five checks task_close makes before it accepts a close from an agent.</span></span>{{end}}

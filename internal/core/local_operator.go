@@ -50,6 +50,11 @@ func requireOperatorProject(ctx context.Context, q store.Querier, project string
 // the learning that replaces it, and only that status takes one. The links may
 // not close a cycle: a learning cannot be superseded, directly or through a
 // chain, by a learning that is superseded by it (refused).
+//
+// Every decision, a deferral included, appends a row to the learning's history in the same
+// transaction, and the learning comes back with its History and SourceOf (#320). A decision on a
+// learning that is no longer proposed is a re-decision, and it needs a note: without one it is
+// invalid. The first decision of a proposed learning needs none, as before.
 func (l *Local) LearningDecide(ctx context.Context, req LearningDecideRequest) (*Learning, error) {
 	c, err := operatorFor(ctx)
 	if err != nil {
@@ -82,6 +87,11 @@ func (l *Local) LearningDecide(ctx context.Context, req LearningDecideRequest) (
 		if err != nil {
 			return err
 		}
+		// A re-decision, a decision on a learning that is not proposed any more, overwrites the
+		// decision on the row, so it must say why. The history keeps the earlier one (#320).
+		if LearningStatus(row.Status) != LearningProposed && blank(req.Note) {
+			return Invalid("learning %d is %s: a new decision on it needs a note that says why", row.ID, row.Status)
+		}
 		if req.SupersededBy != nil {
 			if _, err := store.GetLearningAnyProject(ctx, q, *req.SupersededBy); errors.Is(err, store.ErrNotFound) {
 				return NotFound("superseded_by names learning %d, which does not exist", *req.SupersededBy)
@@ -108,8 +118,11 @@ func (l *Local) LearningDecide(ctx context.Context, req LearningDecideRequest) (
 		if err := store.UpdateLearning(ctx, q, row); err != nil {
 			return err
 		}
+		if err := appendDecision(ctx, q, row, req.Status); err != nil {
+			return err
+		}
 		out = learningFromRow(row)
-		return nil
+		return withHistory(ctx, q, &out)
 	})
 	if err != nil {
 		return nil, err
@@ -164,13 +177,31 @@ func (l *Local) learningDefer(ctx context.Context, c Caller, req LearningDecideR
 		if err := store.UpdateLearning(ctx, q, row); err != nil {
 			return err
 		}
+		if err := appendDecision(ctx, q, row, LearningDeferred); err != nil {
+			return err
+		}
 		out = learningFromRow(row)
-		return nil
+		return withHistory(ctx, q, &out)
 	})
 	if err != nil {
 		return nil, err
 	}
 	return &out, nil
+}
+
+// appendDecision adds the decision just written to row to the learning's history, in the same
+// transaction as the change to the learning (#320). status is the decision made: row.Status for
+// an ordinary decision, or deferred, which leaves the learning proposed. The decision fields
+// are read from row, so the history and the row cannot disagree.
+//
+// Write function: call it inside the transaction that wrote row.
+func appendDecision(ctx context.Context, q store.Querier, row store.LearningRow, status LearningStatus) error {
+	_, err := store.InsertLearningDecision(ctx, q, store.LearningDecisionRow{
+		LearningID: row.ID, Status: string(status), Note: row.DecisionNote,
+		SupersededBy: row.SupersededBy, DeferredUntil: row.DeferredUntil,
+		DecidedBy: row.DecidedBy, DecidedAt: *row.DecidedAt,
+	})
+	return err
 }
 
 // supersedeReaches reports whether learning from is superseded by learning to,
@@ -211,7 +242,9 @@ func supersedeReaches(ctx context.Context, q store.Querier, from, to int64) (boo
 // agent, a project directive names a valid project that already has a row (refused
 // as not_found otherwise, and no row is created), and an agent directive names a
 // role. With FromLearning, the learning must be accepted, and it becomes applied in
-// the same transaction.
+// the same transaction. Each learning it applies, the source learning or an evidence
+// learning of FromProposal, also gets an applied row in its decision history, in that
+// transaction (#320).
 func (l *Local) DirectiveRatify(ctx context.Context, req DirectiveRatifyRequest) (*Directive, error) {
 	c, err := operatorFor(ctx)
 	if err != nil {
@@ -262,6 +295,9 @@ func (l *Local) DirectiveRatify(ctx context.Context, req DirectiveRatifyRequest)
 	var out Directive
 	err = l.st.WithTx(ctx, func(q store.Querier) error {
 		now := l.now()
+		// The source learning, when from_learning is given: its application goes in the decision
+		// history once the directive's code is known.
+		var appliedLearning int64
 		// Default is DirectiveReviewDays after ratification (decision D16). An
 		// explicit day must be after now, so a past or same-day date is refused.
 		reviewBy := now.AddDate(0, 0, DirectiveReviewDays)
@@ -291,6 +327,7 @@ func (l *Local) DirectiveRatify(ctx context.Context, req DirectiveRatifyRequest)
 			if err := store.UpdateLearning(ctx, q, lrn); err != nil {
 				return err
 			}
+			appliedLearning = lrn.ID
 		}
 		var proposal *store.ProposalRow
 		if req.FromProposal != nil {
@@ -309,6 +346,16 @@ func (l *Local) DirectiveRatify(ctx context.Context, req DirectiveRatifyRequest)
 		code, err := store.NextDirectiveCode(ctx, q)
 		if err != nil {
 			return err
+		}
+		if appliedLearning != 0 {
+			// Only the status changed on the learning, so its columns still describe the acceptance:
+			// the history row is built here, not read from them.
+			if _, err := store.InsertLearningDecision(ctx, q, store.LearningDecisionRow{
+				LearningID: appliedLearning, Status: string(LearningApplied),
+				Note: "Applied in " + code, DecidedBy: c.Agent, DecidedAt: now,
+			}); err != nil {
+				return err
+			}
 		}
 		row := store.DirectiveRow{
 			Code: code, Scope: string(req.Scope), Title: req.Title,
