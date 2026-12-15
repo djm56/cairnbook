@@ -714,7 +714,7 @@ that is not a numbered decision here, and the table says what.
   (`task_price_locks`) and its columns are the design's choice. The refusal of a
   future `effective_from` (a v1 limit: a vendor's price change is entered on its
   day) and of a backdated row older than the model's latest are operator-approved
-  (2026-12-15, after #332). None of it is built. (2026-12-15: 8b built; 8c and 8d not.) The status line and the `cairn-milestone` marker
+  (2026-12-15, after #332). 8b is built (PR #334); 8c and 8d are not. The status line and the `cairn-milestone` marker
   are not moved by these items and follow §9's rule.
   *Why: the operator wants token use and cost per task, step, harness and model,
   without any transcript text leaving the machine, and costs that do not move
