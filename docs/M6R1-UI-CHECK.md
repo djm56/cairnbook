@@ -300,8 +300,8 @@ Run the whole of steps 3 and 4 in one shell, because step 3.3 sets `STAMP` and l
   or retire form. Open `/ui/directives/new`: expect HTTP 403 and "This key is read-only."
 - [ ] **12.4 The one exception.** On `/ui/settings`, save a choice: expect "Saved.". This POST sets
   only this browser's `cb_refresh` cookie, and changes nothing on the server. It is the one POST a
-  viewer may send (D24, [DESIGN §5.5](DESIGN.md#55-the-web-ui)). **This exception is pending the
-  operator's confirmation**: record whether you confirm it.
+  viewer may send (D24, [DESIGN §5.5](DESIGN.md#55-the-web-ui)). **The operator confirmed this
+  exception on 2026-12-15.**
 
 ## 13. Known limits to look at
 
@@ -316,7 +316,7 @@ These are known, and not findings. Record what you see of each.
 - [ ] **13.3 Reaffirm and retire history is not shown.** The throwaway's page shows its current
   review date and state only, not the reaffirm or the retire of step 9.
 - [ ] **13.4 Inferred history rows.** An "inferred" row from 7.5 is a deduction from the data, and
-  may be wrong (CONTRACT §9 item 62, pending operator review).
+  may be wrong (CONTRACT §9 item 62, operator-approved 2026-12-15).
 
 ## 14. Rollback
 
@@ -385,8 +385,8 @@ Paste these, in this order, in one message:
    saw), and for each of steps 6 to 11, anything that differed at 320 wide.
 4. From 7.5: whether you saw a backfilled row and an inferred row.
 5. From 11.2: the cookie's attributes, not its value.
-6. From 12.3 and 12.4: any viewer page with a posting form other than Settings, and whether you
-   confirm the Settings exception (D24).
+6. From 12.3 and 12.4: any viewer page with a posting form other than Settings. The Settings
+   exception (D24) was confirmed by the operator on 2026-12-15, so it needs no answer.
 7. What you saw for each known limit in step 13.
 8. If step 14 ran: why, and its journal lines.
 
