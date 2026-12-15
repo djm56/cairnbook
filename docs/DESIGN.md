@@ -1992,7 +1992,7 @@ status; they only recommend.
   action that touches Cairnbook data (built in M3). The one exception is
   `POST /ui/settings`, which sets only the browser's refresh cookie (D24).
 - Request bodies are capped on every route.
-- Token usage (operator-approved 2026-12-15 (D43); not built yet (M6.5)) sends counts and ids only (§3.8). A usage record has no
+- Token usage (operator-approved 2026-12-15 (D43); 8b is built, 8c and 8d are not (M6.5)) sends counts and ids only (§3.8). A usage record has no
   field for text, a path or a prompt, and the server refuses an unknown field. The collector reads a transcript on
   the machine that holds it and decodes only the fields of `internal/transcript`. As with every agent call, a key is
   not bound to a project (above), so a key holder can report usage for a message id under its own project, and
@@ -2004,7 +2004,7 @@ status; they only recommend.
 
 ## 9. Token usage: the operator's decisions (2026-12-15, #325, D43)
 
-**Operator-approved 2026-12-15 (D43); not built yet (M6.5).** The operator answered the fourteen questions of the
+**Operator-approved 2026-12-15 (D43). 8b is built; 8c and 8d are not (M6.5).** The operator answered the fourteen questions of the
 draft on 2026-12-15, and added one requirement, the per-task price lock (§3.8). This section is the record of the
 answers, one line for each, with the question numbers kept. The design is in §3.8 (the store, the rules), §4.1 (the
 collector), §5.4 and §5.5 (the routes and pages), §6.1 (the plugin) and §8 (security), with the call rules in
