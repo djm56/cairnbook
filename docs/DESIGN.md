@@ -356,6 +356,10 @@ ui_sessions     (schema 6, M3) token_hash PK, key_id, created_at, expires_at,
 Schema 6 (M3, migration 0006) adds `ui_sessions` here and `directive_reaffirmations`
 in §3.4.
 
+*Proposed for M6.6 (D44), awaiting operator sign-off of phase A; not built.* Accounts adds
+`users` and `account_events`, adds `api_keys.owner_id`, and rebuilds `ui_sessions` so a
+row belongs to a user or to a key. The definitions are in §5.6.10.
+
 A stored `settings` value is decoded onto the defaults of §3.7. A switch the stored object
 leaves out reads as its default, and `'{}'`, the column default, reads as the defaults all
 round. The reads (`project_list`, CONTRACT §8.1) and the close rules (`task_close`, §3.7)
@@ -1324,9 +1328,10 @@ mistyped name from creating a row.
 - **Accounts will change sign-in (D44, M6.6).** Operator-approved 2026-12-15; not built yet. The Accounts
   milestone adds users with passwords and roles, and the sign-in and session rules in this list are what it will
   change. API-key sign-in stays for a transition and is retired at M8 (Roll-out). Phase A of M6.6 designs the
-  change; this section is not redesigned here. One security rule phase A must carry: API keys never reach admin
-  actions. The user, role, password-reset and key-of-others actions need a signed-in password session, for a key
-  of any scope (operator answer 13, issue #330).
+  change in §5.6 (proposed, awaiting operator sign-off); this list is not rewritten until phase C builds it.
+  One security rule runs through it: API keys never reach admin actions. The user, role, password-reset and
+  key-of-others actions need a signed-in password session, for a key of any scope (operator answer 13, issue #330;
+  §5.6.8).
 - **Sign-in.** `POST /ui/signin` trims the white space at each end of `key` and
   takes the result as the key, with no other change. It hashes the key with
   `auth.HashKey` (SHA-256, as DESIGN §8 gives) and looks up the row in
@@ -1831,6 +1836,833 @@ figures. `learnings (status)` gives the proposed count across projects. `directi
 use: `ui_sessions (last_seen_at)`, for the idle half of the cleanup, and
 `directive_reaffirmations (directive_id)`, the foreign-key child of `directives`.
 
+### 5.6 Accounts: users, sessions and owned keys (M6.6, D44)
+
+**Proposed 2026-12-15 (phase A), awaiting operator sign-off. Nothing here is approved or built.** The operator
+answered the twelve questions of PLAN §3, Accounts milestone, on 2026-12-15 (all as recommended) and added rule 13.
+This section is the design those answers call for, so that phases B to E can be built from it. It is a new
+section and not a rewrite of §5.5: §5.5 keeps describing what is built (key sign-in, `ui_sessions` by key), and
+phase C changes §5.5 when it lands. The call rules are in CONTRACT §9 items 80 to 92. The answer numbers are kept;
+§5.6.14 says where each is designed. The nine questions at the end of the section were answered by the operator on
+2026-12-15 (question 7 no, question 8 option B, question 9 (a)); the text is written to those answers.
+
+#### 5.6.1 Users and roles
+
+- A **user** is a person: a username, a password, one role and an enabled or disabled state. There is no
+  self-registration, no email address and no user deletion in v1. A user is made by an admin (§5.6.8) or by a server
+  command (§5.6.11), and is disabled, never deleted, so a username is never reused.
+- **Username.** 3 to 32 characters from ASCII letters, digits, dots, hyphens and underscores, starting with a letter or
+  digit. Names are compared case-folded: the stored `username_fold` is the ASCII lower case of the name, so `Ana`
+  and `ana` collide. ASCII only, so no Unicode folding or look-alike letters arise. `usage-collector`
+  (CONTRACT §9 item 79) is reserved. A username may not equal any key name, and a key name may not equal any
+  username, so the name a call records (`decided_by`, `ratified_by`) always names one thing.
+- **Roles.** `admin`, `operator`, `viewer`. A user has no `agent` role: agents are keys. `admin` holds every operator
+  power and adds the admin actions of §5.6.8; it is a role of a user and never a key scope. Key scopes stay `agent`,
+  `operator` and `viewer` (D13), and no key ever carries `admin`. `internal/api.KeyCaller` therefore cannot produce an
+  admin caller; the admin role comes only from a password session (§5.6.8).
+- **Role to powers.** `operator` and `admin` make the operator calls of CONTRACT §8; `viewer` reads. For a password
+  session the role is read from `users` on every request, never cached in the session row.
+- **Name recorded for a call.** A password session records the username as the operator name. A key session, and a
+  call made directly with a key, records the key's name as today. Every key has an owner (§5.6.3), so the person is one
+  join away.
+
+#### 5.6.2 Passwords
+
+- **Policy (answer 12).** At least 12 characters, counted as Unicode code points, and at most 128 bytes of UTF-8. The
+  password may not equal the username (case-folded). There are no composition rules and no breached-password check
+  in v1. A password is hashed exactly as typed: no trimming and no normalisation. The 128-byte cap is checked
+  before anything is hashed.
+- **Hash.** argon2id (RFC 9106) with a 16-byte random salt, a 32-byte tag, **memory 19456 KiB (19 MiB), 2 passes, 1 lane**.
+  That is the lowest of the argon2id settings OWASP lists as equivalent, chosen so a small server hashes in tens of
+  milliseconds; a later release may raise it, and the re-hash rule below carries stored hashes up. The hash is kept as a
+  PHC string (`$argon2id$v=19$m=19456,t=2,p=1$<salt>$<tag>`) in `users.password_hash`, and its three parameters are also
+  kept as integers beside it (`hash_memory_kib`, `hash_iterations`, `hash_parallelism`), so a stale hash is found with a
+  query. Go has no argon2 in its standard library; phase B adds `golang.org/x/crypto/argon2` (question 3 below).
+- **Re-hash.** After a good sign-in or a good current-password check, if the stored parameters differ from the
+  server's current ones the password is hashed again with the current ones. The new hash is **computed before the write
+  transaction opens**, in the slot the verification already holds (see the lock order below), and is written in the
+  transaction of the sign-in, conditional on the stored hash still being the verified one. A failure of that write
+  does not fail the sign-in.
+- **The hashing cost cap, and the one lock order.** At most `min(4, number of CPUs)` hashes run at once, with at
+  least one. A sign-in, a password change and a reset each take a slot first. **Locks are taken in one global order:
+  the account's gate (§5.6.6), then a hash slot, then the database write transaction. Never the other way round.** A
+  gate or a slot is never taken while a transaction is open, and every hash is computed before the transaction that
+  stores it opens: the verification, the follow-up dummy verification of a stale hash, the re-hash, the new
+  password's hash on a password change, the one-time password's hash on a reset or a create. The slot is given back
+  when the last hash is done, and only then does the transaction open. A transaction therefore waits for nothing but
+  the database's own write lock, whose holder waits for nothing, so the locks cannot form a cycle; in particular a
+  reset or a password change never holds the write lock while it waits for a slot, and a sign-in's re-hash does not
+  either. The throttle table's own mutex is a leaf: held for one lookup or update and never while waiting for
+  another lock. A server command runs in its own process, shares no gate or slot with the server, and follows the same
+  rule for the database: hash first, then open the transaction. A sign-in, whatever name is typed (§5.6.4), and a
+  password change's check of the current password, take the gate first and only then a slot. At most 32 requests wait,
+  for a gate or for a slot taken together, **and at most 4 for any one gate** (§5.6.6); the next is answered `503`
+  with `Retry-After: 5`, whoever sent it. With the sign-in body capped at 4 KiB and the password at 128 bytes, the most
+  memory hashing can hold is four times 19 MiB, about 76 MiB, plus the waiting requests' small bodies.
+- **Constant work.** Every sign-in takes one hash slot and runs at least one argon2id verification at the current
+  parameters' cost, whatever the outcome (§5.6.4). A **dummy hash** of a random password, made once at server start with
+  the current parameters, is what an unknown, disabled, locked or held account is verified against. A real account's
+  verification uses the parameters stored with its hash. Where those are lower than the current ones (a stale hash,
+  after a release raised them), a verification that fails is **followed by a dummy verification at the current
+  parameters**, inside the same slot, so no failure costs less than the current cost and a stale account is not
+  quicker to answer than an unknown name. A stale account's failure then costs more than an unknown name's by the
+  stale verification; that residue is stated in §5.6.13. A release only raises parameters, so the stale hash is never
+  the costlier one.
+- **Storage rules.** A password never appears in a log, an error, an audit row, a URL or a template value. The
+  redaction of §5.3 applies. A password field is `type="password"` with `autocomplete="current-password"` on sign-in and
+  `new-password` on a change.
+
+#### 5.6.3 Keys and ownership
+
+- **Every key has an owner** (answer 3): `api_keys.owner_id`, a user. A key made by a user belongs to that user. A key
+  made with `cairnbook key add` names its owner with `--owner <username>`. Before the first user exists the flag may
+  be left out and the key has no owner; once a user exists it is required, and the check and the insert share one
+  transaction. Existing keys get their owner at the upgrade (§5.6.11).
+- **Which scopes a role may create (answer 4).** The creation matrix:
+
+  | Owner's role | `agent` | `operator` | `viewer` |
+  |---|---|---|---|
+  | admin | yes | yes | yes |
+  | operator | yes | yes | yes |
+  | viewer | no | no | yes |
+
+  A user makes keys for themselves only, on `/ui/account`, signed in with a password (§5.6.8). Nobody makes a key
+  that another person owns. An admin may move a key to another owner, which is checked against the matrix for the
+  new owner's role (an `agent` key cannot move to a viewer). The `cairnbook key add --owner` command checks the same
+  matrix, and is the way to make a key for someone else, as a server command.
+- **Key names stay unique for ever, as now (§8).** A user gives a label of 1 to 31 characters (letters, digits, dots,
+  hyphens, underscores); the stored name is `<username>-<label>`, which is at most 64 characters, and must not exist.
+  The label is meant to be a machine: `laptop`, `ci`. The key is shown once on the page that makes it, in the answer to
+  the POST (not after a redirect, so it is not kept to be shown again), with `Cache-Control: no-store`; a reload asks
+  the browser to repost the form and makes a second key. A user may hold at most 25 active keys.
+- **Revoking.** A user lists and revokes their own keys. An admin lists and revokes any key. Revoking sets `revoked_at`
+  and ends the key at its next call, as today (§8).
+- **A role change or a disable (Phase D, answer 4).** In one transaction with the change: on a disable, every key the
+  user owns is revoked; on a role change, every key whose scope the new role's matrix row does not allow is revoked.
+  Keys the new role allows keep working. The user's sessions end (§5.6.5). Enabling a user again does not restore
+  a revoked key; the user makes new ones.
+- **A key of a disabled owner.** The resolver also refuses a key whose owner is disabled, so a key can never outlive
+  a disable by a missed revoke. A key with no owner (only possible before the first admin exists) is accepted as today.
+
+#### 5.6.4 Sign-in
+
+The sign-in page (`GET /ui/signin`) holds two forms: **username and password** (`POST /ui/signin`) and, for the
+transition, **a key** (`POST /ui/signin/key`). That moves the key field of §5.5 to its own route and gives the
+`signin` route to the password form, so the two paths never share a handler or a counter. The key route is removed
+at M8 (Roll-out) (answer 1).
+
+**Sign-in CSRF.** A browser with no session has no session token to derive a CSRF value from (§5.5, CSRF). The
+sign-in page therefore sets a short-lived cookie `cairnbook_signin` (`__Secure-cairnbook_signin` when `Secure` is
+set): 32 random bytes in unpadded base64url, `Path=/ui/signin`, `HttpOnly`, `SameSite=Strict`, `Max-Age=1800`. Both
+forms carry a hidden `csrf` field, the HMAC-SHA256 of the fixed label `cairnbook-ui-csrf-signin` keyed by that cookie
+value, as §5.5 does for a session. The POST compares it in constant time. No cookie, no field or a mismatch is the
+`403` of §5.5, CSRF. The cookie is cleared on a good sign-in. With the origin check and `SameSite=Strict`, a page
+on another site can neither post the form nor set the cookie (login CSRF). A cookie tossed from a sibling
+subdomain is out of scope and stated in §5.6.13.
+
+**Order of checks for `POST /ui/signin`.**
+
+1. Origin (§5.5, step 2). Body read up to 4 KiB (`413` above it). Sign-in CSRF.
+2. The per-address throttle (§5.6.6) **reserves a slot for this attempt now**, before any hashing: over the limit,
+   counting attempts still in flight, is `429` with `Retry-After`. The slot is released **after the commit** of a good
+   sign-in (step 7) and stays as a failure otherwise, a rolled-back session transaction and a `503` included, so
+   requests sent together cannot all pass this step before any failure is recorded, and a commit that fails leaves the
+   failure counted.
+3. Field shape. A username that does not fit §5.6.1, an empty password, or a password over 128 bytes is not looked up
+   and is treated as a failure below, with no hash of the typed password.
+4. The **gate** (§5.6.6) that the typed name selects, **whether or not an account has that name, and whether or not
+   the name is well formed**, then a hash slot (§5.6.2), in that order. Every sign-in therefore waits in the same way,
+   and the wait tells nothing about the name. A request that would be the fifth to wait for one gate, or the 33rd to
+   wait at all, is the `503` of §5.6.2. Holding the gate, when the name is an existing user the server reads the user
+   row: the hash it reads is **the hash verified**, and the lock state it reads is the state this attempt is judged
+   by, since the attempt before it on the name has finished writing. Then one argon2id verification: against the
+   user's hash when the user exists, is enabled, is not locked, is not held and, for a one-time password, has not
+   expired and is not used; against the dummy hash otherwise (an unknown name, a bad shape, a disabled user, a locked
+   user, a held user, an expired or used one-time password, which "verifies no more", §5.6.7). A stale hash that fails is followed by a dummy verification
+   (§5.6.2). For a user whose one-time password is live, the typed value is first normalised (§5.6.7); a normal
+   password is never changed. When the verification passes for a stale hash, the re-hash is computed now, in the same
+   slot. The slot is then given back, so that **no transaction opens while a slot is held** (§5.6.2). The gate is held
+   until the outcome is committed: step 6's failure transaction or step 7's session transaction.
+5. The first decision. The verification passed, and the user was enabled, not locked and not held when the row was read, and,
+   for a one-time password (the stored hash while `temp_expires_at` is set), it was not expired or consumed
+   (§5.6.7). This is a pre-check on a row that may since have changed; **it does not decide the sign-in.** The gate
+   orders sign-ins against each other and nothing else: a reset, a password change, a disable or an unlock made by
+   an admin, a server command or another request does not take it and can land at any moment after the read.
+6. **Failure.** One status, `401`, and one message for every failure: "The username or password was not accepted."
+   The page does not say which, whether the account exists, is disabled, is locked, or is held. The per-address throttle keeps
+   the slot reserved at step 2 as a failure. If the user exists and was neither locked nor held, the account's counters move
+   (§5.6.6): `failed_count` for every such failure, a disabled account's and an expired or used one-time password's
+   included (a disabled account's failures moved it before the hold was added, and that is unchanged), and
+   `run_failed_count`, the count in a row that leads to a hold, only for a **failed real verification** (a verification
+   against the account's own hash that did not pass: a wrong password). A refusal made without checking the password
+   (an unknown name, a bad shape, a disabled account, an expired or used one-time password, a locked or held account)
+   never moves `run_failed_count`; and a locked or held account's refusal moves neither counter. A `signin.failure` event is written for every failure of an existing account, a locked or held one included
+   (detail `outcome`: `wrong`, `expired`, `locked` or `held`), and an unknown name writes one with no username
+   (§5.6.9), all subject to the bounds on failure rows in §5.6.9. No message repeats what was typed. **The failure's
+   writes are one `BEGIN IMMEDIATE` transaction of their own**: the counters, a `lockout.start` if the account locks, a
+   `lockout.hold` and `held_at` if `run_failed_count` reaches 100 (§5.6.6), and the event, opened with the gate held and no slot held (§5.6.2) and committed before the gate is given back. A
+   refusal at step 7 makes the same failure write, in a **new** transaction after its session transaction has been
+   rolled back, so the rolled-back transaction leaves nothing and the refusal still leaves its record.
+7. **The session transaction decides.** A sign-in that passed step 5 opens one `BEGIN IMMEDIATE` transaction and
+   **reads the user row again**. A session is made **only if, inside that transaction, the row still has the hash
+   that was verified** (the stored `password_hash` string equals the one read at step 4; a reset or a password change
+   writes a new hash with a new salt, so a changed password never matches the old string, even when the same
+   password is typed again), **the user is enabled, the user is not locked, the user is not held, and, for a one-time password, the
+   conditional update of §5.6.7, which carries the same hash condition, changes exactly one row.** Otherwise the
+   transaction is rolled back, **no session is made**, nothing is consumed, and the answer is the one error of step
+   6, handled as a failure against the row as just read (`failed_count` moves only if that row is neither locked nor
+   held), its writes made in the separate transaction step 6 describes. **A refusal at this step does not add to
+   `run_failed_count`**: the verification passed, so it was not a failed guess, and the typed value was right for the
+   hash that was read (typically the old password after a reset). Counting it would hold an account on the strength
+   of correct passwords, and would start a fresh count after a reset at 1. It does not reset the count either, since it is not a good
+   sign-in. The race tests run through one test hook, called after
+   step 5 and before this transaction opens (a no-op in the server), in which the test commits a reset, a password
+   change, a disable, or a write of `locked_until` or `held_at`: nothing else can write a lock or a hold at that point, since attempts on the
+   name run one at a time, so the test writes it directly. This
+   holds for a normal password as much as for a one-time one: a password reset by an admin that commits between the
+   verification and this transaction gives the sign-in with the old password, and with the old one-time password, no
+   session, and leaves the new one-time password unconsumed. In the same transaction, on a good sign-in: the
+   counters (`failed_count`, `run_failed_count`) are cleared; a stale hash's new hash, computed before the transaction (step 4), is written, conditional on
+   the same stored hash (no row changed is not a failure of the sign-in); a **new session token is made** and any
+   session the browser already held is deleted (§5.6.5); a `signin.success` event is written. **Only after the commit
+   is the throttle slot released** (it is in memory and cannot be rolled back, so it is released when the database
+   has the result, and a rolled-back transaction leaves it as a failure), and then the gate. The browser goes to
+   `/ui/`, or to the forced password change (§5.6.7).
+
+**One error, one timing.** The paths of step 6 differ only by a database read and one row write, against tens of
+milliseconds of hashing; the dummy verification is what makes an unknown, a disabled, a locked and a held name cost
+the same as a wrong password for a real one, and the follow-up dummy verification keeps a stale hash from being
+quicker (the residue is in §5.6.13). The gate is taken for every name, an unknown or malformed one included, so
+waiting for it does not tell a name that exists from one that does not (the residue is in §5.6.13). A test compares the three failures' answers byte for byte and their timing to
+within noise, over many runs, and a fourth case, a stale-hash account, is no quicker than an unknown name.
+
+**Key sign-in (`POST /ui/signin/key`, the transition).** Origin, body and sign-in CSRF checks as above, and the
+per-IP throttle. The key is looked up as §5.5 gives, accepted for an unrevoked `operator` or `viewer` key whose owner,
+if it has one, is enabled; an agent key, and every other refused key, a malformed one included, get the messages
+of §5.5, Sign-in. It makes a **key
+session** (`ui_sessions.key_id` set, `user_id` null); every refusal, a malformed key's too, is `core.KeySignIn`'s kind `refused`, not
+`unauthenticated` (CONTRACT §1.2 lets core return that kind for `UserSignIn` only), and the UI shows the §5.5
+messages as it does today. It writes a `signin.key_success` event attributed to the key's owner
+with the key id, and is otherwise the session of §5.5. A key session has the role of its key's scope and reaches
+every page and operator action of §5.5 as today. It reaches nothing in §5.6.8: not the admin pages, and not the
+account pages' writes (it may open `GET /ui/account`, which says to sign in with a password). A key has no account
+counter, since 256 random bits make guessing pointless; the per-IP throttle keeps the noise down.
+
+#### 5.6.5 Sessions
+
+- **Lifetimes (answer 8).** 12 hours absolute from `created_at`, 2 hours idle from `last_seen_at`, for a user's
+  session. The absolute end does not slide; the idle end does. This is the rule of §5.5 and the same two figures.
+- **Two kinds of row.** `ui_sessions` holds a user session (`user_id`) or a key session (`key_id`), never both and
+  never neither (§5.6.10). The role of a user session is `users.role` now; the row keeps no role.
+- **Each request** deletes the session and sends the browser to sign-in when the row is past either lifetime; when
+  its user is disabled or gone; when its key is revoked, gone, or its owner disabled. A key session also ends when
+  the key's scope is no longer `operator` or `viewer`, as §5.5 says.
+- **Rotation.** A **new token is made at every sign-in**, from `crypto/rand`, and the token the browser presented
+  is deleted, never adopted: no session exists before sign-in and the server never accepts a token it did not
+  make at a successful sign-in, so a planted cookie cannot become a session (session fixation). A **password change
+  rotates the token** of the session that made it, and ends the user's other sessions. A **role change**, a
+  **disable** and a **password reset** by an admin end all of the target user's sessions; the target signs in again
+  and gets a new token. A user's own sign-out (`GET /ui/signout`) is as in §5.5.
+- **What ends a session**, in full: the two lifetimes; sign-out; a password change (all others); a password reset;
+  a disable; a role change; a revoked, disabled-owner or changed-scope key (key sessions); and the upgrade, which
+  rebuilds the table (§5.6.11). Ending a session deletes its row in the same transaction as the cause.
+- **Cookie.** Name, flags, `Secure` rule and the absence of `Max-Age` as §5.5 gives: `cairnbook_ui` or
+  `__Secure-cairnbook_ui`, `Path=/ui`, `HttpOnly`, `SameSite=Strict`, a browser session cookie. The CSRF value of
+  §5.5 is derived from the token, so rotation changes it too.
+- **A password session in a forced-change state** (§5.6.7) reaches `/ui/account/password`, sign-out and static files
+  only; every other path is a `303` there.
+- **Cleanup and activity writes** are as §5.5: `last_seen_at` once a minute, expired rows deleted at each sign-in
+  and at most hourly otherwise.
+
+#### 5.6.6 Lockout and recovery
+
+There are **two different things here, and they are kept apart**. The **lock** is the short, time-based lock-out for a
+burst of failures: it ends by itself, and `cairnbook user unlock` clears it. The **hold** is the stop after **100
+failed password attempts in a row** on one account (NIST SP 800-63B-4 §3.2.2 requires a limit of no more than 100
+consecutive failures, by disabling the account's authenticator): it **never ends by itself and only a password reset
+lifts it**, from the admin page or with `cairnbook user reset-password`. `unlock`, and the passing of time, do not lift
+a hold. The operator chose this on 2026-12-15 (question 8, option B), which amends the earlier answer 6, "never a
+permanent lock", for the 100-in-a-row case: a lock never lasts for good, a hold does, until a password reset (the admin page's reset or `cairnbook user
+reset-password`). The layers are:
+
+- **Per account (stored).** `users.failed_count`, `last_failed_at` and `locked_until` for the lock, and
+  `run_failed_count` and `held_at` for the hold. Each failed sign-in, and
+  each wrong current password on a password change (§5.6.8), against an account that is neither locked nor held adds one to `failed_count`
+  (a disabled account's, and an expired or used one-time password's, included). From the
+  5th consecutive failure the account is locked for 30 seconds, then 1, 2, 4 and 8 minutes for the 6th to 9th, and
+  15 minutes for the 10th and every one after. A failure while locked is refused without checking the password and
+  does not move the count or the end time, so a guesser cannot stretch a lock. A good sign-in sets the count to 0, and
+  so does 24 hours without a failure. The fixed schedule is: `delay(n) = 30 s × 2^(n−5)` for `n` from 5 to 9, then 15
+  minutes. At the cap an attacker has one guess for each 15 minutes for each account: 96 a day (24 h × 4), however
+  many addresses it uses, and about 104 in the first 24 hours (the first ten arrive in the first 15.5 minutes, then
+  one every 15 minutes: 10 + 94). The lock alone does not bound the total, and the hold does:
+- **Per account, the hold (stored).** `users.run_failed_count` is the number of **failed real verifications in a
+  row**: a verification of the account's own hash that failed (a wrong password, a wrong current password on a
+  password change). It is separate from `failed_count`: **time never clears it**, where
+  24 hours without a failure restarts `failed_count`'s schedule. A good sign-in sets it to 0. A refusal made without
+  checking the password (an unknown name, a bad shape, a disabled, locked or held account, an expired or used one-time
+  password, which verifies no more, §5.6.7, and a refusal at step 7 of
+  §5.6.4, whose verification passed) does not move it. The 100th failure sets `held_at` in the same transaction and
+  writes `lockout.hold`. **A held account is refused as a wrong password, without checking the password** (it is
+  verified against the dummy, so the answer and its time are those of any failure), and a failure while held moves no
+  counter. At the lock's cap the 100 failures take about 23 hours (the first ten arrive in 15.5 minutes, then 90 more
+  at one each 15 minutes: 15.5 + 90 × 15 = 1 365.5 minutes, 22.8 hours). **The bound is 100 guesses between good
+  sign-ins and resets, not 100 for all time**: a good sign-in by the owner resets the count, as NIST's "disregard any
+  previous failed attempts" has it, so an owner who signs in k times during an attack lets the attacker have up to 100
+  more after each, 100 × (k + 1) in all. An owner can sign in during an attack only when the account is not locked: at
+  a lock's expiry when the owner's attempt is the one that passes the gate, or while the attacker is silent. An
+  attacker cannot reset a victim's count by signing in to its own account, since counts are kept for each account.
+  A guess that is right is a sign-in, and then the attacker has the password and no count matters.
+- **Per account, one attempt at a time (the gate).** The server keeps, in memory, a fixed array of **1 024 gates**.
+  A sign-in or a current-password check takes the gate that **the typed name selects, whether or not an account has
+  that name**: the index is an HMAC-SHA-256 of the name folded to ASCII lower case, keyed with a random value made at
+  server start (so an attacker cannot choose names that share the owner's gate), taken modulo 1 024. A malformed name is
+  folded and hashed as typed, so it takes a gate too. It takes the gate before it reads the account's row (§5.6.4,
+  step 4) and gives it back after its outcome is committed. Attempts on one name therefore run one after another,
+  and each reads the lock state the one before it wrote. Keying the gate on the name, not the account, means the
+  wait is the same for a name that exists and one that does not; a gate taken only for existing accounts would let
+  the wait tell them apart. The array is fixed, so memory is bounded: a gate is well under 1 KiB, so the array is
+  under 1 MiB (1 024 × 1 KiB). Two names that select one gate wait for each other, which costs a few tens of
+  milliseconds. Without the gate, the lock would be read with no reservation: every
+  attempt that arrived together at a lock's expiry would read "not locked" and verify the real hash, up to
+  `min(4, CPUs)` real guesses for each expiry and more across the 32 waiting; with it, exactly one attempt passes
+  an expiry, fails, locks the account again, and those behind it find it locked. A request waiting for a gate
+  counts among the 32 that may wait (§5.6.2), and **at most 4 may wait for one gate**, one more being served: the
+  next is answered `503` with `Retry-After: 5`, and keeps its per-address slot as a failure (step 2 of §5.6.4). The
+  owner's attempt waits behind at most 4 of an attacker's and is refused `503` only when those 4 places are full.
+  *Why 4.* The gate is held for one verification, assumed here to be 50 ms (phase B measures the real figure), so a
+  gate serves 20 a second (1 000 ÷ 50) and 4 waiting is a wait of at most 4 × 50 = 200 ms, which the owner and a
+  second tab never notice; a larger limit lets one name hold more of the 32 places. *The effect on others, stated.*
+  One name can hold at most 4 of the 32 places, not all of them. To make every other user's sign-in `503`, an
+  attacker must fill all 32: at least 8 busy gates (32 ÷ 4), and in any case more arrivals than hashing serves,
+  which is c slots ÷ 50 ms = c × 20 a second, where c = min(4, CPUs) is the number of hash slots (80 a second at
+  4 slots). One IPv4 address supplies 20 failures in 15 minutes (a `503` counts as
+  one), 20 ÷ 900 s = 0.022 a second, so c × 20 a second takes c × 900 addresses: 900 on one CPU, 3 600 at four or
+  more. That is the price of
+  saturating hashing with or without a gate, so the gate is no cheaper a lever than hashing itself. To deny one
+  owner by the gate alone takes 20 a second at one name, 20 ÷ 0.022 = 900 addresses, where the lock denies the same
+  owner for one request every 15 minutes: the gate adds no cheaper way to keep the owner out. The gate is held for
+  one verification, tens of milliseconds. It lives in one process, as the throttle does
+  (DEPLOY.md says a host runs one server); a write made by another process or by an admin does not take it, and
+  step 7 of §5.6.4 is what makes the result correct then.
+- **Per client address (in memory).** At most 20 failed sign-ins, of either form, for one address in a sliding window
+  of 15 minutes. An attempt is **counted when it is checked**, before any hashing: step 2 of §5.6.4 reserves a slot,
+  and a good sign-in releases it, so attempts sent together count together. The 21st attempt and those after it, until
+  the window has room, get `429` with `Retry-After`, whatever the username. **The address** is the connection's, or
+  behind a proxy (`--behind-proxy`) the **last `X-Forwarded-For` entry**, the one the proxy adds (question 1, answered
+  2026-12-15); DEPLOY.md will require the proxy to set or overwrite it, a change made in phase B. **This assumes exactly one proxy in front of the server**: with
+  two, the last entry is the first proxy's address, and every client looks like it. An IPv4 address is kept whole, an IPv6 address by its **/64 prefix** (one
+  client holds a /64, so its addresses must share one count), and an IPv4-mapped IPv6 address as its IPv4 form. **A
+  wider prefix once a /48 holds many /64s:** when a /48 already has 8 live /64 entries, a new /64 of that /48 is
+  not given an entry of its own; its attempts count against one entry for the /48, with the same limit of 20.
+  The /48 is the usual allocation to one site, so a /48 that shows failures from 9 or more of its /64s is one
+  source, and one /48 can then hold at most 9 entries and never fill the table alone. (Adopted. The cost is that
+  honest users on one large site, such as a campus with many /64s, share a budget of 20 failures only once 8 of
+  its /64s already have failures in the window.) The table
+  holds at most 10 000 addresses. An entry with no failure in the window is removed first. If all 10 000 entries
+  hold a live failure, **an address not in the table is refused `429` and nothing is evicted**: the table fails
+  closed. Evicting the oldest would let an attacker with many addresses flush the entry of an address that is
+  throttled and start again, which defeats the throttle. **The denial of service this costs is real and is
+  stated in full:** it takes 10 000 live entries, one failed attempt each, and an entry lives 15 minutes, so
+  about 11 requests a second (10 000 ÷ 900 s), each from a different address, keep the table full for as long
+  as they are sent. Every failure counts, an unknown name's and a request answered `503` included (a `503` keeps
+  its slot as a failure, step 2 of §5.6.4); a wrong password is not needed. One IPv6 /48 holds 65 536 /64s, so
+  without the wider prefix above one routed allocation would supply them; with it, an attacker needs about 1 100
+  /48s or 10 000 IPv4 addresses. While the table is full **every address not in it is refused `429`, the owner's
+  included**, with no password checked, and an address already in the table is unaffected; the attack is
+  not ended by a restart (the table is rebuilt by the next 11 requests a second) but by the attacker stopping
+  or by a block at the proxy or the firewall. The table resets when the server restarts.
+- **A locked or held account** answers as a wrong password does (§5.6.4): same status, same message. A correct
+  password during a lock, or while held, is refused too, **whatever the client's address**: there is no pass for an
+  address with no recent failures, in any form (the operator answered question 7 NO on 2026-12-15). Whether a lock
+  holds does not depend on the address of the attempt. Sessions and keys that already exist are not
+  affected by a lock or a hold.
+- **The limit of this policy, stated.** The lock protects an account from being guessed; it does not protect it from
+  being locked out. Usernames are not secret (a password session's username is recorded as the operator name and shown
+  in the UI), so anyone who knows one can keep that account locked **for as long as they like**: a lock ends after at
+  most 15 minutes, and one more failed attempt, one request every 15 minutes, locks it again for another 15. One
+  address can do this for about 20 accounts at once (the per-address limit of 20 in 15 minutes), and a distributed
+  attacker for all of them. While that goes on the owner's correct password is refused too. v1 accepts this for the
+  lock, as the operator answered (6): a lock always ends by itself. **The hold is the exception, and it is a cost.
+  An attacker can force it**: about 23 hours of one request every 15 minutes, 100 requests in all, from one address
+  (one address can run about 20 accounts at once). The hold does not end by itself, so the owner is refused until an
+  admin resets the password (the admin page, or `cairnbook user reset-password` on the host), **even after the attacker
+  has gone**. The reset gives a new one-time password and **discards the old password**. In return the total of
+  guesses is bounded: 100 in a row (NIST SP 800-63B-4 §3.2.2), where the lock alone allows 96 a day, 35 040 a year.
+- **Recovery** (§5.6.11). **A hold is lifted only by a password reset**: `cairnbook user reset-password <username>` (a
+  server command) or the admin page's reset (`UserPasswordReset`). Either sets `held_at` to null and `run_failed_count`
+  to 0, clears the lock's counters, and sets a new one-time password (§5.6.7), in one transaction. **The ways the
+  count in a row is reset are exactly three: a good sign-in, `user reset-password`, and the page's reset.** No time
+  resets it, and `cairnbook user unlock <username>` does not: `unlock` clears only `failed_count`, `last_failed_at`
+  and `locked_until` (the timed lock), and on a held account the hold stays. Nothing else lifts a hold. A reset is
+  also an NIST rebind: a disabled authenticator "SHALL be required to rebind", and an `unlock` that left the password
+  as it was would not be one. After a reset an attacker starts again from 0: another 23 hours to hold, and a lock
+  again at 5 failures. As with a lock, an attacker still sending can lock the account again within seconds of
+  a reset or an `unlock`, usually before the owner has signed in. **The recovery that works during an attack is
+  `cairnbook user add --admin` under a username nobody knows yet**, which the attacker is not attacking; the new admin
+  signs in and can disable the attacked account or leave it to wait. Blocking the attacker's address at the proxy or
+  the firewall stops the attack. Restarting the server clears only the per-address table, never an account's lock or
+  hold. If every admin account is held, the admin page's reset is out of reach (it needs an admin session), so the reset
+  that works is `cairnbook user reset-password` on the host, which the host's operator can always run: no one is locked out of the system, only out of the web. A held admin account is a
+  cost a small pilot with an admin who is not at the host can feel; it is reversible and loses no data.
+
+#### 5.6.7 Password reset and the one-time password
+
+- **How a reset reaches the user (answer 7).** An admin (page or server command) resets a password: the server
+  generates a one-time password of **20 characters from a 31-symbol alphabet**: the digits and upper-case letters (36)
+  without the five look-alikes `0`, `O`, `1`, `I` and `L`, that is `23456789ABCDEFGHJKMNPQRSTUVWXYZ`. That is
+  20 × log2(31), **about 99 bits**. Each character is drawn from `crypto/rand` by **rejection sampling**: a random
+  byte of 248 or more is thrown away and another drawn, and the rest is taken modulo 31, so every symbol is equally
+  likely (no modulo bias). It is shown **once** to the admin, in four groups of five separated by hyphens for reading.
+  **For this value only**, the typed sign-in value is upper-cased and its spaces and hyphens are removed before it is
+  verified, so the grouping, the case and a space picked up in copying do not matter; this applies only while the
+  user's one-time password is live (`temp_expires_at` set, `temp_consumed_at` null), and a normal password is never
+  trimmed or changed (§5.6.2). The server sends it nowhere; there is no email in v1. The admin passes it on in a way
+  they choose, such as in person. It is stored only as an argon2id hash **of its canonical form**, the 20 upper-case
+  symbols with no hyphens, and the typed value is brought to that form before it is verified. The page never shows it
+  again; a reload of the answer reposts the form and resets again.
+- **What a reset sets.** In one transaction: the new hash; `must_change = 1`; `temp_expires_at` 24 hours ahead;
+  `temp_consumed_at` null; the lockout counters cleared (`failed_count`, `last_failed_at`, `locked_until` and
+  `run_failed_count`) and a hold lifted (`held_at` null); every session of the user deleted; a `user.password_reset`
+  event. It does not revoke the user's keys.
+- **Valid for 24 hours and one sign-in.** The first good sign-in with it sets `temp_consumed_at`, and from then on it
+  verifies no more, so the same value works for one sign-in only. Two sign-ins at the same moment must not both
+  win, and a **reset must not be undone by a sign-in already under way**, so the consumption is a conditional update
+  in the same `BEGIN IMMEDIATE` transaction that creates the session, and it carries the hash that was verified:
+  `UPDATE users SET temp_consumed_at = ? WHERE id = ? AND password_hash = ? AND temp_consumed_at IS NULL AND
+  temp_expires_at > ?` (the hash is the one read at step 4 of §5.6.4; the last test is the time now). The sign-in
+  goes on only if **exactly one row** was changed. Zero rows means another sign-in used it first, or an admin reset
+  the password since the verification (the stored hash is then a new one, whatever was typed), or it has expired:
+  the transaction is rolled back, no session is made, the new one-time password after a reset is left unconsumed,
+  and the answer is the one error of §5.6.4. That update is **one of five conditions, read inside that transaction,
+  that decide the session** (step 7 of §5.6.4): the stored hash is still the verified one, the user is enabled, the
+  user is not locked, the user is not held, and this update changed one row. The verification and the first decision of steps 4 and 5
+  run before the transaction and outside it, so they decide nothing alone. After `temp_expires_at` it **verifies no more**, as a used one does: it is verified against the dummy
+  and refused with the one error of §5.6.4, and it is not a failed real verification (it does not add to
+  `run_failed_count`, §5.6.6). The same holds for the password of a user made by an admin (below).
+- **The forced change.** That one sign-in opens a session in the forced-change state (§5.6.5). The change form of that
+  state asks for the new password and its confirmation and **not** the current one: the session has just proved the
+  one-time password, and the session reaches nothing else. A normal password change needs the current password
+  (§5.6.8). On success `must_change` is cleared, the token is rotated, and the user goes to `/ui/`. A user who leaves
+  without changing it is left with a consumed password, and an admin resets again.
+- **A new user made by an admin** gets a one-time password in exactly this way: the admin supplies no password, and
+  the user's first sign-in forces a change. An admin never knows or chooses anyone's real password. An admin cannot
+  reset their own password on the page (they change it with the current one); the server command can reset any user.
+- **Every creation path sets a password the server can name:** the first admin command asks for a password (typed
+  twice at a terminal, or read from standard input with `--password-stdin`, never from a flag) or, with `--generate`,
+  makes a one-time one; an admin's create and every reset generate one. No path makes an empty password, the username,
+  or a default.
+
+#### 5.6.8 Admin actions and rule 13
+
+**Rule 13 (answer 13).** An API key, of any scope, is refused on every admin action. An admin action needs a **signed-in
+password session** whose user is an admin. The design makes that hold in four places, any one enough, so a mistake in
+one is not a hole:
+
+1. **No wire route.** The admin and key-management calls are `core.Service` calls and have no `/v1/` route. A key reaches
+   the server only through the wire form (§5.4) and the UI's key sign-in, and neither can address them.
+2. **No admin key.** A key has no `admin` scope, so `api.KeyCaller` cannot produce an admin caller (§5.6.1).
+3. **Core refuses.** `core.Caller` carries how the caller authenticated: `password_session` or `key`. An admin call from a
+   `key` caller is refused `session_required` (a key of any scope, an admin owner's key included); from a password
+   session whose role is not admin, `admin_only`. The two checks come before any other check of the call (CONTRACT §1.2).
+4. **The UI refuses.** Every `/ui/admin/` route, and every write of `/ui/account/`, runs at the role step of §5.5's
+   order and answers a key session `403` `session_required`; a non-admin password session on an admin route is `403`
+   `admin_only`; a request with no session is the `303` to sign-in, as everywhere. The UI reads no `Authorization`
+   header, so a key presented that way is just a request with no session. A key typed into the password form's
+   password field is a wrong password.
+
+**What counts as an admin action:** create a user; disable or enable one; change a role; reset a password; list
+users; list every key, revoke any key, reassign a key; read the account audit trail. **Self-service actions**
+(the user's own, any role, password session only, so a key session is refused `session_required`): change own password,
+make, list and revoke own keys. A test enumerates every call of the two lists and every `/ui/admin` and `/ui/account`
+route and checks them against a key of each scope, an operator session, a viewer session, a key session of each scope and
+an admin session.
+
+- **Last-admin rule.** A disable or a demote of the last enabled admin is `refused`. The count and the write share one
+  `BEGIN IMMEDIATE` transaction, so two admins cannot demote each other at once and leave none. An admin may demote or
+  disable themselves when another enabled admin exists. The server command `user add --admin` can always make one.
+- **Password change by the user.** `POST /ui/account/password` needs the current password, the new password and its
+  confirmation. A wrong current password is a failure on the account's counters (§5.6.6: it adds to both `failed_count` and
+  `run_failed_count`) and is `403` with the same
+  generic message "The password was not accepted." The current-password check of a locked or held account is made
+  against the dummy and refused the same way (**for a held account this is the answer to question 8; for a locked
+  account it is a new rule, put as question 9, and the operator chose (a), the dummy, on 2026-12-15**), and a good check does not reset `run_failed_count` (only a sign-in does,
+  as NIST words it). A good change follows the lock order of §5.6.2: the user's gate,
+  then one slot, in which the current password is verified and the new one is hashed, then the slot is given back and
+  one write transaction opens, conditional on the stored hash still being the one verified (otherwise the change is refused as a wrong password), which stores the new hash,
+  ends the user's other sessions, rotates this one's token, clears `must_change` and writes `password.change`. A
+  wrong current password writes its failure in a transaction of its own, as step 6 of §5.6.4 does. An admin's reset
+  (page or command) hashes its one-time password before its transaction opens and takes no gate.
+- **CSRF and origin.** Every new form (the sign-in forms by §5.6.4; every `/ui/admin` and `/ui/account` POST by the
+  session order of §5.5: session, origin, role, body, `csrf`) gets the checks, and a missing or wrong token or a
+  foreign origin is the `403` of §5.5.
+- **Viewer exception (question 5, answered yes on 2026-12-15).** D24 makes every POST from a viewer `403`, except
+  `POST /ui/settings`. A viewer must be able to change their own password and make their own `viewer` keys (answer 4), so
+  `POST /ui/account/password` and `POST /ui/account/keys` and its revoke route are a second exception. They write
+  account rows and no Cairnbook project data. Every other viewer POST stays `403` `read_only`.
+
+#### 5.6.9 Audit events
+
+An append-only table `account_events` (§5.6.10), refused UPDATE and DELETE by triggers, as the price locks of §3.8 are.
+Each row has the time (server's), an `actor_kind` (`user`, `server` for a server command, `anonymous` for a failed
+sign-in), the acting user when there is one, the key id when the call was made with a key, the target user or key
+when there is one, the client address (cut to 64 bytes), and small JSON detail that never holds a password, a key, a
+hash or a username typed at sign-in.
+
+| Action | When | Detail |
+|---|---|---|
+| `user.create` | An admin or a server command makes a user | role |
+| `user.disable`, `user.enable` | Admin action | keys revoked, sessions ended (counts) |
+| `user.role_set` | Admin action | old and new role, keys revoked (count) |
+| `user.password_reset` | Admin action or server command | forced change set; whether a hold was lifted |
+| `user.unlock` | Server command; clears a timed lock only, never a hold | none |
+| `keys.claim` | `user add --admin` assigns ownerless keys | count |
+| `signin.success` | Password sign-in | none |
+| `signin.failure` | Password sign-in refused, a refusal during a lock or a hold included | `outcome` (`wrong`, `expired`, `locked` or `held`); the target user when the name exists; for an unknown name, nothing. Bounded, see below |
+| `signin.failures_suppressed` | A minute's failure rows of one kind hit their bound | the minute, the kind (`account` or `unknown`) and the count not written; for `account`, the suppressed count of each target (at most 20 targets, the largest first, and the rest as one count) |
+| `signin.key_success` | Key sign-in | the key |
+| `lockout.start` | An account reaches a lock | the delay |
+| `lockout.hold` | An account reaches 100 failed verifications in a row and is held | the count; never capped, as `lockout.start` is not |
+| `password.change` | A user changes their own password | forced or normal |
+| `key.create`, `key.revoke` | A user's own key (`actor_kind` `user`), or a server command: `key add --owner`, `key add` before the first user, `key revoke` (`actor_kind` `server`) | scope; name |
+| `key.revoke_other`, `key.reassign` | Admin action | the key; old and new owner |
+
+**The bound on failure rows.** A flood of failures must not grow `account_events` without limit, and the table cannot be
+pruned (it is append-only). Failures have **two budgets, so a flood of one kind cannot hide the other**: at most
+**30 `signin.failure` rows a minute for failures against an existing account**, from every address together (the
+rows that matter, since they name a target), and at most **10 a minute for unknown names**. A failure beyond its
+budget is **counted and not written**, and when the minute ends one `signin.failures_suppressed` row for each
+kind that overflowed records the minute and the count; the `account` row also carries the suppressed count for each
+target, so an account that was attacked during the overflow is named even though its individual rows are not. At
+most 42 rows a minute: 40 failure rows (30 + 10) and 2 summaries. In a day (1 440 minutes) that is 57 600 failure
+rows at roughly 200 bytes, 11.5 MB, and 2 880 summary rows at up to 1 KB, 2.9 MB (each row counted once, at its own
+size), so at most about 14.4 MB, call it 15 MB, a day while an attack lasts. The failure is still
+counted by the account's counters and the per-address throttle (§5.6.6); only its row is summarised. A failure's row is
+written in the failure's own transaction (§5.6.4, step 6), a refusal at step 7 included. The summary names the
+largest 20 targets; **a target outside them is counted only in the rest**, and an account that took 1 to 4 failures
+in the minute, too few to lock it, can be among them unnamed, while an account that did lock has its own
+`lockout.start`, which is never capped.
+`lockout.start` is not capped: it can occur at most once for each account in 30 seconds. `lockout.hold` is not
+capped either, and can occur at most once for each account between two resets. The limit that remains is
+stated in §5.6.13.
+
+**Attribution to a key's owner.** An event written for a call made with a key records the key's owner as the acting
+user and the key id, so it names a person and the key that carried the call. Admin actions always record the admin's
+user id. The `decided_by` and similar names of existing tables are not changed (question 2 asks how far attribution
+goes beyond this table). No event repeats a password. Rows are kept for good in v1; the rate of failure rows is bounded as above, not by the throttle. A reader of the trail is an
+admin on `GET /ui/admin/events`, paged by number of 20, newest first.
+
+#### 5.6.10 Store tables
+
+One migration (number taken when built; M6.5 phase 8b adds its own) does all of this in one transaction. The upgrade
+changes the shape of existing data one way, so DEPLOY and the upgrade guide take a backup first (§5.6.11).
+
+```sql
+CREATE TABLE users (
+    id                INTEGER PRIMARY KEY,
+    username          TEXT NOT NULL,            -- as typed, shown
+    username_fold     TEXT NOT NULL UNIQUE,     -- ASCII lower case of username
+    password_hash     TEXT NOT NULL,            -- PHC string, argon2id
+    hash_memory_kib   INTEGER NOT NULL,
+    hash_iterations   INTEGER NOT NULL,
+    hash_parallelism  INTEGER NOT NULL,
+    role              TEXT NOT NULL CHECK (role IN ('admin','operator','viewer')),
+    disabled_at       TEXT,                     -- the disabled flag, and when
+    must_change       INTEGER NOT NULL DEFAULT 0 CHECK (must_change IN (0,1)),
+    temp_expires_at   TEXT,                     -- set with a one-time password
+    temp_consumed_at  TEXT,
+    failed_count      INTEGER NOT NULL DEFAULT 0,
+    last_failed_at    TEXT,
+    locked_until      TEXT,
+    run_failed_count  INTEGER NOT NULL DEFAULT 0,   -- failed real verifications in a row; time never clears it (§5.6.6)
+    held_at           TEXT,                         -- set at 100 in a row; only a password reset clears it
+    created_by        INTEGER REFERENCES users(id),  -- null: a server command
+    created_at        TEXT NOT NULL,
+    updated_at        TEXT NOT NULL,
+    password_changed_at TEXT NOT NULL
+);
+
+ALTER TABLE api_keys ADD COLUMN owner_id INTEGER REFERENCES users(id);
+CREATE INDEX api_keys_owner_id ON api_keys(owner_id);
+
+-- ui_sessions is rebuilt: key_id becomes nullable and user_id is new.
+DROP TABLE ui_sessions;
+CREATE TABLE ui_sessions (
+    token_hash    TEXT PRIMARY KEY,
+    key_id        INTEGER REFERENCES api_keys(id),
+    user_id       INTEGER REFERENCES users(id),
+    created_at    TEXT NOT NULL,
+    expires_at    TEXT NOT NULL,
+    last_seen_at  TEXT NOT NULL,
+    CHECK ((key_id IS NULL) <> (user_id IS NULL))
+);
+CREATE INDEX ui_sessions_expires_at ON ui_sessions(expires_at);
+CREATE INDEX ui_sessions_last_seen_at ON ui_sessions(last_seen_at);
+CREATE INDEX ui_sessions_key_id ON ui_sessions(key_id);
+CREATE INDEX ui_sessions_user_id ON ui_sessions(user_id);
+
+CREATE TABLE account_events (
+    id             INTEGER PRIMARY KEY,
+    occurred_at    TEXT NOT NULL,
+    actor_kind     TEXT NOT NULL CHECK (actor_kind IN ('user','server','anonymous')),
+    actor_user_id  INTEGER REFERENCES users(id),
+    via_key_id     INTEGER REFERENCES api_keys(id),
+    action         TEXT NOT NULL,
+    target_user_id INTEGER REFERENCES users(id),
+    target_key_id  INTEGER REFERENCES api_keys(id),
+    remote_addr    TEXT,
+    detail         TEXT NOT NULL DEFAULT '{}'
+);
+-- Triggers refuse UPDATE and DELETE on account_events.
+CREATE INDEX account_events_occurred_at ON account_events(occurred_at);
+```
+
+Timestamps use the stored form of `store/codec.go`. `DROP TABLE ui_sessions` ends every session at the upgrade: key
+sessions do not carry over (answer 1, settled here), and each person signs in again, with a key during the transition or
+with a password. The migration fills no `owner_id`: that is the first admin command's work (§5.6.11). `auth.SessionStore`
+gains `user_id` on `CreateSession` and a read that joins `users` for a user session and `api_keys` for a key session, and a
+`DeleteUserSessions(userID, exceptTokenHash)` for the rules of §5.6.5. `auth.Lookup.FindActive` also returns the owner's
+disabled state (§5.6.3).
+
+#### 5.6.11 Server commands and the upgrade
+
+These run on the server host against the server's database (`--db`), as `cairnbook key add` does, and are not reachable
+over the network. Each writes its audit event with `actor_kind = server`. None prints a password but the
+one-time one, once, on standard output with a warning on standard error; none repeats an argument in an error (§8).
+Exit codes follow §5.2.2.
+
+| Command | Does |
+|---|---|
+| `cairnbook user add [--admin] [--role operator\|viewer] [--generate\|--password-stdin] <username>` | Makes a user. `--admin` makes an admin; without it `--role` is required. A password is read at the terminal twice or from standard input, or `--generate` makes a one-time one (forced change). With `--admin`, every key with no owner is assigned to the new admin in the same transaction. |
+| `cairnbook user list` | Username, role, enabled or disabled, locked until, held or not, never a hash. |
+| `cairnbook user unlock <username>` | Clears the timed lock (`failed_count`, `last_failed_at`, `locked_until`; §5.6.6). It does **not** lift a hold and leaves `run_failed_count` alone: only a password reset lifts a hold. |
+| `cairnbook user reset-password <username>` | Makes a one-time password, ends the user's sessions, and lifts a hold and clears every lockout counter (§5.6.6, §5.6.7). |
+| `cairnbook key add --owner <username> ...` | As today, with an owner, checked against the creation matrix. `key list` also shows the owner. Writes `key.create` (`actor_kind` `server`). |
+| `cairnbook key revoke <name>` | As today. Writes `key.revoke` (`actor_kind` `server`). |
+
+**Existing keys at the upgrade (answer 5).** The migration changes no key. Every key, agent keys in `client.env` files
+included, works as before, with no owner, until the first `cairnbook user add --admin`. That command assigns every key
+with `owner_id` null, revoked ones too, to the new admin, in the same transaction as the user, writes one `keys.claim`
+event with the count, and so no key without an owner exists afterwards. The admin reviews the keys at `/ui/admin/keys`
+and reassigns or revokes them. A later `user add --admin` finds none to claim. The matrix is not applied to the
+assignment: the owner is an admin, for whom every scope is allowed; it is applied at every later reassign.
+`key add` with no `--owner` is refused once any user exists. The upgrade order is: back up, upgrade, run
+`user add --admin`, sign in, review the keys. The old binary cannot read the new schema, so the way back is the backup.
+
+#### 5.6.12 Routes added
+
+All answers carry the headers of §5.5. A path not here is `404`; the checks run in the order of §5.5, Sessions.
+
+| Method | Path | Does | Who |
+|---|---|---|---|
+| POST | `/ui/signin` | Password sign-in: `username`, `password`, `csrf` (§5.6.4). Replaces §5.5's key form. | none |
+| POST | `/ui/signin/key` | Key sign-in (transition, retired at M8): `key`, `csrf`. | none |
+| GET | `/ui/account` | Own account: change-password form; own keys with a make form. A key session sees a note to sign in with a password. | any session |
+| GET, POST | `/ui/account/password` | Change own password: `current`, `new`, `confirm`. In the forced-change state it takes no `current`. | password session |
+| POST | `/ui/account/keys` | Make an own key: `label`, `scope` (per the matrix). Shows the key once. | password session |
+| POST | `/ui/account/keys/{id}/revoke` | Revoke an own key. | password session |
+| GET | `/ui/admin/users`, `/ui/admin/users/new`, `/ui/admin/users/{id}` | List, new-user form, one user. | admin |
+| POST | `/ui/admin/users` | Make a user: `username`, `role`. Shows the one-time password once. | admin |
+| POST | `/ui/admin/users/{id}/role`, `/disable`, `/enable`, `/reset` | Role change (`role`); disable and enable (`confirm=yes`); reset (shows the one-time password once). | admin |
+| GET | `/ui/admin/keys` | Every key with its owner. | admin |
+| POST | `/ui/admin/keys/{id}/revoke`, `/reassign` | Revoke any key; move one to another owner (`owner`). | admin |
+| GET | `/ui/admin/events` | The audit trail, paged. | admin |
+
+Every page and form works with JavaScript off, and at 320 px wide, as the rest of the UI does. Errors use the table of §5.5,
+Errors, with two new rows: `session_required` and `admin_only` are `403`, with the messages "This needs a signed-in password
+session." and "This needs an admin."
+
+#### 5.6.13 Limits stated
+
+- **Two-factor sign-in (answer 9).** TOTP, SSO and OIDC are later and are not designed here. Nothing in this design
+  blocks adding them: sign-in is one decision point (§5.6.4, step 5).
+- No breached-password check, no email, no self-registration, no user deletion, no password expiry (answers 12, 7).
+- An attacker who knows a username can keep that account locked for as long as they like, with one request every 15
+  minutes. One address can do this for about 20 accounts, and the owner's correct password is refused meanwhile.
+  There is no pass for a clean address (question 7, answered NO). `unlock` and `reset-password` clear the timed lock;
+  the recovery that works during an attack is `user add --admin` under a username nobody knows yet (§5.6.6).
+- **A hold at 100 failed attempts in a row, and what it costs** (question 8, the operator chose B on 2026-12-15;
+  NIST SP 800-63B-4 §3.2.2). The total of guesses against one account is bounded: 100 in a row, between good sign-ins
+  and resets (100 × (k + 1) if the owner signs in k times during an attack). **An attacker can force a hold**:
+  about 23 hours of one request every 15 minutes at the lock's cap, from one address, and the owner is then refused
+  until an admin resets the password (the admin page, or `cairnbook user reset-password`), **even after the attacker
+  has gone**, and the old password is discarded. Only a password reset lifts a hold; `unlock` and the passing of time
+  do not (§5.6.6). The operator's earlier answer 6, "never a permanent lock", is amended for this case.
+- A stale hash that fails costs one stale verification more than an unknown name (§5.6.2), so for the time between a
+  release that raises the parameters and that user's next good sign-in, an observer with fine timing can tell that
+  the account exists and is stale. It reveals no password, and it ends at the user's next good sign-in.
+- Failure rows beyond their budgets (30 a minute against existing accounts, 10 for unknown names) are counted, not
+  written (§5.6.9), and the table is never pruned, so a long attack grows it by about 15 MB a day (at most 14.4 MB:
+  57 600 failure rows at 200 bytes and 2 880 summaries at 1 KB). **What remains:**
+  an attacker who spreads failures over many existing accounts can spend the 30-row budget on accounts it does not
+  care about, so the individual rows of the one that matters may be missing in that minute. What survives is the
+  summary row, with the suppressed count for each target (the largest 20), the account's own counters and
+  `lockout.start`, which is never capped. An attack that locks an account is therefore always visible; its exact
+  sequence is not, while the budget is spent, and an account that took only 1 to 4 failures in a minute, outside
+  the largest 20 targets, is counted only in the rest.
+- **The per-address table can be filled, and then it refuses every new address, the owner's included** (§5.6.6):
+  about 11 requests a second from 10 000 addresses keep 10 000 entries live; one IPv6 /48 cannot do it alone
+  (8 /64s and then one /48 entry), about 1 100 /48s or 10 000 IPv4 addresses can. Failures of every kind fill it,
+  unknown names and `503` answers too, with no password needed. A restart does not end it. Blocking the source at
+  the proxy or the firewall does.
+- Attempts on one name run one at a time (the gate, §5.6.6). **The effect on others, and its cost:** an attacker who
+  keeps one name's gate busy makes the owner wait, and once 4 requests already wait for that gate the next, the
+  owner's included, is answered `503` (a per-gate limit, so one name never fills the global queue of 32, §5.6.2).
+  Keeping one name's gate full takes 20 requests a second, 900 IPv4 addresses (20 ÷ (20 ÷ 900 s)), against one
+  request every 15 minutes for the lock, so it adds no cheaper way to keep the owner out. Answering every other
+  user's sign-in `503` takes 32 places filled, at least 8 gates, and more than the c × 20 a second hashing serves
+  (c slots ÷ 50 ms, c = min(4, CPUs)), which is c × 900 IPv4 addresses (c × 20 ÷ (20 ÷ 900 s)): 900 on one CPU,
+  3 600 at four or more (on a one-CPU host, the same 900 that deny one owner); that is the cost of saturating hashing with
+  or without a gate. Each `503` is also one of its client's 20 failures. Residues: two names that select one
+  of the 1 024 gates wait for each other; the wait is the same for every name, so it is no oracle for whether a name
+  exists, but an observer who saturates one name's gate sees the same wait on a colliding name, which says nothing about
+  accounts, only about which names collide under a key made at server start. The gate is in one
+  process; a second server on the same database would not share it (DEPLOY.md says a host runs one server).
+- The per-address table is in memory and resets on restart. A sub-domain that can set cookies for the host can toss
+  a sign-in cookie; DEPLOY.md already says a host runs one server.
+- Journal rows (`events`) and other tables keep the name a call claims; only `account_events` names the person
+  (question 2).
+- API-key sign-in stays until M8 and has no password-strength protection, only the key's 256 bits.
+
+#### 5.6.14 Where each answer is designed
+
+1. Key sign-in for a transition, retired at M8: §5.6.4 (key sign-in), §5.6.10 (key sessions end at the upgrade).
+2. Admin is a role with operator powers: §5.6.1.
+3. Every key has an owner: §5.6.3, §5.6.11.
+4. The creation matrix, and what a role change or disable revokes: §5.6.3.
+5. Existing keys go to the first admin: §5.6.11.
+6. Lockout, never permanent, with a server command: §5.6.6. Amended on 2026-12-15 (question 8, option B): the timed
+   lock never lasts for good, and after 100 failed attempts in a row the account is held until a password reset
+   (the admin page's reset or `cairnbook user reset-password`)
+   (NIST SP 800-63B-4 §3.2.2).
+7. One-time reset password, 24 hours, one sign-in, forced change: §5.6.7.
+8. 12 hours absolute, 2 hours idle: §5.6.5.
+9. TOTP and SSO later: §5.6.13.
+10. In v1 scope: PLAN §3, Scope of v1; no design needed.
+11. Order M6, M6.5, M6.6, M7: PLAN §3; no design needed.
+12. 12 characters, no breached check: §5.6.2.
+13. An API key never reaches an admin action: §5.6.8, with DESIGN §8 and CONTRACT §9 item 81.
+
+#### Questions for the operator
+
+The operator answered all nine on **2026-12-15**. Each question keeps its number, its recommendation and now its
+answer; the text above is written to the answers. Questions 1 to 6 were answered as recommended. **Question 7 was
+answered NO** and **question 8 was answered B**, each as stated under it. **Question 9, raised in review, was
+answered (a)** as recommended: the text above stands.
+
+1. **What is the client address behind a proxy?** The per-address throttle (§5.6.6) needs it, and §5.3 gives none. With
+   `--behind-proxy` every client looks like the proxy. *Recommend:* take the last `X-Forwarded-For` entry, the one the
+   proxy adds, and have DEPLOY.md require the proxy to set it; without the flag use the connection's address.
+   **Answered 2026-12-15: as recommended.** The last `X-Forwarded-For` entry; DEPLOY.md will require the proxy to set or overwrite it, a change made in phase B.
+   This assumes exactly one proxy in front of the server (§5.6.6).
+2. **How far does "every call traces to a person" (answer 3) reach?** Today a journal row records the agent name a call
+   claims. *Recommend:* in M6.6 only `account_events` names the person, with the key's owner one join from every key; and
+   add a nullable `events.key_id` in phase B if the events table has a single insert path (to be checked then), so a journal
+   row names its key. If you want it on every table, that is a bigger change and its own phase.
+   **Answered 2026-12-15: as recommended.**
+3. **Add `golang.org/x/crypto` as a direct dependency?** Argon2id is not in Go's standard library. *Recommend:* yes, and
+   import only `argon2`. **Answered 2026-12-15: yes.**
+4. **Does making and revoking your own key need a password session?** Answer 13 names admin actions only. A key session
+   that could make keys could mint a lasting copy of a stolen key. *Recommend:* yes, password session only (as written),
+   with `cairnbook key add --owner` as the server-side way. **Answered 2026-12-15: yes, as written.**
+5. **May a viewer post their own password change and `viewer` keys?** It extends D24 (every viewer POST but settings is
+   `403`). *Recommend:* yes, for `/ui/account/password`, `/ui/account/keys` and the revoke route, and nothing else.
+   **Answered 2026-12-15: yes, on those routes only.**
+6. **Should the forced change ask for the one-time password again?** As written it does not (§5.6.7); the session
+   has just proved it. *Recommend:* as written; asking again would need the one-time password to stay valid after its
+   one sign-in. **Answered 2026-12-15: as written.**
+7. **Lock per account and address: should a correct password from an address with no recent failures on that account
+   pass a lock (the clean-address pass)?** *Recommended NO.* A
+   locked account refuses every password, so anyone who knows a username keeps the owner out as long as they send one
+   request every 15 minutes (§5.6.6). Letting a clean address through gives a guesser guesses; there is no way to
+   open the lock to the owner without opening it to some guesses.
+   **Answered 2026-12-15: NO.** There is no such pass in any form, and **the YES forms are rejected**: the
+   unbounded one (about 10 000 guesses per 15 minutes, 960 000 a day) and the bounded one (K = 3 checks a window and a
+   `lock_checks` column). Whether a lock holds does not depend on the client's address having no failures (§5.6.6).
+   The text of §5.6.4 and §5.6.6 stands as written; nothing was added for this question.
+8. **Your answer 6 says "never a permanent lock". NIST SP 800-63B-4 requires a disable at 100 consecutive failed
+   attempts. Which do you want: no limit on the total of guesses (answer 6 as it stood), or a hold at 100
+   consecutive failures?** These two cannot both be had. Whether the project aims to conform to NIST SP 800-63B is not
+   in your answers; the design has used it as its reference for the limit on failed attempts, and does not claim
+   conformance anywhere else. **Answered 2026-12-15: B, a hold at 100 failed attempts in a row.** Answer 6 is
+   amended for the 100-in-a-row case: the timed lock never lasts for good, and a hold does, until a password reset (the admin page's reset or `cairnbook
+   user reset-password`).
+   The rules are under the question and in §5.6.6; **the time-based lock (it expires, and `unlock` clears it) and the
+   hold (only a password reset lifts it) are two different things**, and the text keeps them apart.
+
+   *What NIST says* (SP 800-63B-4, section 3.2.2, Rate Limiting (Throttling),
+   https://pages.nist.gov/800-63-4/sp800-63b/authenticators): the verifier "SHALL limit consecutive failed
+   authentication attempts using a specific authenticator ... to no more than 100 by disabling that authenticator";
+   an authenticator that has been disabled "SHALL be required to rebind" to the account to be usable again; and "When
+   the subscriber successfully authenticates, the verifier SHOULD disregard any previous failed attempts" for the
+   authenticators used. (The ellipsis marks words the quotation leaves out; the page has the full sentence.) The count is of **consecutive** failures: only a success or a rebind resets it,
+   never time passing. Revision 3 (SP 800-63B, section 5.2.2) already capped consecutive failed attempts on one
+   account at 100; revision 4, which replaced it, requires the disabling. Answer 6, as it stood, conflicted with the
+   standard the design cites: a lock that always ends by itself, and a counter that 24 hours of quiet clears, never
+   reach a total. The operator chose B on 2026-12-15 (and **rejected option A**, keeping answer 6 unamended, which
+   left no limit on the total: 96 a day at the lock's cap, 35 040 a year).
+
+   *Why B.* It is the only form that bounds the guesses, and the standard the design cites asks for it. The cost, which
+   the operator accepted, is that **an attacker can force a hold** (about 23 hours of one request every 15 minutes, 100
+   requests from one address) and the owner is then refused until an admin resets the password, **even after the
+   attacker has gone**, and the old password is discarded. §5.6.6 states the bound, the cost and the recovery in full.
+   *Why `unlock` does not lift a hold:* NIST says a disabled authenticator "SHALL be required to rebind", and an
+   `unlock` that left the password as it was would not be a rebind.
+
+   **The rules of B, as applied in the text above.**
+   - *Store (§5.6.10), two columns of `users`:* `run_failed_count INTEGER NOT NULL DEFAULT 0`, the **consecutive**
+     failed real verifications, **never cleared by time** (it is separate from `failed_count`, which keeps the lock's
+     schedule and does restart after 24 hours without a failure), and `held_at TEXT`, set when the account is held.
+   - *§5.6.4, step 6 (in the failure's own transaction).* A failed **real** verification, one of an existing, enabled
+     account's own hash (a wrong password, and a wrong current password on a
+     password change), adds 1 to `run_failed_count`. A refusal without a verification (an unknown name, a bad shape, a
+     disabled, locked or held account, an expired or used one-time password, which verifies no more) adds nothing, and **neither does a refusal at step 7**, whose verification passed.
+     At 100, `held_at` is set in the same transaction and `lockout.hold` is written (the target; the count; never
+     capped, as `lockout.start` is not).
+   - *§5.6.4, steps 4, 5 and 7.* A held account is verified against the dummy, as a locked one is, and a hold is a
+     condition of step 7 beside "not locked": a session is made only if the user is **not held** inside the session
+     transaction. A good sign-in sets `run_failed_count` to 0 with the other counters, in the session transaction. A
+     failure while held moves no counter and refuses without checking the password.
+   - *Password change.* A held account's current-password check is made against the dummy and is refused as a wrong
+     password; a good current-password check does not reset the count (only a sign-in does, as NIST words it).
+   - *Recovery (a rebind lifts a hold).* `cairnbook user reset-password` and the admin page's reset
+     (`UserPasswordReset`) set `held_at` to null and `run_failed_count` to 0, with the rest of the counters, in the
+     transaction that sets the new one-time password, and write their events. **The ways the count is reset are
+     exactly three: a good sign-in, `user reset-password`, and the page's reset; no time resets it, and `cairnbook
+     user unlock` does not.** `unlock` clears only `failed_count`, `last_failed_at` and `locked_until` (a timed lock),
+     as before, and on a held account it changes nothing that matters: the hold stays. **Nothing else lifts a hold.**
+     `user list` shows a held account. A new `user add --admin` under another name is as it was.
+   - *§5.6.6, §5.6.7, §5.6.13, §8, CONTRACT items 85, 87 and 92, the `user unlock` row of the command table and
+     PLAN.* §5.6.7's "the lockout counters cleared" and item 87's "clears the lockout" read as including the hold and
+     `run_failed_count`; the `unlock` row and §5.6.6's recovery paragraph say that `unlock` leaves a hold in place. "A
+     lock never lasts for good; a hold does, until a password reset (the admin page's reset or `cairnbook user
+     reset-password`)"; the "no limit on the total" sentences are replaced by the bound and the costs above; answer 6
+     is amended for the 100-in-a-row case, at the operator's decision. The tests add: the 100th consecutive failure
+     holds the account and a correct password is then refused until a password reset (not `unlock`, and not the
+     passing of time); 99 failures, then a good sign-in, then 99 more do not hold it (the count is consecutive); 24
+     hours without a failure leaves `run_failed_count` and clears `failed_count`; `reset-password` and the page's
+     reset clear the hold and `unlock` does not (it leaves `run_failed_count` too); a held account answers as a wrong
+     password, byte for byte and in time; a refusal without a verification (a lock, a hold, an unknown name, a disabled
+     account, an expired or used one-time password) does not move `run_failed_count`, and a disabled account's, an
+     expired and a used one-time password's failures still move `failed_count` as they did before the hold (a lock's
+     and a hold's move neither); a refusal at step 7 (a reset landing after the verification) does not move
+     `run_failed_count`.
+9. **During a timed lock, may the signed-in owner change their password?** §5.6.8 says the
+   current-password check of a **locked** account is made against the dummy and refused, as a held account's is.
+   Question 8 asked for this for a held account only; the locked half is a new rule that no answer asked for, put in
+   the text and flagged here. **Answered 2026-12-15: (a).** The text stands as written. The options:
+   - **(a) The check goes against the dummy (the text as written). Chosen.** The owner cannot change their password while the
+     account is locked. An attacker who keeps the account locked (one request every 15 minutes, §5.6.6) also keeps a
+     signed-in owner from changing the password, and a stolen session cannot guess the current password past the lock.
+   - **(b) The check is a real one. Rejected.** The owner could have changed their password during a lock. A stolen
+     session could then have made current-password guesses during a lock, past the limit that a sign-in has. Under (b)
+     the check would be a real verification, not a refusal without one, so a wrong guess would add 1 to
+     `run_failed_count` and so count toward a hold at 100 (§5.6.6 defines the hold by failed real verifications in a
+     row, a wrong current password on a password change included). Whether it would also move `failed_count` during a
+     lock, and so whether a guess could extend `locked_until`, is a choice that (b) never made, because it was rejected.
+   *Recommended (a)*: a lock is meant to stop guessing at the password, and a signed-in session is not proof of the
+   owner. **The operator chose (a) on 2026-12-15, as recommended.**
+
 ## 6. Clients
 
 ### 6.1 Claude Code plugin
@@ -1990,7 +2822,10 @@ status; they only recommend.
 - An agent key cannot reach operator routes. The web UI asks for an operator
   or a viewer key (§5.5). A viewer key sees every page and gets 403 on every
   action that touches Cairnbook data (built in M3). The one exception is
-  `POST /ui/settings`, which sets only the browser's refresh cookie (D24).
+  `POST /ui/settings`, which sets only the browser's refresh cookie (D24). *Proposed (M6.6; question 5 of §5.6, answered yes on 2026-12-15):* a
+  viewer's **password session** may also post its own password change and make and revoke its own `viewer` keys; they
+  write account rows and no Cairnbook project data, and every other viewer POST stays `403` `read_only`. A viewer
+  **key** session gets neither (§5.6.8).
 - Request bodies are capped on every route.
 - Token usage (operator-approved 2026-12-15 (D43); 8b is built, 8c and 8d are not (M6.5)) sends counts and ids only (§3.8). A usage record has no
   field for text, a path or a prompt, and the server refuses an unknown field. The collector reads a transcript on
@@ -1999,8 +2834,70 @@ status; they only recommend.
   a message id already held by another project is ignored, never moved. A viewer key may read usage and prices
   and cannot write either (§5.5).
 - Accounts (D44, M6.6; operator-approved 2026-12-15, not built yet) will change who may sign in and what a key
-  may do; phase A designs it. The rule phase A must carry: an API key, of any scope, never reaches an admin action
-  (users, roles, password resets, keys of other people). Those need a signed-in password session.
+  may do. The design is §5.6, **proposed and awaiting operator sign-off of phase A**; the rule it carries: an API key,
+  of any scope, never reaches an admin action (users, roles, password resets, keys of other people). Those need a
+  signed-in password session. The threats, and the rule that answers each:
+  - **Credential stuffing and guessing.** Passwords are at least 12 characters, hashed with argon2id at a cost an
+    attacker with a stolen database also pays (§5.6.2). Online, a growing per-account delay and a per-address
+    throttle apply, before any hashing; a lock never lasts for good, and after 100 failed attempts in a row an
+    account is held until a password reset, the admin page's or `cairnbook user reset-password` (§5.6.6). The cost of hashing is itself capped, so
+    the limit cannot be used to exhaust memory or CPU: at most `min(4, CPUs)` hashes at once, 32 waiting, passwords of at most 128
+    bytes, sign-in bodies of at most 4 KiB. Attempts are counted when checked, an IPv6 client by its /64 (its /48 once
+    8 of the /48's /64s are in the table), and attempts on one name run one at a time (a gate, one of 1 024, taken for
+    every typed name whether or not it exists, with at most 4 waiting for one), so a lock is read after the attempt
+    before it has written, and only one real guess passes a lock's expiry. Locks are taken in one order, gate, then
+    hash slot, then database transaction, and every hash is computed before its transaction opens (§5.6.2). The gate's
+    effect on others is stated: it takes 20 requests a second (900 IPv4 addresses) to keep one name's gate full, which
+    makes that name's owner `503`, and about c × 20 a second (c × 900 addresses, c = min(4, CPUs): 900 on one CPU, 3 600 at four or more) to refuse every other user, which is the
+    cost of saturating hashing with or without it (§5.6.13). A full address table
+    refuses new addresses and evicts none, and **can be kept full by about 11 requests a second from 10 000 addresses
+    (about 1 100 /48s, or 10 000 IPv4 addresses), when every new address, the owner's included, is refused `429`**
+    with no password checked, until the source is blocked (§5.6.6, §5.6.13). A known username can still be **kept
+    locked for as long as an attacker likes**, with one request every 15 minutes (one address can do it for about 20
+    accounts), and the owner's correct password is refused meanwhile; there is no pass for a clean address (question 7,
+    answered NO). That is accepted for v1. `unlock` and
+    `reset-password` clear the timed lock; the recovery that works during an attack is `user add --admin` under a
+    username nobody knows yet (§5.6.6). **The total of guesses against one account is limited to 100 in a row**
+    (NIST SP 800-63B-4 §3.2.2; question 8, the operator chose B on 2026-12-15, amending answer 6). On the 100th failure the
+    account is **held**, and **only a password reset lifts a hold**: the admin page's reset or `cairnbook user
+    reset-password`; `unlock` and the passing of time do not. The cost is that an attacker who sends 100 failures,
+    about 23 hours at one request every 15 minutes, holds the account until an admin resets the password, even after
+    the attacker has gone, and the old password is discarded. A held account is refused as a wrong password
+    (the same status, message and time), and a held admin is recovered by a reset or by `user add --admin` under an
+    unknown name.
+  - **Username lookup and timing.** An unknown, a disabled, a locked and a held account are each verified against a dummy hash
+    and answered with the same status and message as a wrong password, so neither the answer nor the time says whether
+    a name exists (§5.6.4). The gate is taken for every typed name, an unknown or malformed one included, so waiting
+    for it says nothing either (§5.6.6); the one residue is that two names selecting the same one of the 1 024 gates
+    wait for each other (§5.6.13). A stale hash that fails is followed by a dummy verification at the current parameters, so it
+    is never quicker than an unknown name; it is slower by the stale verification, a residue stated in §5.6.13. The failure event stores no typed username, since a person can type a password into that
+    field.
+  - **Session fixation and theft.** A new token is made at every sign-in and a presented one is never adopted. A
+    password change rotates the session and ends the rest; a reset, a disable and a role change end all of the user's
+    sessions. The cookie is `HttpOnly`, `SameSite=Strict`, `Secure` where §5.5 says, and the token is stored only as a
+    hash (§5.6.5).
+  - **Cross-site forms and login CSRF.** Every form checks the origin and a CSRF value; the sign-in forms use a
+    pre-session cookie for it, since no session token exists yet (§5.6.4).
+  - **A key used for admin.** An API key never reaches an admin action: there is no wire route for one, a key cannot be
+    `admin`, core refuses a key caller, and the UI refuses a key session, so one mistake is not enough (§5.6.8). A key
+    session cannot make keys either, so a stolen key cannot spread itself. A key's owner disabled ends the key.
+  - **The one-time password.** It is shown once to the admin, never sent, stored only hashed, about 99 bits, valid for
+    one sign-in and 24 hours (consumed by a conditional update that also carries the verified hash, so two sign-ins at
+    once cannot both pass and a reset that lands during a sign-in is not undone by it), and a session with it can do
+    nothing but set a new password (§5.6.7). **A session of any kind is made only if, inside the session transaction,
+    the user row still has the hash that was verified and the user is enabled, not locked and not held** (§5.6.4, step 7).
+    A refusal there writes its failure in a transaction of its own, and the in-memory throttle slot is released only
+    after a commit (§5.6.4, steps 6 and 7).
+  - **Lock-out of every admin.** The last enabled admin cannot be disabled or demoted, in one transaction, and a
+    server command makes an admin from the host. An attacked admin's lock ends by itself, and a held admin (100 in a row) is
+    lifted only by a password reset, never by `unlock`; while an attacker keeps sending, a new
+    admin under an unknown name is the recovery (§5.6.6, §5.6.8).
+  - **Unrecorded actions.** Every admin action, sign-in, lockout, server key command and password or key change writes
+    an append-only event (§5.6.9). The database refuses to change or delete one. Failure rows have two budgets, 30 a
+    minute against existing accounts and 10 for unknown names, and the excess is counted in a summary row that names
+    the targets; an attack spread over many accounts can still hide the exact rows of one (§5.6.13).
+  - Not covered in v1: a second factor, a breached-password check, email, and a sub-domain that can set cookies
+    for the host (§5.6.13).
 
 ## 9. Token usage: the operator's decisions (2026-12-15, #325, D43)
 
