@@ -22,6 +22,8 @@ Install and update a test server: [docs/QUICK-INSTALL.md](docs/QUICK-INSTALL.md)
 | M5 Plugin | Current | Not passed | Plugin tree, skill text, CI validate and install guide (#25) merged to main 2026-11-21 (PR #229); live check (#26) done 2026-11-17 for the tool names and session start, not for the marketplace install or PreCompact; the exit check (install guide section 7a) not yet run |
 | M5b Web UI: Carbon 3 | Opened 2026-12-04 | Not passed | Restyle of the M3 web UI in Carbon 3, beside M5 (D39); one progressive script (D40); epic #251 |
 | M6 Learnings review | Built | Not passed | Suggestions, deferral, directive proposals, the at-close review (#307) and auto-track (#299); the import moved to Later (D42) |
+| M6.5 Token usage | Approved 2026-12-15, not built | Not passed | Token counts and cost for each task, step, model and harness, with prices locked per task; phases 8b store and API, 8c plugin collector, 8d web UI (D43); epic #325 |
+| M6.6 Accounts | Approved 2026-12-15, not built | Not passed | Users with passwords, an admin role, owned keys and self-service keys; phases A to E; API keys never reach admin actions (D44); epic #330 |
 | M7 Pilot | Planned | Not passed | Two weeks of real use; operator decisions first |
 | M8 Roll-out | Planned | Not passed | Every project moves; bishop-memory goes read-only |
 | Later | Later | Opens after M8 | Review loop, per-harness plugins, public releases |
@@ -39,6 +41,7 @@ Install and update a test server: [docs/QUICK-INSTALL.md](docs/QUICK-INSTALL.md)
 
 - M5 carry-over fixes. #218 (must be fixed before M7, operator ruling) is fixed by the pull request from branch m5-read-agent: MCP reads carry the `agent` argument, or `CAIRNBOOK_AGENT` when it is left out.
 - M6 Learnings review: the operator's live run on `cairnbook-test` for #307 and #299. The Bishop import (#29, #89, #90) moved to Later on 2026-12-08 (D42).
+- M6.5 Token usage and M6.6 Accounts: the operator signed off D43 and D44 on 2026-12-15 (docs only; nothing is built). The order is M6, M6.5, M6.6, M7; Accounts phase A (design) may run alongside M6.5's build. The GitHub milestones and roadmap issues for the two are made by `scripts/github/bootstrap.sh --apply`, which the operator runs; the labels are `m6.5` and `m6.6`.
 - M7 and M8 after that, once their operator decisions are in.
 
 **Waiting on the operator**

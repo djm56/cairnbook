@@ -1,8 +1,8 @@
 # Token usage spike (issue #325, phase 8a)
 
 Status: spike report, 2026-12-15. It proves the approach. Nothing here is built into the server, store, API, schema, MCP
-tools or plugin hooks, and nothing in it is approved for 8b to 8d. The design and contract drafts come after it and
-are pending operator sign-off.
+tools or plugin hooks. The design and contract that follow it were approved by the operator on 2026-12-15 (D43,
+milestone M6.5), and are not built yet.
 
 The question: can the plugin's hooks read the Claude Code transcript and count input, output, cache-read and
 cache-write tokens for each model, once for each message id, sending counts and never transcript text?
@@ -232,13 +232,13 @@ happens to a hand-chosen offset. A test pins it (`TestOffsetInsideALine`).
 
 ## 8. Design
 
-The design drafts that follow this spike are proposed and pending operator sign-off (#325, 8a). Nothing in them is
-built.
+The design that follows this spike was approved by the operator on 2026-12-15 (D43, milestone M6.5). Nothing in it is
+built yet.
 
 - Store, rules and cost: DESIGN.md §3.8.
 - The collector hook: DESIGN.md §4.1 (8c).
 - Pages: DESIGN.md §5.5, Token usage pages (8d).
-- Questions for the operator, including the spike's open questions that need a decision: DESIGN.md §9.
+- The operator's answers, including to the spike's open questions: DESIGN.md §9.
 - Calls and rules: CONTRACT.md §4 (`usage_report`), §8 (`ModelPriceSet`), §8.1 (`model_price_list`,
-  `usage_summary`) and §9 items 64 to 77.
-- Milestone items and exit checks: PLAN.md §3 (Tokens 8b, 8c, 8d) and D43.
+  `usage_summary`) and §9 items 64 to 79.
+- Milestone and exit checks: PLAN.md §3 (M6.5, phases 8b, 8c, 8d) and D43.

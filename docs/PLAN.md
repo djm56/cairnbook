@@ -60,19 +60,22 @@ fresh too, guided by bishop-memory's tests.
 
 Phases 0–2 are done. Plan v1 (2026-10-30) replaces the phase list with eight
 milestones and a Later set, in this order. Each milestone ends with an exit
-check a reviewer can run (§3).
+check a reviewer can run (§3). On 2026-12-15 the operator added M6.5 and M6.6
+between M6 and M7.
 
 ```
 M1 Server-mode MCP → M2 Server → M3 Web UI + dashboard → M4 Hooks + CLI
-  → M5 Plugin → M6 Learnings review → M7 Pilot → M8 Roll-out → Later
+  → M5 Plugin → M6 Learnings review → M6.5 Token usage → M6.6 Accounts
+  → M7 Pilot → M8 Roll-out → Later
 ```
 
 M6 was the import from bishop-memory until 2026-12-08. The import moved to
 Later, and M6 now holds the learnings review and auto-track (D42).
 
-Token usage (#325) adds three items to the milestone table, Tokens 8b, 8c and 8d. They are proposed and wait for
-the operator's sign-off (D43, proposed). They sit outside the order above and outside M6's exit check, as M5b
-does (D39).
+M6.5 Token usage (#325, D43) and M6.6 Accounts (#330, D44) were approved by the operator on 2026-12-15, in this
+order, and neither is built. M6.5 holds the three token phases 8b, 8c and 8d. M6.6 holds the five Accounts phases
+A to E, and its phase A (design) may run alongside M6.5's build. Neither is part of M6's exit check. M5b stays
+outside the order, as D39 set it.
 
 This order replaces the phase order adopted as D10 on 2026-10-27 (see §8).
 Bishop's crew pack (bishop-harness) is deferred until after roll-out (see
@@ -82,7 +85,8 @@ Scope of v1, §3).
 
 Phases 0–2 are done and stay here as history. Plan v1 replaces phases 3–7 with
 milestones M1, M2, M3, M5 and M6, adds M4, M7 and M8, and moves phases 8–10 to
-Later. Each
+Later. On 2026-12-15 the operator added M6.5 Token usage and M6.6 Accounts, between
+M6 and M7. Each
 milestone has work and an exit check a reviewer can run. The milestone table
 is under the heading Milestone table, below Phase 2.
 
@@ -154,24 +158,32 @@ the only thing that moves the status line (§9).
 | M5 Plugin | Phase 4 | `plugins/claude-code/`, skill text with the task loop and the hook reminders, `/cairnbook:init`, `/cairnbook:status`, `cairnbook-launch`, local marketplace, `claude plugin validate` in CI, internal install guide with confirmed tool names | A new developer on a clean machine installs and records a task in 10 minutes from the guide, with no other instruction file |
 | M5b Web UI: Carbon 3 | New (D39) | Restyle every M3 page in Carbon 3 (Trailhead), the design in the Cairnbook Carbon design system and its clickable prototype: Carbon 3 tokens, embedded fonts and haze pictures, dashboard charts drawn on the server as SVG, a server-side search page `/ui/search`, and one first-party script for the `⌘K` palette, the `?` help drawer and tooltips (D40); the rules in [WEB-UI-DESIGN.md](WEB-UI-DESIGN.md). No store or API change; the one core and CONTRACT change is §9 item 54, which lets `search` with `all_projects` run for the operator and viewer with no project, for the search page (#260). Runs beside M5 and closes before M7 | The M3 exit-check test passes unchanged; the operator runs the M3 flow on the central server in the new UI, at desktop and phone width, once with JavaScript on and once with it off; a viewer key sees every page and gets 403 on every action (amended 2026-12-14, #324: `POST /ui/settings`, which sets only the browser's refresh cookie, is the one exception, confirmed by the operator 2026-12-15; D24); every page passes the header tests with the new CSP |
 | M6 Learnings review | Phase 7, renamed (D42) | Suggested decisions on proposed learnings, deferral and categories, directive proposals with a length budget, and the at-close review (#307: #303 to #306, #312); auto-track, with the `track` setting and the prompt and edit hooks (#299, D41). The import from bishop-memory moved to Later (D42) | In a live run on `cairnbook-test`, the operator works through the proposed learnings by agreeing with or overriding each suggestion, and ratifies one directive drafted from a repeated lesson (#307); with the plugin installed and `track` left at `nudge`, a plain prompt that changes a file records a Cairnbook task without being asked (#299) |
-| Tokens 8b Store, API, core | New (#325, D43, proposed) | **Proposed, pending operator sign-off (#325, 8a).** Migration 0011 with `token_usage` and `model_prices`; core's `usage_report`, `ModelPriceSet`, `model_price_list` and `usage_summary`; their routes in `internal/api` and methods in `internal/client`; CONTRACT §4, §8, §8.1 and §9 items 64 to 77 and DESIGN §3.8, made final; conformance cases for each item. No plugin, UI or MCP change. Outside M6's exit check | The conformance suite passes in process and over HTTP with the new cases: a re-sent batch gives no new row (item 66); a larger output replaces the counts and leaves the attribution (item 67); usage is attributed to the active task and step at report time, and is unattributed with none (items 68 and 69); a batch over 500, an `occurred_at` over 64 bytes (rejected alone), a malformed request and a viewer's report are refused, and one bad record is rejected alone while the others are written, with `rejected` and `errors` set (item 65); a project cannot move another's row, and a larger output reported from another project is `ignored` and leaves the counts as they were (item 77); cost is computed from the price in force at `occurred_at` and a model with no price shows no cost (items 73 and 74); an agent key is refused on the reads, a viewer key passes them and is refused `ModelPriceSet` (items 72 and 75). Migration 0011 is tried on a copy of the live database, after a backup, with the server stopped; `go test -race` is clean |
-| Tokens 8c Plugin collector | New (#325, D43, proposed) | **Proposed, pending operator sign-off (#325, 8a).** `cairnbook hook usage`, with its offset files and the `usage` key of `.cairnbook.toml`; registered in `plugins/claude-code/hooks/hooks.json` for `Stop`, `SubagentStop`, `PreCompact` and `SessionEnd` (DESIGN §4.1, and the answer to §9 question 8), in `cairnbook enable` and in `cairnbook doctor --agent`; the plugin's checks updated. Needs 8b on the server. No server or UI change | Tests for the hook: a first read sends every message once; a second run sends nothing new; the offset is saved after each batch the server answers, and a failed call leaves it at the last answered batch; a rejected record is not sent again; batches stay under 512 KiB; a time over 64 bytes and a single record over the batch limit are each dropped and counted, never sent; `internal/transcript` records carry `EndOffset`, tested on a file of interleaved ids where a later duplicate has a larger output (the offset stays at the first line's end); a replaced or shortened file restarts at 0; no transcript text, path or tool data is in any request body (the test reads the body); a failing server, a bad event and a panic exit 0 with nothing on stdout; `usage = "off"` makes no call and reads no transcript; the run stays under one second. A live run on `cairnbook-test`: the totals the server shows for one session equal `tokenscan`'s for the same transcript and its subagents, to the token; the checks DESIGN §9 leaves to 8c are done and recorded |
-| Tokens 8d Web UI | New (#325, D43, proposed) | **Proposed, pending operator sign-off (#325, 8a).** The sixth task-page tab `tokens`, the dashboard's "Tokens, last 30 days" card, and `/ui/prices` with its form (DESIGN §5.5, Token usage pages). Needs 8b, and 8c for real data. No store or API change | The UI tests pass: the tab and its order; both tables; the "no price" wording; the dashboard card; `/ui/prices` adds a row for an operator and shows none of its form to a viewer, whose POST is `403`; every answer carries the D40 headers; every page and the form work with JavaScript off; no sideways scroll at 320 px. The operator checks the three pages at desktop and 320 wide, with JavaScript on and off, on a server that holds usage from 8c, and the totals agree with the live run of 8c |
+| M6.5 Token usage | New (#325, D43, operator-approved 2026-12-15) | **Operator-approved 2026-12-15 (D43); not built yet.** Three phases, built in order, detailed under Token usage milestone below: 8b the store, API and core (migration 0011 with `token_usage`, `model_prices` and `task_price_locks`; `usage_report`, `ModelPriceSet`, `model_price_list` and `usage_summary`; CONTRACT §9 items 64 to 79 and DESIGN §3.8); 8c the plugin collector (`cairnbook hook usage` on five registrations, the `usage` setting, offset files); 8d the web UI (the `tokens` tab, the dashboard card, `/ui/prices`). Prices are locked per task (item 78). Outside M6's exit check | The conformance suite passes in process and over HTTP with the cases of 8b, including the price lock; the hook tests of 8c pass, and a live run on `cairnbook-test` gives server totals for one session equal to `tokenscan`'s for the same transcript and its subagents, to the token, with a real resumed session checked for repeated message ids; the UI tests of 8d pass and the operator checks the three pages at desktop and 320 wide, with JavaScript on and off. The price-lock test: a price added after a task's lock leaves that task's cost unchanged, and a task that locks after it uses it. Migration 0011 is tried on a copy of the live database, after a backup, with the server stopped; `go test -race` is clean |
+| M6.6 Accounts | New (#330, D44, operator-approved 2026-12-15) | **Operator-approved 2026-12-15 (D44); not built yet.** Users with passwords, an admin role, keys each owned by a person, and self-service keys, in five phases A to E, detailed under Accounts milestone below: A design and sign-off, B store and core, C UI sign-in and self-service keys, D admin pages, E migration and operator check. API-key sign-in stays for a transition and is retired at M8. Phase A may run alongside M6.5's build | Each phase's exit check passes (below): the design signed off in writing; users, roles, owned keys and the audit trail in the store; sign-in, session and self-service keys in the UI, with CSRF and origin checks on every form; admin pages; an API key of any scope refused on every admin route; the upgrade run on a copy of a real database and rolled back from the backup; and the operator's own run of the check guide, with JavaScript on and off |
 | M7 Pilot | New | One pilot project, two developers, one operator; daily review of findings; weekly look at the dashboard with a teammate | Two weeks of real tasks; every finding decided within 48 hours; five directives ratified; a teammate can answer 'what is running' from the dashboard alone |
 | M8 Roll-out | Cut-over (§5.3) | `.cairnbook.toml` in every active project; operator keys to the people who rule on findings, viewer keys to the people who only read; harnesses move between tasks; bishop-memory read-only, then archived, with its history left there (D42) | No harness writes to bishop-memory; backups verified by a restore to a scratch server |
 | Later | Phases 8–10, Postgres | Scheduled review loop; per-harness plugins; public releases; Postgres store; documentation ingestion; the optional import from bishop-memory (§5, D42) | Opened only after M8 |
 
-### Accounts milestone (proposed, pending operator sign-off)
+### Token usage milestone (M6.5; operator-approved 2026-12-15, not built)
 
-**Proposed, pending operator sign-off.** Nothing here is adopted, built or on
-the status line until the operator signs off (D44). This is a proposal, not a
-milestone: it has no row in the Milestone table, because §9 defines milestones
-as the rows of that table, each with a GitHub milestone and an entry in
-`.github/roadmap.json`. The §2 build order, the table, the status line, §7,
-Scope of v1, `.github/roadmap.json` and the GitHub milestone do not change
-until the operator signs off. On sign-off, §3's table row, `roadmap.json` and
-the GitHub milestone are added together (§9), and §2 gets the order that
-question 11 settles. Whether this is in v1 at all is question 10.
+**Operator-approved 2026-12-15 (D43).** Milestone M6.5, issue #325, built after M6 and before M6.6 and M7. The
+design is DESIGN §3.8, §4.1, §5.5, §6.1 and §8, with CONTRACT §9 items 64 to 79; DESIGN §9 records the operator's
+answers. The status line and the `cairn-milestone` marker stay on M6 until M6's own exit check moves them (§9).
+Three phases, in order:
+
+| Phase | Work | Exit check |
+| --- | --- | --- |
+| 8b. Store, API, core | Migration 0011 with `token_usage`, `model_prices` and `task_price_locks`; core's `usage_report`, `ModelPriceSet`, `model_price_list` and `usage_summary`; their routes in `internal/api` and methods in `internal/client`; CONTRACT §4, §8, §8.1 and §9 items 64 to 79 and DESIGN §3.8, made final; conformance cases for each item. No plugin, UI or MCP change | The conformance suite passes in process and over HTTP with the new cases: a re-sent batch gives no new row (item 66); a larger output replaces the counts and leaves the attribution (item 67); usage is attributed to the active task and step at report time, and is unattributed with none (items 68 and 69); a batch over 500, an `occurred_at` over 64 bytes (rejected alone), a malformed request and a viewer's report are refused, and one bad record is rejected alone while the others are written, with `rejected` and `errors` set (item 65); a project cannot move another's row, and a larger output reported from another project is `ignored` and leaves the counts as they were (item 77); cost is computed from the task's locked price and a model with no price shows no cost (items 73, 74 and 78); the price lock holds: a price added after a task's lock leaves that task's cost unchanged, a task that locks after it uses it, a model with no price is locked when its first price is added, and an unattributed row keeps the price it was recorded with (item 78); the collector's name is `usage-collector` when no agent name is set, and no other write may use it (item 79); an agent key is refused on the reads, a viewer key passes them and is refused `ModelPriceSet` (items 72 and 75). Migration 0011 is tried on a copy of the live database, after a backup, with the server stopped; `go test -race` is clean |
+| 8c. Plugin collector | `cairnbook hook usage`, with its offset files and the `usage` key of `.cairnbook.toml` (default `on`); registered in `plugins/claude-code/hooks/hooks.json` for `Stop`, `SubagentStop`, `PreCompact` and `SessionEnd`, and for `PreToolUse` on `step_update` and `task_close` (DESIGN §4.1; §9 question 8), in `cairnbook enable` and in `cairnbook doctor --agent`; the plugin's checks updated; `harness` is the client name. Needs 8b on the server. No server or UI change | Tests for the hook: a first read sends every message once; a second run sends nothing new; the offset is saved after each batch the server answers, and a failed call leaves it at the last answered batch; a rejected record is not sent again; batches stay under 512 KiB; a time over 64 bytes and a single record over the batch limit are each dropped and counted, never sent; `internal/transcript` records carry `EndOffset`, tested on a file of interleaved ids where a later duplicate has a larger output (the offset stays at the first line's end); a replaced or shortened file restarts at 0; no transcript text, path or tool data is in any request body (the test reads the body); a failing server, a bad event and a panic exit 0 with nothing on stdout; `usage = "off"` makes no call and reads no transcript; with no `CAIRNBOOK_AGENT` the call is made as `usage-collector`; the run stays under one second. A live run on `cairnbook-test`: the totals the server shows for one session equal `tokenscan`'s for the same transcript and its subagents, to the token; a real resumed session is checked, and a copied message id is not counted twice (DESIGN §9 question 11); the other checks DESIGN §9 leaves to 8c are done and recorded |
+| 8d. Web UI | The sixth task-page tab `tokens`, which shows each model's locked price and the date it was locked; the dashboard's "Tokens, last 30 days" card; and `/ui/prices` with its form (DESIGN §5.5, Token usage pages). Needs 8b, and 8c for real data. No store or API change | The UI tests pass: the tab and its order; both tables; the locked price and lock date per model; the "no price" wording; the dashboard card; `/ui/prices` adds a row for an operator and shows none of its form to a viewer, whose POST is `403`; every answer carries the D40 headers; every page and the form work with JavaScript off; no sideways scroll at 320 px. The operator checks the three pages at desktop and 320 wide, with JavaScript on and off, on a server that holds usage from 8c, and the totals agree with the live run of 8c |
+
+### Accounts milestone (M6.6; operator-approved 2026-12-15, not built)
+
+**Operator-approved 2026-12-15 (D44).** Milestone M6.6, issue #330, in v1 (answer 10), built after M6.5 and before
+M7 Pilot (answer 11). Its phase A (design) may run alongside M6.5's build. The twelve questions are answered
+below, with one more rule, 13, added from issue #330. The status line and the `cairn-milestone` marker stay on M6
+until M6's exit check moves them (§9). Phase A designs the change in DESIGN §5.5 and §8 and CONTRACT's role rules;
+nothing is designed or built yet.
 
 **Accounts: users, sign-in and self-service keys.** Today a person signs in to
 the web UI by pasting an API key on the sign-in page (D23, [DESIGN.md
@@ -189,70 +201,49 @@ Five phases, in order. Each has an exit check a reviewer can run.
 
 | Phase | Work | Exit check |
 | --- | --- | --- |
-| A. Design and sign-off | DESIGN and CONTRACT changes for users, sessions, keys, the admin role and security (DESIGN §5.5 and §8, CONTRACT's role rules); the operator answers the open questions below | DESIGN.md and CONTRACT.md describe the whole change and the operator has signed it off in writing; the open questions are answered and recorded. The design settles each of these, and the exit check fails if one is missing: the argon2id parameters, the re-hash rule on sign-in, and a cap on concurrent hashing and on password length; one error and one timing for unknown user and wrong password, with a dummy hash; the lockout policy (question 6) and the recovery path; session identifier rotation at sign-in, and what ends a session (password change, disable, role change); CSRF and origin checks on the sign-in form and every new form; password change by the user, which needs the current password; how a reset password reaches the user, and that it works once (question 7); the audit events and their attribution to a key's owner; the last-admin rule; the role-to-scope matrix (question 4); existing keys at the upgrade (question 5); user session lifetimes (question 8) |
-| B. Store and core | A `users` table: unique case-folded username, argon2id password hash with its parameters stored beside it, role, disabled flag, `created_by`, timestamps. The first admin is created only by a server command, `cairnbook user add --admin`, so no default password exists. Password sign-in in `core`, with the parameters and caps the design sets: a stale hash is re-hashed after a good sign-in, concurrent hashing is bounded, and a password has a maximum length. An unknown username is checked against a dummy hash and returns the same error as a wrong password. Sign-in rate limit and lockout per the policy chosen in question 6, with a server command to clear a lockout and to reset a password, so a locked-out admin can recover. A new session identifier at every sign-in. A user's sessions end when the password changes, the user is disabled, or the role changes. The last enabled admin cannot be disabled or demoted. Audit events for admin actions, sign-in success and failure, lockouts, password changes, and a user's own key create and revoke. `ui_sessions` keyed by user, not by key, subject to question 1: if key sign-in stays for a transition, sessions carry a user or a key, and the design covers both | Conformance and store tests pass: sign-in with a right and a wrong password; unknown user and wrong password return the same error, and both run a hash; case-folded names collide; sessions end on password change, on disable and on role change; a stale hash is re-hashed after a good sign-in; the lockout engages after the set number of failures, then a right password signs in once the lockout period has passed (a test with a fake clock) or after the server command clears it; the last enabled admin cannot be disabled or demoted; every admin action, sign-in success and failure, lockout, password change and own-key create or revoke writes an audit event naming the user, and a call made with a key is attributed to the key's owner; every creation path (first admin command, admin create, reset) either requires a supplied password or generates a random one, and a test creates a user by each path and finds no account that signs in with an empty password, the username, or a fixed list of common defaults |
-| C. UI sign-in and self-service keys | A sign-in page with username and password (and the key field too, if question 1 keeps it for a transition). A CSRF token and an origin check on the sign-in form and on every new form, so login CSRF is covered. A user changes their own password, giving the current one. Each user creates, names, lists and revokes their own keys, each shown once. A key's scope must be allowed for its owner's role by the matrix in question 4. `api_keys` gain an owner | UI tests: a user signs in and makes a key; the key is shown once and never again; a user sees and revokes only their own keys; for each role, creating a key with a scope the matrix allows works and one it does not allow is refused; a revoked key is refused at its next call; a form post with no token or a foreign origin is refused, the sign-in form included; a password change with a wrong current password is refused, and with the right one ends the user's other sessions |
-| D. Admin pages | An admin creates and disables users, resets a password, changes a role, and sees and revokes any key. A reset sets a generated password, shown once to the admin, to pass on as question 7 sets; it forces a change at the next sign-in and is refused after that change or after its expiry. A role change or a disable revokes the user's keys the new role does not allow (all of them, for a disable) and ends the user's sessions. The last enabled admin cannot be disabled or demoted | UI tests: only an admin reaches the pages (an operator or viewer session gets 403, and an agent key presented at the sign-in or on an admin route is refused, D23); each action works and writes its audit event; a disabled user's sessions and keys stop working at the next request; after a role change, keys outside the new role are refused and the user's sessions are ended, while allowed keys still work; a reset password works for one sign-in only, the user must then set a new one, and the old one is refused; disabling or demoting the last enabled admin is refused |
-| E. Migration and operator check | One-way schema change, so a backup comes first. An upgrade guide in the style of [wiki/Upgrade.md](../wiki/Upgrade.md), with the steps in this order: back up, upgrade, run `cairnbook user add --admin`, sign in, review the keys. Existing keys, including agent keys deployed in `client.env` files and the operator and viewer keys, keep working through the upgrade; the first `cairnbook user add --admin` assigns every key without an owner to that admin, who can then reassign or revoke them (question 5), so no ownerless key survives it. Existing key sessions end at the upgrade, subject to question 1. An operator check guide, in the style of [M6R1-UI-CHECK.md](M6R1-UI-CHECK.md) | The upgrade runs on a copy of a real database and rolls back from the backup; after the first admin is created no key has an empty owner, and an agent key taken from a `client.env` made before the upgrade still works; the operator runs the check guide on a test server, once with JavaScript on and once off, and every item passes |
+| A. Design and sign-off | DESIGN and CONTRACT changes for users, sessions, keys, the admin role and security (DESIGN §5.5 and §8, CONTRACT's role rules), carrying the operator's answers below, rule 13 included | DESIGN.md and CONTRACT.md describe the whole change and the operator has signed the design off in writing; the answers below are carried into it. The design settles each of these, and the exit check fails if one is missing: the rule that an API key, of any scope, never reaches an admin action, which needs a signed-in password session (answer 13); the argon2id parameters, the re-hash rule on sign-in, and a cap on concurrent hashing and on password length; one error and one timing for unknown user and wrong password, with a dummy hash; the lockout policy (question 6) and the recovery path; session identifier rotation at sign-in, and what ends a session (password change, disable, role change); CSRF and origin checks on the sign-in form and every new form; password change by the user, which needs the current password; how a reset password reaches the user, and that it works once (question 7); the audit events and their attribution to a key's owner; the last-admin rule; the role-to-scope matrix (question 4); existing keys at the upgrade (question 5); user session lifetimes (question 8) |
+| B. Store and core | A `users` table: unique case-folded username, argon2id password hash with its parameters stored beside it, role, disabled flag, `created_by`, timestamps. The first admin is created only by a server command, `cairnbook user add --admin`, so no default password exists. Password sign-in in `core`, with the parameters and caps the design sets: a stale hash is re-hashed after a good sign-in, concurrent hashing is bounded, and a password has a maximum length. An unknown username is checked against a dummy hash and returns the same error as a wrong password. Sign-in rate limit and lockout per the policy chosen in question 6, with a server command to clear a lockout and to reset a password, so a locked-out admin can recover. A new session identifier at every sign-in. A user's sessions end when the password changes, the user is disabled, or the role changes. The last enabled admin cannot be disabled or demoted. Audit events for admin actions, sign-in success and failure, lockouts, password changes, and a user's own key create and revoke. `ui_sessions` keyed by user, not by key, per answer 1: key sign-in stays for a transition (retired at M8), so sessions carry a user or a key, and the design covers both; a key session never reaches an admin action (answer 13) | Conformance and store tests pass: sign-in with a right and a wrong password; unknown user and wrong password return the same error, and both run a hash; case-folded names collide; sessions end on password change, on disable and on role change; a stale hash is re-hashed after a good sign-in; the lockout engages after the set number of failures, then a right password signs in once the lockout period has passed (a test with a fake clock) or after the server command clears it; the last enabled admin cannot be disabled or demoted; every admin action, sign-in success and failure, lockout, password change and own-key create or revoke writes an audit event naming the user, and a call made with a key is attributed to the key's owner; every creation path (first admin command, admin create, reset) either requires a supplied password or generates a random one, and a test creates a user by each path and finds no account that signs in with an empty password, the username, or a fixed list of common defaults |
+| C. UI sign-in and self-service keys | A sign-in page with username and password (and the key field too, kept for a transition by answer 1, until M8). A CSRF token and an origin check on the sign-in form and on every new form, so login CSRF is covered. A user changes their own password, giving the current one. Each user creates, names, lists and revokes their own keys, each shown once. A key's scope must be allowed for its owner's role by the matrix in question 4. `api_keys` gain an owner | UI tests: a user signs in and makes a key; the key is shown once and never again; a user sees and revokes only their own keys; for each role, creating a key with a scope the matrix allows works and one it does not allow is refused; a revoked key is refused at its next call; a form post with no token or a foreign origin is refused, the sign-in form included; a password change with a wrong current password is refused, and with the right one ends the user's other sessions |
+| D. Admin pages | An admin creates and disables users, resets a password, changes a role, and sees and revokes any key. A reset sets a generated password, shown once to the admin, to pass on as question 7 sets; it forces a change at the next sign-in and is refused after that change or after its expiry. A role change or a disable revokes the user's keys the new role does not allow (all of them, for a disable) and ends the user's sessions. The last enabled admin cannot be disabled or demoted | UI tests: only an admin reaches the pages (an operator or viewer session gets 403, and an API key of any scope, presented at the sign-in or on any admin route, is refused, D23 and answer 13: admin actions need a password session); each action works and writes its audit event; a disabled user's sessions and keys stop working at the next request; after a role change, keys outside the new role are refused and the user's sessions are ended, while allowed keys still work; a reset password works for one sign-in only, the user must then set a new one, and the old one is refused; disabling or demoting the last enabled admin is refused |
+| E. Migration and operator check | One-way schema change, so a backup comes first. An upgrade guide in the style of [wiki/Upgrade.md](../wiki/Upgrade.md), with the steps in this order: back up, upgrade, run `cairnbook user add --admin`, sign in, review the keys. Existing keys, including agent keys deployed in `client.env` files and the operator and viewer keys, keep working through the upgrade; the first `cairnbook user add --admin` assigns every key without an owner to that admin, who can then reassign or revoke them (question 5), so no ownerless key survives it. Existing key sessions end at the upgrade, or carry on, as phase A settles under answer 1. An operator check guide, in the style of [M6R1-UI-CHECK.md](M6R1-UI-CHECK.md) | The upgrade runs on a copy of a real database and rolls back from the backup; after the first admin is created no key has an empty owner, and an agent key taken from a `client.env` made before the upgrade still works; the operator runs the check guide on a test server, once with JavaScript on and once off, and every item passes |
 
-**Open questions for the operator.** Each has a recommendation, so a plain
-"as recommended" answers all twelve.
+**The operator's answers (2026-12-15).** The operator accepted every
+recommendation, and added rule 13. The question numbers are kept, since the phases
+above refer to them.
 
-1. **Keep API-key sign-in for the UI once passwords exist?** Recommended: keep
-   it for a transition, then retire it, so no one is locked out at the upgrade
-   and the shared-key path does not stay for good. Phases B, C and E are
-   written subject to this answer.
-2. **Is admin a separate role, or a flag on operator?** Recommended: a separate
-   role that holds operator powers too. A separate role means one field to
-   check, a clear matrix (question 4) and a short list of people who manage
-   users, but a person who both rules on findings and manages users needs the
-   admin role to include operator powers, and every role check gains a fourth
-   case. A flag is granted per person and needs no new role, but it adds a
-   second field that every check, the matrix, the audit trail and the last-admin
-   rule must read, and it allows odd cases such as an admin flag on a viewer.
-3. **Do agent keys belong to a user?** Recommended: yes, every key has an
-   owner, so every call traces to a person and disabling a user ends their keys.
-4. **Which key scopes may each role create?** Roles and scopes have no natural
-   order, so the rule is a matrix. Proposed: admin may create `agent`,
-   `operator` and `viewer` keys; operator may create `agent`, `operator` and
-   `viewer` keys; viewer may create `viewer` keys only. A role change or a
-   disable revokes keys outside the new role and ends the user's sessions
-   (Phase D). Recommended: as proposed. If question 2 chooses a flag, the admin
-   row becomes the operator row.
-5. **What happens to existing keys at the upgrade?** The options are revoke all
-   of them, assign each to a user, or allow a key with no owner. Recommended:
-   assign every existing key to the first admin when `cairnbook user add
-   --admin` is run, who can reassign or revoke them, so agent keys in
-   `client.env` files keep working and no ownerless key survives.
-6. **Lockout policy.** Options: a permanent lock until an admin clears it (an
-   attacker can lock anyone out), a per-account delay that grows with failures,
-   or a per-IP throttle. Recommended: a per-account delay that grows with
-   failures, plus a per-IP throttle, never a permanent lock, with a server
-   command to clear a lockout or reset a password as the recovery path.
-7. **How does a reset password reach the user?** Options: the admin sees a
-   generated one-time password and passes it on out of band, or an emailed link,
-   which needs outside calls the server does not make. Recommended: a generated
-   password shown once to the admin, valid for one sign-in and 24 hours, forcing
-   a change at that sign-in.
-8. **User session lifetimes.** DESIGN §5.5 lists 12 hours absolute and 2 hours
-   idle as a Bishop default, still pending operator approval. Recommended: the
-   same two values for user sessions, approved with this decision.
-9. **Is two-factor sign-in (TOTP) in this milestone, or later?** Recommended:
-   later, and SSO or OIDC later too. Passwords with a rate limit are enough for
-   a pilot behind TLS; both can be added without changing the user model.
-10. **Is Accounts in v1 scope?** V1 is defined in §7 (M1 to M8), the preface to
-    §3 and the Scope of v1 table, none of which names users or passwords, and
-    Scope of v1 lists SSO and hosting as cut. Recommended: yes, since the pilot
-    needs to know who did what. On sign-off, §7, the §3 preface and the Scope of
-    v1 table are updated together.
-11. **Where does this milestone sit?** Recommended: before M7 Pilot, since the
-    pilot is when other people start signing in, so a row between M6 Learnings
-    review and M7 Pilot in the table and a place in the §2 build order. The
-    alternative is outside the build order, beside the current milestone, as D39
-    placed M5b. Neither is shown until the operator answers.
-12. **Password policy.** Recommended: a minimum of 12 characters, and no
-    external breached-password check in v1, since the server makes no outside
-    calls today.
+1. **API-key sign-in for the UI once passwords exist.** Kept for a transition,
+   and retired at M8 Roll-out, so no one is locked out at the upgrade and the
+   shared-key path does not stay for good. Phases B, C and E are written
+   subject to this answer.
+2. **Admin.** A separate role that also holds operator powers.
+3. **Agent keys.** Every key has an owner, so every call traces to a person and
+   disabling a user ends their keys.
+4. **Which key scopes each role may create.** The matrix: admin and operator may
+   create `agent`, `operator` and `viewer` keys; viewer may create `viewer` keys
+   only. A role change or a disable revokes keys outside the new role and ends
+   the user's sessions (Phase D).
+5. **Existing keys at the upgrade.** Every existing key is assigned to the first
+   admin when `cairnbook user add --admin` is run, who can reassign or revoke
+   them, so agent keys in `client.env` files keep working and no ownerless key
+   survives.
+6. **Lockout policy.** A per-account delay that grows with failures, plus a
+   per-IP throttle; never a permanent lock. A server command clears a lockout or
+   resets a password, as the recovery path.
+7. **Reset password.** A generated one-time password, shown once to the admin,
+   valid for 24 hours and one sign-in, forcing a change at that sign-in.
+8. **User session lifetimes.** 12 hours absolute and 2 hours idle. This also
+   approves the DESIGN §5.5 values for user sessions.
+9. **Two-factor sign-in.** TOTP, SSO and OIDC later, not in this milestone.
+10. **Accounts is in v1 scope.** §7, the §3 preface and the Scope of v1 table
+    now include it.
+11. **Where the milestone sits.** M6 → M6.5 Token usage → M6.6 Accounts → M7
+    Pilot. Phase A (design) may run alongside M6.5's build.
+12. **Password policy.** A minimum of 12 characters; no breached-password check
+    in v1.
+13. **API keys never reach admin actions (new, from issue #330).** The user,
+    role, password-reset and key-of-others actions need a signed-in password
+    session. An API key, of any scope, is refused on every admin route. Phase A
+    must carry this rule into the design, and phases A and D check it.
 
 ### Scope of v1
 
@@ -270,6 +261,8 @@ needs.
 | MCP adapter (server mode) and CLI with `--json` | | |
 | Hooks: session-start, pre-compact, stop; `cairnbook enable --agent` | | |
 | `cairnbook init`, `status`, `doctor`, `key`, `backup`, `export task`, `export project` | | |
+| Token usage: counts and cost for each task, step, model and harness, with prices locked per task (M6.5, D43) | | |
+| Accounts: users with passwords, an admin role, keys each owned by a person, self-service keys (M6.6, D44, answer 10) | | |
 | | | Import from bishop-memory (Later, D42) |
 
 Tool surface after the cuts: `task_current`, `task_start`, `task_get`,
@@ -397,9 +390,10 @@ From what went well and badly in bishop-memory:
 
 ## 7. Risks
 
-- **Rebuilding more than needed.** Version 1 is the scope of M1 to M8 in §3: a
+- **Rebuilding more than needed.** Version 1 is the scope of M1 to M8 in §3, with
+  M6.5 and M6.6 between M6 and M7: a
   central server, the web UI and dashboard, hooks and the CLI, the plugin, the
-  learnings review, and the pilot and roll-out. The import is Later (D42). The review loop is Later. Anything not in
+  learnings review, token usage, accounts, and the pilot and roll-out. The import is Later (D42). The review loop is Later. Anything not in
   DESIGN.md §4 waits for a reason.
 - **Losing hard-won behaviour.** bishop-memory's tests encode bugs already
   found: the mission-id extraction rule, the unknown-status warning, the
@@ -683,46 +677,75 @@ that is not a numbered decision here, and the table says what.
   *Why: the operator wants Cairnbook to be a clean environment; the history may
   be imported at a later stage.*
 
-**Operator decision, 2026-12-14; design proposed 2026-12-15: D43 (pending sign-off).**
+**Operator decisions, 2026-12-14 and 2026-12-15: D43 and D44 (adopted).**
 
-- **D43 (proposed, pending operator sign-off, #325, 8a). Token usage is its own
-  milestone item, built in three phases.** On 2026-12-14 the operator decided that
-  token tracking is not part of M6's exit check. The 8a spike (issue #325,
+- **D43 (adopted, operator decision 2026-12-15, #325, 8a). Token usage is milestone
+  M6.5, built in three phases.** On 2026-12-14 the operator decided that token
+  tracking is not part of M6's exit check. The 8a spike (issue #325,
   [TOKENS-SPIKE.md](TOKENS-SPIKE.md)) showed the plugin's hooks can count tokens
   from the Claude Code transcript, once for each message id, and send counts only.
   The design is DESIGN §3.8, §4.1, §5.5 and §9, and CONTRACT §4, §8, §8.1 and §9
-  items 64 to 77. The build is Tokens 8b (store, API, core), Tokens 8c (plugin
-  collector) and Tokens 8d (web UI), in that order, each with its own exit check
-  in the table of §3. Only counts leave the machine: never transcript text, a
-  path, a prompt, or tool data. Cost comes from an operator-edited price table and
-  is computed when read. None of it is built, and nothing here is approved until
-  the operator signs it off and answers the questions in DESIGN §9. The status
-  line and the `cairn-milestone` marker do not change for these items, and the
-  GitHub milestones and `.github/roadmap.json` entries for 8b to 8d are made when
-  the operator signs off, in the same pull request that changes this paragraph to
-  adopted. *Why: the operator wants token use and cost per task, step, harness and
-  model, without any transcript text leaving the machine.*
-
-**Proposed, pending operator sign-off: D44.**
-
-- **D44. People, not shared keys: users with passwords, and keys they own
-  (proposed).** The web UI signs a person in with a username and password, and
-  an admin creates the users. Each user makes, names and revokes their own API
-  keys, and the scopes a key may have depend on its owner's role by a matrix (open
-  question 4). The milestone and its
-  five phases are in §3, Accounts milestone. *Why: an audited multi-user pilot
-  needs to know which person did what, and to end one person's access alone;
-  shared keys cannot do either. Changes: D23's key-based UI sign-in (the key is
-  pasted once on the sign-in page) is replaced by password sign-in, and whether
-  the key path stays for a transition is open question 1. D13's three scopes
-  stay for keys. On sign-off, `.github/roadmap.json` and the GitHub milestone
-  are added, as §9 requires.*
+  items 64 to 79. The build is M6.5, after M6 and before M6.6 and M7, in phases 8b
+  (store, API, core), 8c (plugin collector) and 8d (web UI), in that order, each
+  with its exit check (§3). Only counts leave the machine: never transcript text, a
+  path, a prompt, or tool data. Cost comes from an operator-edited price table.
+  The operator's answers to the fourteen questions of DESIGN §9: `usage` is on by
+  default; USD only, exact model names; a subagent's usage counts toward its
+  parent's active step, split by agent type; usage with no task is kept as
+  "unattributed"; every row is kept in v1 (revisit at about a million rows); a
+  viewer sees tokens and cost; `harness` holds the client's name, not the agent's;
+  a fifth hook registration on `PreToolUse` for `step_update` and `task_close`; the
+  collector writes as the reserved name `usage-collector` when `CAIRNBOOK_AGENT`
+  is unset, the one named exception to CONTRACT §1.1; two sessions at once is an
+  accepted limit in v1; phase 8c checks a real resumed session before relying on
+  message-id de-duplication; the offset is a small file on the machine; clocks as
+  drafted; `server_tool_use` and the `api-request` and `cost-state` lines are not
+  priced in v1. **The price lock (the operator's requirement, 2026-12-15):**
+  pricing may change and new models appear, so the price is locked per task and
+  associated with it, and a later change never changes a price already used. A
+  task's price for a model is locked the first time usage of that model is
+  attributed to it (or, with no price then, when a price is first added); a lock
+  never changes; usage with no task keeps the price it was recorded with; there
+  is no re-lock in v1, so a wrong price is corrected by a new price row that
+  affects only later locks. This replaces the first draft's cost at read time
+  from the price in force at the message's time. The shape of the lock (a
+  `task_price_locks` table) is the design's choice. None of it is built. The
+  status line and the `cairn-milestone` marker do not change for these items.
+  *Why: the operator wants token use and cost per task, step, harness and model,
+  without any transcript text leaving the machine, and costs that do not move
+  when prices do.*
+- **D44 (adopted, operator decision 2026-12-15, #330). People, not shared keys:
+  users with passwords, and keys they own. Milestone M6.6 Accounts.** The web UI
+  signs a person in with a username and password, and an admin creates the users.
+  Each user makes, names and revokes their own API keys, and the scopes a key may
+  have depend on its owner's role by a matrix. The milestone and its five phases
+  are in §3, Accounts milestone. The operator's answers (§3, questions 1 to 12,
+  all as recommended, and rule 13): API-key sign-in stays for a transition and is
+  retired at M8; admin is a separate role that also holds operator powers; every
+  key has an owner; admin and operator may create `agent`, `operator` and
+  `viewer` keys and viewer `viewer` keys only; existing keys go to the first admin
+  at `cairnbook user add --admin`; a growing per-account delay plus a per-IP
+  throttle, never a permanent lock, with a server command to clear it; a reset is
+  a generated one-time password, shown once to the admin, valid 24 hours and one
+  sign-in, with a forced change; sessions last 12 hours absolute and 2 hours idle;
+  TOTP, SSO and OIDC later; Accounts is in v1; the order is M6, M6.5, M6.6, M7,
+  and phase A may run alongside M6.5's build; passwords are at least 12
+  characters, with no breached-password check in v1; and, new from issue #330,
+  API keys never reach admin actions, which need a signed-in password session.
+  *Why: an audited multi-user pilot needs to know which person did what, and to
+  end one person's access alone; shared keys cannot do either. Changes: D23's
+  key-based UI sign-in (the key is pasted once on the sign-in page) is replaced by
+  password sign-in, with the key path kept for a transition until M8. D13's three
+  scopes stay for keys.*
 
 ## 9. Project management
 
-- **Milestones** are the rows of the milestone table in §3: M1 to M8, M5b, and
-  Later. Each has a GitHub milestone of the same name. M5b runs beside M5 and is
-  outside the build order for the status line (D39). Phases 0 to 2 are
+- **Milestones** are the rows of the milestone table in §3: M1 to M8, M5b, M6.5,
+  M6.6, and Later. Each has a GitHub milestone of the same name. M5b runs beside M5
+  and is outside the build order for the status line (D39). M6.5 and M6.6 are in
+  the build order, between M6 and M7 (D43, D44); the GitHub milestones and
+  roadmap issues for them are created by `scripts/github/bootstrap.sh --apply`,
+  which the operator runs. Phases 0 to 2 are
   history; their milestones and labels stay as they are.
 - **`.github/roadmap.json`** holds copies of each milestone's exit check, and
   the issues that §3 and the Plan v1 issue list name. Change §3 and
@@ -732,7 +755,8 @@ that is not a numbered decision here, and the table says what.
   milestone description. The milestone descriptions in `.github/roadmap.json`
   should carry the same shape when that file is next edited; this is not yet
   done.
-- **Board, labels and bootstrap.** The labels (`m1` to `m8`, `later`), the
+- **Board, labels and bootstrap.** The labels (`m1` to `m8`, `m5b`, `m6.5`,
+  `m6.6`, `later`; the new two follow the lower-case form of `m5b`), the
   Projects board and the roadmap issues are set up by
   `scripts/github/bootstrap.sh`. It is a dry run by default. `--apply` fills
   what is missing and never changes what a person set. The operator runs
@@ -763,9 +787,12 @@ that is not a numbered decision here, and the table says what.
 ## 10. Open questions
 
 - [ ] Pilot project and the two developers (M7).
-- [ ] Accounts milestone (proposed, D44): the twelve questions in [§3, Accounts
-  milestone](#accounts-milestone-proposed-pending-operator-sign-off), among them
-  whether it is in v1 and whether it sits before M7.
+- [x] Accounts milestone (D44): the twelve questions in [§3, Accounts
+  milestone](#accounts-milestone-m66-operator-approved-2026-12-15-not-built).
+  **Answered 2026-12-15 (D44):** all as recommended; it is in v1 and sits before
+  M7 (M6.6); API keys never reach admin actions (rule 13).
+- [x] Token usage (D43): the fourteen questions of DESIGN §9. **Answered
+  2026-12-15 (D43):** as recorded there, with the per-task price lock added; M6.5.
 - [ ] A second operator besides the first, so that daily review does not
   depend on one person.
 - [x] Does the proxy in front of the server terminate TLS, or does `cairnbook serve`

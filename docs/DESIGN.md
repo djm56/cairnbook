@@ -379,13 +379,14 @@ The policy is project settings, changed by the operator, never by an agent.
 This replaces bishop-harness's `completion-gate.sh`, and it checks content,
 not the shape of a Markdown table.
 
-### 3.8 Token usage (proposed, #325, 8b)
+### 3.8 Token usage (operator-approved 2026-12-15, #325, 8b)
 
-**Proposed, pending operator sign-off (#325, 8a). Nothing in this section is built or approved.** The spike
+**Operator-approved 2026-12-15 (D43); not built yet (M6.5).** The spike
 behind it is [TOKENS-SPIKE.md](TOKENS-SPIKE.md). The work is three phases: 8b is the store, the API and core
-(this section, CONTRACT §4, §8, §8.1 and §9 items 64 to 77), 8c is the plugin collector (§4.1), and 8d is the web
-UI (§5.5). The questions the operator must answer are in §9. Token tracking is its own milestone item and sits
-outside M6's exit check (PLAN.md §3, D43, proposed).
+(this section, CONTRACT §4, §8, §8.1 and §9 items 64 to 79), 8c is the plugin collector (§4.1), and 8d is the web
+UI (§5.5). The operator's answers to the fourteen questions are recorded in §9. Token tracking is milestone M6.5
+(PLAN.md §3, D43), built after M6 and before M7. Where this section says a detail is "the design's choice", the
+operator did not decide it and may change it; the rules marked as the operator's requirement are the operator's.
 
 **The rule.** Only counts leave the machine. A usage record holds a message id, a model name, five token counts,
 the message's own time, a session id and, for a subagent, its agent id and agent type. It never holds transcript
@@ -401,16 +402,18 @@ token_usage                       one row for each message id         (schema 11
   model         TEXT NOT NULL          as the transcript names it, for example claude-opus-5-5
   agent_id      TEXT                   a subagent's id; null for the main session
   agent_type    TEXT                   a subagent's type; null for the main session
-  harness       TEXT NOT NULL          the reporting agent's name (CONTRACT §1.1)
+  harness       TEXT NOT NULL          the client's name, for example claude-code or opencode; not the agent's name (§9, question 7)
   task_id       TEXT                   references tasks; null means unattributed
   step_id       INTEGER                references steps; null when no step was active
+  price_id      INTEGER                references model_prices; set only on an unattributed row (task_id null), see
+                                       "The price lock"; null on an attributed row, whose price is its task's lock
   input_tokens, output_tokens, cache_read_tokens,
   cache_write_5m_tokens, cache_write_1h_tokens
                 INTEGER NOT NULL       each 0 to 1,000,000,000
   occurred_at   TEXT NOT NULL          the message's own time, as the transcript wrote it, in UTC, in the stored form
                                        of store/codec.go
   recorded_at   TEXT NOT NULL          server time of the first report of this id, in the same form
-  recorded_by   TEXT NOT NULL          <project>:<agent>
+  recorded_by   TEXT NOT NULL          <project>:<agent>; the agent is usage-collector when CAIRNBOOK_AGENT is unset (§9, question 9)
   indexes: (project, occurred_at), (task_id), (step_id), (model)
 
 model_prices                      append-only: no update, no delete   (schema 11)
@@ -423,11 +426,23 @@ model_prices                      append-only: no update, no delete   (schema 11
   set_by        TEXT NOT NULL          the operator's name
   set_at        TEXT NOT NULL
   index: (model, effective_from, id)
+
+task_price_locks                  append-only: no update, no delete   (schema 11)   the design's choice of shape
+  id            INTEGER PK
+  task_id       TEXT NOT NULL          references tasks
+  model         TEXT NOT NULL          the exact model name
+  price_id      INTEGER NOT NULL       references model_prices: the price this task uses for this model, for good
+  locked_at     TEXT NOT NULL          server time the lock was made, in the stored form of store/codec.go
+  locked_by     TEXT NOT NULL          <project>:<agent> of the report that made it, or the operator's name when
+                                       the lock was made by adding a price (see "The price lock")
+  unique: (task_id, model)
+  index: (price_id)
 ```
 
 A trigger like migration 0003's refuses a `token_usage` row whose task belongs to another project, or whose step
 does not belong to its task (the step must be one of the task's own, CONTRACT §9 item 77), and a trigger
-refuses an update or a delete of a `model_prices` row, as `learning_decisions` does (CONTRACT §9 item 62). Migration
+refuses an update or a delete of a `model_prices` row or a `task_price_locks` row, as `learning_decisions` does
+(CONTRACT §9 item 62). A `token_usage` row's `price_id`, once set, is not changed either. Migration
 0011 is the next number after 0010. If another migration lands first, this one takes the next free number.
 Migration 0011 only adds tables, indexes and triggers. It changes no existing table. An older binary cannot read
 a database at schema 11, so going back means restoring the backup taken before the upgrade, as for migration 0010.
@@ -448,44 +463,71 @@ CLI's "current step" falls back to one. If a task has several active steps, the 
 task, the row has no task and no step: it is **unattributed**. With a task and no active step, it has the task
 and no step. A row is attributed once, by the first report of its id. Nothing re-attributes it later. A row
 reported after its step was finished therefore does not move back to that step. The collector runs often to keep
-that gap small (§4.1), and question 8 of §9 is about the one gap that remains.
+that gap small (§4.1), and the fifth registration of §4.1 (§9, question 8) closes the one gap that remained.
 
 **A known limit: the session is not used.** Attribution looks at the project's active task and nothing else. With
 `parallel_tasks` on, two sessions may each work on their own task, and a report from either goes to the task
-started last, so one session's usage can land on the other's task. Question 10 of §9 asks whether to close that
-gap, and how.
+started last, so one session's usage can land on the other's task. The operator accepted this limit for v1
+(§9, question 10) and will revisit it if parallel tasks turn out to be common.
 
 A subagent's usage is attributed like any other: to the active task and its active step, whatever agent ran it.
 The row keeps `agent_id` and `agent_type`, so a summary can show a step's cost split by agent type (§9,
 question 3).
 
-**Cost is computed when it is read, never stored.** For a message, the price in force is the latest
-`model_prices` row of the message's model whose `effective_from` is on or before the UTC day of `occurred_at`. If
-two rows share the day, the later row (higher id) wins. The cost is the sum of each count times its price:
-`input_tokens`, `output_tokens` and `cache_read_tokens` by their prices, and the two cache-write counts by the
-5 minute and 1 hour prices. The two cache-write counts are a split of the total, so the total is not priced as
-well (TOKENS-SPIKE.md, section 3). Thinking tokens are already in `output_tokens`. A model with no price in force
-has its tokens shown and its cost left out, with the words "no price", never as a zero. Adding a price row with
-an earlier `effective_from`, or one that repeats a day, changes the cost the next read shows for those messages.
-That is how a wrong price is corrected. Because rows are never edited or deleted, the cost that was shown at any
-past time can be rebuilt from `set_at`.
+**The price lock (the operator's requirement, 2026-12-15).** The operator's words: pricing may change over time
+and new models may be added, so the pricing is locked per task. The pricing used is associated with the task, and a
+change of pricing never changes a price already used. The rules below are the operator's requirement. The table
+`task_price_locks` above, the column `price_id`, the choice of moment for a lock and the handling of an unpriced
+model are the design's choice.
+
+- **When a lock is made.** The first time usage of a model is attributed to a task (at report time, in the same
+  transaction as the row), the server locks that task and model to the price in force at that moment. The price
+  in force is the latest `model_prices` row of the model whose `effective_from` is on or before the UTC day of
+  server time now; if two rows share the day, the higher id wins.
+- **A model with no price then.** The task has no lock for that model, and its tokens show with the words "no
+  price", never as a zero. The lock is made the first time a price row for that model is added afterwards
+  (`ModelPriceSet`, in the same transaction), for every task that has usage of that model and no lock for it.
+  The lock takes the row just added. A price row added with an `effective_from` in the future is not "in force",
+  so it makes no lock until its day has come: the next report of that model for a task makes the lock then. The
+  design's choice here is that the day check uses server time at the moment of the report or the add.
+- **A lock never changes.** Once made, a lock is not updated or deleted, whatever price rows are added later.
+  A task's cost for a model is always its tokens times its locked price. Price rows stay append-only.
+- **Unattributed usage** (no task) has no task to lock. Each row stores its own `price_id`: the price in force
+  when the row was first recorded. A row recorded when its model had no price gets its `price_id` when a price
+  for that model is first added, by the same rule as a task, and never changes after (the design's choice). Later
+  larger-output updates of the row (above) change its counts, never its `price_id`.
+- **No re-lock in v1.** A wrong price is corrected by adding a new price row. That affects only tasks (and
+  unattributed rows) that lock after it. A task that locked to the wrong price keeps it. This is a stated limit of
+  v1, not an oversight.
+- **`occurred_at` is used for one thing only:** the UTC day a message is grouped under in a daily total. It no
+  longer picks a price.
+
+**Cost is computed when it is read, from the lock; it is never stored.** For a message of a task, the price is
+the `model_prices` row of the task's lock for the message's model. For an unattributed row it is the row's
+`price_id`. The cost is the sum of each count times its price: `input_tokens`, `output_tokens` and
+`cache_read_tokens` by their prices, and the two cache-write counts by the 5 minute and 1 hour prices. The two
+cache-write counts are a split of the total, so the total is not priced as well (TOKENS-SPIKE.md, section 3).
+Thinking tokens are already in `output_tokens`. A model with no lock (or an unattributed row with no `price_id`)
+has its tokens shown and its cost left out, with the words "no price", never as a zero. Adding a price row never
+changes the cost of a task that has a lock for that model. Because rows are never edited or deleted, the cost
+that was shown at any past time can be rebuilt from the locks and the prices.
 
 **Why integer nano-dollars, not decimal text.** SQLite has no exact decimal type. Text cannot be multiplied or
 summed in SQL, and a float rounds. An integer count of nano-US dollars for one token is exact and sums
 in SQL. One message's cost fits `int64`: at the limits, five counts of 1,000,000,000 times five prices of
 10,000,000 is 5 x 10^16 nano-dollars, under the 9.2 x 10^18 of `int64`. A sum of many messages at the limits does
 not fit: about 185 such messages overflow it, and SQLite's `SUM` over integers raises "integer overflow" rather than
-wrap. So SQL never adds cost. A read sums the five counts of each group in SQL, for each model and each price row
-in force (a count sum cannot overflow before about 9 billion messages at the limit, and if it ever did, SQLite
+wrap. So SQL never adds cost. A read sums the five counts of each group in SQL, for each model and each locked
+price row (a count sum cannot overflow before about 9 billion messages at the limit, and if it ever did, SQLite
 raises the same error, and the read answers `internal`, never a wrong figure), and core multiplies each sum by its
 price and adds the products in Go with `math/big`. The total has no limit to overflow, and is written as US dollars
-with nine decimal places. A price in force is chosen in SQL by the rule above, as before. A price in US dollars for a million
-tokens is this number divided by 1,000, so every price with up to three decimal places is exact, and the known
+with nine decimal places. A locked price is joined in SQL through `task_price_locks` or `token_usage.price_id`.
+A price in US dollars for a million tokens is this number divided by 1,000, so every price with up to three decimal places is exact, and the known
 ones (0.30, 3.75, 18.75) are. The API and the pages speak US dollars for a million tokens as decimal text, as
 the operator reads prices on a price list. Core converts, and refuses a value with more than three decimal places
 rather than rounding it (CONTRACT §8, `ModelPriceSet`).
 
-**Retention.** The proposal keeps every row (§9, question 5). A row is a few hundred bytes. The whole of the
+**Retention.** v1 keeps every row (§9, question 5; revisit at about a million rows). A row is a few hundred bytes. The whole of the
 spike's session, main file and 124 subagents, was 1,757 rows.
 
 ## 4. Tool surface (MCP)
@@ -586,12 +628,15 @@ and makes only reads. `review` in `.cairnbook.toml` is `auto` (the default) or
 learnings get suggestions only from `/cairnbook:review-learnings`. A value that is
 neither is reported on stderr and taken as `auto`.
 
-**Token usage hook (proposed, #325, 8c; pending operator sign-off).** `cairnbook hook usage` is the plugin's
+**Token usage hook (operator-approved 2026-12-15 (D43); not built yet (M6.5), phase 8c).** `cairnbook hook usage` is the plugin's
 collector. It reads the new part of a Claude Code transcript and reports its token counts to the server. It sends
-counts and ids only (§3.8). Claude Code runs it on `Stop`, `SubagentStop`, `PreCompact` and `SessionEnd`, and the
-plugin's `hooks/hooks.json` registers it for all four, beside the hooks already there. `cairnbook enable` writes
-the same four, and `cairnbook doctor --agent claude-code` checks them. It is the first hook that writes. Every
-other hook only reads.
+counts and ids only (§3.8). Claude Code runs it on `Stop`, `SubagentStop`, `PreCompact` and `SessionEnd`, and, as
+the operator approved (§9, question 8), on `PreToolUse` for the two tools `step_update` and `task_close`, so that
+usage already spent is reported before the step or the task changes. The plugin's `hooks/hooks.json` registers it
+for all five, beside the hooks already there. The fifth registration is part of the collector: it takes the same
+code and the same offset file as the other four, with the matcher naming `step_update` and `task_close`.
+`cairnbook enable` writes the same five, and `cairnbook doctor --agent claude-code` checks them. It is the first
+hook that writes. Every other hook only reads.
 
 - **What it reads.** It reads stdin as `hook_close.go` does (`hookStdin`, at most 1 MiB, one small struct): the
   fields `session_id`, `transcript_path` and `hook_event_name`, and for `SubagentStop` `agent_id`, `agent_type` and
@@ -619,8 +664,12 @@ other hook only reads.
   field at 200 bytes and `occurred_at` at 64, no valid record comes near 512 KiB. Still, any single record whose
   encoded size is over the batch limit is dropped on the client and counted on stderr, never sent alone, so a record
   can never make a whole call `invalid` and stall its transcript. The agent name
-  is `CAIRNBOOK_AGENT` when it is set and valid. When it is not, the draft sends `main`, which departs from
-  CONTRACT §1.1, where a write never falls back to a default name. That is put to the operator as question 9 of §9.
+  is `CAIRNBOOK_AGENT` when it is set and valid. When it is not, the collector writes as the reserved name
+  `usage-collector` (the operator's answer, §9, question 9). That is the one named exception to CONTRACT §1.1,
+  where a write never falls back to a default name: the collector is a hook, not an agent, and no other write
+  guesses a name. `usage-collector` is reserved: no agent may take it, and a `CAIRNBOOK_AGENT` of that value is
+  refused by the usual name rule where the exception does not apply. The `harness` of a record is the client's
+  name (`claude-code`; `opencode` for a collector written for it later), not the agent's name (§9, question 7).
 - **When it saves the offset.** After each batch the server answers, not once at the end of the run. The offset
   saved is the end offset of that batch's last record, so the next run starts just after it. A batch the server
   answered counts as accepted whether or not it refused some of its records: a rejected record is counted on stderr
@@ -662,8 +711,8 @@ other hook only reads.
   read of 15 MB. It does not use `hookTimeout`, which is five seconds.
 - **The setting.** `usage = "on" | "off"` in `.cairnbook.toml`, as `track` and `review` are. At `off` the hook
   reads only the project file, makes no call, reads no transcript and saves no state. A value that is neither is
-  reported on stderr and taken as the default. The default is an open question (§9, question 1). The proposal is
-  `on`. The key lives in the committed project file, so it is a choice for the project, not for one person.
+  reported on stderr and taken as the default. The default is `on` (§9, question 1), so a project that installs the
+  plugin gets usage without a step. The key lives in the committed project file, so it is a choice for the project, not for one person.
 
 What Claude Code does with each hook's output follows the hooks reference,
 https://code.claude.com/docs/en/hooks.md:
@@ -979,7 +1028,7 @@ client and the CLI. This section is how the adapter reaches the server.
   `/v1/operator/<call>`. The names are the snake_case tool names: `task_current`,
   `task_start` … `search`, and `learning_decide`, `directive_ratify`,
   `directive_retire`, `directive_reaffirm`, `directive_proposal_decline` (#306),
-  `project_settings_set`. Proposed (#325, 8b, pending operator sign-off): the agent route `usage_report`, the
+  `project_settings_set`. Operator-approved 2026-12-15 (D43); not built yet (M6.5, 8b): the agent route `usage_report`, the
   operator write route `model_price_set`, and the two read routes `model_price_list` and `usage_summary`, which
   join the UI reads of CONTRACT §8.1. `usage_report` is not an MCP tool: the plugin's hook calls it through the
   client (§4.1). A path that is no call is `404`,
@@ -1179,7 +1228,7 @@ POST to one of them with no session is redirected like any form (#159).
 | GET | `/ui/signout` | Ends the session and clears the cookie, then redirects to `/ui/signin`. | any session |
 | GET | `/ui/` | Dashboard: the figures of CONTRACT §8.1. | operator, viewer |
 | GET | `/ui/tasks` | Tasks across projects. Query: `project` (optional), `status` (repeatable), `q` (optional search text), `page` (optional, from 1; 20 tasks a page). Each row names the task's lesson, mistake and learning counts, leaving out a count of zero. | operator, viewer |
-| GET | `/ui/p/{project}/tasks/{task_id}` | One task, in five sections with the ids `overview` (brief, facts, next action), `steps`, `journal`, `learnings` and `close`, always in that order. A nav of in-page links reaches each; with `app.js` they are tabs, picked by the URL hash (D40, #323). A closed task's header links to its close record with the lesson and mistake counts. `learnings` lists the learnings proposed with the task, from `learning_list` with `task_id`, each linked to its project's learnings page (#303), then the close lessons (`#lessons`) and mistakes (`#mistakes`); `close` holds the outcome, summary and deliverables. Proposed (#325, 8d, pending operator sign-off): a sixth section, `tokens`, after `close` (Token usage pages, below). | operator, viewer |
+| GET | `/ui/p/{project}/tasks/{task_id}` | One task, in five sections with the ids `overview` (brief, facts, next action), `steps`, `journal`, `learnings` and `close`, always in that order. A nav of in-page links reaches each; with `app.js` they are tabs, picked by the URL hash (D40, #323). A closed task's header links to its close record with the lesson and mistake counts. `learnings` lists the learnings proposed with the task, from `learning_list` with `task_id`, each linked to its project's learnings page (#303), then the close lessons (`#lessons`) and mistakes (`#mistakes`); `close` holds the outcome, summary and deliverables. Operator-approved 2026-12-15 (D43); not built yet (M6.5, 8d): a sixth section, `tokens`, after `close` (Token usage pages, below). | operator, viewer |
 | GET | `/ui/p/{project}/learnings` | A project's learnings. Query: `status` (default `proposed`; `deferred` lists the proposed learnings set aside, #305), `kind`, `category`, `page` (optional, from 1; 20 learnings a page, #320). | operator, viewer |
 | GET | `/ui/learnings` | Learnings across projects, from `learning_list` with `all_projects` (CONTRACT §5, item 50). Query: `status` (default `proposed`, or `deferred`), `kind`, `category`, `project` (optional, a project with a row), `page` (optional, from 1; 20 learnings a page, #320). A Clear link shows when a filter is set. Each row's title links to the learning's page. | operator, viewer |
 | GET | `/ui/learnings/{id}` | One learning (#320): the record, the decisions made on it oldest first (who, when, status, note, the superseded_by link and a deferral's day), and for an operator the decision form. A learning that is a source of a directive carries a warning that names it. From `learning_list` with `id` (CONTRACT §5, item 62). A number that is not a whole number from 1 up is `400`, and a learning that does not exist is `404`. | operator, viewer |
@@ -1191,7 +1240,7 @@ POST to one of them with no session is redirected like any form (#159).
 | GET | `/ui/search` | M5b (#260). Search across projects through `search` (CONTRACT §6) with `all_projects`, which needs no project for these roles (CONTRACT §9 item 54). Query: `q`, `kind` (repeatable), `cursor`. A blank `q` shows the form alone. The palette of `app.js` submits here. | operator, viewer |
 | GET | `/ui/settings` | The browser's own settings (#324): one form, "Refresh pages", with Off, 15, 30 and 60 seconds, showing the value of the `cb_refresh` cookie (Off when there is none or it is not one of those). `?saved=1` adds "Saved." This is not a project's settings page. | operator, viewer |
 | GET | `/ui/static/{file}` | The embedded files: `tokens.css` (generated from `internal/ui/tokens/tokens.json`), `app.css`, the fonts in `fonts/` and the pictures in `img/`; from #260, `app.js`. Each is served with its type. A name that is not an embedded file, a directory, or a file of another kind is `404`. | none |
-| GET | `/ui/prices` | Proposed (#325, 8d, pending operator sign-off). The model price table: every price row, newest first, the models with usage and no price, and for an operator the form that adds a row. From `model_price_list` (CONTRACT §8.1). See Token usage pages, below. | operator, viewer |
+| GET | `/ui/prices` | Operator-approved 2026-12-15 (D43); not built yet (M6.5, 8d). The model price table: every price row, newest first, the models with usage and no price, and for an operator the form that adds a row. From `model_price_list` (CONTRACT §8.1). See Token usage pages, below. | operator, viewer |
 | POST | `/ui/signin` | Sign-in. Field: `key`. | none (no session yet) |
 | POST | `/ui/learnings/{id}/decide` | `LearningDecide`. Fields: `status`, `superseded_by`, `note`, `until` (for `deferred`), `from` (`learning` on the form of the learning's own page, or a list address, below). The action carries the page's filter query and page number, so a failed decision shows the same list page. Redirects to the learning's project page; with `from=learning`, a success redirects to `/ui/learnings/{id}` and a failure shows that page again (#320). A `from` that is a list address, `/ui/learnings` or `/ui/p/{project}/learnings` with an optional query (no scheme, host, fragment, space or backslash), sends a success back to that list, with its filters and page, and a failure shows the learning's page with the same `from` kept; any other `from` is ignored, so the field is never an open redirect (#321). | operator |
 | POST | `/ui/directives` | `DirectiveRatify`. The fields of CONTRACT §8, and `from_learning` or `from_proposal` when given. Redirects to `/ui/directives`. | operator |
@@ -1199,11 +1248,11 @@ POST to one of them with no session is redirected like any form (#159).
 | POST | `/ui/directives/{code}/retire` | `DirectiveRetire`. Field `confirm` must be `yes`. Field `from`: `directive` on the forms of the directive's page and dialog, which return to `/ui/directives/{code}` on a success and show that page again on a failure; any other value is ignored and the action returns to `/ui/directives` (#322). | operator |
 | POST | `/ui/directives/{code}/reaffirm` | `DirectiveReaffirm` (CONTRACT §8). Field: `review_by`, optional. Field `from`, as for retire. | operator |
 | POST | `/ui/projects/{project}/settings` | `ProjectSettingsSet`. Fields: `display_name`, `parallel_tasks`, and the five close-policy switches. | operator |
-| POST | `/ui/prices` | Proposed (#325, 8d, pending operator sign-off). `ModelPriceSet` (CONTRACT §8): appends one price row. Fields: `model`, `effective_from` (optional, today by default), and the five prices in US dollars for a million tokens. Redirects to `/ui/prices`; a refused form shows the page again with the message and what was typed. | operator |
+| POST | `/ui/prices` | Operator-approved 2026-12-15 (D43); not built yet (M6.5, 8d). `ModelPriceSet` (CONTRACT §8): appends one price row. Fields: `model`, `effective_from` (optional, today by default), and the five prices in US dollars for a million tokens. Redirects to `/ui/prices`; a refused form shows the page again with the message and what was typed. | operator |
 | POST | `/ui/settings` | Saves the refresh choice in the `cb_refresh` cookie (#324). Field: `refresh`, one of `off`, `15`, `30`, `60`; any other value is `400` with a fixed message that does not repeat it, and no cookie is set. It calls no core tool. It makes the session, origin, body and CSRF checks of Forms, and not the role check, so a viewer may post it. Redirects `303` to `/ui/settings?saved=1`. | operator, viewer |
 
 **Built so far.** Every route of the table is built: the read pages, the ratify form and
-the action routes. The exception is the two rows marked "Proposed (#325, 8d, pending operator sign-off)",
+the action routes. The exception is the two rows marked "Operator-approved 2026-12-15 (D43); not built yet (M6.5, 8d)",
 `GET /ui/prices` and `POST /ui/prices`, and the `tokens` section of the task page: they are not built, and until
 8d lands a request for them is `404` like any path not in the table. A path not in the table is `404`, and a wrong
 method on a listed path is `405`.
@@ -1245,6 +1294,12 @@ mistyped name from creating a row.
 
 **Sessions.**
 
+- **Accounts will change sign-in (D44, M6.6).** Operator-approved 2026-12-15; not built yet. The Accounts
+  milestone adds users with passwords and roles, and the sign-in and session rules in this list are what it will
+  change. API-key sign-in stays for a transition and is retired at M8 (Roll-out). Phase A of M6.6 designs the
+  change; this section is not redesigned here. One security rule phase A must carry: API keys never reach admin
+  actions. The user, role, password-reset and key-of-others actions need a signed-in password session, for a key
+  of any scope (operator answer 13, issue #330).
 - **Sign-in.** `POST /ui/signin` trims the white space at each end of `key` and
   takes the result as the key, with no other change. It hashes the key with
   `auth.HashKey` (SHA-256, as DESIGN §8 gives) and looks up the row in
@@ -1604,7 +1659,7 @@ form is named.
   policy changes what `task_close` accepts from every agent in the project. A
   viewer sees the same values as text.
 
-**Token usage pages (proposed, #325, 8d; pending operator sign-off).** Three additions. They read `usage_summary`
+**Token usage pages (operator-approved 2026-12-15 (D43); not built yet (M6.5), phase 8d).** Three additions. They read `usage_summary`
 and `model_price_list` (CONTRACT §8.1) and call `ModelPriceSet` (CONTRACT §8). Every rule of §5.5 holds for them
 as it does for the other pages: D40 (no fetch, no inline script, no `style=`), every link and form works with
 `app.js` off, and no sideways scroll at 320 px. A table on these pages carries the `stack` class, so on a phone
@@ -1616,11 +1671,13 @@ There is no chart: WEB-UI-DESIGN.md bars bar charts and donuts, and a table stat
   they cover the five. It shows two tables for the task: totals by step (the step's number and title, the
   messages, the five counts, the cost), with one row for tokens not tied to a step, and totals by model, with
   the same columns. A row whose model has no price shows its tokens and the words "no price" where the cost
-  would be, and a link to `/ui/prices`. A total cost is shown as the sum of the priced rows, with a line that
-  says how many messages had no price when any did. A task with no usage says so in one line. From two reads of
-  `usage_summary` for the task, one grouped by step and one by model, in one read transaction each. A viewer sees
-  it as an operator does, apart from the link to the price form (question 6 of §9 asks whether a viewer sees
-  cost at all).
+  would be, and a link to `/ui/prices`. The by-model table also shows, for each model, the task's locked price
+  (the five prices in US dollars for a million tokens) and the date it was locked (§3.8, "The price lock"), so the
+  operator sees which price the task's cost rests on; a model with no lock yet shows "no price". A total cost is
+  shown as the sum of the priced rows, with a line that says how many messages had no price when any did. A task
+  with no usage says so in one line. From two reads of `usage_summary` for the task, one grouped by step and one
+  by model, in one read transaction each. A viewer sees it as an operator does, apart from the link to the price
+  form (a viewer sees tokens and cost, §9, question 6).
 - **Dashboard totals card.** One card, "Tokens, last 30 days", after the waiting figures: for each model, a
   row of a table with the messages, the five counts and the cost, with a total row. It is a
   table, not a chart. The 30 days are the 30 UTC days ending today. It is read by a call of `usage_summary`
@@ -1632,8 +1689,8 @@ There is no chart: WEB-UI-DESIGN.md bars bar charts and donuts, and a table stat
   each with its token total, so the operator knows what to add. For an operator, one form adds a row: `model`
   (a free field, filled from a link on an unpriced model), `effective_from` (a date, today by default) and the
   five prices, up to three decimal places. A row cannot be edited or deleted. A mistake is corrected by adding a
-  row for the same day. The form says so, and says that a new row changes the cost shown for the messages it
-  covers. A viewer sees the table and no form (D24).
+  row. The form says so, and says that a new row is used by tasks that lock a price after it, and never changes
+  the cost of a task that has already locked that model (§3.8). A viewer sees the table and no form (D24).
 
 **GET filters.** The lists read their query as follows. A value outside the
 listed set is `400`, and a `cursor` that does not decode is `400` on each paged list.
@@ -1813,10 +1870,11 @@ released yet, so a binary from before it still writes the hooks.
 A harness with its own doctrine (Bishop) replaces steps 2–5 with its own
 rules, written in terms of the same tools.
 
-**Proposed (#325, 8c; pending operator sign-off).** The plugin's `hooks/hooks.json` also registers
-`cairnbook hook usage` for `Stop`, `PreCompact`, `SubagentStop` and `SessionEnd`, each through
-`bin/cairnbook-launch`. `Stop` and `PreCompact` already have a group, so the new command is a second entry in it,
-and `SubagentStop` and `SessionEnd` are new keys. The hook is described in §4.1. It adds no skill text, since the
+**Operator-approved 2026-12-15 (D43); not built yet (M6.5, 8c).** The plugin's `hooks/hooks.json` also registers
+`cairnbook hook usage` for `Stop`, `PreCompact`, `SubagentStop`, `SessionEnd` and, with the matcher
+`step_update|task_close`, `PreToolUse`, each through `bin/cairnbook-launch`. `Stop` and `PreCompact` already have a
+group, so the new command is a second entry in it, and `SubagentStop` and `SessionEnd` are new keys. `PreToolUse`
+gets a new entry beside the group already there, if any. The hook is described in §4.1. It adds no skill text, since the
 agent does nothing for it.
 
 ### 6.2 Other clients
@@ -1905,77 +1963,56 @@ status; they only recommend.
   action that touches Cairnbook data (built in M3). The one exception is
   `POST /ui/settings`, which sets only the browser's refresh cookie (D24).
 - Request bodies are capped on every route.
-- Token usage (proposed, #325, pending operator sign-off) sends counts and ids only (§3.8). A usage record has no
+- Token usage (operator-approved 2026-12-15 (D43); not built yet (M6.5)) sends counts and ids only (§3.8). A usage record has no
   field for text, a path or a prompt, and the server refuses an unknown field. The collector reads a transcript on
   the machine that holds it and decodes only the fields of `internal/transcript`. As with every agent call, a key is
   not bound to a project (above), so a key holder can report usage for a message id under its own project, and
   a message id already held by another project is ignored, never moved. A viewer key may read usage and prices
   and cannot write either (§5.5).
+- Accounts (D44, M6.6; operator-approved 2026-12-15, not built yet) will change who may sign in and what a key
+  may do; phase A designs it. The rule phase A must carry: an API key, of any scope, never reaches an admin action
+  (users, roles, password resets, keys of other people). Those need a signed-in password session.
 
-## 9. Token usage: questions for the operator (proposed, #325, 8a)
+## 9. Token usage: the operator's decisions (2026-12-15, #325, D43)
 
-**Proposed, pending operator sign-off (#325, 8a).** The design is in §3.8 (the store, the rules), §4.1 (the
+**Operator-approved 2026-12-15 (D43); not built yet (M6.5).** The operator answered the fourteen questions of the
+draft on 2026-12-15, and added one requirement, the per-task price lock (§3.8). This section is the record of the
+answers, one line for each, with the question numbers kept. The design is in §3.8 (the store, the rules), §4.1 (the
 collector), §5.4 and §5.5 (the routes and pages), §6.1 (the plugin) and §8 (security), with the call rules in
-CONTRACT §4, §8, §8.1 and §9 items 64 to 77, and the milestone items in PLAN.md §3 (D43). The CONTRACT items
-follow item 63. None of it is built. 8b, 8c and 8d each wait for the operator's
-sign-off on this design. Each question below says what the draft assumes. The operator's answer replaces it.
+CONTRACT §4, §8, §8.1 and §9 items 64 to 79, and the milestone M6.5 in PLAN.md §3 (D43). Questions 7, 9 and 11
+were answered otherwise than the draft assumed, and the text above was changed to match.
 
-1. **Default of `usage`.** What does a project with no `usage` key get, `on` or `off`? The draft says `on`
-   (recommended), so a project that installs the plugin gets usage without a step. `off` is the stricter
-   choice: nothing is sent until a project asks. Only counts and ids leave the machine either way.
-2. **Price units and currency.** The draft has prices in US dollars for a million tokens, stored as integer
-   nano-dollars for one token, with at most three decimal places, and US dollars only. Is USD enough? Is exact
-   matching of model names enough (a dated name needs its own row), or should a prefix rule be added?
-3. **Subagent roll-up.** Does a subagent's usage count toward the step that was active in its parent session?
-   The draft says yes (recommended), and shows each step's cost split by agent type. The alternative is to
-   leave subagent usage out of steps and show it as its own line.
-4. **Unattributed rows.** Usage reported with no active task is kept with no task and no step, and shown as
-   "unattributed". The draft keeps it (recommended): dropping it would hide real cost. The alternatives are to
-   drop it, or to hold it until the next task starts.
-5. **Retention.** The draft keeps every row, and recommends no pruning in v1. A row is a few hundred
-   bytes. Revisit at about a million rows, or say now how long rows are kept.
-6. **Does a viewer see cost?** The draft says a viewer sees tokens and cost, as every other page. The
-   alternative is tokens only for a viewer, with cost for an operator.
-7. **What `harness` holds.** The draft stores the reporting agent's name there (`CAIRNBOOK_AGENT`, else `main`,
-   and the default is question 9), as asked. That is also the agent half of `recorded_by`. The alternative is the client's name
-   (`claude-code`, `opencode`), which `recorded_by` does not hold and which tells harnesses apart. Which one?
-8. **A step finished in the same turn.** Attribution is at report time, and the draft's four events (`Stop`,
-   `SubagentStop`, `PreCompact`, `SessionEnd`) report a turn's messages only when the turn ends. A turn in which
-   a step is finished, or a next one started, therefore reports its whole usage after the change. The usual
-   result is that the whole turn's usage goes to the step that is active at `Stop`, a different step from the one
-   that ran most of the turn, and not to no step. (It goes to no step only when no step is active at that
-   moment.) The fix is a fifth registration: `cairnbook hook usage` also on `PreToolUse` for `step_update` and
-   `task_close`, so the earlier messages are reported while the step is still active. It costs one more small hook
-   call at each step change, and it narrows the gap and does not close it: messages of the same turn that come
-   after the change still go to the new step. Recommended. Add it, or accept the gap?
-9. **The collector's agent name.** CONTRACT §1.1 says a write never falls back to a default agent name. The
-   collector's `usage_report` is a write. The draft sends `CAIRNBOOK_AGENT` when it is set and `main` when it is
-   not, so the hook works with no setup, and that departs from the rule. `harness` and `recorded_by` carry the
-   name (question 7). The alternatives: refuse to send without `CAIRNBOOK_AGENT` (the rule holds, and usage is
-   recorded only where the operator has set the name), or use a reserved name such as `usage-collector` when the
-   variable is not set (it says what wrote the row, and the rule's point, that a name is never guessed to be
-   someone's, holds). Which one?
-10. **Two sessions at once.** Attribution ignores the session (§3.8). With `parallel_tasks` on and two sessions
-    each on their own task, both sessions' usage goes to the task started last, and the other task's cost reads
-    too low. The draft accepts this and says it in CONTRACT §9 item 68. The alternatives: tasks (or steps) record
-    the session that started them, and attribution prefers the task whose session matches the report's, which
-    needs a column and a change to `task_start` and `step_update`; or the hook passes the task id it saw at
-    session start, which needs a field the request does not have today. Accept the limit, or choose one?
+1. **Default of `usage`.** On. A project with no `usage` key gets usage.
+2. **Price units and currency.** US dollars only; exact model-name matching (the unpriced list shows new names).
+3. **Subagent roll-up.** A subagent's usage counts toward its parent's active step, split by agent type.
+4. **Unattributed rows.** Kept, and shown as "unattributed".
+5. **Retention.** Keep every row in v1; revisit at about a million rows.
+6. **Does a viewer see cost?** Yes: a viewer sees tokens and cost.
+7. **What `harness` holds.** The client's name (`claude-code`, `opencode`), not the agent's name. (The draft
+   assumed the agent's name.)
+8. **A step finished in the same turn.** Add the fifth registration: `cairnbook hook usage` on `PreToolUse` for
+   `step_update` and `task_close`. It is part of the collector (§4.1).
+9. **The collector's agent name.** With no `CAIRNBOOK_AGENT`, the collector writes as the reserved name
+   `usage-collector`. (The draft assumed `main`.) CONTRACT §1.1's no-guess rule holds for every other write; this is
+   its one named exception.
+10. **Two sessions at once.** Accept the limit in v1, as CONTRACT §9 item 68 states; revisit if parallel tasks are
+    common.
+11. **Resumed and forked sessions.** Phase 8c checks a real resumed session before relying on id de-duplication.
+    (The draft accepted the assumption without a check.)
+12. **Where the offset lives.** A small file on the machine.
+13. **Clocks.** As drafted: attribution by the server's clock at report time; the message's own time
+    (`occurred_at`) only for the day a message is grouped under. (It no longer picks a price: see the price lock.)
+14. **Usage not priced in v1.** `server_tool_use` and the `api-request` and `cost-state` lines are not priced in
+    v1.
+15. **The price lock (new requirement).** The operator's words: pricing may change over time and new models may be
+    added, so lock the pricing per task, so the pricing used is associated with the task and a change of pricing
+    does not change prices retroactively. The rules are in §3.8 ("The price lock"). The operator's requirement is
+    the lock itself; the table, the moment of the lock for an unpriced model, and the per-row price of unattributed
+    usage are the design's choice. This replaces the draft's cost at read time from the price in force at
+    `occurred_at`.
 
-The spike's open questions (TOKENS-SPIKE.md, section 7) that still need a decision:
-
-11. **Resumed and forked sessions (spike question 3).** The draft keys a row by message id alone, so a copied id
-   is never counted twice. That was not observed on a real resumed session. Accept it, or have 8c check a live
-   resumed session before the store is built?
-12. **Where the offset lives (spike question 4).** The draft keeps it in a small file on the machine, with a
-    size and a hash of the file's start to catch a replaced file. The alternative is the server. Accept the file?
-13. **Clocks (spike question 5).** The draft attributes by the server's clock at report time, and uses the
-    message's own time only for the price in force and the day a message is grouped under. Accept?
-14. **Usage not priced in v1 (spike questions 8 and 9).** The draft prices the five counts only. It does not
-    price `server_tool_use` (web search and fetch, zero on every line seen) and does not read `api-request` or
-    `cost-state` lines. If web tool use is billed to the operator, that is a later change. Accept?
-
-Checks the draft leaves to 8c, with no operator decision: whether `SubagentStop` fires for every subagent (if not,
-`SessionEnd` also sweeps the session's `subagents` folder), whether `PostToolUse` on `step_update` sees
-`transcript_path`, whether `Stop` and `PreCompact` have a time limit like `SessionEnd`'s, and logging the count of
-lines the reader skips for size.
+Checks left to 8c, with no operator decision: whether `SubagentStop` fires for every subagent (if not,
+`SessionEnd` also sweeps the session's `subagents` folder), whether `PreToolUse` on `step_update` and `task_close`
+sees `transcript_path`, whether `Stop` and `PreCompact` have a time limit like `SessionEnd`'s, logging the count
+of lines the reader skips for size, and, from question 11, a check against a real resumed session that a copied
+message id arrives under a new session id and is not counted twice.
