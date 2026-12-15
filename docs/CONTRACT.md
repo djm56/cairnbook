@@ -1412,16 +1412,18 @@ its case will check.
     (DESIGN §5.6.8).
 82. **The signed-in forms.** *Proposed — awaiting operator sign-off of M6.6 phase A.* `UserSignIn(username, password,
     remote address)` returns the user and a session, or one error: kind `unauthenticated`, message "The username or
-    password was not accepted.", for an unknown, malformed, disabled, locked or wrong-password sign-in alike, and for an
+    password was not accepted.", for an unknown, malformed, disabled, locked, held or wrong-password sign-in alike, and for an
     expired or used one-time password; it takes the same time to within noise because every outcome runs one argon2id
     verification at the current cost or more (against a dummy hash when there is no usable account, and a verification
     against a stale hash, one with lower parameters than the current ones, is followed by a dummy hash at the current
     parameters, so no failure costs less than the current cost). It never says which. `UserSignIn` is the one call
     core answers with kind `unauthenticated` (§1.2). **A session is made only if, inside the session transaction
     (`BEGIN IMMEDIATE`), the user row is read again and still has the hash that was verified (the stored hash
-    string equals the verified one), the user is enabled, the user is not locked, and, for a one-time password, the
+    string equals the verified one), the user is enabled, the user is not locked, the user is not held, and, for a
+    one-time password, the
     conditional update of item 87, which carries the same hash condition, changes exactly one row; otherwise no
-    session is made, nothing is consumed, and the answer is the one error.** The verification before that
+    session is made, nothing is consumed, and the answer is the one error. A refusal there does not add to the count of
+    failures in a row (item 85): its verification passed.** The verification before that
     transaction decides nothing alone. An over-throttle sign-in
     is a separate `429` answer of the wire and UI forms, before any hashing. `KeySignIn(key)` is the transition path for an
     `operator` or `viewer` key and makes a key session; **every refused key, a malformed one included,** is kind
@@ -1431,7 +1433,7 @@ its case will check.
     answers equal, a hash run for each, a stale hash re-hashed after a good
     sign-in, a new token on each sign-in, **and the reset race, through one test hook called after the first decision
     and before the session transaction (a no-op in the server): an admin reset, a password change, a disable, or a
-    write of `locked_until` that commits in the hook gives that sign-in no session, for a normal password and for a
+    write of `locked_until` or `held_at` that commits in the hook gives that sign-in no session, for a normal password and for a
     one-time one, and leaves a new one-time password unconsumed**, and a refusal there still writes its failure row
     (DESIGN §5.6.4).
 83. **Passwords.** *Proposed — awaiting operator sign-off of M6.6 phase A.* A password is at least 12 Unicode code
@@ -1463,19 +1465,32 @@ its case will check.
     on success; an IPv6 address counts by its /64, and by its /48 once 8 of that /48's /64s hold live entries; when the
     table of 10 000 addresses is full of live entries a new address, the owner's included, is refused `429` with no
     password checked, and none is evicted (about 11 requests a second from 10 000 addresses keep it full; one /48
-    cannot alone; a restart does not end it); later attempts are throttled before hashing. There is no permanent
-    lock, **and no way to stop an attacker who knows a username from keeping the account locked**: one request every
-    15 minutes relocks it, one address can do so for about 20 accounts, and the owner's correct password is refused
-    meanwhile. **The total of guesses against one account is not limited** (96 a day at the lock's cap, 35 040 a
-    year), **which NIST SP 800-63B-4 §3.2.2 does not allow** (a limit of 100 consecutive failures, by disabling the
-    authenticator); the operator's answer 6, never a permanent lock, conflicts with it, and DESIGN §5.6 question 8
-    puts the choice to the operator, with a hold at 100 consecutive failures as the recommendation (a count cleared
-    only by a good sign-in or a rebind, `reset-password` or the admin page's reset, never `unlock`). A locked
-    account's answer is the one error of item 82. `cairnbook user unlock` and `user reset-password`
-    only clear the counter; the recovery that works during an attack is `user add --admin` under a username nobody
-    knows yet (DESIGN §5.6.6; question 7 offers a pass for clean addresses, bounded only with question 8's hold). Checked with a
+    cannot alone; a restart does not end it); later attempts are throttled before hashing. **The lock and the hold are
+    two different things.** The **lock** above is time-based and ends by itself; there is **no way to stop an attacker
+    who knows a username from keeping the account locked**: one request every 15 minutes relocks it, one address can do
+    so for about 20 accounts, and the owner's correct password is refused meanwhile, **whatever the client's address
+    (there is no pass for an address with no recent failures, in any form; operator answer to question 7, 2026-12-15)**.
+    **The hold** (operator's choice of option B for question 8, 2026-12-15, which amends answer 6, "never a permanent
+    lock", for this case; NIST SP 800-63B-4 §3.2.2): after **100 failed password attempts in a row** on an account
+    (`run_failed_count`: failed real verifications, including a wrong current password on `PasswordChange`; not a
+    refusal made without checking the password, and not a refusal at the session transaction of item 82) the account
+    is put on hold (`held_at`), and a `lockout.hold` event is written. A good sign-in sets the count to 0; **time
+    never does**. **A hold is lifted only by a password reset**, from the admin page (`UserPasswordReset`) or with
+    `cairnbook user reset-password`, which sets a new one-time password (item 87), clears `held_at` and every lockout
+    counter in the same transaction. **`user unlock` and the passing of time do not lift a hold**; `unlock` clears only
+    the timed lock. A held account's answer is the one error of item 82, without checking the password and in the
+    time of any failure, and a failure while held moves no counter. An attacker can force a hold (about 23 hours of one
+    request every 15 minutes) and the owner stays refused after it has gone until a reset. A locked
+    account's answer is the one error of item 82. The recovery that works during an attack is `user add --admin` under a
+    username nobody knows yet (DESIGN §5.6.6). Checked with a
     fake clock, including requests sent at the same moment from one address, requests for one account sent
-    together at a lock's expiry (one real guess), an IPv6 /64, a /48 with nine /64s, and a full table (DESIGN §5.6.6).
+    together at a lock's expiry (one real guess), an IPv6 /64, a /48 with nine /64s, and a full table (DESIGN §5.6.6);
+    and for the hold: the 100th failure in a row holds the account and a correct password is then refused until a
+    password reset (not `unlock`, not time); 99 failures, a good sign-in and 99 more do not hold it; 24 hours without
+    a failure clears the lock's count and not the count in a row; `reset-password` and the page's reset lift the hold
+    and `unlock` does not; a held account answers byte for byte and in time as a wrong password; a refusal without
+    a verification (a lock, a hold, an unknown name, a refusal at the session transaction) does not move the count; a
+    lock's behaviour does not depend on the client's address having no failures.
 86. **Key ownership and the creation matrix.** *Proposed — awaiting operator sign-off of M6.6 phase A.* Every key has
     an owner once a user exists. A user makes keys for themselves only. Allowed scopes by owner role: `admin` and
     `operator`, `agent`, `operator` and `viewer`; `viewer`, `viewer` only; anything else is `refused`. The stored name is
@@ -1494,7 +1509,7 @@ its case will check.
     `UPDATE users SET temp_consumed_at = ? WHERE id = ? AND password_hash = ? AND temp_consumed_at IS NULL AND
     temp_expires_at > ?` (the hash is the one verified) in the same transaction as the
     session, and the sign-in goes on only if exactly one row changed: this update is one of the conditions
-    that decide the session (item 82), and nothing is decided before that transaction. It sets `must_change`, clears the lockout,
+    that decide the session (item 82), and nothing is decided before that transaction. It sets `must_change`, clears the lockout counters and lifts a hold (item 85),
     ends the user's sessions and revokes no key. The sign-in with it opens a session that can only set a new password,
     asking for no current one; a second sign-in with it, or one after 24 hours, is refused with the error of item 82. An
     admin cannot reset their own password with the call; the server command can reset anyone. Checked by one sign-in
@@ -1509,7 +1524,7 @@ its case will check.
     `refused` when they would leave no enabled admin, counted in the same `BEGIN IMMEDIATE` transaction as the write, so two
     at once cannot both pass. Checked, including a race of two demotions (DESIGN §5.6.8).
 89. **Audit events.** *Proposed — awaiting operator sign-off of M6.6 phase A.* Every admin action, a password sign-in
-    success and failure (a failure during a lock included, with outcome `locked`), a key sign-in, a lockout, a password
+    success and failure (a failure during a lock or a hold included, with outcome `locked` or `held`), a key sign-in, a lockout (`lockout.start`) and a hold (`lockout.hold`), a password
     change, a user's own key create and revoke, and a server command's key create (`key add`) and revoke (`key revoke`,
     actor `server`) writes one
     row to the append-only `account_events`, in the transaction of its cause (a failure's row in the failure's own
@@ -1525,7 +1540,8 @@ its case will check.
     accounts whole, and by a flood of failures that writes no more than the bounds.
 90. **Server commands.** *Proposed — awaiting operator sign-off of M6.6 phase A.* `cairnbook user add [--admin]
     [--role operator|viewer] [--generate|--password-stdin] <username>`, `user list`, `user unlock <username>`,
-    `user reset-password <username>`, and `key add --owner <username>` (with `key list` showing the owner). They act on the
+    `user reset-password <username>`, and `key add --owner <username>` (with `key list` showing the owner). `user unlock`
+    clears the timed lock only, and `user reset-password` also lifts a hold (item 85); `user list` shows a held account. They act on the
     database named by `--db` and are not reachable over the network. A password is never a flag or an argument. The
     only password any prints is a one-time one, once on standard output, with a warning on standard error. No error repeats
     an argument. `key add` without `--owner` is refused once a user exists. Each writes its event with the actor
@@ -1538,9 +1554,11 @@ its case will check.
 92. **Stated limits of v1.** *Proposed — awaiting operator sign-off of M6.6 phase A.* No second factor (TOTP, SSO and
     OIDC come later, operator answer 9), no breached-password check, no email, no self-registration, no user deletion, no
     password expiry. A known username can be kept locked for as long as an attacker likes, with one request every 15
-    minutes, and the owner's correct password is refused meanwhile (item 85; DESIGN §5.6.6, question 7). The total
-    of guesses against one account is not limited (96 a day, 35 040 a year), against NIST SP 800-63B-4 §3.2.2; this
-    conflicts with answer 6 and is the operator's decision (DESIGN §5.6, question 8). The table of addresses can be
+    minutes, and the owner's correct password is refused meanwhile, from any address (item 85; DESIGN §5.6.6, question 7,
+    answered NO). The total of guesses against one account is limited to 100 in a row by a hold (NIST SP 800-63B-4
+    §3.2.2; the operator chose option B of question 8 on 2026-12-15, which amends answer 6); the cost is that an
+    attacker can force a hold, about 23 hours of one request every 15 minutes, and only a password reset lifts it,
+    from the admin page or with `cairnbook user reset-password`, never `unlock` or time. The table of addresses can be
     kept full by about 11 requests a second from 10 000 addresses, and a full table refuses every new address, the
     owner's included, until the source is blocked; a restart does not end it. Attempts on one name run one at a time,
     so a busy name makes the owner wait; at most 4 wait for one gate and the next is `503`, which takes 20 requests a

@@ -241,6 +241,7 @@ adds its entry under Unreleased, unless it carries the `skip-changelog` label
 - Docs, operator sign-off (2026-12-15): token usage (D43, M6.5) with a per-task price lock, and Accounts (D44, M6.6), recorded in DESIGN, CONTRACT, PLAN, PROGRESS and wiki; nothing built yet.
 - Roadmap: milestones M6.5 Token usage and M6.6 Accounts, labels `m6.5` and `m6.6`, and one issue per phase in `.github/roadmap.json`, for `scripts/github/bootstrap.sh`.
 - Docs: M6.6 Accounts phase A design (proposed, awaiting operator sign-off): users, passwords, admin role, owned keys, sessions, lockout, reset, key migration; CONTRACT items 80 on.
+- Docs: the Accounts design (DESIGN §5.6, §8, CONTRACT items 80 to 92, PLAN §3) now records the operator's answers 1 to 8 of 2026-12-15 (question 7 no, question 8 option B: a hold after 100 failed attempts in a row, lifted only by a password reset); items stay proposed.
 
 ### Fixed
 

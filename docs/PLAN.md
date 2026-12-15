@@ -227,7 +227,11 @@ above refer to them.
    survives.
 6. **Lockout policy.** A per-account delay that grows with failures, plus a
    per-IP throttle; never a permanent lock. A server command clears a lockout or
-   resets a password, as the recovery path.
+   resets a password, as the recovery path. **Amended 2026-12-15 (DESIGN §5.6,
+   question 8, option B):** a time-based lock still never lasts for good, but after
+   100 failed password attempts in a row an account is put on hold, and only a
+   password reset lifts a hold, from the admin page or with `cairnbook user
+   reset-password`; `unlock` and the passing of time do not.
 7. **Reset password.** A generated one-time password, shown once to the admin,
    valid for 24 hours and one sign-in, forcing a change at that sign-in.
 8. **User session lifetimes.** 12 hours absolute and 2 hours idle. This also
@@ -250,18 +254,25 @@ checks, to be added to the rows if the operator signs the design off: **B** also
 per-address throttle and the 429 before hashing, the append-only `account_events`, the hash concurrency cap and the
 password length cap, `key add --owner` and its refusal without one once a user exists, and the rule that a key of
 an owner who is disabled is refused; and the rule that a session is made only if, inside the session transaction,
-the user row still has the verified hash, is enabled and is not locked (S-e: a reset, a password change, a disable
-or a write of the lock, made in a test hook between a sign-in's verification and its session transaction, gives that
+the user row still has the verified hash, is enabled, is not locked and is not held (S-e: a reset, a password change, a disable
+or a write of the lock or the hold, made in a test hook between a sign-in's verification and its session transaction, gives that
 sign-in no session, for a normal and for a one-time password, leaves a new one-time password unconsumed, and still
 writes the refusal's failure row in a separate transaction), the per-name gate (one of 1 024, taken for every typed
 name; requests for one name sent together make one real guess at a lock's expiry; a fifth waiter for one gate is
 `503`, and a name that does not exist waits as one that does), the one lock order (gate, hash slot, database
 transaction; every hash computed before its transaction opens, for sign-in, password change and reset), the /48 entry
 once 8 /64s are live, a full address table, and the two failure-row budgets (DESIGN §5.6.2, §5.6.4 step 7, §5.6.6,
-§5.6.9). **One conflict is for the operator:** answer 6, never a permanent lock, leaves no limit on the total of
-guesses against one account (96 a day at the lock's cap), and NIST SP 800-63B-4 §3.2.2 requires a hold at 100
-consecutive failures; DESIGN §5.6 question 8 sets out both answers and recommends the hold, and phase B builds
-whichever the operator chooses; **C** also tests that a key session gets `403` on every account write, that the
+§5.6.9). **The operator answered the eight questions on 2026-12-15 (question 7 no, question 8 option B), and phase B
+builds the hold:** after 100 failed password attempts in a row an account is put on hold (`run_failed_count`,
+`held_at`; a good sign-in resets the count and time never does), a hold is lifted only by a password reset, from the
+admin page (phase D) or with `cairnbook user reset-password` (`unlock` and time do not lift it, and `unlock` clears only
+the timed lock), a held account answers as a wrong password and writes `lockout.hold`, and there is no clean-address
+pass. **B** therefore also tests: the 100th failure in a row holds the account and a correct password is refused until
+a password reset; 99, a good sign-in and 99 more do not hold it; 24 hours without a failure leaves the count in a row;
+`unlock` leaves a hold; a refusal made without checking the password, or at the session transaction, does not move the
+count; a held account is indistinguishable from a wrong password in answer and time. **D**'s reset page lifts a hold
+and its test says so. Question 1's answer (the last `X-Forwarded-For` entry, one proxy assumed) is for phase B's
+address; **C** also tests that a key session gets `403` on every account write, that the
 sign-in page's key form posts to its own route, and that a viewer may post only its own password change and
 `viewer` keys (question 5 of DESIGN §5.6); **D** also tests that an admin cannot reset their own password on the
 page, that a reassign respects the matrix, that the one-time password is shown once, and two races: two sign-ins with
@@ -269,7 +280,8 @@ the same one-time password at the same moment give exactly one session, and an a
 sign-in with the old one-time password was verified and before its session transaction gives that sign-in no session
 and leaves the new one-time password unconsumed (the conditional update, with its hash condition, of DESIGN §5.6.7);
 **E** also tests that every
-UI session ends at the upgrade. Eight questions for the operator are at the end of DESIGN §5.6.
+UI session ends at the upgrade. The eight questions, with the operator's answers of 2026-12-15, are at the end of
+DESIGN §5.6.
 
 ### Scope of v1
 
@@ -756,7 +768,8 @@ that is not a numbered decision here, and the table says what.
   key has an owner; admin and operator may create `agent`, `operator` and
   `viewer` keys and viewer `viewer` keys only; existing keys go to the first admin
   at `cairnbook user add --admin`; a growing per-account delay plus a per-IP
-  throttle, never a permanent lock, with a server command to clear it; a reset is
+  throttle, never a permanent lock but for a hold after 100 failures in a row that only a
+  password reset lifts (amended 2026-12-15), with a server command to clear a lock; a reset is
   a generated one-time password, shown once to the admin, valid 24 hours and one
   sign-in, with a forced change; sessions last 12 hours absolute and 2 hours idle;
   TOTP, SSO and OIDC later; Accounts is in v1; the order is M6, M6.5, M6.6, M7,
