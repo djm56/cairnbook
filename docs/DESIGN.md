@@ -356,6 +356,10 @@ ui_sessions     (schema 6, M3) token_hash PK, key_id, created_at, expires_at,
 Schema 6 (M3, migration 0006) adds `ui_sessions` here and `directive_reaffirmations`
 in §3.4.
 
+*Proposed for M6.6 (D44), awaiting operator sign-off of phase A; not built.* Accounts adds
+`users` and `account_events`, adds `api_keys.owner_id`, and rebuilds `ui_sessions` so a
+row belongs to a user or to a key. The definitions are in §5.6.10.
+
 A stored `settings` value is decoded onto the defaults of §3.7. A switch the stored object
 leaves out reads as its default, and `'{}'`, the column default, reads as the defaults all
 round. The reads (`project_list`, CONTRACT §8.1) and the close rules (`task_close`, §3.7)
@@ -1306,9 +1310,10 @@ mistyped name from creating a row.
 - **Accounts will change sign-in (D44, M6.6).** Operator-approved 2026-12-15; not built yet. The Accounts
   milestone adds users with passwords and roles, and the sign-in and session rules in this list are what it will
   change. API-key sign-in stays for a transition and is retired at M8 (Roll-out). Phase A of M6.6 designs the
-  change; this section is not redesigned here. One security rule phase A must carry: API keys never reach admin
-  actions. The user, role, password-reset and key-of-others actions need a signed-in password session, for a key
-  of any scope (operator answer 13, issue #330).
+  change in §5.6 (proposed, awaiting operator sign-off); this list is not rewritten until phase C builds it.
+  One security rule runs through it: API keys never reach admin actions. The user, role, password-reset and
+  key-of-others actions need a signed-in password session, for a key of any scope (operator answer 13, issue #330;
+  §5.6.8).
 - **Sign-in.** `POST /ui/signin` trims the white space at each end of `key` and
   takes the result as the key, with no other change. It hashes the key with
   `auth.HashKey` (SHA-256, as DESIGN §8 gives) and looks up the row in
@@ -1812,6 +1817,454 @@ figures. `learnings (status)` gives the proposed count across projects. `directi
 use: `ui_sessions (last_seen_at)`, for the idle half of the cleanup, and
 `directive_reaffirmations (directive_id)`, the foreign-key child of `directives`.
 
+### 5.6 Accounts: users, sessions and owned keys (M6.6, D44)
+
+**Proposed 2026-12-15 (phase A), awaiting operator sign-off. Nothing here is approved or built.** The operator
+answered the twelve questions of PLAN §3, Accounts milestone, on 2026-12-15 (all as recommended) and added rule 13.
+This section is the design those answers call for, so that phases B to E can be built from it. It is a new
+section and not a rewrite of §5.5: §5.5 keeps describing what is built (key sign-in, `ui_sessions` by key), and
+phase C changes §5.5 when it lands. The call rules are in CONTRACT §9 items 80 to 92. The answer numbers are kept;
+§5.6.14 says where each is designed.
+
+#### 5.6.1 Users and roles
+
+- A **user** is a person: a username, a password, one role and an enabled or disabled state. There is no
+  self-registration, no email address and no user deletion in v1. A user is made by an admin (§5.6.8) or by a server
+  command (§5.6.11), and is disabled, never deleted, so a username is never reused.
+- **Username.** 3 to 32 characters from ASCII letters, digits, dots, hyphens and underscores, starting with a letter or
+  digit. Names are compared case-folded: the stored `username_fold` is the ASCII lower case of the name, so `Ana`
+  and `ana` collide. ASCII only, so no Unicode folding or look-alike letters arise. `usage-collector`
+  (CONTRACT §9 item 79) is reserved. A username may not equal any key name, and a key name may not equal any
+  username, so the name a call records (`decided_by`, `ratified_by`) always names one thing.
+- **Roles.** `admin`, `operator`, `viewer`. A user has no `agent` role: agents are keys. `admin` holds every operator
+  power and adds the admin actions of §5.6.8; it is a role of a user and never a key scope. Key scopes stay `agent`,
+  `operator` and `viewer` (D13), and no key ever carries `admin`. `internal/api.KeyCaller` therefore cannot produce an
+  admin caller; the admin role comes only from a password session (§5.6.8).
+- **Role to powers.** `operator` and `admin` make the operator calls of CONTRACT §8; `viewer` reads. For a password
+  session the role is read from `users` on every request, never cached in the session row.
+- **Name recorded for a call.** A password session records the username as the operator name. A key session, and a
+  call made directly with a key, records the key's name as today. Every key has an owner (§5.6.3), so the person is one
+  join away.
+
+#### 5.6.2 Passwords
+
+- **Policy (answer 12).** At least 12 characters, counted as Unicode code points, and at most 128 bytes of UTF-8. The
+  password may not equal the username (case-folded). There are no composition rules and no breached-password check
+  in v1. A password is hashed exactly as typed: no trimming and no normalisation. The 128-byte cap is checked
+  before anything is hashed.
+- **Hash.** argon2id (RFC 9106) with a 16-byte random salt, a 32-byte tag, **memory 19456 KiB (19 MiB), 2 passes, 1 lane**.
+  That is the lowest of the argon2id settings OWASP lists as equivalent, chosen so a small server hashes in tens of
+  milliseconds; a later release may raise it, and the re-hash rule below carries stored hashes up. The hash is kept as a
+  PHC string (`$argon2id$v=19$m=19456,t=2,p=1$<salt>$<tag>`) in `users.password_hash`, and its three parameters are also
+  kept as integers beside it (`hash_memory_kib`, `hash_iterations`, `hash_parallelism`), so a stale hash is found with a
+  query. Go has no argon2 in its standard library; phase B adds `golang.org/x/crypto/argon2` (question 3 below).
+- **Re-hash.** After a good sign-in or a good current-password check, if the stored parameters differ from the
+  server's current ones the password is hashed again with the current ones and stored in the same write. A failure of
+  that write does not fail the sign-in.
+- **The hashing cost cap.** At most `min(4, number of CPUs)` hashes run at once, with at least one. A sign-in, a
+  password change and a reset each take a slot first. At most 32 requests wait for a slot; the next is answered
+  `503` with `Retry-After: 5`, whoever sent it. With the sign-in body capped at 4 KiB and the password at 128 bytes,
+  the most memory hashing can hold is four times 19 MiB, about 76 MiB, plus the waiting requests' small bodies.
+- **Constant work.** Every sign-in takes a hash slot and runs exactly one argon2id verification, whatever the outcome
+  (§5.6.4). A **dummy hash** of a random password, made once at server start with the current parameters, is what
+  an unknown, disabled or locked account is verified against.
+- **Storage rules.** A password never appears in a log, an error, an audit row, a URL or a template value. The
+  redaction of §5.3 applies. A password field is `type="password"` with `autocomplete="current-password"` on sign-in and
+  `new-password` on a change.
+
+#### 5.6.3 Keys and ownership
+
+- **Every key has an owner** (answer 3): `api_keys.owner_id`, a user. A key made by a user belongs to that user. A key
+  made with `cairnbook key add` names its owner with `--owner <username>`. Before the first user exists the flag may
+  be left out and the key has no owner; once a user exists it is required, and the check and the insert share one
+  transaction. Existing keys get their owner at the upgrade (§5.6.11).
+- **Which scopes a role may create (answer 4).** The creation matrix:
+
+  | Owner's role | `agent` | `operator` | `viewer` |
+  |---|---|---|---|
+  | admin | yes | yes | yes |
+  | operator | yes | yes | yes |
+  | viewer | no | no | yes |
+
+  A user makes keys for themselves only, on `/ui/account`, signed in with a password (§5.6.8). Nobody makes a key
+  that another person owns. An admin may move a key to another owner, which is checked against the matrix for the
+  new owner's role (an `agent` key cannot move to a viewer). The `cairnbook key add --owner` command checks the same
+  matrix, and is the way to make a key for someone else, as a server command.
+- **Key names stay unique for ever, as now (§8).** A user gives a label of 1 to 31 characters (letters, digits, dots,
+  hyphens, underscores); the stored name is `<username>-<label>`, which is at most 64 characters, and must not exist.
+  The label is meant to be a machine: `laptop`, `ci`. The key is shown once on the page that makes it, in the answer to
+  the POST (not after a redirect, so it is not kept to be shown again), with `Cache-Control: no-store`; a reload asks
+  the browser to repost the form and makes a second key. A user may hold at most 25 active keys.
+- **Revoking.** A user lists and revokes their own keys. An admin lists and revokes any key. Revoking sets `revoked_at`
+  and ends the key at its next call, as today (§8).
+- **A role change or a disable (Phase D, answer 4).** In one transaction with the change: on a disable, every key the
+  user owns is revoked; on a role change, every key whose scope the new role's matrix row does not allow is revoked.
+  Keys the new role allows keep working. The user's sessions end (§5.6.5). Enabling a user again does not restore
+  a revoked key; the user makes new ones.
+- **A key of a disabled owner.** The resolver also refuses a key whose owner is disabled, so a key can never outlive
+  a disable by a missed revoke. A key with no owner (only possible before the first admin exists) is accepted as today.
+
+#### 5.6.4 Sign-in
+
+The sign-in page (`GET /ui/signin`) holds two forms: **username and password** (`POST /ui/signin`) and, for the
+transition, **a key** (`POST /ui/signin/key`). That moves the key field of §5.5 to its own route and gives the
+`signin` route to the password form, so the two paths never share a handler or a counter. The key route is removed
+at M8 (Roll-out) (answer 1).
+
+**Sign-in CSRF.** A browser with no session has no session token to derive a CSRF value from (§5.5, CSRF). The
+sign-in page therefore sets a short-lived cookie `cairnbook_signin` (`__Secure-cairnbook_signin` when `Secure` is
+set): 32 random bytes in unpadded base64url, `Path=/ui/signin`, `HttpOnly`, `SameSite=Strict`, `Max-Age=1800`. Both
+forms carry a hidden `csrf` field, the HMAC-SHA256 of the fixed label `cairnbook-ui-csrf-signin` keyed by that cookie
+value, as §5.5 does for a session. The POST compares it in constant time. No cookie, no field or a mismatch is the
+`403` of §5.5, CSRF. The cookie is cleared on a good sign-in. With the origin check and `SameSite=Strict`, a page
+on another site can neither post the form nor set the cookie (login CSRF). A cookie tossed from a sibling
+subdomain is out of scope and stated in §5.6.13.
+
+**Order of checks for `POST /ui/signin`.**
+
+1. Origin (§5.5, step 2). Body read up to 4 KiB (`413` above it). Sign-in CSRF.
+2. The per-IP throttle (§5.6.6): over the limit is `429` with `Retry-After`, before any hashing.
+3. Field shape. A username that does not fit §5.6.1, an empty password, or a password over 128 bytes is not looked up
+   and is treated as a failure below, with no hash of the typed password.
+4. A hash slot (§5.6.2). Then one argon2id verification: against the user's hash when the user exists, is enabled and
+   is not locked; against the dummy hash otherwise (an unknown name, a bad shape, a disabled user, a locked user).
+5. The decision. The sign-in is good only when the user exists, is enabled, is not locked, the verification passed,
+   and, for a one-time password, it is not expired or consumed (§5.6.7).
+6. **Failure.** One status, `401`, and one message for every failure: "The username or password was not accepted."
+   The page does not say which, whether the account exists, is disabled, or is locked. The per-IP throttle counts the
+   failure. If the user exists and was not locked, the account's counter moves (§5.6.6) and a `signin.failure` event
+   is written. An unknown name writes an event with no username (§5.6.9). No message repeats what was typed.
+7. **Success.** The counter is cleared; a stale hash is re-hashed; a **new session token is made** and any session
+   the browser already held is deleted (§5.6.5); a `signin.success` event is written; the browser goes to `/ui/`, or to
+   the forced password change (§5.6.7).
+
+**One error, one timing.** The paths of step 6 differ only by a database read and one row write, against tens of
+milliseconds of hashing; the dummy verification is what makes an unknown, a disabled and a locked name cost
+the same as a wrong password for a real one. A test compares the three failures' answers byte for byte and
+their timing to within noise, over many runs.
+
+**Key sign-in (`POST /ui/signin/key`, the transition).** Origin, body and sign-in CSRF checks as above, and the
+per-IP throttle. The key is looked up as §5.5 gives, accepted for an unrevoked `operator` or `viewer` key whose owner,
+if it has one, is enabled; an agent key, and any refused key, get the messages of §5.5, Sign-in. It makes a **key
+session** (`ui_sessions.key_id` set, `user_id` null), writes a `signin.key_success` event attributed to the key's owner
+with the key id, and is otherwise the session of §5.5. A key session has the role of its key's scope and reaches
+every page and operator action of §5.5 as today. It reaches nothing in §5.6.8: not the admin pages, and not the
+account pages' writes (it may open `GET /ui/account`, which says to sign in with a password). A key has no account
+counter, since 256 random bits make guessing pointless; the per-IP throttle keeps the noise down.
+
+#### 5.6.5 Sessions
+
+- **Lifetimes (answer 8).** 12 hours absolute from `created_at`, 2 hours idle from `last_seen_at`, for a user's
+  session. The absolute end does not slide; the idle end does. This is the rule of §5.5 and the same two figures.
+- **Two kinds of row.** `ui_sessions` holds a user session (`user_id`) or a key session (`key_id`), never both and
+  never neither (§5.6.10). The role of a user session is `users.role` now; the row keeps no role.
+- **Each request** deletes the session and sends the browser to sign-in when the row is past either lifetime; when
+  its user is disabled or gone; when its key is revoked, gone, or its owner disabled. A key session also ends when
+  the key's scope is no longer `operator` or `viewer`, as §5.5 says.
+- **Rotation.** A **new token is made at every sign-in**, from `crypto/rand`, and the token the browser presented
+  is deleted, never adopted: no session exists before sign-in and the server never accepts a token it did not
+  make at a successful sign-in, so a planted cookie cannot become a session (session fixation). A **password change
+  rotates the token** of the session that made it, and ends the user's other sessions. A **role change**, a
+  **disable** and a **password reset** by an admin end all of the target user's sessions; the target signs in again
+  and gets a new token. A user's own sign-out (`GET /ui/signout`) is as in §5.5.
+- **What ends a session**, in full: the two lifetimes; sign-out; a password change (all others); a password reset;
+  a disable; a role change; a revoked, disabled-owner or changed-scope key (key sessions); and the upgrade, which
+  rebuilds the table (§5.6.11). Ending a session deletes its row in the same transaction as the cause.
+- **Cookie.** Name, flags, `Secure` rule and the absence of `Max-Age` as §5.5 gives: `cairnbook_ui` or
+  `__Secure-cairnbook_ui`, `Path=/ui`, `HttpOnly`, `SameSite=Strict`, a browser session cookie. The CSRF value of
+  §5.5 is derived from the token, so rotation changes it too.
+- **A password session in a forced-change state** (§5.6.7) reaches `/ui/account/password`, sign-out and static files
+  only; every other path is a `303` there.
+- **Cleanup and activity writes** are as §5.5: `last_seen_at` once a minute, expired rows deleted at each sign-in
+  and at most hourly otherwise.
+
+#### 5.6.6 Lockout and recovery
+
+The policy has two layers and never locks for good (answer 6).
+
+- **Per account (stored).** `users.failed_count`, `last_failed_at` and `locked_until`. Each failed sign-in, and
+  each wrong current password on a password change (§5.6.8), against an account that is not locked adds one. From the
+  5th consecutive failure the account is locked for 30 seconds, then 1, 2, 4 and 8 minutes for the 6th to 9th, and
+  15 minutes for the 10th and every one after. A failure while locked is refused without a check and does not
+  move the count or the end time, so a guesser cannot stretch a lock. A good sign-in sets the count to 0, and so does
+  24 hours without a failure. The fixed schedule is: `delay(n) = 30 s × 2^(n−5)` for `n` from 5 to 9, then 15 minutes.
+  At the cap an attacker has one guess for each 15 minutes for each account.
+- **Per client address (in memory).** At most 20 failed sign-ins, of either form, for one address in a sliding window
+  of 15 minutes. The 21st attempt and those after it, until the window has room, get `429` with `Retry-After`, before
+  any hashing, whatever the username. The table holds at most 10 000 addresses and drops the oldest. It resets when
+  the server restarts. What "the address" is behind a proxy is question 1 below.
+- **A locked account** answers as a wrong password does (§5.6.4): same status, same message. A correct password
+  during a lock is refused too. Sessions and keys that already exist are not affected by a lock.
+- **The limit of this policy, stated.** Anyone who knows a username can keep that account locked for 15 minutes at a
+  time. That denial of service is accepted for v1 over a permanent lock, and is why the next item exists.
+- **Recovery is a server command** (§5.6.11): `cairnbook user unlock <username>` clears `failed_count`,
+  `last_failed_at` and `locked_until`; `cairnbook user reset-password <username>` also sets a one-time password
+  (§5.6.7); and `cairnbook user add --admin` makes another admin. A locked-out sole admin runs one of these on the
+  server host. Restarting the server clears the per-address table.
+
+#### 5.6.7 Password reset and the one-time password
+
+- **How a reset reaches the user (answer 7).** An admin (page or server command) resets a password: the server
+  generates a one-time password of 20 characters from a 32-symbol alphabet without look-alikes (0, O, 1, I, L), about
+  100 bits, from `crypto/rand`, and shows it **once** to the admin, grouped in fives for reading. The server sends it nowhere; there is no
+  email in v1. The admin passes it on in a way they choose, such as in person. It is stored only as an argon2id
+  hash, and the page never shows it again; a reload of the answer reposts the form and resets again.
+- **What a reset sets.** In one transaction: the new hash; `must_change = 1`; `temp_expires_at` 24 hours ahead;
+  `temp_consumed_at` null; the lockout counters cleared; every session of the user deleted; a `user.password_reset`
+  event. It does not revoke the user's keys.
+- **Valid for 24 hours and one sign-in.** The first good sign-in with it sets `temp_consumed_at`, and from then on it
+  verifies no more, so the same value works for one sign-in only. After `temp_expires_at` it is refused, with the one
+  error of §5.6.4. The same holds for the password of a user made by an admin (below).
+- **The forced change.** That one sign-in opens a session in the forced-change state (§5.6.5). The change form of that
+  state asks for the new password and its confirmation and **not** the current one: the session has just proved the
+  one-time password, and the session reaches nothing else. A normal password change needs the current password
+  (§5.6.8). On success `must_change` is cleared, the token is rotated, and the user goes to `/ui/`. A user who leaves
+  without changing it is left with a consumed password, and an admin resets again.
+- **A new user made by an admin** gets a one-time password in exactly this way: the admin supplies no password, and
+  the user's first sign-in forces a change. An admin never knows or chooses anyone's real password. An admin cannot
+  reset their own password on the page (they change it with the current one); the server command can reset any user.
+- **Every creation path sets a password the server can name:** the first admin command asks for a password (typed
+  twice at a terminal, or read from standard input with `--password-stdin`, never from a flag) or, with `--generate`,
+  makes a one-time one; an admin's create and every reset generate one. No path makes an empty password, the username,
+  or a default.
+
+#### 5.6.8 Admin actions and rule 13
+
+**Rule 13 (answer 13).** An API key, of any scope, is refused on every admin action. An admin action needs a **signed-in
+password session** whose user is an admin. The design makes that hold in four places, any one enough, so a mistake in
+one is not a hole:
+
+1. **No wire route.** The admin and key-management calls are `core.Service` calls and have no `/v1/` route. A key reaches
+   the server only through the wire form (§5.4) and the UI's key sign-in, and neither can address them.
+2. **No admin key.** A key has no `admin` scope, so `api.KeyCaller` cannot produce an admin caller (§5.6.1).
+3. **Core refuses.** `core.Caller` carries how the caller authenticated: `password_session` or `key`. An admin call from a
+   `key` caller is refused `session_required` (a key of any scope, an admin owner's key included); from a password
+   session whose role is not admin, `admin_only`. The two checks come before any other check of the call (CONTRACT §1.2).
+4. **The UI refuses.** Every `/ui/admin/` route, and every write of `/ui/account/`, runs at the role step of §5.5's
+   order and answers a key session `403` `session_required`; a non-admin password session on an admin route is `403`
+   `admin_only`; a request with no session is the `303` to sign-in, as everywhere. The UI reads no `Authorization`
+   header, so a key presented that way is just a request with no session. A key typed into the password form's
+   password field is a wrong password.
+
+**What counts as an admin action:** create a user; disable or enable one; change a role; reset a password; list
+users; list every key, revoke any key, reassign a key; read the account audit trail. **Self-service actions**
+(the user's own, any role, password session only, so a key session is refused `session_required`): change own password,
+make, list and revoke own keys. A test enumerates every call of the two lists and every `/ui/admin` and `/ui/account`
+route and checks them against a key of each scope, an operator session, a viewer session, a key session of each scope and
+an admin session.
+
+- **Last-admin rule.** A disable or a demote of the last enabled admin is `refused`. The count and the write share one
+  `BEGIN IMMEDIATE` transaction, so two admins cannot demote each other at once and leave none. An admin may demote or
+  disable themselves when another enabled admin exists. The server command `user add --admin` can always make one.
+- **Password change by the user.** `POST /ui/account/password` needs the current password, the new password and its
+  confirmation. A wrong current password is a failure on the account's counter (§5.6.6) and is `403` with the same
+  generic message "The password was not accepted." A good change hashes the new password, ends the user's other
+  sessions, rotates this one's token, clears `must_change` and writes `password.change`.
+- **CSRF and origin.** Every new form (the sign-in forms by §5.6.4; every `/ui/admin` and `/ui/account` POST by the
+  session order of §5.5: session, origin, role, body, `csrf`) gets the checks, and a missing or wrong token or a
+  foreign origin is the `403` of §5.5.
+- **Viewer exception, to be confirmed (question 5).** D24 makes every POST from a viewer `403`, except
+  `POST /ui/settings`. A viewer must be able to change their own password and make their own `viewer` keys (answer 4), so
+  `POST /ui/account/password` and `POST /ui/account/keys` and its revoke route are a second exception. They write
+  account rows and no Cairnbook project data. Every other viewer POST stays `403` `read_only`.
+
+#### 5.6.9 Audit events
+
+An append-only table `account_events` (§5.6.10), refused UPDATE and DELETE by triggers, as the price locks of §3.8 are.
+Each row has the time (server's), an `actor_kind` (`user`, `server` for a server command, `anonymous` for a failed
+sign-in), the acting user when there is one, the key id when the call was made with a key, the target user or key
+when there is one, the client address (cut to 64 bytes), and small JSON detail that never holds a password, a key, a
+hash or a username typed at sign-in.
+
+| Action | When | Detail |
+|---|---|---|
+| `user.create` | An admin or a server command makes a user | role |
+| `user.disable`, `user.enable` | Admin action | keys revoked, sessions ended (counts) |
+| `user.role_set` | Admin action | old and new role, keys revoked (count) |
+| `user.password_reset` | Admin action or server command | forced change set |
+| `user.unlock` | Server command | none |
+| `keys.claim` | `user add --admin` assigns ownerless keys | count |
+| `signin.success` | Password sign-in | none |
+| `signin.failure` | Password sign-in refused | the target user when the name exists; for an unknown name, nothing |
+| `signin.key_success` | Key sign-in | the key |
+| `lockout.start` | An account reaches a lock | the delay |
+| `password.change` | A user changes their own password | forced or normal |
+| `key.create`, `key.revoke` | A user's own key | scope; name |
+| `key.revoke_other`, `key.reassign` | Admin action | the key; old and new owner |
+
+**Attribution to a key's owner.** An event written for a call made with a key records the key's owner as the acting
+user and the key id, so it names a person and the key that carried the call. Admin actions always record the admin's
+user id. The `decided_by` and similar names of existing tables are not changed (question 2 asks how far attribution
+goes beyond this table). No event repeats a password. Rows are kept for good in v1; the rate of failures is bounded by the throttle (§5.6.6). A reader of the trail is an
+admin on `GET /ui/admin/events`, paged by number of 20, newest first.
+
+#### 5.6.10 Store tables
+
+One migration (number taken when built; M6.5 phase 8b adds its own) does all of this in one transaction. The upgrade
+changes the shape of existing data one way, so DEPLOY and the upgrade guide take a backup first (§5.6.11).
+
+```sql
+CREATE TABLE users (
+    id                INTEGER PRIMARY KEY,
+    username          TEXT NOT NULL,            -- as typed, shown
+    username_fold     TEXT NOT NULL UNIQUE,     -- ASCII lower case of username
+    password_hash     TEXT NOT NULL,            -- PHC string, argon2id
+    hash_memory_kib   INTEGER NOT NULL,
+    hash_iterations   INTEGER NOT NULL,
+    hash_parallelism  INTEGER NOT NULL,
+    role              TEXT NOT NULL CHECK (role IN ('admin','operator','viewer')),
+    disabled_at       TEXT,                     -- the disabled flag, and when
+    must_change       INTEGER NOT NULL DEFAULT 0 CHECK (must_change IN (0,1)),
+    temp_expires_at   TEXT,                     -- set with a one-time password
+    temp_consumed_at  TEXT,
+    failed_count      INTEGER NOT NULL DEFAULT 0,
+    last_failed_at    TEXT,
+    locked_until      TEXT,
+    created_by        INTEGER REFERENCES users(id),  -- null: a server command
+    created_at        TEXT NOT NULL,
+    updated_at        TEXT NOT NULL,
+    password_changed_at TEXT NOT NULL
+);
+
+ALTER TABLE api_keys ADD COLUMN owner_id INTEGER REFERENCES users(id);
+CREATE INDEX api_keys_owner_id ON api_keys(owner_id);
+
+-- ui_sessions is rebuilt: key_id becomes nullable and user_id is new.
+DROP TABLE ui_sessions;
+CREATE TABLE ui_sessions (
+    token_hash    TEXT PRIMARY KEY,
+    key_id        INTEGER REFERENCES api_keys(id),
+    user_id       INTEGER REFERENCES users(id),
+    created_at    TEXT NOT NULL,
+    expires_at    TEXT NOT NULL,
+    last_seen_at  TEXT NOT NULL,
+    CHECK ((key_id IS NULL) <> (user_id IS NULL))
+);
+CREATE INDEX ui_sessions_expires_at ON ui_sessions(expires_at);
+CREATE INDEX ui_sessions_last_seen_at ON ui_sessions(last_seen_at);
+CREATE INDEX ui_sessions_key_id ON ui_sessions(key_id);
+CREATE INDEX ui_sessions_user_id ON ui_sessions(user_id);
+
+CREATE TABLE account_events (
+    id             INTEGER PRIMARY KEY,
+    occurred_at    TEXT NOT NULL,
+    actor_kind     TEXT NOT NULL CHECK (actor_kind IN ('user','server','anonymous')),
+    actor_user_id  INTEGER REFERENCES users(id),
+    via_key_id     INTEGER REFERENCES api_keys(id),
+    action         TEXT NOT NULL,
+    target_user_id INTEGER REFERENCES users(id),
+    target_key_id  INTEGER REFERENCES api_keys(id),
+    remote_addr    TEXT,
+    detail         TEXT NOT NULL DEFAULT '{}'
+);
+-- Triggers refuse UPDATE and DELETE on account_events.
+CREATE INDEX account_events_occurred_at ON account_events(occurred_at);
+```
+
+Timestamps use the stored form of `store/codec.go`. `DROP TABLE ui_sessions` ends every session at the upgrade: key
+sessions do not carry over (answer 1, settled here), and each person signs in again, with a key during the transition or
+with a password. The migration fills no `owner_id`: that is the first admin command's work (§5.6.11). `auth.SessionStore`
+gains `user_id` on `CreateSession` and a read that joins `users` for a user session and `api_keys` for a key session, and a
+`DeleteUserSessions(userID, exceptTokenHash)` for the rules of §5.6.5. `auth.Lookup.FindActive` also returns the owner's
+disabled state (§5.6.3).
+
+#### 5.6.11 Server commands and the upgrade
+
+These run on the server host against the server's database (`--db`), as `cairnbook key add` does, and are not reachable
+over the network. Each writes its audit event with `actor_kind = server`. None prints a password but the
+one-time one, once, on standard output with a warning on standard error; none repeats an argument in an error (§8).
+Exit codes follow §5.2.2.
+
+| Command | Does |
+|---|---|
+| `cairnbook user add [--admin] [--role operator\|viewer] [--generate\|--password-stdin] <username>` | Makes a user. `--admin` makes an admin; without it `--role` is required. A password is read at the terminal twice or from standard input, or `--generate` makes a one-time one (forced change). With `--admin`, every key with no owner is assigned to the new admin in the same transaction. |
+| `cairnbook user list` | Username, role, enabled or disabled, locked until, never a hash. |
+| `cairnbook user unlock <username>` | Clears the lockout (§5.6.6). |
+| `cairnbook user reset-password <username>` | Makes a one-time password and ends the user's sessions (§5.6.7). |
+| `cairnbook key add --owner <username> ...` | As today, with an owner, checked against the creation matrix. `key list` also shows the owner. |
+
+**Existing keys at the upgrade (answer 5).** The migration changes no key. Every key, agent keys in `client.env` files
+included, works as before, with no owner, until the first `cairnbook user add --admin`. That command assigns every key
+with `owner_id` null, revoked ones too, to the new admin, in the same transaction as the user, writes one `keys.claim`
+event with the count, and so no key without an owner exists afterwards. The admin reviews the keys at `/ui/admin/keys`
+and reassigns or revokes them. A later `user add --admin` finds none to claim. The matrix is not applied to the
+assignment: the owner is an admin, for whom every scope is allowed; it is applied at every later reassign.
+`key add` with no `--owner` is refused once any user exists. The upgrade order is: back up, upgrade, run
+`user add --admin`, sign in, review the keys. The old binary cannot read the new schema, so the way back is the backup.
+
+#### 5.6.12 Routes added
+
+All answers carry the headers of §5.5. A path not here is `404`; the checks run in the order of §5.5, Sessions.
+
+| Method | Path | Does | Who |
+|---|---|---|---|
+| POST | `/ui/signin` | Password sign-in: `username`, `password`, `csrf` (§5.6.4). Replaces §5.5's key form. | none |
+| POST | `/ui/signin/key` | Key sign-in (transition, retired at M8): `key`, `csrf`. | none |
+| GET | `/ui/account` | Own account: change-password form; own keys with a make form. A key session sees a note to sign in with a password. | any session |
+| GET, POST | `/ui/account/password` | Change own password: `current`, `new`, `confirm`. In the forced-change state it takes no `current`. | password session |
+| POST | `/ui/account/keys` | Make an own key: `label`, `scope` (per the matrix). Shows the key once. | password session |
+| POST | `/ui/account/keys/{id}/revoke` | Revoke an own key. | password session |
+| GET | `/ui/admin/users`, `/ui/admin/users/new`, `/ui/admin/users/{id}` | List, new-user form, one user. | admin |
+| POST | `/ui/admin/users` | Make a user: `username`, `role`. Shows the one-time password once. | admin |
+| POST | `/ui/admin/users/{id}/role`, `/disable`, `/enable`, `/reset` | Role change (`role`); disable and enable (`confirm=yes`); reset (shows the one-time password once). | admin |
+| GET | `/ui/admin/keys` | Every key with its owner. | admin |
+| POST | `/ui/admin/keys/{id}/revoke`, `/reassign` | Revoke any key; move one to another owner (`owner`). | admin |
+| GET | `/ui/admin/events` | The audit trail, paged. | admin |
+
+Every page and form works with JavaScript off, and at 320 px wide, as the rest of the UI does. Errors use the table of §5.5,
+Errors, with two new rows: `session_required` and `admin_only` are `403`, with the messages "This needs a signed-in password
+session." and "This needs an admin."
+
+#### 5.6.13 Limits stated
+
+- **Two-factor sign-in (answer 9).** TOTP, SSO and OIDC are later and are not designed here. Nothing in this design
+  blocks adding them: sign-in is one decision point (§5.6.4, step 5).
+- No breached-password check, no email, no self-registration, no user deletion, no password expiry (answers 12, 7).
+- An attacker who knows a username can hold the account in a 15-minute lock (§5.6.6).
+- The per-address table is in memory and resets on restart. A sub-domain that can set cookies for the host can toss
+  a sign-in cookie; DEPLOY.md already says a host runs one server.
+- Journal rows (`events`) and other tables keep the name a call claims; only `account_events` names the person
+  (question 2).
+- API-key sign-in stays until M8 and has no password-strength protection, only the key's 256 bits.
+
+#### 5.6.14 Where each answer is designed
+
+1. Key sign-in for a transition, retired at M8: §5.6.4 (key sign-in), §5.6.10 (key sessions end at the upgrade).
+2. Admin is a role with operator powers: §5.6.1.
+3. Every key has an owner: §5.6.3, §5.6.11.
+4. The creation matrix, and what a role change or disable revokes: §5.6.3.
+5. Existing keys go to the first admin: §5.6.11.
+6. Lockout, never permanent, with a server command: §5.6.6.
+7. One-time reset password, 24 hours, one sign-in, forced change: §5.6.7.
+8. 12 hours absolute, 2 hours idle: §5.6.5.
+9. TOTP and SSO later: §5.6.13.
+10. In v1 scope: PLAN §3, Scope of v1; no design needed.
+11. Order M6, M6.5, M6.6, M7: PLAN §3; no design needed.
+12. 12 characters, no breached check: §5.6.2.
+13. An API key never reaches an admin action: §5.6.8, with DESIGN §8 and CONTRACT §9 item 81.
+
+#### Questions for the operator
+
+These are the gaps the answers leave. Each has a recommendation; the text above is written to the recommendation.
+
+1. **What is the client address behind a proxy?** The per-address throttle (§5.6.6) needs it, and §5.3 gives none. With
+   `--behind-proxy` every client looks like the proxy. *Recommend:* take the last `X-Forwarded-For` entry, the one the
+   proxy adds, and have DEPLOY.md require the proxy to set it; without the flag use the connection's address.
+2. **How far does "every call traces to a person" (answer 3) reach?** Today a journal row records the agent name a call
+   claims. *Recommend:* in M6.6 only `account_events` names the person, with the key's owner one join from every key; and
+   add a nullable `events.key_id` in phase B if the events table has a single insert path (to be checked then), so a journal
+   row names its key. If you want it on every table, that is a bigger change and its own phase.
+3. **Add `golang.org/x/crypto` as a direct dependency?** Argon2id is not in Go's standard library. *Recommend:* yes, and
+   import only `argon2`.
+4. **Does making and revoking your own key need a password session?** Answer 13 names admin actions only. A key session
+   that could make keys could mint a lasting copy of a stolen key. *Recommend:* yes, password session only (as written),
+   with `cairnbook key add --owner` as the server-side way.
+5. **May a viewer post their own password change and `viewer` keys?** It extends D24 (every viewer POST but settings is
+   `403`). *Recommend:* yes, for `/ui/account/password`, `/ui/account/keys` and the revoke route, and nothing else.
+6. **Should the forced change ask for the one-time password again?** As written it does not (§5.6.7); the session
+   has just proved it. *Recommend:* as written; asking again would need the one-time password to stay valid after its
+   one sign-in.
+
 ## 6. Clients
 
 ### 6.1 Claude Code plugin
@@ -1980,8 +2433,36 @@ status; they only recommend.
   a message id already held by another project is ignored, never moved. A viewer key may read usage and prices
   and cannot write either (§5.5).
 - Accounts (D44, M6.6; operator-approved 2026-12-15, not built yet) will change who may sign in and what a key
-  may do; phase A designs it. The rule phase A must carry: an API key, of any scope, never reaches an admin action
-  (users, roles, password resets, keys of other people). Those need a signed-in password session.
+  may do. The design is §5.6, **proposed and awaiting operator sign-off of phase A**; the rule it carries: an API key,
+  of any scope, never reaches an admin action (users, roles, password resets, keys of other people). Those need a
+  signed-in password session. The threats, and the rule that answers each:
+  - **Credential stuffing and guessing.** Passwords are at least 12 characters, hashed with argon2id at a cost an
+    attacker with a stolen database also pays (§5.6.2). Online, a growing per-account delay and a per-address
+    throttle apply, before any hashing, and never lock for good (§5.6.6). The cost of hashing is itself capped, so
+    the limit cannot be used to exhaust memory or CPU: 4 hashes at once, 32 waiting, passwords of at most 128
+    bytes, sign-in bodies of at most 4 KiB. A known username can still be held in a 15-minute lock; that is accepted and
+    a server command clears it.
+  - **Username lookup and timing.** An unknown, a disabled and a locked account are each verified against a dummy hash
+    and answered with the same status and message as a wrong password, so neither the answer nor the time says whether
+    a name exists (§5.6.4). The failure event stores no typed username, since a person can type a password into that
+    field.
+  - **Session fixation and theft.** A new token is made at every sign-in and a presented one is never adopted. A
+    password change rotates the session and ends the rest; a reset, a disable and a role change end all of the user's
+    sessions. The cookie is `HttpOnly`, `SameSite=Strict`, `Secure` where §5.5 says, and the token is stored only as a
+    hash (§5.6.5).
+  - **Cross-site forms and login CSRF.** Every form checks the origin and a CSRF value; the sign-in forms use a
+    pre-session cookie for it, since no session token exists yet (§5.6.4).
+  - **A key used for admin.** An API key never reaches an admin action: there is no wire route for one, a key cannot be
+    `admin`, core refuses a key caller, and the UI refuses a key session, so one mistake is not enough (§5.6.8). A key
+    session cannot make keys either, so a stolen key cannot spread itself. A key's owner disabled ends the key.
+  - **The one-time password.** It is shown once to the admin, never sent, stored only hashed, valid for one sign-in and
+    24 hours, and a session with it can do nothing but set a new password (§5.6.7).
+  - **Lock-out of every admin.** The last enabled admin cannot be disabled or demoted, in one transaction, and a
+    server command makes an admin or clears a lock from the host (§5.6.6, §5.6.8).
+  - **Unrecorded actions.** Every admin action, sign-in, lockout and password or key change writes an append-only event
+    (§5.6.9). The database refuses to change or delete one.
+  - Not covered in v1: a second factor, a breached-password check, email, and a sub-domain that can set cookies
+    for the host (§5.6.13).
 
 ## 9. Token usage: the operator's decisions (2026-12-15, #325, D43)
 

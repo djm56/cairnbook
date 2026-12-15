@@ -244,6 +244,17 @@ above refer to them.
     session. An API key, of any scope, is refused on every admin route. Phase A
     must carry this rule into the design, and phases A and D check it.
 
+**Design notes for phases B to E (phase A, proposed 2026-12-15, awaiting sign-off).** The design is in DESIGN
+§5.6 and §8 and CONTRACT §9 items 80 to 92. It leaves the rows above as they are, and finds these gaps in the exit
+checks, to be added to the rows if the operator signs the design off: **B** also tests the sign-in CSRF cookie, the
+per-address throttle and the 429 before hashing, the append-only `account_events`, the hash concurrency cap and the
+password length cap, `key add --owner` and its refusal without one once a user exists, and the rule that a key of
+an owner who is disabled is refused; **C** also tests that a key session gets `403` on every account write, that the
+sign-in page's key form posts to its own route, and that a viewer may post only its own password change and
+`viewer` keys (question 5 of DESIGN §5.6); **D** also tests that an admin cannot reset their own password on the
+page, that a reassign respects the matrix, and that the one-time password is shown once; **E** also tests that every
+UI session ends at the upgrade. Six questions for the operator are at the end of DESIGN §5.6.
+
 ### Scope of v1
 
 V1 is what the pilot on one project needs, and nothing that only a product
