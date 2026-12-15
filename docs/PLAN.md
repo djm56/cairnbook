@@ -150,9 +150,63 @@ the only thing that moves the status line (§9).
 | M5 Plugin | Phase 4 | `plugins/claude-code/`, skill text with the task loop and the hook reminders, `/cairnbook:init`, `/cairnbook:status`, `cairnbook-launch`, local marketplace, `claude plugin validate` in CI, internal install guide with confirmed tool names | A new developer on a clean machine installs and records a task in 10 minutes from the guide, with no other instruction file |
 | M5b Web UI: Carbon 3 | New (D39) | Restyle every M3 page in Carbon 3 (Trailhead), the design in the Cairnbook Carbon design system and its clickable prototype: Carbon 3 tokens, embedded fonts and haze pictures, dashboard charts drawn on the server as SVG, a server-side search page `/ui/search`, and one first-party script for the `⌘K` palette, the `?` help drawer and tooltips (D40); the rules in [WEB-UI-DESIGN.md](WEB-UI-DESIGN.md). No store or API change; the one core and CONTRACT change is §9 item 54, which lets `search` with `all_projects` run for the operator and viewer with no project, for the search page (#260). Runs beside M5 and closes before M7 | The M3 exit-check test passes unchanged; the operator runs the M3 flow on the central server in the new UI, at desktop and phone width, once with JavaScript on and once with it off; a viewer key sees every page and gets 403 on every action (amended 2026-12-14, #324: `POST /ui/settings`, which sets only the browser's refresh cookie, is the one exception, pending the operator's confirmation; D24); every page passes the header tests with the new CSP |
 | M6 Learnings review | Phase 7, renamed (D42) | Suggested decisions on proposed learnings, deferral and categories, directive proposals with a length budget, and the at-close review (#307: #303 to #306, #312); auto-track, with the `track` setting and the prompt and edit hooks (#299, D41). The import from bishop-memory moved to Later (D42) | In a live run on `cairnbook-test`, the operator works through the proposed learnings by agreeing with or overriding each suggestion, and ratifies one directive drafted from a repeated lesson (#307); with the plugin installed and `track` left at `nudge`, a plain prompt that changes a file records a Cairnbook task without being asked (#299) |
+| Accounts: users, sign-in and self-service keys | New (D44, **proposed, pending operator sign-off**) | People as users with a username and password, a central admin who creates users, and each user's own keys, one per machine. Five phases, A to E, each with an exit check, in [Accounts milestone](#accounts-milestone-proposed-pending-operator-sign-off) below. Its place in the order is open question 5 there | The phase exit checks below, ending with the operator's run of the sign-in, key and admin flows on a test server after the upgrade |
 | M7 Pilot | New | One pilot project, two developers, one operator; daily review of findings; weekly look at the dashboard with a teammate | Two weeks of real tasks; every finding decided within 48 hours; five directives ratified; a teammate can answer 'what is running' from the dashboard alone |
 | M8 Roll-out | Cut-over (§5.3) | `.cairnbook.toml` in every active project; operator keys to the people who rule on findings, viewer keys to the people who only read; harnesses move between tasks; bishop-memory read-only, then archived, with its history left there (D42) | No harness writes to bishop-memory; backups verified by a restore to a scratch server |
 | Later | Phases 8–10, Postgres | Scheduled review loop; per-harness plugins; public releases; Postgres store; documentation ingestion; the optional import from bishop-memory (§5, D42) | Opened only after M8 |
+
+### Accounts milestone (proposed, pending operator sign-off)
+
+**Proposed, pending operator sign-off.** Nothing here is adopted, built or on
+the status line until the operator signs off (D44). The §2 build order, the
+status line, `.github/roadmap.json` and the GitHub milestone do not change
+until then.
+
+**Accounts: users, sign-in and self-service keys.** Today a person signs in to
+the web UI by pasting an API key on the sign-in page (D23, [DESIGN.md
+§5.5](DESIGN.md#55-the-web-ui)). The key is shared by whoever holds it, its
+scope (`agent`, `operator` or `viewer`, D13, [DESIGN.md §8](DESIGN.md#8-security))
+is the only role there is, and an operator makes every key with `cairnbook key
+add` on the server. The audit trail records the name a call claims, not the key
+that made it (DESIGN §8). This milestone adds people as users: a username and a
+password, a central admin who creates users, and keys that each user makes,
+names and revokes for their own machines. A pilot with several people needs to
+know who did what, and to end one person's access without touching anyone
+else's.
+
+Five phases, in order. Each has an exit check a reviewer can run.
+
+| Phase | Work | Exit check |
+| --- | --- | --- |
+| A. Design and sign-off | DESIGN and CONTRACT changes for users, sessions, keys, the admin role and security (DESIGN §5.5 and §8, CONTRACT's role rules); the operator answers the open questions below | DESIGN.md and CONTRACT.md describe the whole change and the operator has signed it off in writing; the open questions are answered and recorded |
+| B. Store and core | A `users` table: unique case-folded username, argon2id password hash, role, disabled flag, `created_by`, timestamps. The first admin is created only by a server command, `cairnbook user add --admin`, so no default password exists. Password sign-in in `core`. `ui_sessions` keyed by user, not by key. A user's sessions end when the password changes or the user is disabled. A sign-in rate limit and lockout. Audit events for admin actions | Conformance and store tests pass: sign-in with a right and a wrong password; case-folded names collide; sessions end on password change and on disable; the lockout engages and clears; every admin action writes an audit event; no code path creates a user with a default password |
+| C. UI sign-in and self-service keys | A sign-in page with username and password. Each user creates, names, lists and revokes their own keys, each shown once. A key's scope is capped by its owner's role. `api_keys` gain an owner | UI tests: a user signs in and makes a key; the key is shown once and never again; a user sees and revokes only their own keys; a key asking for a scope above its owner's role is refused; a revoked key is refused at its next call |
+| D. Admin pages | An admin creates and disables users, resets a password (forcing a change at next sign-in), changes a role, and sees and revokes any key | UI tests: only an admin reaches the pages (operator, viewer and agent get 403); each action works and writes its audit event; a disabled user's sessions and keys stop working at the next request |
+| E. Migration and operator check | One-way schema change, so a backup comes first. An upgrade guide in the style of [wiki/Upgrade.md](../wiki/Upgrade.md). Existing key sessions end at the upgrade. An operator check guide, in the style of [M6R1-UI-CHECK.md](M6R1-UI-CHECK.md) | The upgrade runs on a copy of a real database and rolls back from the backup; the operator runs the check guide on a test server, once with JavaScript on and once off, and every item passes |
+
+**Open questions for the operator.** Each has a recommendation, so a plain
+"as recommended" answers all six.
+
+1. **Keep API-key sign-in for the UI once passwords exist?** Recommended: keep
+   it for a transition, then retire it, so no one is locked out at the upgrade
+   and the shared-key path does not stay for good.
+2. **Is admin a separate role, or a flag on operator?** Recommended: a separate
+   role. Deciding on findings and managing people are different powers, and a
+   flag on operator would hand user management to everyone who rules on
+   learnings.
+3. **Do agent keys belong to a user?** Recommended: yes, every key has an
+   owner, so every call traces to a person and disabling a user ends their keys.
+4. **Is two-factor sign-in (TOTP) in this milestone, or later?** Recommended:
+   later, and SSO or OIDC later too. Passwords with a rate limit are enough for
+   a pilot behind TLS; both can be added without changing the user model.
+5. **Where does this milestone sit?** Recommended: before M7 Pilot, since the
+   pilot is when other people start signing in. The placement is itself this
+   question. The table row above sits between M6 Learnings review and M7 Pilot,
+   inside the build order, the way M6 does. The alternative is outside the
+   build order, beside the current milestone, as D39 placed M5b.
+6. **Password policy.** Recommended: a minimum of 12 characters, and no
+   external breached-password check in v1, since the server makes no outside
+   calls today.
 
 ### Scope of v1
 
@@ -583,6 +637,21 @@ that is not a numbered decision here, and the table says what.
   *Why: the operator wants Cairnbook to be a clean environment; the history may
   be imported at a later stage.*
 
+**Proposed, pending operator sign-off: D44.**
+
+- **D44. People, not shared keys: users with passwords, and keys they own
+  (proposed).** The web UI signs a person in with a username and password, and
+  an admin creates the users. Each user makes, names and revokes their own API
+  keys, and a key's scope is capped by its owner's role. The milestone and its
+  five phases are in §3, Accounts milestone. *Why: an audited multi-user pilot
+  needs to know which person did what, and to end one person's access alone;
+  shared keys cannot do either. Changes: D23's key-based UI sign-in (the key is
+  pasted once on the sign-in page) is replaced by password sign-in, and whether
+  the key path stays for a transition is open question 1. D13's three scopes
+  stay for keys. On sign-off, `.github/roadmap.json` and the GitHub milestone
+  are added, as §9 requires.* The number assumes #329's D43 merges first. If it
+  does not, this takes the next free number.
+
 ## 9. Project management
 
 - **Milestones** are the rows of the milestone table in §3: M1 to M8, M5b, and
@@ -628,6 +697,8 @@ that is not a numbered decision here, and the table says what.
 ## 10. Open questions
 
 - [ ] Pilot project and the two developers (M7).
+- [ ] Accounts milestone (proposed, D44): the six questions in §3, Accounts
+  milestone, among them whether it sits before M7.
 - [ ] A second operator besides the first, so that daily review does not
   depend on one person.
 - [x] Does the proxy in front of the server terminate TLS, or does `cairnbook serve`
