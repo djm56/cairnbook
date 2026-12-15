@@ -252,8 +252,9 @@ password length cap, `key add --owner` and its refusal without one once a user e
 an owner who is disabled is refused; **C** also tests that a key session gets `403` on every account write, that the
 sign-in page's key form posts to its own route, and that a viewer may post only its own password change and
 `viewer` keys (question 5 of DESIGN §5.6); **D** also tests that an admin cannot reset their own password on the
-page, that a reassign respects the matrix, and that the one-time password is shown once; **E** also tests that every
-UI session ends at the upgrade. Six questions for the operator are at the end of DESIGN §5.6.
+page, that a reassign respects the matrix, that the one-time password is shown once, and a race: two sign-ins with
+the same one-time password at the same moment give exactly one session (the conditional update of DESIGN §5.6.7); **E** also tests that every
+UI session ends at the upgrade. Seven questions for the operator are at the end of DESIGN §5.6.
 
 ### Scope of v1
 

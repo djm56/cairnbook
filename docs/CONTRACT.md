@@ -97,7 +97,7 @@ A failure the caller can act on has a kind and a message:
 | `operator_only` | An operator call made without the operator role, or a UI read of §8.1 made with an agent key. |
 | `no_route` | Wire form only (DESIGN §5.4): the path is not a call. The message says to check the server base URL. Answered `404`. Core never returns it. |
 | `unsupported_media_type` | Wire form only (DESIGN §5.4): the body is not `application/json`. Answered `415`. Core never returns it. |
-| `unauthenticated` | Wire form only (DESIGN §5.4): the API key is missing, malformed, unknown or revoked. Answered `401`, and the answer does not echo the header. Core never returns it. |
+| `unauthenticated` | Wire form only (DESIGN §5.4): the API key is missing, malformed, unknown or revoked. Answered `401`, and the answer does not echo the header. Core never returns it. *Proposed (M6.6, item 82), the one exception:* core's `UserSignIn` returns it, with the one fixed message, for every refused sign-in; the UI answers it `401`. This allows core to return `unauthenticated` for that call only, and adds no new kind, since a refused sign-in is an authentication failure and the wire form already answers that kind `401`. |
 | `read_only` | Wire form only (DESIGN §5.4): a write made with a viewer key. Answered `403`. Core never sees the write. |
 | `session_required` | *Proposed (M6.6, item 81).* An admin or own-account action made with an API key, of any scope. Answered `403`. |
 | `admin_only` | *Proposed (M6.6, item 81).* An admin action made from a password session whose user is not an admin. Answered `403`. |
@@ -1414,7 +1414,10 @@ its case will check.
     remote address)` returns the user and a session, or one error: kind `unauthenticated`, message "The username or
     password was not accepted.", for an unknown, malformed, disabled, locked or wrong-password sign-in alike, and for an
     expired or used one-time password; it takes the same time to within noise because every outcome runs one argon2id
-    verification (against a dummy hash when there is no usable account). It never says which. An over-throttle sign-in
+    verification at the current cost or more (against a dummy hash when there is no usable account, and a verification
+    against a stale hash, one with lower parameters than the current ones, is followed by a dummy hash at the current
+    parameters, so no failure costs less than the current cost). It never says which. It is the one call core answers
+    with kind `unauthenticated` (§1.2). An over-throttle sign-in
     is a separate `429` answer of the wire and UI forms, before any hashing. `KeySignIn(key)` is the transition path for an
     `operator` or `viewer` key and makes a key session. Both end the session the browser already held and make a new
     token. Checked by: the three failures' answers equal, a hash run for each, a stale hash re-hashed after a good
@@ -1437,9 +1440,15 @@ its case will check.
     account is locked for 30 s, 1, 2, 4 and 8 minutes for the 6th to 9th, and 15 minutes for the 10th and after. A
     failure while locked is refused without a check and does not move the count or the end. A good sign-in, and 24
     hours without a failure, set the count to 0. A wrong current password on `PasswordChange` counts. At most 20
-    failed sign-ins for one address in 15 minutes; later attempts are throttled before hashing. There is no permanent
-    lock. A locked account's answer is the one error of item 82. `cairnbook user unlock` clears it. Checked with a fake clock
-    (DESIGN §5.6.6).
+    failed sign-ins for one address in 15 minutes, an attempt counted when it is checked, before hashing, and released
+    on success; an IPv6 address counts by its /64; when the table of 10 000 addresses is full of live entries a new
+    address is refused `429` and none is evicted; later attempts are throttled before hashing. There is no permanent
+    lock, **and no way to stop an attacker who knows a username from keeping the account locked**: one request every
+    15 minutes relocks it, one address can do so for about 20 accounts, and the owner's correct password is refused
+    meanwhile. A locked account's answer is the one error of item 82. `cairnbook user unlock` and `user reset-password`
+    only clear the counter; the recovery that works during an attack is `user add --admin` under a username nobody
+    knows yet (DESIGN §5.6.6; question 7 offers a change). Checked with a fake clock, including requests sent at the same
+    moment from one address, an IPv6 /64 and a full table (DESIGN §5.6.6).
 86. **Key ownership and the creation matrix.** *Proposed — awaiting operator sign-off of M6.6 phase A.* Every key has
     an owner once a user exists. A user makes keys for themselves only. Allowed scopes by owner role: `admin` and
     `operator`, `agent`, `operator` and `viewer`; `viewer`, `viewer` only; anything else is `refused`. The stored name is
@@ -1450,30 +1459,40 @@ its case will check.
     each role and scope, the name rules, the cap, a reassign that breaks the matrix, and a call with a key after its
     owner is disabled (DESIGN §5.6.3).
 87. **Reset and the one-time password.** *Proposed — awaiting operator sign-off of M6.6 phase A.* `UserPasswordReset`
-    (and a user made by an admin) generates a one-time password of 20 characters (about 100 bits) and returns it once,
-    in that answer, to the admin. It is valid for 24 hours and for one sign-in. It sets `must_change`, clears the lockout,
+    (and a user made by an admin) generates a one-time password of 20 characters from the 31 symbols
+    `23456789ABCDEFGHJKMNPQRSTUVWXYZ` (about 99 bits, uniform by rejection sampling of `crypto/rand` bytes) and returns it once,
+    in that answer, to the admin, in groups of five. For this value only, the typed sign-in value is upper-cased and
+    its spaces and hyphens removed before it is verified. It is valid for 24 hours and for one sign-in, consumed by
+    `UPDATE users SET temp_consumed_at = ? WHERE id = ? AND temp_consumed_at IS NULL` in the same transaction as the
+    session, and the sign-in goes on only if exactly one row changed. It sets `must_change`, clears the lockout,
     ends the user's sessions and revokes no key. The sign-in with it opens a session that can only set a new password,
     asking for no current one; a second sign-in with it, or one after 24 hours, is refused with the error of item 82. An
     admin cannot reset their own password with the call; the server command can reset anyone. Checked by one sign-in
-    that works and a second that does not, an expiry with a fake clock, and a session that reaches nothing but the
-    change (DESIGN §5.6.7).
+    that works and a second that does not, an expiry with a fake clock, a session that reaches nothing but the
+    change, the alphabet and length (31 symbols, none of `0 O 1 I L`) and a flat distribution over many draws, the
+    same value typed in lower case, with spaces or with hyphens, and **a race: two sign-ins with the same one-time
+    password at the same moment give exactly one session and one refusal** (DESIGN §5.6.7).
 88. **The last admin.** *Proposed — awaiting operator sign-off of M6.6 phase A.* `UserDisable` and `UserRoleSet` are
     `refused` when they would leave no enabled admin, counted in the same `BEGIN IMMEDIATE` transaction as the write, so two
     at once cannot both pass. Checked, including a race of two demotions (DESIGN §5.6.8).
 89. **Audit events.** *Proposed — awaiting operator sign-off of M6.6 phase A.* Every admin action, a password sign-in
-    success and failure, a key sign-in, a lockout, a password change and a user's own key create and revoke writes one
+    success and failure (a failure during a lock included, with outcome `locked`), a key sign-in, a lockout, a password
+    change, a user's own key create and revoke, and a server command's key create (`key add`) and revoke (`key revoke`,
+    actor `server`) writes one
     row to the append-only `account_events`, in the transaction of its cause, with the actor, the key's id for a call
     made with a key (the actor then being the key's owner), the target, the client address and a small detail that never
     holds a password, key, hash or typed username. An unknown name's failure event names nobody. The database
     refuses to change or delete a row. `AccountEventList` reads them, admin only, paged by number. The actions are the
-    table of DESIGN §5.6.9. Checked by one case for each action.
+    table of DESIGN §5.6.9. At most 30 `signin.failure` rows are written in a minute; the rest are counted and one
+    `signin.failures_suppressed` row records them. Checked by one case for each action, and by a flood of failures that
+    writes no more than the bound.
 90. **Server commands.** *Proposed — awaiting operator sign-off of M6.6 phase A.* `cairnbook user add [--admin]
     [--role operator|viewer] [--generate|--password-stdin] <username>`, `user list`, `user unlock <username>`,
     `user reset-password <username>`, and `key add --owner <username>` (with `key list` showing the owner). They act on the
     database named by `--db` and are not reachable over the network. A password is never a flag or an argument. The
     only password any prints is a one-time one, once on standard output, with a warning on standard error. No error repeats
     an argument. `key add` without `--owner` is refused once a user exists. Each writes its event with the actor
-    `server`. Exit codes follow DESIGN §5.2.2. Checked by CLI tests (DESIGN §5.6.11).
+    `server`, `key add` and `key revoke` as `key.create` and `key.revoke` (item 89). Exit codes follow DESIGN §5.2.2. Checked by CLI tests (DESIGN §5.6.11).
 91. **Existing keys at the upgrade.** *Proposed — awaiting operator sign-off of M6.6 phase A.* The migration changes no
     key and ends every UI session. `cairnbook user add --admin` assigns every key with no owner, revoked ones too, to
     the new admin in the same transaction, and writes one `keys.claim` event with the count; afterwards no key has an
@@ -1481,5 +1500,8 @@ its case will check.
     database, and rolled back from the backup (DESIGN §5.6.11; PLAN §3, phase E).
 92. **Stated limits of v1.** *Proposed — awaiting operator sign-off of M6.6 phase A.* No second factor (TOTP, SSO and
     OIDC come later, operator answer 9), no breached-password check, no email, no self-registration, no user deletion, no
-    password expiry. API-key sign-in stays until M8 (answer 1), then its route is removed. The journal and other
+    password expiry. A known username can be kept locked for as long as an attacker likes, with one request every 15
+    minutes, and the owner's correct password is refused meanwhile (item 85; DESIGN §5.6.6, question 7). A stale hash
+    that fails takes one stale verification longer than an unknown name. Failure rows beyond 30 a minute are counted,
+    not written. API-key sign-in stays until M8 (answer 1), then its route is removed. The journal and other
     tables keep the name a call claims; only `account_events` names the person (DESIGN §5.6.13, question 2).
