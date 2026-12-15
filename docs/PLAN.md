@@ -250,7 +250,7 @@ above refer to them.
 
 **Design notes for phases B to E (phase A, signed off by the operator on 2026-12-15).** The design is in DESIGN
 §5.6 and §8 and CONTRACT §9 items 80 to 92. It leaves the rows above as they are, and finds these gaps in the exit
-checks, to be added to the rows if the operator signs the design off: **B** also tests the sign-in CSRF cookie, the
+checks, to be added to the phase B to E rows at the start of phase B, before its build begins: **B** also tests the sign-in CSRF cookie, the
 per-address throttle and the 429 before hashing, the append-only `account_events`, the hash concurrency cap and the
 password length cap, `key add --owner` and its refusal without one once a user exists, and the rule that a key of
 an owner who is disabled is refused; and the rule that a session is made only if, inside the session transaction,

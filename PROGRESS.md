@@ -2,7 +2,7 @@
 
 Offline mirror. GitHub milestones, issues and the Cairnbook Roadmap board are the source of truth; if this file and GitHub disagree, GitHub wins and this file is fixed.
 
-Last synced: 2026-12-15, from origin/main at 84377f7, the merge commit of PR #332. This sync recorded the M6.5 and M6.6 sign-off, and the other sections were not re-checked against GitHub. The repository is `djm56/cairnbook` and the board is the Cairnbook Roadmap since 2026-11-30.
+Last synced: 2026-12-15, from origin/main at 8887f15, the merge commit of PR #333. This sync recorded the M6.5 and M6.6 sign-off and the M6.6 phase A sign-off, and the other sections were not re-checked against GitHub. The repository is `djm56/cairnbook` and the board is the Cairnbook Roadmap since 2026-11-30.
 
 Live progress: [milestones](https://github.com/djm56/cairnbook/milestones) and the [Cairnbook Roadmap board](https://github.com/djm56/cairnbook/projects). Issue counts come from the issue list, not the milestone API, which counts merged pull requests.
 
