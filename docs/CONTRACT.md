@@ -363,7 +363,8 @@ and nothing else (§9 item 64).
   does not.
 - `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_5m_tokens`, `cache_write_1h_tokens`: whole
   numbers from 0 to 1,000,000,000. A count left out is 0.
-- `occurred_at`: required, the message's own time as an RFC 3339 time (§9 item 71).
+- `occurred_at`: required, the message's own time as an RFC 3339 time (§9 item 71), at most 64 bytes as encoded. The
+  limit is checked before the time is parsed, since Go's parser accepts a fraction of any length.
 
 A record has no task, step, project or agent field: the server attributes the usage (§9 items 68 and 69), the
 project is the caller's, and the agent is the caller's (§1.1). Any other key, in the request or in a record, is
@@ -377,7 +378,7 @@ it is not written, and it does not stop the other records of the call.
 a rule). The four are always present, and add up to the number of records sent. `errors` is left out when nothing
 was rejected. Otherwise it lists the first 20 rejected records, each `{index, field, reason}`: `index` is the
 record's position in the request, from 0; `field` names the field; `reason` is a fixed sentence of the server's
-("is required", "is longer than 200 bytes", "has a control character", "has a space at an end", "is not from 0
+("is required", "is longer than 200 bytes", "is longer than 64 bytes", "has a control character", "has a space at an end", "is not from 0
 to 1000000000", "is not an RFC 3339 time"). It never carries any of the record's content. `rejected` is the full
 count, so it can be larger than the list. `task_id` and `step_id` name what this call's new rows were attributed
 to, and are left out when the call made no new row or the rows are unattributed.
@@ -1185,10 +1186,12 @@ DESIGN §9 holds the open questions each item depends on.
     is not sure the server received it. *Proposed, pending operator sign-off
     (#325, 8a).*
 67. **A larger output replaces the counts, and attribution stays (2026-12-15,
-    #325).** When a record repeats a held id and its `output_tokens` is larger
-    than the held row's, the row's five counts are all replaced by the record's,
-    and the call counts it `updated`. When the output is equal or smaller, nothing
-    changes and the call counts it `ignored`, so the earlier one wins a tie. This
+    #325).** When a record repeats a held id of the caller's project and its
+    `output_tokens` is larger than the held row's, the row's five counts are all
+    replaced by the record's, and the call counts it `updated`. When the output is
+    equal or smaller, nothing changes and the call counts it `ignored`, so the
+    earlier one wins a tie. A held id of another project is always `ignored`,
+    whatever its counts (item 77); one project never changes another's counts. This
     is the reader's rule for a reply written as it streamed (TOKENS-SPIKE.md,
     section 4). The row's task, step, model, session, agent id, agent type,
     harness, `occurred_at`, `recorded_at` and `recorded_by` never change.

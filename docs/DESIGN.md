@@ -436,7 +436,8 @@ That is a one-way step, and the operator takes the backup first.
 **One row for each message id.** The key is the message id and nothing else, not the session. A resumed or forked
 session may copy earlier message ids into a new session id (TOKENS-SPIKE.md, question 3). Keying by the id alone
 means a copy is never counted twice. A second report of an id is never a second row. It changes the counts only
-when its `output_tokens` is larger, which is the reader's rule for a reply whose lines were written while it
+when the id is held by the caller's project and its `output_tokens` is larger. A held id of another project is
+always `ignored`, whatever its counts, and never changes. The larger-output rule is the reader's rule for a reply whose lines were written while it
 streamed (the spike's de-duplication rule). When it does, the five counts are replaced together, from the larger
 record, not one by one. The row's attribution, model, session and agent never move.
 
@@ -602,8 +603,8 @@ other hook only reads.
   so one run on a huge file stays inside the time budget; the rest is read by the next run. `Scan` consumes only
   whole lines, so a cut ends cleanly. The collector then repeats the server's cheap field checks on each record
   (CONTRACT §4): a missing message id, model, session or time; a text field over 200 bytes, with a control
-  character or a space at either end; a count that is negative or over 1,000,000,000; a time that Go's RFC 3339
-  parser (`time.Parse` with `time.RFC3339Nano`, as the server uses) refuses. A record that fails is dropped on the
+  character or a space at either end; a count that is negative or over 1,000,000,000; a time over 64 bytes, checked
+  before it is parsed, or one that Go's RFC 3339 parser (`time.Parse` with `time.RFC3339Nano`, as the server uses) refuses. A record that fails is dropped on the
   client and counted on stderr. This is a first line of defence that saves a round trip. The design does not
   rest on it: the server checks every record on its own and refuses only the bad one (CONTRACT §9 item 65), so a
   check the collector misses, or a rule the two sides drift apart on, costs one record and never blocks the lines
@@ -614,7 +615,10 @@ other hook only reads.
 - **How it sends.** One call, `usage_report` (CONTRACT §4), through `internal/client`, in batches taken in file
   order. A batch holds at most 500 records and at most 512 KiB of encoded body, whichever limit is reached first,
   so it is always under the server's 1 MiB cap (§5.4): at the field limits one record is about 2.5 KB encoded, so
-  500 such records would be over the cap, and the byte limit is what prevents that, not the count. The agent name
+  500 such records would be over the cap, and the byte limit is what prevents that, not the count. With every text
+  field at 200 bytes and `occurred_at` at 64, no valid record comes near 512 KiB. Still, any single record whose
+  encoded size is over the batch limit is dropped on the client and counted on stderr, never sent alone, so a record
+  can never make a whole call `invalid` and stall its transcript. The agent name
   is `CAIRNBOOK_AGENT` when it is set and valid. When it is not, the draft sends `main`, which departs from
   CONTRACT §1.1, where a write never falls back to a default name. That is put to the operator as question 9 of §9.
 - **When it saves the offset.** After each batch the server answers, not once at the end of the run. The offset
@@ -632,13 +636,16 @@ other hook only reads.
   the shape of a request (an unknown key); the fix is the upgrade, and the stderr line names the refusal.
   - **An 8c change to the reader.** `internal/transcript.Usage` (the spike's reader) has to carry a per-record
     offset, which it does not now: `EndOffset`, the byte offset just past the line on which the record's message
-    id first appeared. That is the first line and not the last, on purpose. `Read` returns records in the order
+    id first appeared. That is the first line and not the last, on purpose. `EndOffset` survives a replacement:
+    when a later line of the same id has a larger `output_tokens`, the reader's `add` replaces the record's counts
+    (today it replaces the whole entry), and `EndOffset` must keep the first line's end, not take the winning
+    line's. `Read` returns records in the order
     each id first appears, and lines of different ids can interleave, so the end of a record's last line may lie
     beyond the first line of a later record, and saving it would skip that record. The first line's end never
     does: every record after it started later, so nothing unsent lies behind it. A reply whose later lines (a
     larger `output_tokens`) fall beyond the saved offset is read again by the next run and sent as a repeat of its
     id, which the server de-duplicates, or replaces by the larger output (CONTRACT §9 items 66 and 67). A test
-    pins `EndOffset` against a file with interleaved ids.
+    pins `EndOffset` against a file with interleaved ids in which a later duplicate has a larger output.
 - **Where the offset lives.** One small JSON file for each transcript, under `os.UserCacheDir()/cairnbook/usage/`,
   mode 0600 in a 0700 folder. The file's name is the hex SHA-256 of the transcript's path, so the path is not
   kept as text. It holds the offset, the file's size when it was saved, the length of its head (up to 4 KiB) and
