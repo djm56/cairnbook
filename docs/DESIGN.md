@@ -407,8 +407,9 @@ token_usage                       one row for each message id         (schema 11
   input_tokens, output_tokens, cache_read_tokens,
   cache_write_5m_tokens, cache_write_1h_tokens
                 INTEGER NOT NULL       each 0 to 1,000,000,000
-  occurred_at   the message's own time, as the transcript wrote it, stored in the stored form of store/codec.go
-  recorded_at   server time of the first report of this id
+  occurred_at   TEXT NOT NULL          the message's own time, as the transcript wrote it, in UTC, in the stored form
+                                       of store/codec.go
+  recorded_at   TEXT NOT NULL          server time of the first report of this id, in the same form
   recorded_by   TEXT NOT NULL          <project>:<agent>
   indexes: (project, occurred_at), (task_id), (step_id), (model)
 
@@ -424,7 +425,8 @@ model_prices                      append-only: no update, no delete   (schema 11
   index: (model, effective_from, id)
 ```
 
-A trigger like migration 0003's refuses a `token_usage` row whose task belongs to another project, and a trigger
+A trigger like migration 0003's refuses a `token_usage` row whose task belongs to another project, or whose step
+does not belong to its task (the step must be one of the task's own, CONTRACT §9 item 77), and a trigger
 refuses an update or a delete of a `model_prices` row, as `learning_decisions` does (CONTRACT §9 item 62). Migration
 0011 is the next number after 0010. If another migration lands first, this one takes the next free number.
 Migration 0011 only adds tables, indexes and triggers. It changes no existing table. An older binary cannot read
@@ -447,6 +449,11 @@ and no step. A row is attributed once, by the first report of its id. Nothing re
 reported after its step was finished therefore does not move back to that step. The collector runs often to keep
 that gap small (§4.1), and question 8 of §9 is about the one gap that remains.
 
+**A known limit: the session is not used.** Attribution looks at the project's active task and nothing else. With
+`parallel_tasks` on, two sessions may each work on their own task, and a report from either goes to the task
+started last, so one session's usage can land on the other's task. Question 10 of §9 asks whether to close that
+gap, and how.
+
 A subagent's usage is attributed like any other: to the active task and its active step, whatever agent ran it.
 The row keeps `agent_id` and `agent_type`, so a summary can show a step's cost split by agent type (§9,
 question 3).
@@ -463,8 +470,15 @@ That is how a wrong price is corrected. Because rows are never edited or deleted
 past time can be rebuilt from `set_at`.
 
 **Why integer nano-dollars, not decimal text.** SQLite has no exact decimal type. Text cannot be multiplied or
-summed in SQL, and a float rounds. An integer count of nano-US dollars for one token is exact, sums in SQL, and
-fits `int64`: at real counts and prices the sums stay far below $9 billion. A price in US dollars for a million
+summed in SQL, and a float rounds. An integer count of nano-US dollars for one token is exact and sums
+in SQL. One message's cost fits `int64`: at the limits, five counts of 1,000,000,000 times five prices of
+10,000,000 is 5 x 10^16 nano-dollars, under the 9.2 x 10^18 of `int64`. A sum of many messages at the limits does
+not fit: about 185 such messages overflow it, and SQLite's `SUM` over integers raises "integer overflow" rather than
+wrap. So SQL never adds cost. A read sums the five counts of each group in SQL, for each model and each price row
+in force (a count sum cannot overflow before about 9 billion messages at the limit, and if it ever did, SQLite
+raises the same error, and the read answers `internal`, never a wrong figure), and core multiplies each sum by its
+price and adds the products in Go with `math/big`. The total has no limit to overflow, and is written as US dollars
+with nine decimal places. A price in force is chosen in SQL by the rule above, as before. A price in US dollars for a million
 tokens is this number divided by 1,000, so every price with up to three decimal places is exact, and the known
 ones (0.30, 3.75, 18.75) are. The API and the pages speak US dollars for a million tokens as decimal text, as
 the operator reads prices on a price list. Core converts, and refuses a value with more than three decimal places
@@ -586,19 +600,45 @@ other hook only reads.
   is refused with a line on stderr.
 - **How it reads.** `internal/transcript.Read` from the saved offset. A run reads at most 64 MiB of new bytes,
   so one run on a huge file stays inside the time budget; the rest is read by the next run. `Scan` consumes only
-  whole lines, so a cut ends cleanly. A record with no message id, a negative count or a time that does not parse
-  is dropped on the client and counted on stderr, so one bad line cannot block the lines after it. A line with
+  whole lines, so a cut ends cleanly. The collector then repeats the server's cheap field checks on each record
+  (CONTRACT §4): a missing message id, model, session or time; a text field over 200 bytes, with a control
+  character or a space at either end; a count that is negative or over 1,000,000,000; a time that Go's RFC 3339
+  parser (`time.Parse` with `time.RFC3339Nano`, as the server uses) refuses. A record that fails is dropped on the
+  client and counted on stderr. This is a first line of defence that saves a round trip. The design does not
+  rest on it: the server checks every record on its own and refuses only the bad one (CONTRACT §9 item 65), so a
+  check the collector misses, or a rule the two sides drift apart on, costs one record and never blocks the lines
+  after it. A line with
   a cache-write total and no split is sent with the whole total as `cache_write_5m_tokens`, the default lifetime.
   The `session_id` of a record is the line's own `sessionId`, and the event's `session_id` when the line has none.
   The `agent_type` of a record is the event's, for a `SubagentStop`.
-- **How it sends.** One call, `usage_report` (CONTRACT §4), through `internal/client`, in batches of at most 500
-  records. The agent name is `CAIRNBOOK_AGENT` when it is set and valid, else `main`.
-- **When it saves the offset.** Only after the server has accepted every batch of the run. If any call fails, the
-  offset stays where it was, and the next run reads the same bytes again. That is safe: the server de-duplicates
-  by message id (CONTRACT §9 item 66). A reply whose lines fall on both sides of an offset is read by both runs and
-  de-duplicated the same way. If a future reader gives each record its end offset, the collector can save the
-  offset after each accepted batch, so a first read of a very long session needs only one run. That is an 8c
-  choice, and it changes nothing in the contract.
+- **How it sends.** One call, `usage_report` (CONTRACT §4), through `internal/client`, in batches taken in file
+  order. A batch holds at most 500 records and at most 512 KiB of encoded body, whichever limit is reached first,
+  so it is always under the server's 1 MiB cap (§5.4): at the field limits one record is about 2.5 KB encoded, so
+  500 such records would be over the cap, and the byte limit is what prevents that, not the count. The agent name
+  is `CAIRNBOOK_AGENT` when it is set and valid. When it is not, the draft sends `main`, which departs from
+  CONTRACT §1.1, where a write never falls back to a default name. That is put to the operator as question 9 of §9.
+- **When it saves the offset.** After each batch the server answers, not once at the end of the run. The offset
+  saved is the end offset of that batch's last record, so the next run starts just after it. A batch the server
+  answered counts as accepted whether or not it refused some of its records: a rejected record is counted on stderr
+  and never sent again, since the offset has moved past it. A transport error, a timeout, or a refusal of the
+  whole call stops the run and leaves the offset where the last answered batch put it, so the next run reads the
+  rest again. Re-sending is safe: the server de-duplicates by message id (CONTRACT §9 item 66). When every batch
+  of the run has been answered, the offset saved is the reader's own, `Result.Offset`, the end of the last whole
+  line consumed, so lines that made no record (a bad line, a dropped record) are not read again either. This
+  answers a stall in the earlier draft: the saved offset moved only at the end of a run, so a first read of a very
+  long session cut off by the one second deadline made no progress, and every run read the same bytes again. Now
+  every answered batch is kept, so a run cut by the deadline still moves the offset, and the next run carries on.
+  The only data-independent stall left is a whole-call refusal, such as a client and a server that disagree on
+  the shape of a request (an unknown key); the fix is the upgrade, and the stderr line names the refusal.
+  - **An 8c change to the reader.** `internal/transcript.Usage` (the spike's reader) has to carry a per-record
+    offset, which it does not now: `EndOffset`, the byte offset just past the line on which the record's message
+    id first appeared. That is the first line and not the last, on purpose. `Read` returns records in the order
+    each id first appears, and lines of different ids can interleave, so the end of a record's last line may lie
+    beyond the first line of a later record, and saving it would skip that record. The first line's end never
+    does: every record after it started later, so nothing unsent lies behind it. A reply whose later lines (a
+    larger `output_tokens`) fall beyond the saved offset is read again by the next run and sent as a repeat of its
+    id, which the server de-duplicates, or replaces by the larger output (CONTRACT §9 items 66 and 67). A test
+    pins `EndOffset` against a file with interleaved ids.
 - **Where the offset lives.** One small JSON file for each transcript, under `os.UserCacheDir()/cairnbook/usage/`,
   mode 0600 in a 0700 folder. The file's name is the hex SHA-256 of the transcript's path, so the path is not
   kept as text. It holds the offset, the file's size when it was saved, the length of its head (up to 4 KiB) and
@@ -1156,8 +1196,10 @@ POST to one of them with no session is redirected like any form (#159).
 | POST | `/ui/settings` | Saves the refresh choice in the `cb_refresh` cookie (#324). Field: `refresh`, one of `off`, `15`, `30`, `60`; any other value is `400` with a fixed message that does not repeat it, and no cookie is set. It calls no core tool. It makes the session, origin, body and CSRF checks of Forms, and not the role check, so a viewer may post it. Redirects `303` to `/ui/settings?saved=1`. | operator, viewer |
 
 **Built so far.** Every route of the table is built: the read pages, the ratify form and
-the action routes. A path not in the table is `404`, and a wrong method on a listed path
-is `405`.
+the action routes. The exception is the two rows marked "Proposed (#325, 8d, pending operator sign-off)",
+`GET /ui/prices` and `POST /ui/prices`, and the `tokens` section of the task page: they are not built, and until
+8d lands a request for them is `404` like any path not in the table. A path not in the table is `404`, and a wrong
+method on a listed path is `405`.
 
 **Actions.** Each POST runs after the form checks of Sessions (session, origin, role,
 body, CSRF), and then calls core with the signed-in key's name as the operator. A success
@@ -1572,10 +1614,10 @@ There is no chart: WEB-UI-DESIGN.md bars bar charts and donuts, and a table stat
   `usage_summary` for the task, one grouped by step and one by model, in one read transaction each. A viewer sees
   it as an operator does, apart from the link to the price form (question 6 of §9 asks whether a viewer sees
   cost at all).
-- **Dashboard totals card.** One card, "Tokens, last 30 days", after the waiting figures: for each model, the
-  messages, the output tokens, the five counts in a row of a table, and the cost, with a total row. It is a
+- **Dashboard totals card.** One card, "Tokens, last 30 days", after the waiting figures: for each model, a
+  row of a table with the messages, the five counts and the cost, with a total row. It is a
   table, not a chart. The 30 days are the 30 UTC days ending today. It is read by a call of `usage_summary`
-  grouped by model, separate from `dashboard`, so the card and the other figures are not one snapshot, as the
+  grouped by model, with `limit` 100 (the most a page may hold, CONTRACT §1.3), separate from `dashboard`, so the card and the other figures are not one snapshot, as the
   directives page accepts for its head (#166). A project's unattributed tokens are in it. The card links to
   `/ui/prices` when any model has no price.
 - **Prices** (`/ui/prices`). The price rows, newest first: the model, the day it takes effect, the five prices in
@@ -1887,25 +1929,42 @@ sign-off on this design. Each question below says what the draft assumes. The op
    bytes. Revisit at about a million rows, or say now how long rows are kept.
 6. **Does a viewer see cost?** The draft says a viewer sees tokens and cost, as every other page. The
    alternative is tokens only for a viewer, with cost for an operator.
-7. **What `harness` holds.** The draft stores the reporting agent's name there (`CAIRNBOOK_AGENT`, else `main`),
-   as asked. That is also the agent half of `recorded_by`. The alternative is the client's name
+7. **What `harness` holds.** The draft stores the reporting agent's name there (`CAIRNBOOK_AGENT`, else `main`,
+   and the default is question 9), as asked. That is also the agent half of `recorded_by`. The alternative is the client's name
    (`claude-code`, `opencode`), which `recorded_by` does not hold and which tells harnesses apart. Which one?
-8. **A step finished in the same turn.** Attribution is at report time, and a message sent while a step ran is
-   attributed to no step if the step was finished before the next report. The draft's four events leave that
-   gap for the turn in which a step is finished. The fix is a fifth registration: `cairnbook hook usage` also on
-   `PreToolUse` for `step_update` and `task_close`, so the earlier messages are reported while the step is still
-   active. It costs one more small hook call at each step change. Recommended. Add it, or accept the gap?
+8. **A step finished in the same turn.** Attribution is at report time, and the draft's four events (`Stop`,
+   `SubagentStop`, `PreCompact`, `SessionEnd`) report a turn's messages only when the turn ends. A turn in which
+   a step is finished, or a next one started, therefore reports its whole usage after the change. The usual
+   result is that the whole turn's usage goes to the step that is active at `Stop`, a different step from the one
+   that ran most of the turn, and not to no step. (It goes to no step only when no step is active at that
+   moment.) The fix is a fifth registration: `cairnbook hook usage` also on `PreToolUse` for `step_update` and
+   `task_close`, so the earlier messages are reported while the step is still active. It costs one more small hook
+   call at each step change, and it narrows the gap and does not close it: messages of the same turn that come
+   after the change still go to the new step. Recommended. Add it, or accept the gap?
+9. **The collector's agent name.** CONTRACT §1.1 says a write never falls back to a default agent name. The
+   collector's `usage_report` is a write. The draft sends `CAIRNBOOK_AGENT` when it is set and `main` when it is
+   not, so the hook works with no setup, and that departs from the rule. `harness` and `recorded_by` carry the
+   name (question 7). The alternatives: refuse to send without `CAIRNBOOK_AGENT` (the rule holds, and usage is
+   recorded only where the operator has set the name), or use a reserved name such as `usage-collector` when the
+   variable is not set (it says what wrote the row, and the rule's point, that a name is never guessed to be
+   someone's, holds). Which one?
+10. **Two sessions at once.** Attribution ignores the session (§3.8). With `parallel_tasks` on and two sessions
+    each on their own task, both sessions' usage goes to the task started last, and the other task's cost reads
+    too low. The draft accepts this and says it in CONTRACT §9 item 68. The alternatives: tasks (or steps) record
+    the session that started them, and attribution prefers the task whose session matches the report's, which
+    needs a column and a change to `task_start` and `step_update`; or the hook passes the task id it saw at
+    session start, which needs a field the request does not have today. Accept the limit, or choose one?
 
 The spike's open questions (TOKENS-SPIKE.md, section 7) that still need a decision:
 
-9. **Resumed and forked sessions (spike question 3).** The draft keys a row by message id alone, so a copied id
+11. **Resumed and forked sessions (spike question 3).** The draft keys a row by message id alone, so a copied id
    is never counted twice. That was not observed on a real resumed session. Accept it, or have 8c check a live
    resumed session before the store is built?
-10. **Where the offset lives (spike question 4).** The draft keeps it in a small file on the machine, with a
+12. **Where the offset lives (spike question 4).** The draft keeps it in a small file on the machine, with a
     size and a hash of the file's start to catch a replaced file. The alternative is the server. Accept the file?
-11. **Clocks (spike question 5).** The draft attributes by the server's clock at report time, and uses the
+13. **Clocks (spike question 5).** The draft attributes by the server's clock at report time, and uses the
     message's own time only for the price in force and the day a message is grouped under. Accept?
-12. **Usage not priced in v1 (spike questions 8 and 9).** The draft prices the five counts only. It does not
+14. **Usage not priced in v1 (spike questions 8 and 9).** The draft prices the five counts only. It does not
     price `server_tool_use` (web search and fetch, zero on every line seen) and does not read `api-request` or
     `cost-state` lines. If web tool use is billed to the operator, that is a later change. Accept?
 

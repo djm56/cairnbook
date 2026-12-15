@@ -1,6 +1,6 @@
 # Cairnbook — Contract
 
-**Status as of 2026-12-08.** Items 1–11 of §9 are operator-approved (2026-10-28,
+**Status as of 2026-12-15** (the conformance count below is as of 2026-12-08). Items 1–11 of §9 are operator-approved (2026-10-28,
 phase 1 exit). Item 12 is deferred by the operator. Item 39 is adopted as D32
 (operator decision, 2026-11-07). Item 54 is operator-approved (2026-12-05), and
 items 13–30 and 33–53 are operator-approved (2026-12-06), item 36 in the changed
@@ -107,7 +107,8 @@ shape from a lower role gets the role's refusal, not `400` or `415`.
   the previous result's `next`). An empty `next` means it is the last page.
   A cursor is opaque.
 - **Numbered paging** is optional and only some paged calls offer it (today
-  `task_browse`, §8.1, and `learning_list`, §5). Such a call takes `offset` (0 or more: how many items to
+  `task_browse`, §8.1, and `learning_list`, §5; proposed, #325: `usage_summary`, §8.1, which pages by number
+  only, below). Such a call takes `offset` (0 or more: how many items to
   skip) in place of `cursor`; a request that sends both is `invalid`, and the
   message names both. Its answer carries `total`, the number of items that match
   the request's filters, whatever page it asked for. An `offset` past the end is
@@ -116,6 +117,9 @@ shape from a lower role gets the role's refusal, not `400` or `415`.
   left out. `task_browse` always carries `total`; `learning_list` carries it only
   when the request sent an `offset`, so an agent's list is the size it was
   (§9 item 62).
+- **Proposed exception (#325, 8b, pending operator sign-off): `usage_summary` pages by number alone.** It takes
+  `limit` and `offset` and no `cursor`, always carries `total`, and a `cursor` key is an unknown key and
+  `invalid`. The rest of this section's rules for numbered paging hold. See §9 item 76.
 - In results, empty optional fields are left out.
 
 ### 1.4 Steps
@@ -353,8 +357,8 @@ and nothing else (§9 item 64).
 
 **In:** `records`, a list of 1 to 500 usage records. Each record has:
 
-- `message_id`, `model`, `session_id`: required text, each at most 200 characters, with no control character and no
-  space at either end.
+- `message_id`, `model`, `session_id`: required text, each at most 200 bytes (UTF-8, as encoded), with no control
+  character and no space at either end.
 - `agent_id`, `agent_type`: optional text, with the same limits. A subagent's record has them; the main session's
   does not.
 - `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_5m_tokens`, `cache_write_1h_tokens`: whole
@@ -362,19 +366,29 @@ and nothing else (§9 item 64).
 - `occurred_at`: required, the message's own time as an RFC 3339 time (§9 item 71).
 
 A record has no task, step, project or agent field: the server attributes the usage (§9 items 68 and 69), the
-project is the caller's, and the agent is the caller's (§1.1). Any other key is `invalid` (§9 item 40).
+project is the caller's, and the agent is the caller's (§1.1). Any other key, in the request or in a record, is
+`invalid` (§9 item 40), as is a field of the wrong JSON type.
+
+Each record is checked on its own (§9 item 65). A record that breaks a rule above, in any field, is **rejected**:
+it is not written, and it does not stop the other records of the call.
 
 **Out:** `accepted` (records that made a new row), `updated` (records that replaced the counts of an existing row,
-§9 item 67) and `ignored` (the rest, §9 items 66 and 77). The three are always present, and add up to the number
-of records sent. `task_id` and `step_id` name what this call's new rows were attributed to, and are left out when
-the call made no new row or the rows are unattributed.
-**Errors:** `invalid` for no records, more than 500, or a record with a bad field: the message names the record's
-position and the field, and nothing is written. On the wire a viewer key is `read_only`, before the body is read.
-There is no `not_found` or `refused`: no task need exist.
+§9 item 67), `ignored` (the held ones that changed nothing, §9 items 66 and 77) and `rejected` (records that broke
+a rule). The four are always present, and add up to the number of records sent. `errors` is left out when nothing
+was rejected. Otherwise it lists the first 20 rejected records, each `{index, field, reason}`: `index` is the
+record's position in the request, from 0; `field` names the field; `reason` is a fixed sentence of the server's
+("is required", "is longer than 200 bytes", "has a control character", "has a space at an end", "is not from 0
+to 1000000000", "is not an RFC 3339 time"). It never carries any of the record's content. `rejected` is the full
+count, so it can be larger than the list. `task_id` and `step_id` name what this call's new rows were attributed
+to, and are left out when the call made no new row or the rows are unattributed.
+**Errors:** `invalid` only for a request that is malformed as a whole: bad JSON, an unknown key, a field of the
+wrong JSON type, no records, more than 500, or a body over the 1 MiB cap (DESIGN §5.4). Nothing is written then.
+A record that is merely bad is `rejected`, never `invalid`. On the wire a viewer key is `read_only`, before the
+body is read. There is no `not_found` or `refused`: no task need exist.
 
 The call is a write, so it needs the caller's `agent`, moves the project's `last_seen_at` and creates the
-project's row when it has none (§1.1). The records of a call are checked together and written in one
-transaction.
+project's row when it has none (§1.1). The records that pass are written in one transaction. If the database
+fails, the transaction is rolled back and the call fails with an error, so none of its records is half written.
 
 ## 5. Learnings and directives
 
@@ -587,7 +601,8 @@ who may call them, not the path. No MCP tool exposes them.
   in the order operator calls use.
 - They need no project. They read across projects, and create no project row.
 - Each reads one snapshot of the database, as `task_current` does (§9 item 35).
-- A paged read takes `limit` and `cursor` as §1.3 gives them.
+- A paged read takes `limit` and `cursor` as §1.3 gives them. Proposed (#325, 8b): `usage_summary` is the one
+  exception. It takes `limit` and `offset` and no `cursor` (§1.3, §9 item 76).
 
 ### `project_list` — read
 
@@ -1144,13 +1159,23 @@ DESIGN §9 holds the open questions each item depends on.
     server stores only what the call carries and what it adds itself (the
     project, the harness, the task and step, `recorded_at`, `recorded_by`).
     *Proposed, pending operator sign-off (#325, 8a).*
-65. **`usage_report` is a batch of 1 to 500, all or nothing (2026-12-15, #325).**
-    It is an agent call and not an MCP tool (§4). No records, or more than 500,
-    is `invalid`, so a body of 500 records stays well under the 1 MiB cap. Every
-    record is checked before any is written, and the records are written in one
-    transaction, so a call that fails changes nothing. A viewer key is refused
-    with `read_only` before the body is read, as for every write (item 44).
-    *Proposed, pending operator sign-off (#325, 8a).*
+65. **`usage_report` is a batch of 1 to 500, and each record stands alone
+    (2026-12-15, #325).** It is an agent call and not an MCP tool (§4). The call
+    is `invalid` only when the request as a whole is malformed: bad JSON, an
+    unknown key, a field of the wrong JSON type, no records, more than 500, or a
+    body over the 1 MiB cap. Nothing is written then. Past that, every record is
+    checked on its own. A record that breaks a field rule (§4: a missing or
+    over-long or odd text field, a count out of range, a time that is not RFC
+    3339) is refused alone, counted in `rejected` and listed in `errors` (up to
+    20, each `{index, field, reason}`, no record content). The records that pass
+    are written, in one transaction, which is rolled back whole if the database
+    fails. This is why one bad line in a transcript cannot stop the lines after
+    it from being recorded. The limits on text are in bytes, and a body of 500
+    records at the limits is about 1.2 MB, over the cap, so a client sizes its
+    batches by encoded bytes as well as by count (DESIGN §4.1 keeps each under
+    512 KiB). A viewer key is refused with `read_only` before the body is read,
+    as for every write (item 44). *Proposed, pending operator sign-off (#325,
+    8a).*
 66. **A message id is reported once, however often it is sent (2026-12-15,
     #325).** The key is the message id alone: it is unique over every project and
     every session. A report of an id the store already holds makes no new row.
@@ -1177,7 +1202,10 @@ DESIGN §9 holds the open questions each item depends on.
     later, so a message reported after its step was finished stays with the task
     alone or with the step then active (DESIGN §9 question 8 proposes a hook that
     narrows this). The session and the agent of the report are not used to pick the
-    task. *Proposed, pending operator sign-off (#325, 8a).*
+    task. That is a known limit: with parallel tasks on, two sessions at once
+    send their usage to the task started last, so the other task reads too low
+    (DESIGN §9 question 10 asks whether to close it, with the alternatives).
+    *Proposed, pending operator sign-off (#325, 8a).*
 69. **Usage with no active task is kept, unattributed (2026-12-15, #325).** With
     no active task, a new row has no `task_id` and no `step_id`. With an active
     task and no active step, it has the task and no step. Summaries show these as
@@ -1196,7 +1224,7 @@ DESIGN §9 holds the open questions each item depends on.
     form of `store/codec.go`. It decides only which price is in force and which
     day a message is grouped under. It does not decide the task or step, and it
     does not set `recorded_at`, which is the server's time. A time that does not
-    parse is `invalid`. A time far in the future is not refused, since a client's
+    parse is a rejected record (item 65), not an invalid call. A time far in the future is not refused, since a client's
     clock may be wrong and one such record must not block the rest. *Proposed,
     pending operator sign-off (#325, 8a).*
 72. **Prices are exact, append-only and the operator's (2026-12-15, #325).**
@@ -1212,7 +1240,14 @@ DESIGN §9 holds the open questions each item depends on.
     one day, the highest id. Cost is the sum of each count times its price. The
     5 minute and 1 hour cache-write counts are priced by their own prices, and
     the total of cache writes is not priced on top. `usage_summary` returns it
-    exact, in nano-dollars written as US dollars with nine decimal places. A new
+    exact, in nano-dollars written as US dollars with nine decimal places. One
+    message's cost fits `int64`, but a sum of many at the limits does not, and
+    SQLite's `SUM` raises "integer overflow" rather than wrap. So a read sums the
+    five counts in SQL for each group, model and price in force, and core
+    multiplies and adds the products in Go with `math/big`: no cost is ever
+    summed in SQL, and an overflow cannot break a read or give a wrong figure
+    (DESIGN §3.8). If a count sum itself ever overflowed, which needs about 9
+    billion messages at the limit, the read answers `internal`. A new
     price row changes the cost of the messages it covers on the next read. *Proposed,
     pending operator sign-off (#325, 8a).*
 74. **A model with no price shows no cost (2026-12-15, #325).** A message whose
@@ -1232,11 +1267,16 @@ DESIGN §9 holds the open questions each item depends on.
     three keys from `task`, `step`, `model`, `harness`, `agent_type` and `day`, in
     the order given, none repeated, `["model"]` by default. Filters are `project`,
     `task_id` and a day range `from` to `to`, both inclusive, by the UTC day of
-    `occurred_at`. It pages by number (§1.3), and `totals` cover every match.
+    `occurred_at`. It pages by number alone: `limit` and `offset`, no `cursor`,
+    and `total` always present. That departs from §1.3, which lets a paged call
+    take a `cursor`, and from §8.1, which gives every paged read `limit` and
+    `cursor`; both now name this exception. `totals` cover every match.
     *Proposed, pending operator sign-off (#325, 8a).*
 77. **An agent reports only for its own project (2026-12-15, #325).** The record
     has no project: a new row's project is the caller's, and its task and step come
-    from that project (a trigger refuses any other pairing). A record whose message
-    id is held by another project is counted `ignored`. It is not moved, and the
-    answer does not say whose it was, so one project cannot learn what another
-    holds. *Proposed, pending operator sign-off (#325, 8a).*
+    from that project. The task must be in the caller's project and the step must
+    belong to that task (a trigger refuses any other pairing; DESIGN §3.8 says the
+    same). A record whose message id is held by another project is counted
+    `ignored`. It is not moved, and the answer does not say whose it was. `ignored`
+    against `accepted` does reveal that the id exists somewhere, in this project or
+    another: it shows existence and never the owner. *Proposed, pending operator sign-off (#325, 8a).*
