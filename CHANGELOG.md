@@ -241,6 +241,7 @@ adds its entry under Unreleased, unless it carries the `skip-changelog` label
 - Docs, operator sign-off (2026-12-15): token usage (D43, M6.5) with a per-task price lock, and Accounts (D44, M6.6), recorded in DESIGN, CONTRACT, PLAN, PROGRESS and wiki; nothing built yet.
 - Roadmap: milestones M6.5 Token usage and M6.6 Accounts, labels `m6.5` and `m6.6`, and one issue per phase in `.github/roadmap.json`, for `scripts/github/bootstrap.sh`.
 - Docs: the operator approved (2026-12-15) refusing a future price date and a backdated price row older than a model's latest (CONTRACT items 72 and 78).
+- Store: migration 0011 (`token_usage`, `model_prices`, `task_price_locks`) and the store layer for token usage with the per-task price lock (M6.5 8b; no API yet).
 
 ### Fixed
 

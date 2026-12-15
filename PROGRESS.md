@@ -2,7 +2,7 @@
 
 Offline mirror. GitHub milestones, issues and the Cairnbook Roadmap board are the source of truth; if this file and GitHub disagree, GitHub wins and this file is fixed.
 
-Last synced: 2026-12-15, from origin/main at 84377f7, the merge commit of PR #332. This sync recorded the M6.5 and M6.6 sign-off and nothing else was re-checked against GitHub; the other sections were not re-checked. The repository is `djm56/cairnbook` and the board is the Cairnbook Roadmap since 2026-11-30.
+Last synced: 2026-12-15, from origin/main at 84377f7, the merge commit of PR #332. This sync recorded the M6.5 and M6.6 sign-off, and the other sections were not re-checked against GitHub. The repository is `djm56/cairnbook` and the board is the Cairnbook Roadmap since 2026-11-30.
 
 Live progress: [milestones](https://github.com/djm56/cairnbook/milestones) and the [Cairnbook Roadmap board](https://github.com/djm56/cairnbook/projects). Issue counts come from the issue list, not the milestone API, which counts merged pull requests.
 
@@ -107,7 +107,7 @@ The import from bishop-memory (#29 epic, #89 mapping, #90 counts report) moved t
 - **Goal:** Token counts and cost for each task, step, model and harness, with the price locked per task so a later price change never changes a cost already shown. Only counts leave the machine (D43).
 - **Status:** Approved by the operator on 2026-12-15. Nothing is built. Epic #325; the spike (8a) is merged. The GitHub milestone and roadmap issues are made by `scripts/github/bootstrap.sh --apply`, which the operator runs.
 - **Exit check:** "The conformance suite passes in process and over HTTP with the cases of 8b, including the price lock; the hook tests of 8c pass, and a live run on `cairnbook-test` gives server totals for one session equal to `tokenscan`'s for the same transcript and its subagents, to the token, with a real resumed session checked for repeated message ids; the UI tests of 8d pass and the operator checks the three pages at desktop and 320 wide, with JavaScript on and off. The price-lock test: a price added after a task's lock leaves that task's cost unchanged, and a task that locks after it uses it; a future `effective_from` is refused (a v1 limit, operator-approved 2026-12-15); a backdated row older than the model's latest is refused; a first price for an unpriced model with a past date is accepted and locks. Migration 0011 is tried on a copy of the live database, after a backup, with the server stopped; `go test -race` is clean" (PLAN §3)
-- **Next action:** Build 8b, the store, API and core, after M6's exit check is run; the operator runs `bootstrap.sh --apply` for the milestone and issues.
+- **Next action:** Build 8b, the store, API and core. The operator started 8b on 2026-12-15, alongside M6, so it is not waiting for M6's exit check; the operator runs `bootstrap.sh --apply` for the milestone and issues.
 
 **Detail**
 

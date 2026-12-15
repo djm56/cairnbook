@@ -479,7 +479,7 @@ and new models may be added, so the pricing is locked per task. The pricing used
 change of pricing never changes a price already used. The operator's requirement is the rule that a lock never
 changes and that prices never apply retroactively. The moment of the lock, the handling of an unpriced model, the
 per-row `price_id` for usage with no task and the absence of a re-lock are the shape the orchestrator proposed to
-the operator on 2026-12-15, open to change at sign-off of the pull request that records them. The rest is the
+the operator on 2026-12-15, open to change by the operator. The rest is the
 design's choice: the table `task_price_locks` and its columns, and the column `price_id`. The refusal of a future
 `effective_from`, and of a backdated row older than the model's latest, are operator-approved (2026-12-15, after
 #332).
@@ -2029,8 +2029,8 @@ were answered otherwise than the draft assumed, and the text above was changed t
     does not change prices retroactively. The rules are in §3.8 ("The price lock"). The operator's requirement is
     the rule that a lock never changes and that prices never apply retroactively. The moment of the lock, the
     handling of an unpriced model, the per-row `price_id` for usage with no task and the absence of a re-lock are
-    the shape the orchestrator proposed to the operator on 2026-12-15, open to change at sign-off of this pull
-    request. The table and its columns are the design's choice. The refusal of a future `effective_from`, and of a
+    the shape the orchestrator proposed to the operator on 2026-12-15, open to change by the operator.
+    The table and its columns are the design's choice. The refusal of a future `effective_from`, and of a
     backdated row older than the model's latest, are operator-approved (2026-12-15, after #332). This replaces the draft's cost at read time from the price in force at
     `occurred_at`.
 

@@ -1347,7 +1347,7 @@ DESIGN §9 holds the operator's answers each item depends on.
     prices never apply retroactively. The moment of the lock, the handling of an
     unpriced model, the per-row `price_id` for usage with no task and the absence
     of a re-lock are the shape the orchestrator proposed to the operator on
-    2026-12-15, open to change at sign-off of the pull request that records them.
+    2026-12-15, open to change by the operator.
     The table and its columns are the design's choice (DESIGN §3.8). The refusal of
     a future `effective_from`, and of a backdated row older than the model's latest
     (item 72), are operator-approved (2026-12-15, after #332).
