@@ -1234,8 +1234,8 @@ nothing on the server and calls no core tool. It keeps the session, origin,
 body-size and CSRF checks and skips only the role check, so the viewer can choose
 an auto-refresh interval and the settings form is rendered for a viewer. The viewer
 is still read-only for every piece of Cairnbook data. This exception was added on
-2026-12-14 for #324 by the orchestrator in the operator's absence, pending the
-operator's confirmation. Core treats the viewer as
+2026-12-14 for #324 by the orchestrator in the operator's absence. The operator
+confirmed it on 2026-12-15. Core treats the viewer as
 an agent for reads and refuses no read on that account (`internal/core/caller.go`),
 so the UI's role check is the only guard on the viewer's writes, and it runs
 before the body is read.

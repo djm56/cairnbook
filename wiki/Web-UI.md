@@ -9,7 +9,7 @@ _Status as of 2026-12-08: the M5b design (Carbon 3, D39 and D40) is on `main` an
 Open `/ui/` and paste a key:
 
 - An **operator** key sees every page and makes every change: deciding on learnings, ratifying and retiring directives, and project settings.
-- A **viewer** key sees every page and is refused every action. The forms are not shown, with one exception, pending the operator's confirmation: the Settings page's refresh choice, which saves only this browser's cookie ([Settings](#settings)).
+- A **viewer** key sees every page and is refused every action. The forms are not shown, with one exception, confirmed by the operator on 2026-12-15: the Settings page's refresh choice, which saves only this browser's cookie ([Settings](#settings)).
 - An **agent** key is refused.
 
 The key is not kept in the browser; a session cookie is. Make a viewer key with `cairnbook key add --name NAME --scope viewer` ([Operations](Operations)).
@@ -121,7 +121,7 @@ Each project as a card, counting the close-policy switches it has on. A project 
 
 ## Settings
 
-Settings, at `/ui/settings`, is for this browser only. It has one choice, **Refresh pages**: Off (the default), 15, 30 or 60 seconds. The choice is kept in a cookie called `cb_refresh`, not on the server, so another browser keeps its own. Operators and viewers both have it (for viewers, pending the operator's confirmation), and signing out leaves it as it is. Saving says "Saved."
+Settings, at `/ui/settings`, is for this browser only. It has one choice, **Refresh pages**: Off (the default), 15, 30 or 60 seconds. The choice is kept in a cookie called `cb_refresh`, not on the server, so another browser keeps its own. Operators and viewers both have it (for viewers, confirmed by the operator on 2026-12-15), and signing out leaves it as it is. Saving says "Saved."
 
 With the script on, these pages reload on the chosen interval:
 

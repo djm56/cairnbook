@@ -9,6 +9,7 @@ adds its entry under Unreleased, unless it carries the `skip-changelog` label
 
 ### Added
 
+- Docs, operator confirmations (2026-12-15): the operator confirmed on 2026-12-15 the D24 viewer exception for `POST /ui/settings` (#324), and the inferred backfill rows of migration 0010 kept as built and CONTRACT §9 item 62 (#320). CONTRACT §9 item 63 records #319's `task_browse` fields `query`, `offset` and `total`. No code changes.
 - Phase 0 skeleton: the Go module, the `cairn` command with `version` and
   `help`, the Makefile, CI on pull requests, and the contributing rules
   ([PR #1](https://github.com/djm56/cairn-memory/pull/1)).

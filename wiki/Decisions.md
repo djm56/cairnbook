@@ -32,7 +32,7 @@ D1 to D10 were adopted on 2026-10-27, D11 to D19 on 2026-10-30 (D19 from issue #
 - **D21. The HTTP wire form is strict, and its versions are defined.** A request key must match its field name in case, and a key given twice is refused. A body must be `application/json`. An unknown path is `no_route`, and a missing entity stays `not_found`. DESIGN §5.4 has the versioning rule: upgrade servers before clients, and which changes break a client. `step_add` and `step_update` keep their assignee field on the MCP surface. Chosen by Bishop under the operator's veto, 2026-10-31 (issue #109). [PLAN §8](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#8-decisions)
 - **D22. `cairnbook export project` is placed in M4 Hooks + CLI.** Operator decision, 2026-11-03 (issue #72). [PLAN §8](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#8-decisions)
 - **D23. Web UI sign-in.** The key is pasted once on a sign-in page, and the server makes a session with a hashed token and an expiry. The cookie is `HttpOnly` and `SameSite=Strict`, and an agent key is refused at sign-in. Operator decision, 2026-11-03. [PLAN §8](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#8-decisions)
-- **D24. Viewers see every page,** including proposed learnings, read-only. Operator decision, 2026-11-03 (issue #82). [PLAN §8](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#8-decisions)
+- **D24. Viewers see every page,** including proposed learnings, read-only. Operator decision, 2026-11-03 (issue #82). The viewer exception for `POST /ui/settings` (#324), which sets only the refresh cookie, was confirmed by the operator on 2026-12-15. [PLAN §8](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#8-decisions)
 - **D25. Migration 0005 keeps its backfill.** Every active directive's `review_by` is 90 days after the upgrade. Operator decision, 2026-11-03 (issue #143). [PLAN §8](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#8-decisions)
 - **D26. Directives are reaffirmed in place.** The directive page reaffirms a directive through a new operator call, `DirectiveReaffirm`, which sets its `review_by` in place and writes a `directive_reaffirmations` row. The code, the rule and the link to the source learning are kept. Retire and ratify still work. Chosen by Bishop under the operator's veto, 2026-11-03. [PLAN §8](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#8-decisions)
 - **D30. The CLI sends no empty step reference.** The three conformance cases that check the server refuses one stay deferred through the CLI for good; they pass against the local service and over HTTP. Operator decision, 2026-11-06 (issue #198). [PLAN §8](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#8-decisions)
@@ -117,3 +117,8 @@ Items 13 to 54, as approved (39 adopted as D32 on 2026-11-07, 54 approved on 202
 - **52.** Directive reaffirm (D26)
 - **53.** The UI's operator name is the key's name
 - **54.** Search across projects for the UI needs no project, for the operator and viewer
+
+Items 62 and 63, as approved on 2026-12-15:
+
+- **62.** Decision history and re-decisions (#320). The inferred backfill rows are kept as built.
+- **63.** The `task_browse` fields `query`, `offset` and `total` (#319).
