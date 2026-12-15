@@ -9,8 +9,8 @@ form the operator asked for. Items 31 and 32 are withdrawn. Items 55–61 (#305,
 item 63 (#319) is added and operator-approved the same day. Items 64–79 (#325, 8a),
 which follow item 63, with `usage_report` (§4), `ModelPriceSet` (§8),
 `model_price_list` and `usage_summary` (§8.1), are operator-approved (2026-12-15).
-The store, core and HTTP side of them is built (M6.5, 8b); the plugin collector (8c)
-and the web UI (8d) are not. Items 78 and 79 were added at the sign-off: the per-task
+The store, core and HTTP side of them is built (M6.5, 8b), and so is the plugin
+collector (8c); the web UI (8d) is not. Items 78 and 79 were added at the sign-off: the per-task
 price lock, and the collector's reserved agent name. Items 80–92 (M6.6 Accounts, phase A,
 D44) are **approved by the operator on 2026-12-15 (M6.6 phase A)**; nothing in them is built.
 `core.Local` passes every case in `internal/conformance` (117 as of
@@ -37,7 +37,7 @@ one request type, and each result back, without adding rules.
 operator-approved (2026-10-28), item 12 is deferred, item 39 is adopted (D32,
 2026-11-07), item 54 is operator-approved (2026-12-05), items 13–30 and 33–53
 are operator-approved (2026-12-06), item 36 as changed, items 62 and 63 on
-2026-12-15, items 64–79 on 2026-12-15 (built in 8b, except the collector, 8c, and the UI, 8d), and items 55–61 pending operator
+2026-12-15, items 64–79 on 2026-12-15 (8b and 8c are built; 8d, the UI, is not), and items 55–61 pending operator
 review. Items 31 and 32 are withdrawn.
 
 ## 1. Conventions
@@ -68,7 +68,7 @@ client, and a role. The adapter sets it; request types do not carry it.
   leaves `agent` out runs as the session's agent, `CAIRNBOOK_AGENT` when the
   process that serves MCP has it, and as no agent when it does not. A write never
   falls back: it stores the `agent` it passes (#218). There is one named exception
-  (operator-approved 2026-12-15; the server accepts the name since 8b, the collector hook, 8c, is not built): the plugin's usage collector, which is a hook
+  (operator-approved 2026-12-15; the server accepts the name since 8b, and the collector hook is built in 8c): the plugin's usage collector, which is a hook
   and not an agent, writes as the reserved name `usage-collector` when `CAIRNBOOK_AGENT`
   is unset (`usage_report`, §4; §9 item 79).
 - **Role.** `agent`, `operator` or `viewer`. The MCP adapter always uses
@@ -368,7 +368,7 @@ There is no call that edits or deletes an event.
 
 ### `usage_report` — write (operator-approved 2026-12-15, #325, 8b; built in M6.5, 8b)
 
-**Operator-approved 2026-12-15 (D43). Built in 8b: store, core and HTTP; the collector that calls it (8c) is not built.** An agent call that is not an MCP tool: the plugin's
+**Operator-approved 2026-12-15 (D43). Built in 8b: store, core and HTTP; the collector that calls it is built in 8c.** An agent call that is not an MCP tool: the plugin's
 `cairnbook hook usage` makes it through the client (DESIGN §4.1). It reports the token counts of model messages,
 and nothing else (§9 item 64).
 
@@ -1194,7 +1194,7 @@ only a core test checks it. An item with no check of its own is marked
     *Operator-approved (2026-12-15).*
 
 Items 64–79 are the token usage design of #325, phase 8a. Each is operator-approved
-(2026-12-15). Their store, core and HTTP side is built (M6.5, 8b); the collector (8c) and the UI (8d) are not.
+(2026-12-15). Their store, core and HTTP side is built (M6.5, 8b), and so is the collector (8c); the UI (8d) is not.
 They follow item 63. Items 78 and 79 were
 added at the sign-off. The conformance cases for
 8b will check each of them. DESIGN §3.8 holds the store and the arithmetic, and

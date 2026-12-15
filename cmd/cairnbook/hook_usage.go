@@ -31,7 +31,9 @@ var (
 	usageBatchRecords = core.MaxUsageRecords
 	// usageReadBudget is the most new transcript bytes one run reads, across every file, so a first read of a huge
 	// session stays inside the time budget. The rest is read by the next run (DESIGN §4.1, "How it reads"). A line
-	// that does not fit in a whole run's budget is skipped, not read again and again (see usageRun.file).
+	// longer than a whole run's budget is skipped to its newline, so it cannot stall the transcript, but only when no
+	// byte has been read yet in the run (see usageRun.file): in a later file of a SessionEnd sweep it is not skipped
+	// (a known v1 limit, stated in DESIGN §4.1, "How it reads").
 	usageReadBudget int64 = 64 << 20
 	// usageReadShare is the part of the deadline the reading gets: the deadline divided by this. Reading stops at
 	// that time, at the end of the line it is in, and what was read is sent in the time that is left, so a slow

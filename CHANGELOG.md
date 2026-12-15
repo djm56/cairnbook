@@ -247,6 +247,7 @@ adds its entry under Unreleased, unless it carries the `skip-changelog` label
 - Core and HTTP (no MCP tool, by the contract): usage_report, ModelPriceSet, model_price_list and usage_summary (M6.5 8b), with conformance cases for the per-task price lock.
 - Docs: the M6.5 status lines in PROGRESS, PLAN, `docs/TOKENS-SPIKE.md`, the wiki roadmap and `.github/roadmap.json` now say that 8b is built (PR #334) and 8c and 8d are not; the next action is 8c, the plugin collector.
 - Docs: the operator signed off the M6.6 Accounts phase A design on 2026-12-15 (DESIGN §5.6, CONTRACT items 80 to 92 now approved, not built); the next phase is B, the store and core.
+- Plugin: `cairnbook hook usage`, the token-usage collector (M6.5 8c), registered for Stop, SubagentStop, PreCompact, SessionEnd and PreToolUse on step_update and task_close; the `usage` setting in `.cairnbook.toml` (default on).
 
 ### Fixed
 

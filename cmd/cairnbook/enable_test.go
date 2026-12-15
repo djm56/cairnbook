@@ -50,9 +50,16 @@ const existingSettings = `{
 `
 
 // allAdded and allPresent are the outcomes of a run that added every hook, and of one that found them all.
+// The usage collector's registrations are keyed "usage <event>", as outcomes names them, since each event holds another hook too.
 var (
-	allAdded   = map[string]string{"SessionStart": "added", "PreCompact": "added", "Stop": "added", "UserPromptSubmit": "added", "PreToolUse": "added", "PostToolUse": "added"}
-	allPresent = map[string]string{"SessionStart": "already present", "PreCompact": "already present", "Stop": "already present", "UserPromptSubmit": "already present", "PreToolUse": "already present", "PostToolUse": "already present"}
+	allAdded = map[string]string{
+		"SessionStart": "added", "PreCompact": "added", "Stop": "added", "UserPromptSubmit": "added", "PreToolUse": "added", "PostToolUse": "added",
+		"usage Stop": "added", "usage SubagentStop": "added", "usage PreCompact": "added", "usage SessionEnd": "added", "usage PreToolUse": "added",
+	}
+	allPresent = map[string]string{
+		"SessionStart": "already present", "PreCompact": "already present", "Stop": "already present", "UserPromptSubmit": "already present", "PreToolUse": "already present", "PostToolUse": "already present",
+		"usage Stop": "already present", "usage SubagentStop": "already present", "usage PreCompact": "already present", "usage SessionEnd": "already present", "usage PreToolUse": "already present",
+	}
 )
 
 // enableProject makes a project with a project file, runs the commands from it, and fixes the backup clock. It
@@ -133,10 +140,12 @@ func entryJSON(matcher, cmdline string) map[string]any {
 func freshHooks() map[string]any {
 	return map[string]any{
 		"SessionStart":     []any{entryJSON("startup|resume|clear|compact", "cairnbook hook session-start")},
-		"PreCompact":       []any{entryJSON("", "cairnbook hook pre-compact")},
-		"Stop":             []any{entryJSON("", "cairnbook hook stop")},
+		"PreCompact":       []any{entryJSON("", "cairnbook hook pre-compact"), entryJSON("", "cairnbook hook usage")},
+		"Stop":             []any{entryJSON("", "cairnbook hook stop"), entryJSON("", "cairnbook hook usage")},
+		"SubagentStop":     []any{entryJSON("", "cairnbook hook usage")},
+		"SessionEnd":       []any{entryJSON("", "cairnbook hook usage")},
 		"UserPromptSubmit": []any{entryJSON("", "cairnbook hook prompt-submit")},
-		"PreToolUse":       []any{entryJSON("Write|Edit|MultiEdit|NotebookEdit", "cairnbook hook pre-tool-use")},
+		"PreToolUse":       []any{entryJSON("Write|Edit|MultiEdit|NotebookEdit", "cairnbook hook pre-tool-use"), entryJSON(usageToolMatcher, "cairnbook hook usage")},
 		"PostToolUse":      []any{entryJSON(closeToolMatcher, "cairnbook hook post-close")},
 	}
 }
@@ -153,13 +162,14 @@ func decodeJSON(t *testing.T, data []byte) map[string]any {
 	return v
 }
 
-// outcomes reads the hook lines of enable's output: for each event, what happened to its hook.
+// outcomes reads the hook lines of enable's output: for each hook, what happened to it. A hook is keyed by its event, and
+// the usage collector, which shares its events with other hooks, by "usage <event>" (checkName).
 func outcomes(stdout string) map[string]string {
 	out := map[string]string{}
 	for _, h := range claudeHooks {
 		for _, line := range strings.Split(stdout, "\n") {
-			if strings.HasPrefix(line, h.event+" ") && strings.HasSuffix(line, h.cmdline) {
-				out[h.event] = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(line, h.event), h.cmdline))
+			if strings.HasPrefix(line, h.checkName()+" ") && strings.HasSuffix(line, h.cmdline) {
+				out[h.checkName()] = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(line, h.checkName()), h.cmdline))
 			}
 		}
 	}
@@ -247,9 +257,9 @@ func TestEnableKeepsEveryOtherKeyAndEntry(t *testing.T) {
 	if !reflect.DeepEqual(hooks["PostToolUse"], wantPost) {
 		t.Errorf("PostToolUse is %v, want the entry it had and then the cairnbook hook", hooks["PostToolUse"])
 	}
-	wantStop := append(slices.Clone(beforeHooks["Stop"].([]any)), entryJSON("", "cairnbook hook stop"))
+	wantStop := append(slices.Clone(beforeHooks["Stop"].([]any)), entryJSON("", "cairnbook hook stop"), entryJSON("", "cairnbook hook usage"))
 	if !reflect.DeepEqual(hooks["Stop"], wantStop) {
-		t.Errorf("Stop is %v, want the two entries it had and then the cairnbook hook", hooks["Stop"])
+		t.Errorf("Stop is %v, want the two entries it had and then the cairnbook hooks, the usage collector last", hooks["Stop"])
 	}
 	fresh := freshHooks()
 	if !reflect.DeepEqual(hooks["SessionStart"], fresh["SessionStart"]) || !reflect.DeepEqual(hooks["PreCompact"], fresh["PreCompact"]) {
@@ -273,7 +283,7 @@ func TestEnableKeepsEveryOtherKeyAndEntry(t *testing.T) {
 func TestEnableLeavesAnIdenticalEntryAlone(t *testing.T) {
 	dir := enableProject(t)
 	path := settingsIn(dir)
-	existing := `{"hooks":{"SessionStart":[{"matcher":"startup|resume|clear|compact","hooks":[{"type":"command","command":"cairnbook hook session-start"}]}],"PreCompact":[{"hooks":[{"type":"command","command":"cairnbook hook pre-compact"}]}],"Stop":[{"hooks":[{"type":"command","command":"cairnbook hook stop"}]}],"UserPromptSubmit":[{"hooks":[{"type":"command","command":"cairnbook hook prompt-submit"}]}],"PreToolUse":[{"matcher":"Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"cairnbook hook pre-tool-use"}]}],"PostToolUse":[{"matcher":"mcp__(plugin_cairnbook_)?cairnbook__task_close","hooks":[{"type":"command","command":"cairnbook hook post-close"}]}]}}`
+	existing := `{"hooks":{"SessionStart":[{"matcher":"startup|resume|clear|compact","hooks":[{"type":"command","command":"cairnbook hook session-start"}]}],"PreCompact":[{"hooks":[{"type":"command","command":"cairnbook hook pre-compact"}]},{"hooks":[{"type":"command","command":"cairnbook hook usage"}]}],"Stop":[{"hooks":[{"type":"command","command":"cairnbook hook stop"}]},{"hooks":[{"type":"command","command":"cairnbook hook usage"}]}],"SubagentStop":[{"hooks":[{"type":"command","command":"cairnbook hook usage"}]}],"SessionEnd":[{"hooks":[{"type":"command","command":"cairnbook hook usage"}]}],"UserPromptSubmit":[{"hooks":[{"type":"command","command":"cairnbook hook prompt-submit"}]}],"PreToolUse":[{"matcher":"Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"cairnbook hook pre-tool-use"}]},{"matcher":"mcp__(plugin_cairnbook_)?cairnbook__(step_update|task_close)","hooks":[{"type":"command","command":"cairnbook hook usage"}]}],"PostToolUse":[{"matcher":"mcp__(plugin_cairnbook_)?cairnbook__task_close","hooks":[{"type":"command","command":"cairnbook hook post-close"}]}]}}`
 	writeSettings(t, path, existing)
 
 	code, stdout, stderr := runCmd(t, "enable", "--agent", "claude-code")
@@ -291,6 +301,42 @@ func TestEnableLeavesAnIdenticalEntryAlone(t *testing.T) {
 	}
 	if got := listDir(t, filepath.Join(dir, ".claude")); !slices.Equal(got, []string{settingsName}) {
 		t.Errorf(".claude holds %v, want no backup", got)
+	}
+}
+
+// TestEnableAddsOnlyTheUsageHooksToAnOlderInstall checks the upgrade: a file that holds the six hooks enable wrote before
+// the usage collector gets the five usage registrations and nothing else changes. The old entries keep their place, the
+// usage entry follows each as a second entry under its event, and SubagentStop and SessionEnd are new events. A second
+// run then finds everything present and writes nothing.
+func TestEnableAddsOnlyTheUsageHooksToAnOlderInstall(t *testing.T) {
+	dir := enableProject(t)
+	path := settingsIn(dir)
+	writeSettings(t, path, `{"hooks":{"SessionStart":[{"matcher":"startup|resume|clear|compact","hooks":[{"type":"command","command":"cairnbook hook session-start"}]}],"PreCompact":[{"hooks":[{"type":"command","command":"cairnbook hook pre-compact"}]}],"Stop":[{"hooks":[{"type":"command","command":"cairnbook hook stop"}]}],"UserPromptSubmit":[{"hooks":[{"type":"command","command":"cairnbook hook prompt-submit"}]}],"PreToolUse":[{"matcher":"Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"cairnbook hook pre-tool-use"}]}],"PostToolUse":[{"matcher":"mcp__(plugin_cairnbook_)?cairnbook__task_close","hooks":[{"type":"command","command":"cairnbook hook post-close"}]}]}}`)
+
+	code, stdout, stderr := runCmd(t, "enable", "--agent", "claude-code")
+	if code != 0 || stderr != "" {
+		t.Fatalf("exit %d, stderr %q: want 0 and nothing on stderr", code, stderr)
+	}
+	want := map[string]string{}
+	for name, state := range allPresent {
+		want[name] = state
+		if strings.HasPrefix(name, "usage ") {
+			want[name] = "added"
+		}
+	}
+	if got := outcomes(stdout); !reflect.DeepEqual(got, want) {
+		t.Errorf("outcomes %v, want only the usage hooks added", got)
+	}
+	if got := decodeJSON(t, readBytes(t, path)); !reflect.DeepEqual(got, map[string]any{"hooks": freshHooks()}) {
+		t.Errorf("settings file holds %v, want the six old hooks in place and the usage hooks beside them", got)
+	}
+
+	code, stdout, stderr = runCmd(t, "enable", "--agent", "claude-code")
+	if code != 0 || stderr != "" || !strings.Contains(stdout, "unchanged: "+path) {
+		t.Errorf("second run: exit %d, stderr %q, stdout %q: want unchanged", code, stderr, stdout)
+	}
+	if got := outcomes(stdout); !reflect.DeepEqual(got, allPresent) {
+		t.Errorf("second run outcomes %v, want every hook already present", got)
 	}
 }
 

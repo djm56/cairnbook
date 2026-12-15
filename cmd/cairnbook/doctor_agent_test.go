@@ -52,6 +52,122 @@ const (
 	stopEntry           = `{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"cairnbook hook stop"}]}]}}`
 )
 
+// usageOnDetail and usageOffDetail are what doctor says of the usage setting when it is on, by default or as written, and off.
+const (
+	usageOnDetail  = `usage = "on" (the default when the key is missing): the usage hooks report each session's token counts to the server`
+	usageOffDetail = `usage = "off" in the project file: the usage hooks read no transcript and report nothing`
+)
+
+// usageEntries is a settings file with the usage collector under all five of its registrations, as enable writes them.
+const usageEntries = `{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"cairnbook hook usage"}]}],"SubagentStop":[{"hooks":[{"type":"command","command":"cairnbook hook usage"}]}],"PreCompact":[{"hooks":[{"type":"command","command":"cairnbook hook usage"}]}],"SessionEnd":[{"hooks":[{"type":"command","command":"cairnbook hook usage"}]}],"PreToolUse":[{"matcher":"mcp__(plugin_cairnbook_)?cairnbook__(step_update|task_close)","hooks":[{"type":"command","command":"cairnbook hook usage"}]}]}}`
+
+// TestDoctorAgentReportsTheUsageHooks checks the usage collector's lines. Each registration is reported under its own name,
+// "usage <event>", with the file it is in and its matcher, and a hook of the same event that is not the collector is
+// reported on its own line: a Stop hook is not read as the usage collector's Stop. The collector under PreCompact does not
+// carry the pre-compact note, which is about another hook.
+func TestDoctorAgentReportsTheUsageHooks(t *testing.T) {
+	dir := agentProject(t)
+	local := settingsIn(dir)
+	writeSettings(t, local, usageEntries)
+	writeSettings(t, userSettings(t), stopEntry)
+
+	checks := claudeCodeChecks(dir)
+	want := []check{
+		{name: "Stop", status: "ok", detail: "installed in " + userSettings(t) + ", no matcher"},
+		{name: "usage Stop", status: "ok", detail: "installed in " + local + ", no matcher"},
+		{name: "usage SubagentStop", status: "ok", detail: "installed in " + local + ", no matcher"},
+		{name: "usage PreCompact", status: "ok", detail: "installed in " + local + ", no matcher"},
+		{name: "usage SessionEnd", status: "ok", detail: "installed in " + local + ", no matcher"},
+		{name: "usage PreToolUse", status: "ok", detail: "installed in " + local + ", matcher mcp__(plugin_cairnbook_)?cairnbook__(step_update|task_close)"},
+	}
+	for _, w := range want {
+		c := checkNamed(checks, w.name)
+		if c == nil || *c != w {
+			t.Errorf("%s is %+v, want %+v", w.name, c, w)
+		}
+	}
+	if c := checkNamed(checks, "PreCompact"); c == nil || c.status != "ok" || !strings.HasPrefix(c.detail, "not installed") {
+		t.Errorf("PreCompact is %+v, want the pre-compact hook reported as not installed, whatever the usage hook is", c)
+	}
+	if anyFailed(checks) {
+		t.Errorf("a usage hook failed the check: %v", checks)
+	}
+}
+
+// TestDoctorAgentReportsTheUsageSetting checks the usage line: on by default and as written, off when the project file says
+// so, and a warning for a value that is neither, which the collector takes as on. A project with no file has no line.
+func TestDoctorAgentReportsTheUsageSetting(t *testing.T) {
+	cases := []struct {
+		name   string
+		file   string
+		status string
+		detail string
+	}{
+		{"missing key", "project = \"acme-api\"\n", "ok", usageOnDetail},
+		{"on", "project = \"acme-api\"\nusage = \"on\"\n", "ok", usageOnDetail},
+		{"off", "project = \"acme-api\"\nusage = \"off\"\n", "ok", usageOffDetail},
+		{"another value", "project = \"acme-api\"\nusage = \"maybe\"\n", "warn", `usage = maybe: use "on" or "off"`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := agentProject(t)
+			writeFile(t, dir, ".cairnbook.toml", tc.file)
+
+			c := checkNamed(claudeCodeChecks(dir), "usage")
+			if c == nil || c.status != tc.status {
+				t.Fatalf("usage is %+v, want %s", c, tc.status)
+			}
+			if tc.status == "ok" && c.detail != tc.detail {
+				t.Errorf("usage detail is %q, want %q", c.detail, tc.detail)
+			}
+			if tc.status == "warn" && (!strings.Contains(c.detail, tc.detail) || !strings.HasSuffix(c.detail, `the usage collector takes it as usage = "on"`)) {
+				t.Errorf("usage detail is %q, want the bad value, the rule, and that the collector takes it as on", c.detail)
+			}
+		})
+	}
+	t.Run("no project file", func(t *testing.T) {
+		dir := t.TempDir()
+		useDir(t, dir)
+		if c := checkNamed(claudeCodeChecks(dir), "usage"); c != nil {
+			t.Errorf("usage is %+v with no project file, want no line", c)
+		}
+	})
+}
+
+// TestDoctorAgentPluginCarriesTheUsageHooks checks the plugin route for the usage hooks (D34): with the plugin enabled and
+// its hooks file carrying every usage registration, each is ok, naming the hooks file. A plugin whose hooks file has the
+// Stop hook but not the usage hook (an older plugin) is a warning for "usage Stop" alone, and says so.
+func TestDoctorAgentPluginCarriesTheUsageHooks(t *testing.T) {
+	t.Run("the shipped hooks file", func(t *testing.T) {
+		dir := agentProject(t)
+		writeSettings(t, userSettings(t), pluginEnabled)
+		hooks := installPlugin(t, "", shippedPluginHooks(t))
+
+		checks := claudeCodeChecks(dir)
+		for _, name := range []string{"usage Stop", "usage SubagentStop", "usage PreCompact", "usage SessionEnd", "usage PreToolUse"} {
+			c := checkNamed(checks, name)
+			if c == nil || c.status != "ok" || !strings.HasSuffix(c.detail, "its hooks file "+hooks+" carries it") {
+				t.Errorf("%s is %+v, want ok, carried by %s", name, c, hooks)
+			}
+		}
+	})
+	t.Run("an older plugin", func(t *testing.T) {
+		dir := agentProject(t)
+		user := userSettings(t)
+		writeSettings(t, user, pluginEnabled)
+		hooks := installPlugin(t, "", `{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"\"${CLAUDE_PLUGIN_ROOT}\"/bin/cairnbook-launch hook stop"}]}]}}`)
+
+		checks := claudeCodeChecks(dir)
+		if c := checkNamed(checks, "Stop"); c == nil || c.status != "ok" {
+			t.Errorf("Stop is %+v, want ok: the older plugin carries it", c)
+		}
+		want := "not installed in any settings file read, and the cairnbook plugin enabled in " + user + " does not carry it: " + hooks + " has no Stop hook for the usage collector; update or reinstall the plugin"
+		if c := checkNamed(checks, "usage Stop"); c == nil || c.status != "warn" || c.detail != want {
+			t.Errorf("usage Stop is %+v, want a warning %q", c, want)
+		}
+	})
+}
+
 // TestDoctorAgentFindsEachLocation checks that each cairnbook hook is reported under its event, with the file it is in and
 // its matcher, when the three settings files hold one hook each.
 func TestDoctorAgentFindsEachLocation(t *testing.T) {
@@ -70,6 +186,13 @@ func TestDoctorAgentFindsEachLocation(t *testing.T) {
 		{name: "UserPromptSubmit", status: "warn", detail: "not installed in any settings file read: run cairnbook enable --agent claude-code"},
 		{name: "PreToolUse", status: "warn", detail: "not installed in any settings file read: run cairnbook enable --agent claude-code"},
 		{name: "PostToolUse", status: "warn", detail: "not installed in any settings file read: run cairnbook enable --agent claude-code"},
+		// The usage collector is five registrations of one command, each its own line, named "usage <event>".
+		{name: "usage Stop", status: "warn", detail: "not installed in any settings file read: run cairnbook enable --agent claude-code"},
+		{name: "usage SubagentStop", status: "warn", detail: "not installed in any settings file read: run cairnbook enable --agent claude-code"},
+		{name: "usage PreCompact", status: "warn", detail: "not installed in any settings file read: run cairnbook enable --agent claude-code"},
+		{name: "usage SessionEnd", status: "warn", detail: "not installed in any settings file read: run cairnbook enable --agent claude-code"},
+		{name: "usage PreToolUse", status: "warn", detail: "not installed in any settings file read: run cairnbook enable --agent claude-code"},
+		{name: "usage", status: "ok", detail: usageOnDetail},
 	}
 	if got := claudeCodeChecks(dir); !reflect.DeepEqual(got, want) {
 		t.Errorf("checks %v, want %v", got, want)
@@ -282,6 +405,34 @@ func TestJudgeDryRunWarnsOnSilence(t *testing.T) {
 		if c := judgeDryRun(tc.arg, 0, nil, tc.errOut); c.status != tc.status {
 			t.Errorf("%s with stderr %q is %s %q, want %s", tc.arg, tc.errOut, c.status, c.detail, tc.status)
 		}
+	}
+}
+
+// TestJudgeDryRunOfTheUsageHook checks the rule for the usage collector's dry run: it prints nothing, so anything on stdout
+// is a fault, a non-zero exit is a fault, and the stderr that says no transcript was named is not a warning.
+func TestJudgeDryRunOfTheUsageHook(t *testing.T) {
+	cases := []struct {
+		name   string
+		code   int
+		out    string
+		errOut string
+		status string
+	}{
+		{"silent", 0, "", "", "ok"},
+		{"silent with the missing transcript on stderr", 0, "", "cairnbook hook usage: no usage reported: transcript_path: is empty\n", "ok"},
+		{"output", 0, "usage reported\n", "", "fail"},
+		{"a failing exit", 1, "", "", "fail"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := judgeDryRun("usage", tc.code, []byte(tc.out), []byte(tc.errOut))
+			if c.status != tc.status {
+				t.Errorf("usage dry run is %s %q, want %s", c.status, c.detail, tc.status)
+			}
+			if strings.Contains(c.detail, "stderr:") {
+				t.Errorf("the detail %q names the stderr of a dry run that names no transcript", c.detail)
+			}
+		})
 	}
 }
 
@@ -567,8 +718,11 @@ func TestDoctorDryRunWithAnActiveTask(t *testing.T) {
 	seen = nil
 
 	checks := dryRunChecks()
-	if len(checks) != len(claudeHooks) {
-		t.Fatalf("%d dry runs, want one per hook: %v", len(checks), checks)
+	if len(checks) != len(dryRunHooks()) || len(checks) != 7 {
+		t.Fatalf("%d dry runs, want one per command (the usage collector's five registrations run once): %v", len(checks), checks)
+	}
+	if want := "usage: exit 0, 0 bytes, it reports a session's transcript; the dry run names none, so only the exit and the empty stdout are checked"; checks[6].status != "ok" || checks[6].detail != want {
+		t.Errorf("usage dry run is %s %q, want ok %q", checks[6].status, checks[6].detail, want)
 	}
 	for i, prefix := range []string{"session-start: exit 0, ", "pre-compact: exit 0, ", "stop: exit 0, ", "prompt-submit: exit 0, ", "pre-tool-use: exit 0, 0 bytes, nothing printed"} {
 		if checks[i].status != "ok" || !strings.HasPrefix(checks[i].detail, prefix) {
@@ -612,8 +766,8 @@ func TestDoctorDryRunWithNoActiveTask(t *testing.T) {
 	serverProject(t, url)
 
 	checks := dryRunChecks()
-	if len(checks) != len(claudeHooks) {
-		t.Fatalf("%d dry runs, want one per hook: %v", len(checks), checks)
+	if len(checks) != len(dryRunHooks()) {
+		t.Fatalf("%d dry runs, want one per command: %v", len(checks), checks)
 	}
 	for i := 0; i < 2; i++ {
 		if checks[i].status != "ok" || !strings.Contains(checks[i].detail, "first line: Cairnbook: no task is active in acme-api.") {
@@ -679,6 +833,13 @@ func TestDoctorDryRunWithNoServer(t *testing.T) {
 			// At the default track, nudge, pre-tool-use returns before any call, so it has no server to miss.
 			if c.status != "ok" || !strings.Contains(c.detail, "nothing printed") {
 				t.Errorf("dry run %d is %s %q, want ok with nothing printed", i, c.status, c.detail)
+			}
+			continue
+		}
+		if strings.HasPrefix(c.detail, "usage:") {
+			// The dry run names no transcript, so the collector stops before any call; only its exit and empty stdout are checked.
+			if c.status != "ok" || !strings.Contains(c.detail, "only the exit and the empty stdout are checked") {
+				t.Errorf("dry run %d is %s %q, want ok with only the exit and stdout checked", i, c.status, c.detail)
 			}
 			continue
 		}

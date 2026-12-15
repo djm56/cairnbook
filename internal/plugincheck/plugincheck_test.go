@@ -347,6 +347,104 @@ func TestMarketplaceListsThePlugin(t *testing.T) {
 	}
 }
 
+// hooksFile is the part of hooks/hooks.json the tests read: for each event, its groups, each with a matcher and handlers.
+type hooksFile struct {
+	Hooks map[string][]struct {
+		Matcher string `json:"matcher"`
+		Hooks   []struct {
+			Type    string `json:"type"`
+			Command string `json:"command"`
+		} `json:"hooks"`
+	} `json:"hooks"`
+}
+
+// readHooksFile decodes the plugin's hooks file.
+func readHooksFile(t *testing.T) hooksFile {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(pluginDir, "hooks", "hooks.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc hooksFile
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("hooks.json is not JSON: %v", err)
+	}
+	return doc
+}
+
+// hookCommandPrefix is how every hook command starts: the launcher, with the plugin's root quoted, and the hook verb.
+const hookCommandPrefix = `"${CLAUDE_PLUGIN_ROOT}"/bin/cairnbook-launch hook `
+
+// TestHooksRunOnlyTheLauncher checks that every hook of the plugin is a command that runs the launcher with the hook verb,
+// which is the one file the plugin's hooks may run.
+func TestHooksRunOnlyTheLauncher(t *testing.T) {
+	doc := readHooksFile(t)
+	if len(doc.Hooks) == 0 {
+		t.Fatal("hooks.json registers no hooks")
+	}
+	for event, groups := range doc.Hooks {
+		for _, g := range groups {
+			for _, h := range g.Hooks {
+				verb, ok := strings.CutPrefix(h.Command, hookCommandPrefix)
+				if h.Type != "command" || !ok || verb == "" || strings.ContainsAny(verb, " \t") {
+					t.Errorf("%s hook is %q %q, want a command that runs the launcher with one hook verb", event, h.Type, h.Command)
+				}
+			}
+		}
+	}
+}
+
+// TestHooksRegisterTheUsageCollector checks the registrations of the token usage collector (M6.5, 8c; DESIGN §4.1, §6.1):
+// `hook usage` under Stop, SubagentStop, PreCompact and SessionEnd with no matcher, and under PreToolUse with a matcher
+// that names step_update and task_close under both names Claude Code gives an MCP tool, and nothing else. The matcher is
+// run as the regular expression it is: it must match those four names and no other cairnbook tool, and not the bare tool
+// name, which is not what Claude Code calls an MCP tool.
+func TestHooksRegisterTheUsageCollector(t *testing.T) {
+	doc := readHooksFile(t)
+	got := map[string][]string{} // event to the matchers that run the usage hook
+	for event, groups := range doc.Hooks {
+		for _, g := range groups {
+			for _, h := range g.Hooks {
+				if h.Command == hookCommandPrefix+"usage" {
+					got[event] = append(got[event], g.Matcher)
+				}
+			}
+		}
+	}
+	for _, event := range []string{"Stop", "SubagentStop", "PreCompact", "SessionEnd"} {
+		if !slices.Equal(got[event], []string{""}) {
+			t.Errorf("%s runs the usage hook under matchers %q, want once with no matcher", event, got[event])
+		}
+	}
+	pre := got["PreToolUse"]
+	if len(pre) != 1 || pre[0] == "" {
+		t.Fatalf("PreToolUse runs the usage hook under matchers %q, want once, with a matcher", pre)
+	}
+	if len(got) != 5 {
+		t.Errorf("the usage hook is under %d events (%v), want exactly Stop, SubagentStop, PreCompact, SessionEnd and PreToolUse", len(got), got)
+	}
+	// Claude Code anchors a matcher that holds a regular expression, so the test does too.
+	re, err := regexp.Compile("^(?:" + pre[0] + ")$")
+	if err != nil {
+		t.Fatalf("the PreToolUse matcher %q is not a regular expression: %v", pre[0], err)
+	}
+	for name, want := range map[string]bool{
+		"mcp__cairnbook__step_update":                   true,
+		"mcp__cairnbook__task_close":                    true,
+		"mcp__plugin_cairnbook_cairnbook__step_update":  true,
+		"mcp__plugin_cairnbook_cairnbook__task_close":   true,
+		"mcp__cairnbook__task_start":                    false,
+		"mcp__plugin_cairnbook_cairnbook__task_current": false,
+		"mcp__other__step_update":                       false,
+		"step_update":                                   false,
+		"Write":                                         false,
+	} {
+		if re.MatchString(name) != want {
+			t.Errorf("the PreToolUse matcher %q matches %q = %v, want %v", pre[0], name, !want, want)
+		}
+	}
+}
+
 // bashPattern finds each Bash(...) rule in an allowed-tools line.
 var bashPattern = regexp.MustCompile(`Bash\(([^)]*)\)`)
 

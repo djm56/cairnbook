@@ -73,11 +73,42 @@ var claudeHooks = []claudeHook{
 	{event: "UserPromptSubmit", cmdline: "cairnbook hook prompt-submit"},
 	{event: "PreToolUse", matcher: "Write|Edit|MultiEdit|NotebookEdit", cmdline: "cairnbook hook pre-tool-use"},
 	{event: "PostToolUse", matcher: closeToolMatcher, cmdline: "cairnbook hook post-close"},
+	// The token usage collector (M6.5, 8c; DESIGN §4.1, §6.1): the same command on five events, the fifth being
+	// PreToolUse on step_update and task_close (DESIGN §9, question 8). Each is its own entry, beside any other hook
+	// already under the event.
+	{event: "Stop", cmdline: usageCmdline},
+	{event: "SubagentStop", cmdline: usageCmdline},
+	{event: "PreCompact", cmdline: usageCmdline},
+	{event: "SessionEnd", cmdline: usageCmdline},
+	{event: "PreToolUse", matcher: usageToolMatcher, cmdline: usageCmdline},
+}
+
+// usageCmdline is the command line of the token usage collector. It is registered under five events, so an event alone
+// does not name one of the usage hooks: its name for doctor and for enable's report is checkName.
+const usageCmdline = "cairnbook hook usage"
+
+// checkName is the name enable and doctor give a hook in their lines. It is the event, except for the usage collector,
+// which shares its events with other hooks: it is "usage <event>", so each line names one registration.
+func (h claudeHook) checkName() string {
+	return hookCheckName(h.event, h.cmdline)
+}
+
+// hookCheckName is checkName for an event and a command line, for a caller that holds no claudeHook.
+func hookCheckName(event, cmdline string) string {
+	if cmdline == usageCmdline {
+		return "usage " + event
+	}
+	return event
 }
 
 // closeToolMatcher matches task_close under both names Claude Code gives it: mcp__cairnbook__task_close when enable
 // registers the server, and mcp__plugin_cairnbook_cairnbook__task_close when the plugin does.
 const closeToolMatcher = "mcp__(plugin_cairnbook_)?cairnbook__task_close"
+
+// usageToolMatcher matches step_update and task_close under both names Claude Code gives them, as closeToolMatcher does
+// for task_close. A bare "step_update|task_close" would not match: Claude Code reads a matcher made only of names as
+// exact tool names, and an MCP tool's name carries the mcp__ prefix.
+const usageToolMatcher = "mcp__(plugin_cairnbook_)?cairnbook__(step_update|task_close)"
 
 // hookResult is what enable found for one hook: added to the file, or already registered under its event. When it
 // was already there, matcher is the matcher of the entry that runs it, and differs is set when the hook names a
@@ -565,7 +596,7 @@ func hookLines(results []hookResult) string {
 		default:
 			state = joinState("already present", ", ", matcherClause(r))
 		}
-		b.WriteString(reportLine(r.hook.event, state, r.hook.cmdline))
+		b.WriteString(reportLine(r.hook.checkName(), state, r.hook.cmdline))
 	}
 	return b.String()
 }

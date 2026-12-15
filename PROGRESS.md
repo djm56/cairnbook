@@ -2,7 +2,7 @@
 
 Offline mirror. GitHub milestones, issues and the Cairnbook Roadmap board are the source of truth; if this file and GitHub disagree, GitHub wins and this file is fixed.
 
-Last synced: 2026-12-15, from origin/main at 8887f15, the merge commit of PR #333. This sync recorded the M6.5 and M6.6 sign-off and the M6.6 phase A sign-off, and the other sections were not re-checked against GitHub. The repository is `djm56/cairnbook` and the board is the Cairnbook Roadmap since 2026-11-30.
+Last synced: 2026-12-15, from origin/main at b3747c7, the merge commit of PR #345. This sync recorded M6.5 phase 8c (the plugin collector) as built, on top of the M6.5 and M6.6 sign-off and the M6.6 phase A sign-off, and the other sections were not re-checked against GitHub. The repository is `djm56/cairnbook` and the board is the Cairnbook Roadmap since 2026-11-30.
 
 Live progress: [milestones](https://github.com/djm56/cairnbook/milestones) and the [Cairnbook Roadmap board](https://github.com/djm56/cairnbook/projects). Issue counts come from the issue list, not the milestone API, which counts merged pull requests.
 
@@ -22,7 +22,7 @@ Install and update a test server: [docs/QUICK-INSTALL.md](docs/QUICK-INSTALL.md)
 | M5 Plugin | Current | Not passed | Plugin tree, skill text, CI validate and install guide (#25) merged to main 2026-11-21 (PR #229); live check (#26) done 2026-11-17 for the tool names and session start, not for the marketplace install or PreCompact; the exit check (install guide section 7a) not yet run |
 | M5b Web UI: Carbon 3 | Opened 2026-12-04 | Not passed | Restyle of the M3 web UI in Carbon 3, beside M5 (D39); one progressive script (D40); epic #251 |
 | M6 Learnings review | Built | Not passed | Suggestions, deferral, directive proposals, the at-close review (#307) and auto-track (#299); the import moved to Later (D42) |
-| M6.5 Token usage | Approved 2026-12-15; 8b built (PR #334), 8c and 8d not built | Not passed | Token counts and cost for each task, step, model and harness, with prices locked per task; phases 8b store and API, 8c plugin collector, 8d web UI (D43); epic #325 |
+| M6.5 Token usage | Approved 2026-12-15; 8b built (PR #334) and 8c built; 8d not built | Not passed | Token counts and cost for each task, step, model and harness, with prices locked per task; phases 8b store and API, 8c plugin collector, 8d web UI (D43); epic #325 |
 | M6.6 Accounts | Approved 2026-12-15; phase A signed off 2026-12-15, not built | Not passed | Users with passwords, an admin role, owned keys and self-service keys; phases A to E; API keys never reach admin actions (D44); epic #330 |
 | M7 Pilot | Planned | Not passed | Two weeks of real use; operator decisions first |
 | M8 Roll-out | Planned | Not passed | Every project moves; bishop-memory goes read-only |
@@ -41,7 +41,7 @@ Install and update a test server: [docs/QUICK-INSTALL.md](docs/QUICK-INSTALL.md)
 
 - M5 carry-over fixes. #218 (must be fixed before M7, operator ruling) is fixed by the pull request from branch m5-read-agent: MCP reads carry the `agent` argument, or `CAIRNBOOK_AGENT` when it is left out.
 - M6 Learnings review: the operator's live run on `cairnbook-test` for #307 and #299. The Bishop import (#29, #89, #90) moved to Later on 2026-12-08 (D42).
-- M6.5 Token usage and M6.6 Accounts: the operator signed off D43 and D44 on 2026-12-15 (docs only at the time; 8b of M6.5 is built since, PR #334, and M6.6 is not). The order is M6, M6.5, M6.6, M7; Accounts phase A (design) may run alongside M6.5's build. The GitHub milestones and roadmap issues for the two are made by `scripts/github/bootstrap.sh --apply`, which the operator runs; the labels are `m6.5` and `m6.6`.
+- M6.5 Token usage and M6.6 Accounts: the operator signed off D43 and D44 on 2026-12-15 (docs only at the time; 8b and 8c of M6.5 are built since, 8b in PR #334, and M6.6 is not). The order is M6, M6.5, M6.6, M7; Accounts phase A (design) may run alongside M6.5's build. The GitHub milestones and roadmap issues for the two are made by `scripts/github/bootstrap.sh --apply`, which the operator runs; the labels are `m6.5` and `m6.6`.
 - M7 and M8 after that, once their operator decisions are in.
 
 **Waiting on the operator**
@@ -102,12 +102,12 @@ Open issues (9), from the M6 milestone on GitHub: #318 to #324 (M6 review 1, the
 
 The import from bishop-memory (#29 epic, #89 mapping, #90 counts report) moved to Later (D42). Cairnbook starts clean; PLAN §5.1 stays as the import's design if the operator asks for it.
 
-### M6.5 Token usage (approved; 8b built, 8c and 8d not)
+### M6.5 Token usage (approved; 8b and 8c built, 8d not)
 
 - **Goal:** Token counts and cost for each task, step, model and harness, with the price locked per task so a later price change never changes a cost already shown. Only counts leave the machine (D43).
-- **Status:** Approved by the operator on 2026-12-15. 8b is built (PR #334); 8c and 8d are not. Epic #325; the spike (8a) is merged. The GitHub milestone and roadmap issues are made by `scripts/github/bootstrap.sh --apply`, which the operator runs.
+- **Status:** Approved by the operator on 2026-12-15. 8b and 8c are built; 8d is not. 8b is PR #334; 8c is the plugin collector, `cairnbook hook usage`, in plugin 0.7.0, with its live run on `cairnbook-test` still to do (the operator's step after the merge). Epic #325; the spike (8a) is merged. The GitHub milestone and roadmap issues are made by `scripts/github/bootstrap.sh --apply`, which the operator runs.
 - **Exit check:** "The conformance suite passes in process and over HTTP with the cases of 8b, including the price lock; the hook tests of 8c pass, and a live run on `cairnbook-test` gives server totals for one session equal to `tokenscan`'s for the same transcript and its subagents, to the token, with a real resumed session checked for repeated message ids; the UI tests of 8d pass and the operator checks the three pages at desktop and 320 wide, with JavaScript on and off. The price-lock test: a price added after a task's lock leaves that task's cost unchanged, and a task that locks after it uses it; a future `effective_from` is refused (a v1 limit, operator-approved 2026-12-15); a backdated row older than the model's latest is refused; a first price for an unpriced model with a past date is accepted and locks. Migration 0011 is tried on a copy of the live database, after a backup, with the server stopped; `go test -race` is clean" (PLAN §3)
-- **Next action:** Build 8c, the plugin collector (it needs 8b on the server). The operator started 8b on 2026-12-15, alongside M6, so M6.5 is not waiting for M6's exit check; the operator runs `bootstrap.sh --apply` for the milestone and issues.
+- **Next action:** Build 8d, the web UI (it needs 8b, and 8c for real data). First the operator upgrades the Mac copy of `cairnbook` and the plugin (0.7.0), restarts Claude Code sessions, and runs the 8c live check on the test server. The operator started 8b on 2026-12-15, alongside M6, so M6.5 is not waiting for M6's exit check; the operator runs `bootstrap.sh --apply` for the milestone and issues.
 
 **Detail**
 

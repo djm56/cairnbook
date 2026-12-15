@@ -27,12 +27,14 @@ type settingsFile struct {
 	user bool
 }
 
-// installedHook is one cairnbook hook found in a settings file: the file, the event it is registered under, and the
-// matcher of the entry that holds it. An entry with no matcher has "". notString is set when the entry has a matcher
-// that is not a string, which the settings format does not allow: doctor cannot read such a matcher, and says so.
+// installedHook is one cairnbook hook found in a settings file: the file, the event it is registered under, the command
+// line it runs, and the matcher of the entry that holds it. An entry with no matcher has "". The command line tells the
+// usage collector from the other hooks under the same event. notString is set when the entry has a matcher that is not a
+// string, which the settings format does not allow: doctor cannot read such a matcher, and says so.
 type installedHook struct {
 	path      string
 	event     string
+	cmdline   string
 	matcher   string
 	notString bool
 }
@@ -92,7 +94,8 @@ func claudeCodeChecks(wd string) []check {
 	for _, h := range claudeHooks {
 		count := 0
 		for _, f := range found {
-			if f.event == h.event {
+			// An event holds more than one cairnbook hook now, so the command line picks the line's own hook.
+			if f.event == h.event && f.cmdline == h.cmdline {
 				checks = append(checks, hookLine(f))
 				count++
 			}
@@ -106,7 +109,24 @@ func claudeCodeChecks(wd string) []check {
 			checks = append(checks, c)
 		}
 	}
+	if project.Path != "" {
+		checks = append(checks, usageSettingCheck(wd))
+	}
 	return checks
+}
+
+// usageSettingCheck is the line for the usage key of the project file (DESIGN §4.1): the value the usage collector
+// reads, which is on when the key is missing. A value that is neither "on" nor "off" is a warning that names the reason,
+// since the collector takes it as on. Nothing is written.
+func usageSettingCheck(wd string) check {
+	setting, err := identity.ResolveUsage(wd)
+	switch {
+	case err != nil:
+		return check{name: "usage", status: "warn", detail: reason(err) + "; the usage collector takes it as usage = \"on\""}
+	case setting == identity.UsageOff:
+		return check{name: "usage", status: "ok", detail: "usage = \"off\" in the project file: the usage hooks read no transcript and report nothing"}
+	}
+	return check{name: "usage", status: "ok", detail: "usage = \"on\" (the default when the key is missing): the usage hooks report each session's token counts to the server"}
 }
 
 // duplicateHooksCheck is the warning for cairnbook hooks in a settings file while the cairnbook plugin is enabled (D34). The
@@ -137,30 +157,51 @@ func duplicateHooksCheck(found []installedHook, files []settingsFile, plugin str
 // not or could not be read (#230). PreCompact is an operator decision (D15), so its absence is ok, with the same note
 // hookLine gives (preCompactNote).
 func absentHookLine(h claudeHook, plugin string, carried pluginHooks) check {
-	if h.event == "PreCompact" {
-		return check{name: h.event, status: "ok", detail: "not installed in any settings file read; " + preCompactNote}
+	name := h.checkName()
+	forUsage := ""
+	if h.cmdline == usageCmdline {
+		forUsage = " for the usage collector"
+	}
+	// The note is about the pre-compact hook alone: the usage collector on PreCompact is not an operator decision.
+	if h.event == "PreCompact" && h.cmdline != usageCmdline {
+		return check{name: name, status: "ok", detail: "not installed in any settings file read; " + preCompactNote}
 	}
 	if plugin != "" {
 		if !carried.read {
-			return check{name: h.event, status: "warn", detail: "not installed in any settings file read; the cairnbook plugin is enabled in " + plugin + ", but its hooks were not read: " + carried.why}
+			return check{name: name, status: "warn", detail: "not installed in any settings file read; the cairnbook plugin is enabled in " + plugin + ", but its hooks were not read: " + carried.why}
 		}
-		if ok, lacking := carried.carries(h.event); !ok {
-			return check{name: h.event, status: "warn", detail: "not installed in any settings file read, and the cairnbook plugin enabled in " + plugin + " does not carry it: " + lacking + " has no " + h.event + " hook; update or reinstall the plugin"}
+		if ok, lacking := carried.carries(name); !ok {
+			return check{name: name, status: "warn", detail: "not installed in any settings file read, and the cairnbook plugin enabled in " + plugin + " does not carry it: " + lacking + " has no " + h.event + " hook" + forUsage + "; update or reinstall the plugin"}
 		}
-		return check{name: h.event, status: "ok", detail: "not installed in any settings file read; the cairnbook plugin is enabled in " + plugin + ", and its hooks file " + strings.Join(carried.files, ", ") + " carries it"}
+		return check{name: name, status: "ok", detail: "not installed in any settings file read; the cairnbook plugin is enabled in " + plugin + ", and its hooks file " + strings.Join(carried.files, ", ") + " carries it"}
 	}
-	return check{name: h.event, status: "warn", detail: "not installed in any settings file read: run cairnbook enable --agent claude-code"}
+	return check{name: name, status: "warn", detail: "not installed in any settings file read: run cairnbook enable --agent claude-code"}
 }
 
 // dryRunChecks runs each cairnbook hook once, in-process, and reports what each printed (dryRunCheck). The hooks read the
 // active task and write no file. The server may still create the project's row on the first read, as the hooks do
 // (TaskCurrent), so the dry run is not read-only on the server.
 func dryRunChecks() []check {
-	checks := make([]check, 0, len(claudeHooks))
-	for _, h := range claudeHooks {
+	hooks := dryRunHooks()
+	checks := make([]check, 0, len(hooks))
+	for _, h := range hooks {
 		checks = append(checks, dryRunCheck(h))
 	}
 	return checks
+}
+
+// dryRunHooks is the hook of claudeHooks that the dry run runs for each distinct command: the usage collector is
+// registered under five events but is one command, so it runs once, as its first registration.
+func dryRunHooks() []claudeHook {
+	var hooks []claudeHook
+	seen := map[string]bool{}
+	for _, h := range claudeHooks {
+		if !seen[h.cmdline] {
+			seen[h.cmdline] = true
+			hooks = append(hooks, h)
+		}
+	}
+	return hooks
 }
 
 // dryRunCheck runs one cairnbook hook through the same code its client runs, with stdout and stderr captured, against the
@@ -171,9 +212,10 @@ func dryRunChecks() []check {
 // cannot reach the server prints nothing.
 func dryRunCheck(h claudeHook) check {
 	arg := strings.TrimPrefix(h.cmdline, "cairnbook hook ")
-	if arg == "post-close" {
-		// post-close reads a task_close event on stdin. The dry run has none to give, so it hands it an empty
-		// object rather than let it wait on doctor's own stdin. It then checks only that the hook runs.
+	if arg == "post-close" || arg == "usage" {
+		// post-close reads a task_close event on stdin, and usage reads a hook event. The dry run has none to give, so it
+		// hands them an empty object rather than let them wait on doctor's own stdin. It then checks only that the hook
+		// runs: usage finds no transcript in an empty event, so it stops before any call, read or write.
 		old := hookStdin
 		hookStdin = strings.NewReader("{}")
 		defer func() { hookStdin = old }()
@@ -207,6 +249,14 @@ func judgeDryRun(arg string, code int, out, errOut []byte) check {
 	case arg == "post-close":
 		// It runs only after task_close, and the dry run gives it no close, so what it prints is not judged.
 		parts = append(parts, "it runs only after task_close; the dry run gives it no close, so only the exit is checked")
+		errOut = nil
+	case arg == "usage" && len(out) > 0:
+		// The collector prints nothing, on success or not: anything on stdout would reach the model or the user.
+		status = "fail"
+		parts = append(parts, "the usage hook prints nothing, so this output is a fault")
+	case arg == "usage":
+		// It reports a transcript, and the dry run gives it none, so its stderr (the missing transcript) is not judged.
+		parts = append(parts, "it reports a session's transcript; the dry run names none, so only the exit and the empty stdout are checked")
 		errOut = nil
 	case len(out) == 0 && arg != "stop" && arg != "pre-tool-use":
 		status = "warn"
@@ -303,7 +353,7 @@ func readSettingsHooks(path string, user bool) ([]installedHook, error) {
 			return nil, fmt.Errorf(`has a "hooks" entry for %s that is not a JSON array%s`, h.event, tail)
 		}
 		for _, e := range commandEntries(entries, h.cmdline) {
-			found = append(found, installedHook{path: path, event: h.event, matcher: e.matcher, notString: e.notString})
+			found = append(found, installedHook{path: path, event: h.event, cmdline: h.cmdline, matcher: e.matcher, notString: e.notString})
 		}
 	}
 	return found, nil
@@ -379,22 +429,24 @@ func readSettingsFile(path string, user bool) ([]byte, error) {
 // hookLine is the line for one cairnbook hook found in a settings file. A SessionStart hook whose matcher does not name
 // compact is a warning, since compact is what carries a task across /compact, and enable leaves an existing entry as
 // it is, so the matcher has to be edited by hand. A PreCompact hook's line carries preCompactNote: what the hooks
-// reference says its output does, and that keeping it is an operator decision.
+// reference says its output does, and that keeping it is an operator decision. The usage collector's lines are named
+// "usage <event>" (hookCheckName) and carry no such note.
 func hookLine(f installedHook) check {
 	where := "installed in " + f.path + ", "
+	name := hookCheckName(f.event, f.cmdline)
 	matcher := "no matcher"
 	if f.matcher != "" {
 		matcher = "matcher " + shownMatcher(f.matcher)
 	}
 	switch {
 	case f.notString:
-		return check{name: f.event, status: "warn", detail: where + "its matcher is not a string, so doctor cannot read it: edit the entry by hand, since enable leaves an existing entry as it is"}
+		return check{name: name, status: "warn", detail: where + "its matcher is not a string, so doctor cannot read it: edit the entry by hand, since enable leaves an existing entry as it is"}
 	case f.event == "SessionStart" && !coversCompact(f.matcher):
-		return check{name: f.event, status: "warn", detail: where + "matcher " + shownMatcher(f.matcher) + " does not name compact, so the task is not carried across /compact: edit the matcher to startup|resume|clear|compact, since enable leaves an existing entry as it is"}
-	case f.event == "PreCompact":
-		return check{name: f.event, status: "ok", detail: where + matcher + "; " + preCompactNote}
+		return check{name: name, status: "warn", detail: where + "matcher " + shownMatcher(f.matcher) + " does not name compact, so the task is not carried across /compact: edit the matcher to startup|resume|clear|compact, since enable leaves an existing entry as it is"}
+	case f.event == "PreCompact" && f.cmdline != usageCmdline:
+		return check{name: name, status: "ok", detail: where + matcher + "; " + preCompactNote}
 	}
-	return check{name: f.event, status: "ok", detail: where + matcher}
+	return check{name: name, status: "ok", detail: where + matcher}
 }
 
 // coversCompact reports whether a session-start matcher lets the hook run after /compact. A matcher that is omitted, or
