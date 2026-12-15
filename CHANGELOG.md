@@ -239,6 +239,7 @@ adds its entry under Unreleased, unless it carries the `skip-changelog` label
 - Docs, token usage design (#325, 8a): DESIGN §3.8, §4.1, §5.5 and §9, CONTRACT §4 (`usage_report`), §8 (`ModelPriceSet`), §8.1 (`model_price_list`, `usage_summary`) and §9 items 64 to 77, and PLAN §3 (Tokens 8b, 8c, 8d) and D43 propose the store, API and core, the plugin collector and the web UI for token use and cost per task, step and model. Only counts leave the machine. `docs/TOKENS-SPIKE.md` gains a pointer. All of it is proposed and pending operator sign-off; nothing is built. Items 64 to 77 follow item 63. (signed off 2026-12-15, below)
 - Docs, proposed Accounts milestone: users, password sign-in and self-service keys (pending operator sign-off). (signed off 2026-12-15, below)
 - Docs, operator sign-off (2026-12-15): token usage (D43, M6.5) with a per-task price lock, and Accounts (D44, M6.6), recorded in DESIGN, CONTRACT, PLAN, PROGRESS and wiki; nothing built yet.
+- Roadmap: milestones M6.5 Token usage and M6.6 Accounts, labels `m6.5` and `m6.6`, and one issue per phase in `.github/roadmap.json`, for `scripts/github/bootstrap.sh`.
 
 ### Fixed
 
