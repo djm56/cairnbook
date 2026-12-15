@@ -28,7 +28,7 @@ func TestEnableRenamesTheOldHookCommands(t *testing.T) {
 		t.Fatalf("exit %d, stderr %q: want 0 and nothing on stderr", code, stderr)
 	}
 	hooks := freshHooks()
-	hooks["Stop"] = []any{entryJSON("", "notify-send done"), entryJSON("", "cairnbook hook stop")}
+	hooks["Stop"] = []any{entryJSON("", "notify-send done"), entryJSON("", "cairnbook hook stop"), usageEntryJSON("")}
 	if got := decodeJSON(t, readBytes(t, settingsIn(dir))); !reflect.DeepEqual(got, map[string]any{"hooks": hooks}) {
 		t.Errorf("settings file holds %v, want the old commands renamed in place", got)
 	}
@@ -40,6 +40,8 @@ func TestEnableRenamesTheOldHookCommands(t *testing.T) {
 		"UserPromptSubmit": "added",
 		"PreToolUse":       "added",
 		"PostToolUse":      "added",
+		// The usage collector is new too (M6.5, 8c), under five events, so no old command names it.
+		"usage Stop": "added", "usage SubagentStop": "added", "usage PreCompact": "added", "usage SessionEnd": "added", "usage PreToolUse": "added",
 	}
 	if got := outcomes(stdout); !reflect.DeepEqual(got, want) {
 		t.Errorf("outcomes %v, want %v", got, want)
@@ -151,7 +153,10 @@ func TestEnableRemovesTheOldHookBesideTheNewOne(t *testing.T) {
 	if got := decodeJSON(t, readBytes(t, settingsIn(dir))); !reflect.DeepEqual(got, map[string]any{"hooks": freshHooks()}) {
 		t.Errorf("settings file holds %v, want one new entry per event and no old command", got)
 	}
-	want := map[string]string{"SessionStart": "old entry removed", "PreCompact": "old entry removed", "Stop": "old entry removed", "UserPromptSubmit": "added", "PreToolUse": "added", "PostToolUse": "added"}
+	want := map[string]string{
+		"SessionStart": "old entry removed", "PreCompact": "old entry removed", "Stop": "old entry removed", "UserPromptSubmit": "added", "PreToolUse": "added", "PostToolUse": "added",
+		"usage Stop": "added", "usage SubagentStop": "added", "usage PreCompact": "added", "usage SessionEnd": "added", "usage PreToolUse": "added",
+	}
 	if got := outcomes(stdout); !reflect.DeepEqual(got, want) {
 		t.Errorf("outcomes %v, want %v", got, want)
 	}

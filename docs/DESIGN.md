@@ -385,7 +385,7 @@ not the shape of a Markdown table.
 
 ### 3.8 Token usage (operator-approved 2026-12-15, #325, 8b)
 
-**Operator-approved 2026-12-15 (D43). 8b is built; 8c and 8d are not (M6.5).** The spike
+**Operator-approved 2026-12-15 (D43). 8b and 8c are built; 8d is not (M6.5).** The spike
 behind it is [TOKENS-SPIKE.md](TOKENS-SPIKE.md). The work is three phases: 8b is the store, the API and core
 (this section, CONTRACT §4, §8, §8.1 and §9 items 64 to 79), 8c is the plugin collector (§4.1), and 8d is the web
 UI (§5.5). The operator's answers to the fourteen questions are recorded in §9. Token tracking is milestone M6.5
@@ -659,25 +659,48 @@ and makes only reads. `review` in `.cairnbook.toml` is `auto` (the default) or
 learnings get suggestions only from `/cairnbook:review-learnings`. A value that is
 neither is reported on stderr and taken as `auto`.
 
-**Token usage hook (operator-approved 2026-12-15 (D43); not built yet (M6.5), phase 8c).** `cairnbook hook usage` is the plugin's
+**Token usage hook (operator-approved 2026-12-15 (D43); built in M6.5, phase 8c).** `cairnbook hook usage` is the plugin's
 collector. It reads the new part of a Claude Code transcript and reports its token counts to the server. It sends
 counts and ids only (§3.8). Claude Code runs it on `Stop`, `SubagentStop`, `PreCompact` and `SessionEnd`, and, as
 the operator approved (§9, question 8), on `PreToolUse` for the two tools `step_update` and `task_close`, so that
 usage already spent is reported before the step or the task changes. The plugin's `hooks/hooks.json` registers it
 for all five, beside the hooks already there. The fifth registration is part of the collector: it takes the same
-code and the same offset file as the other four, with the matcher naming `step_update` and `task_close`.
-`cairnbook enable` writes the same five, and `cairnbook doctor --agent claude-code` checks them. It is the first
-hook that writes. Every other hook only reads.
+code and the same offset file as the other four, with the matcher naming `step_update` and `task_close`. The
+matcher is `^mcp__(plugin_cairnbook_)?cairnbook__(step_update|task_close)$`, the form `post-close` uses for
+`task_close` (that one without the anchors), since an MCP tool's name carries the `mcp__` prefix and a bare
+`step_update|task_close` would match no tool. Claude Code tests a matcher with regular expression characters as an
+unanchored JavaScript regular expression, so the `^` and `$` are what keep it from matching a longer tool name. `cairnbook enable` writes the same five, and `cairnbook doctor --agent claude-code` checks them: one line
+for each registration, named `usage <event>`, and a `usage` line that shows the setting below. Its dry run runs the
+command once, with an empty event, so it reads no transcript and makes no call. It is the first hook that writes.
+Every other hook only reads.
 
 - **What it reads.** It reads stdin as `hook_close.go` does (`hookStdin`, at most 1 MiB, one small struct): the
   fields `session_id`, `transcript_path` and `hook_event_name`, and for `SubagentStop` `agent_id`, `agent_type` and
   `agent_transcript_path`. `SubagentStop` reads the subagent's own file, `agent_transcript_path`, since a
   subagent's usage is in that file and nowhere else (TOKENS-SPIKE.md, section 2). The other three read
-  `transcript_path`. A path must be absolute, end in `.jsonl` and name a regular file (not a link). Any other path
-  is refused with a line on stderr.
-- **How it reads.** `internal/transcript.Read` from the saved offset. A run reads at most 64 MiB of new bytes,
-  so one run on a huge file stays inside the time budget; the rest is read by the next run. `Scan` consumes only
-  whole lines, so a cut ends cleanly. The collector then repeats the server's cheap field checks on each record
+  `transcript_path`. On `SessionEnd` it also sweeps the session's subagent files, `<session>/subagents/agent-*.jsonl`,
+  as the fallback named in §9, for a subagent whose `SubagentStop` never fired. A swept file's `agent_id` is the part of
+  its name after `agent-`, and its `agent_type` is read from the `agent-<id>.meta.json` beside it: only that one field,
+  from at most 64 KiB, nothing else in the file. A swept record that was not already sent takes the task and step
+  active at `SessionEnd`, not the step its subagent ran under (CONTRACT §9 item 70). Re-sending a record the
+  `SubagentStop` run already sent is harmless: the server keys on message id (item 66) and keeps the first arrival's
+  attribution (item 67). A path must be absolute, end in `.jsonl` and name a regular file (not a link). Any other
+  path is refused with a line on stderr. The sweep reads inside the same one-second deadline as the rest of the run.
+- **How it reads.** `internal/transcript.Scan` from the saved offset. `Scan` consumes only whole lines, so a cut
+  ends cleanly. A run reads at most 64 MiB of new bytes, across all its files, and the reading has a time of its own,
+  half of the deadline (500 ms), so that what was read can still be sent in the time that is left:
+  - The read stops at that time and keeps whole lines. When the time is up it ends the read at the next newline, so
+    what was read ends at a line end, is sent, and the offset moves to it. The rest is read by the next run.
+  - Files after the first are skipped once the reading time is spent (a `SessionEnd` run reads the session's file,
+    then each subagent file). The next run takes them.
+  - A line longer than a whole run's budget (64 MiB) has no whole line inside the section a run can read, and would
+    stall the transcript for good. When nothing else has been read in the run, the reader skips such a line to its
+    newline, counts it in the lines skipped for size on stderr, and goes on.
+  - A line with no trailing newline is a line still being written. It is waited for: the read leaves it, and a
+    later run takes it once its newline is there. An over-budget line whose newline is not yet written is waited for
+    the same way.
+
+  The collector then repeats the server's cheap field checks on each record
   (CONTRACT §4): a missing message id, model, session or time; a text field over 200 bytes, with a control
   character or a space at either end; a count that is negative or over 1,000,000,000; a time over 64 bytes, checked
   before it is parsed, or one that Go's RFC 3339 parser (`time.Parse` with `time.RFC3339Nano`, as the server uses) refuses. A record that fails is dropped on the
@@ -714,11 +737,11 @@ hook that writes. Every other hook only reads.
   every answered batch is kept, so a run cut by the deadline still moves the offset, and the next run carries on.
   The only data-independent stall left is a whole-call refusal, such as a client and a server that disagree on
   the shape of a request (an unknown key); the fix is the upgrade, and the stderr line names the refusal.
-  - **An 8c change to the reader.** `internal/transcript.Usage` (the spike's reader) has to carry a per-record
-    offset, which it does not now: `EndOffset`, the byte offset just past the line on which the record's message
+  - **An 8c change to the reader (built).** `internal/transcript.Usage` (the spike's reader) carries a per-record
+    offset, which it did not before 8c: `EndOffset`, the byte offset just past the line on which the record's message
     id first appeared. That is the first line and not the last, on purpose. `EndOffset` survives a replacement:
     when a later line of the same id has a larger `output_tokens`, the reader's `add` replaces the record's counts
-    (today it replaces the whole entry), and `EndOffset` must keep the first line's end, not take the winning
+    (before 8c it replaced the whole entry), and `EndOffset` keeps the first line's end, not the winning
     line's. `Read` returns records in the order
     each id first appears, and lines of different ids can interleave, so the end of a record's last line may lie
     beyond the first line of a later record, and saving it would skip that record. The first line's end never
@@ -739,7 +762,27 @@ hook that writes. Every other hook only reads.
   reason on stderr. On success it prints nothing at all, to the model or to the user. It sets its own deadline
   of one second for the whole run, well inside the 1.5 seconds `SessionEnd` allows (TOKENS-SPIKE.md, section 1).
   The spike's reads took a few milliseconds for the new part of a file, and under a tenth of a second for a first
-  read of 15 MB. It does not use `hookTimeout`, which is five seconds.
+  read of 15 MB. It does not use `hookTimeout`, which is five seconds. The run bounds itself, and the hard cap is a
+  `timeout` of 5 seconds that the plugin's `hooks.json` sets on the four registrations other than `SessionEnd`
+  (`Stop`, `SubagentStop`, `PreCompact` and the `PreToolUse` one), and that `cairnbook enable` writes on the same
+  four. Claude Code's default for a command hook is 600 seconds, and the self-bound does not cover finishing the
+  current line (the first limit below), so without it a run could hold the session. `SessionEnd` has none, and needs
+  none: Claude Code gives its hooks a shared 1.5 second budget, and a `timeout` set by a plugin does not raise that
+  budget (one in a settings file would, for every `SessionEnd` hook, which is why `enable` writes none). A run that
+  Claude Code kills at the cap resumes from the offset it last saved, since the offset file is written to a
+  temporary name and renamed. Two known v1 limits, stated as limits and not as guarantees:
+  - Finishing the current line after the read deadline is not bounded by the run. The read ends at the first newline
+    after the time is up, so on slow storage a very long line can run past the one second deadline. When the read
+    has records to send, the run then has no time left and saves nothing past the last answered batch: the next run
+    reads the line again. When the read has no sendable records, the run still saves the reader's offset. On storage
+    that stays slow, the same line can miss the deadline on every run, so that file can stop making progress. That
+    is a second stall besides the whole-call refusal above. The `timeout` caps how long any one run can take.
+  - An over-budget line is skipped to its newline only when nothing has been read yet in the run (see "How it
+    reads"). In a `SessionEnd` sweep that is the case only when the session's own file had nothing new, since the
+    sweep reads that file first and a file with nothing new uses none of the budget. Otherwise the line is left in
+    place in a swept subagent file. What lies behind it waits until a run reads that file first, as a `SubagentStop`
+    run does. For a swept file whose `SubagentStop` never fired, which is the case the sweep is for, such a line may
+    never be collected.
 - **The setting.** `usage = "on" | "off"` in `.cairnbook.toml`, as `track` and `review` are. At `off` the hook
   reads only the project file, makes no call, reads no transcript and saves no state. A value that is neither is
   reported on stderr and taken as the default. The default is `on` (§9, question 1), so a project that installs the
@@ -831,7 +874,7 @@ any other backend. A behaviour exists when the conformance suite says so.
 | `cairnbook init` | Writes `.cairnbook.toml` with `--project` and `--server`, in the project directory: `CLAUDE_PROJECT_DIR` when it is set, else the working directory, the directory §2.1 starts its walk from. Built in M1. It writes the file whole or not at all. It does not contact the server: the project is registered by its first call (CONTRACT §1.1). It is idempotent, never changes a value the file has, and below a project file with the same values it changes nothing. It refuses a server URL with a user name or password. In a folder that holds the old `.cairn.toml` and no `.cairnbook.toml`, it refuses with the rename to make, and writes nothing (#244). `--help` prints to stdout. |
 | `cairnbook mcp` | The MCP stdio server. Requires `server` or `CAIRNBOOK_SERVER` and refuses to start without one (M1, D11). Built in M1: server only, through `internal/client`; it never opens a database and listens on nothing. |
 | `cairnbook serve` | HTTP API and web UI. Flags for address, TLS and the database path. Built in M2 (D20), and it is the binary's only listener; its handlers landed in M1 (D19). The web UI is built in M3. |
-| `cairnbook hook <event>` | Output for client hooks. `session-start` is built in M1; `pre-compact` and `stop` are built in M4 (#83, #84). What Claude Code does with each is in §4.1. |
+| `cairnbook hook <event>` | Output for client hooks. `session-start` is built in M1; `pre-compact` and `stop` are built in M4 (#83, #84). `usage`, the token usage collector, is built in M6.5, 8c; it is the one hook that writes, and it prints nothing. What Claude Code does with each is in §4.1. |
 | `cairnbook status` | The project, the server in use and the active task, for a terminal. Built in M1. |
 | `cairnbook export <task>` | A task as Markdown (`export task [id]`, built in M1). `export project` prints every task of the project, built in M4 (D22). |
 | `cairnbook key add/list/revoke` | API keys for server mode, in the server's database (`--db`). Built in M2 (§8). `add` prints the key once; `list` shows names, scopes and times; `revoke` takes a name. |
@@ -2731,12 +2774,14 @@ released yet, so a binary from before it still writes the hooks.
 A harness with its own doctrine (Bishop) replaces steps 2–5 with its own
 rules, written in terms of the same tools.
 
-**Operator-approved 2026-12-15 (D43); not built yet (M6.5, 8c).** The plugin's `hooks/hooks.json` also registers
+**Operator-approved 2026-12-15 (D43); built in M6.5, 8c (plugin 0.7.0).** The plugin's `hooks/hooks.json` also registers
 `cairnbook hook usage` for `Stop`, `PreCompact`, `SubagentStop`, `SessionEnd` and, with the matcher
-`step_update|task_close`, `PreToolUse`, each through `bin/cairnbook-launch`. `Stop` and `PreCompact` already have a
-group, so the new command is a second entry in it, and `SubagentStop` and `SessionEnd` are new keys. `PreToolUse`
-gets a new entry beside the group already there, if any. The hook is described in §4.1. It adds no skill text, since the
-agent does nothing for it.
+`^mcp__(plugin_cairnbook_)?cairnbook__(step_update|task_close)$` (the two tools under both names Claude Code gives
+them, as `post-close` matches `task_close`, anchored), `PreToolUse`, each through `bin/cairnbook-launch`, all but
+`SessionEnd` with a `timeout` of 5 seconds as the hard cap on a run. `Stop` and
+`PreCompact` already have a group, so the new command is a second handler in it, and `SubagentStop` and
+`SessionEnd` are new keys. `PreToolUse` gets a new group beside the one already there. The hook is described in
+§4.1. It adds no skill text, since the agent does nothing for it.
 
 ### 6.2 Other clients
 
@@ -2827,7 +2872,7 @@ status; they only recommend.
   write account rows and no Cairnbook project data, and every other viewer POST stays `403` `read_only`. A viewer
   **key** session gets neither (§5.6.8).
 - Request bodies are capped on every route.
-- Token usage (operator-approved 2026-12-15 (D43); 8b is built, 8c and 8d are not (M6.5)) sends counts and ids only (§3.8). A usage record has no
+- Token usage (operator-approved 2026-12-15 (D43); 8b and 8c are built, 8d is not (M6.5)) sends counts and ids only (§3.8). A usage record has no
   field for text, a path or a prompt, and the server refuses an unknown field. The collector reads a transcript on
   the machine that holds it and decodes only the fields of `internal/transcript`. As with every agent call, a key is
   not bound to a project (above), so a key holder can report usage for a message id under its own project, and
@@ -2901,7 +2946,7 @@ status; they only recommend.
 
 ## 9. Token usage: the operator's decisions (2026-12-15, #325, D43)
 
-**Operator-approved 2026-12-15 (D43). 8b is built; 8c and 8d are not (M6.5).** The operator answered the fourteen questions of the
+**Operator-approved 2026-12-15 (D43). 8b and 8c are built; 8d is not (M6.5).** The operator answered the fourteen questions of the
 draft on 2026-12-15, and added one requirement, the per-task price lock (§3.8). This section is the record of the
 answers, one line for each, with the question numbers kept. The design is in §3.8 (the store, the rules), §4.1 (the
 collector), §5.4 and §5.5 (the routes and pages), §6.1 (the plugin) and §8 (security), with the call rules in
@@ -2940,8 +2985,9 @@ were answered otherwise than the draft assumed, and the text above was changed t
     backdated row older than the model's latest, are operator-approved (2026-12-15, after #332). This replaces the draft's cost at read time from the price in force at
     `occurred_at`.
 
-Checks left to 8c, with no operator decision: whether `SubagentStop` fires for every subagent (if not,
-`SessionEnd` also sweeps the session's `subagents` folder), whether `PreToolUse` on `step_update` and `task_close`
+Checks left to 8c, with no operator decision (8c is built; these wait for the live run on the test server, and the
+operator records the answers): whether `SubagentStop` fires for every subagent (if not,
+`SessionEnd` also sweeps the session's `subagents` folder; the sweep is on now, pending that check, and §4.1 says what it reads), whether `PreToolUse` on `step_update` and `task_close`
 sees `transcript_path`, whether `Stop` and `PreCompact` have a time limit like `SessionEnd`'s, logging the count
 of lines the reader skips for size, and, from question 11, a check against a real resumed session that a copied
 message id arrives under a new session id and is not counted twice.

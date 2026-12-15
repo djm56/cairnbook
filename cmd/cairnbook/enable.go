@@ -52,6 +52,8 @@ type claudeHook struct {
 	event   string
 	matcher string
 	cmdline string
+	// timeout is the hook's own limit in seconds, written as "timeout"; 0 writes none, and Claude Code's default applies.
+	timeout int
 }
 
 // claudeHooks are the hooks enable installs for Claude Code, in the order it adds them (D15).
@@ -73,11 +75,53 @@ var claudeHooks = []claudeHook{
 	{event: "UserPromptSubmit", cmdline: "cairnbook hook prompt-submit"},
 	{event: "PreToolUse", matcher: "Write|Edit|MultiEdit|NotebookEdit", cmdline: "cairnbook hook pre-tool-use"},
 	{event: "PostToolUse", matcher: closeToolMatcher, cmdline: "cairnbook hook post-close"},
+	// The token usage collector (M6.5, 8c; DESIGN §4.1, §6.1): the same command on five events, the fifth being
+	// PreToolUse on step_update and task_close (DESIGN §9, question 8). Each is its own entry, beside any other hook
+	// already under the event.
+	//
+	// Four carry usageHookTimeout, the hard cap on a run. SessionEnd carries none: Claude Code gives its hooks a shared
+	// 1.5 s budget, and a per-hook timeout in a settings file would raise that budget for every SessionEnd hook.
+	{event: "Stop", cmdline: usageCmdline, timeout: usageHookTimeout},
+	{event: "SubagentStop", cmdline: usageCmdline, timeout: usageHookTimeout},
+	{event: "PreCompact", cmdline: usageCmdline, timeout: usageHookTimeout},
+	{event: "SessionEnd", cmdline: usageCmdline},
+	{event: "PreToolUse", matcher: usageToolMatcher, cmdline: usageCmdline, timeout: usageHookTimeout},
+}
+
+// usageHookTimeout is the timeout, in seconds, of the usage hook registrations that carry one. The run bounds itself to
+// one second, except for finishing a line it was reading, so this is the hard cap on a run that overruns. A killed run
+// resumes from the offset it last saved.
+const usageHookTimeout = 5
+
+// usageCmdline is the command line of the token usage collector. It is registered under five events, so an event alone
+// does not name one of the usage hooks: its name for doctor and for enable's report is checkName.
+const usageCmdline = "cairnbook hook usage"
+
+// checkName is the name enable and doctor give a hook in their lines. It is the event, except for the usage collector,
+// which shares its events with other hooks: it is "usage <event>", so each line names one registration.
+func (h claudeHook) checkName() string {
+	return hookCheckName(h.event, h.cmdline)
+}
+
+// hookCheckName is checkName for an event and a command line, for a caller that holds no claudeHook.
+func hookCheckName(event, cmdline string) string {
+	if cmdline == usageCmdline {
+		return "usage " + event
+	}
+	return event
 }
 
 // closeToolMatcher matches task_close under both names Claude Code gives it: mcp__cairnbook__task_close when enable
 // registers the server, and mcp__plugin_cairnbook_cairnbook__task_close when the plugin does.
 const closeToolMatcher = "mcp__(plugin_cairnbook_)?cairnbook__task_close"
+
+// usageToolMatcher matches step_update and task_close under both names Claude Code gives them, as closeToolMatcher does
+// for task_close. A bare "step_update|task_close" would not match: Claude Code reads a matcher made only of names as
+// exact tool names, and an MCP tool's name carries the mcp__ prefix.
+//
+// It is anchored with ^ and $. Claude Code tests a matcher that holds regular expression characters as an unanchored
+// JavaScript regular expression, a match anywhere in the name, so the anchors are what keep it from matching a longer name.
+const usageToolMatcher = "^mcp__(plugin_cairnbook_)?cairnbook__(step_update|task_close)$"
 
 // hookResult is what enable found for one hook: added to the file, or already registered under its event. When it
 // was already there, matcher is the matcher of the entry that runs it, and differs is set when the hook names a
@@ -109,6 +153,7 @@ type hookEntry struct {
 type hookCommand struct {
 	Type    string `json:"type"`
 	Command string `json:"command"`
+	Timeout int    `json:"timeout,omitempty"`
 }
 
 // runEnable is the sub-command `cairnbook enable --agent <name> [--dry-run]` (DESIGN.md §5.2). It sets up a client for the
@@ -565,7 +610,7 @@ func hookLines(results []hookResult) string {
 		default:
 			state = joinState("already present", ", ", matcherClause(r))
 		}
-		b.WriteString(reportLine(r.hook.event, state, r.hook.cmdline))
+		b.WriteString(reportLine(r.hook.checkName(), state, r.hook.cmdline))
 	}
 	return b.String()
 }
@@ -662,7 +707,7 @@ func addClaudeHooks(raw []byte, exists bool, hooks []claudeHook) (map[string]jso
 			results = append(results, hookResult{hook: h, renamed: renamed, removed: removed, matcher: found[0].matcher, differs: h.matcher != "" && found[0].matcher != h.matcher, notString: found[0].notString})
 			continue
 		}
-		entry, err := marshalRaw(hookEntry{Matcher: h.matcher, Hooks: []hookCommand{{Type: "command", Command: h.cmdline}}})
+		entry, err := marshalRaw(hookEntry{Matcher: h.matcher, Hooks: []hookCommand{{Type: "command", Command: h.cmdline, Timeout: h.timeout}}})
 		if err != nil {
 			return nil, nil, false, err
 		}

@@ -18,7 +18,8 @@ const envPluginCacheDir = "CLAUDE_CODE_PLUGIN_CACHE_DIR"
 const installedPluginsFile = "installed_plugins.json"
 
 // pluginHooks is what doctor learned about the hooks the enabled cairnbook plugin carries. When read is set, files holds the
-// hooks/hooks.json of each recorded install, and carried says, for each file, which events hold a cairnbook hook. When it
+// hooks/hooks.json of each recorded install, and carried says, for each file, which hooks it holds, each named as
+// claudeHook.checkName names it (the event, or "usage <event>" for the usage collector). When it
 // is not set, why says why the hooks could not be read, as a phrase that completes "the plugin's hooks were not read: ".
 type pluginHooks struct {
 	read    bool
@@ -27,11 +28,11 @@ type pluginHooks struct {
 	why     string
 }
 
-// carries reports whether every recorded install's hooks file holds a cairnbook hook for event, and, when one does not, the
-// first file that lacks it.
-func (p pluginHooks) carries(event string) (bool, string) {
+// carries reports whether every recorded install's hooks file holds the cairnbook hook called name (claudeHook.checkName),
+// and, when one does not, the first file that lacks it.
+func (p pluginHooks) carries(name string) (bool, string) {
 	for _, f := range p.files {
-		if !p.carried[f][event] {
+		if !p.carried[f][name] {
 			return false, f
 		}
 	}
@@ -126,10 +127,10 @@ func pluginInstallPaths(raw []byte, plugin string) ([]string, error) {
 	return paths, nil
 }
 
-// pluginHookEvents reads the plugin's hooks file at path and returns the events, among claudeHooks, that hold a cairnbook
-// hook. A plugin hook runs the launcher, as "${CLAUDE_PLUGIN_ROOT}"/bin/cairnbook-launch hook <verb>, so a command counts
-// when it ends with "cairnbook-launch hook <verb>" for the event's verb. The file must hold a top-level "hooks" object,
-// which Claude Code requires. An error names the file.
+// pluginHookEvents reads the plugin's hooks file at path and returns the hooks, among claudeHooks, that it holds, each
+// keyed by its checkName. A plugin hook runs the launcher, as "${CLAUDE_PLUGIN_ROOT}"/bin/cairnbook-launch hook <verb>, so a
+// command counts when it ends with "cairnbook-launch hook <verb>" for the hook's verb, under the hook's event. The file
+// must hold a top-level "hooks" object, which Claude Code requires. An error names the file.
 func pluginHookEvents(path string) (map[string]bool, error) {
 	raw, err := readSettingsFile(path, true)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -158,7 +159,7 @@ func pluginHookEvents(path string) (map[string]bool, error) {
 			}
 			for _, handler := range entry.Hooks {
 				if s, ok := handler.Command.(string); ok && strings.HasSuffix(s, "cairnbook-launch "+verb) {
-					events[h.event] = true
+					events[h.checkName()] = true
 				}
 			}
 		}

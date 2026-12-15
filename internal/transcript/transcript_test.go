@@ -204,7 +204,8 @@ func TestFieldsAndCacheSplit(t *testing.T) {
 		`"cache_creation_input_tokens":9,"cache_creation":{"ephemeral_5m_input_tokens":4,"ephemeral_1h_input_tokens":5}}}}` + "\n"
 	res := scan(t, in)
 	want := Usage{MessageID: "m1", Model: "opus", SessionID: "sess", AgentID: "ag1", Sidechain: true,
-		Timestamp: "2026-12-15T10:00:00Z", Input: 1, Output: 2, CacheRead: 3, CacheWrite: 9, CacheWrite5m: 4, CacheWrite1h: 5}
+		Timestamp: "2026-12-15T10:00:00Z", Input: 1, Output: 2, CacheRead: 3, CacheWrite: 9, CacheWrite5m: 4, CacheWrite1h: 5,
+		EndOffset: int64(len(in))}
 	if len(res.Records) != 1 || res.Records[0] != want {
 		t.Errorf("record = %+v, want %+v", res.Records, want)
 	}
@@ -302,5 +303,59 @@ func TestLongLine(t *testing.T) {
 	res = scan(t, huge+asst("m2", "opus", 1, 1, 0, 0))
 	if res.Oversized != 1 || len(res.Records) != 1 || res.Offset != int64(len(huge)+len(asst("m2", "opus", 1, 1, 0, 0))) {
 		t.Errorf("oversized line: oversized %d records %d offset %d", res.Oversized, len(res.Records), res.Offset)
+	}
+}
+
+// TestEndOffsetKeepsTheFirstLinesEnd pins EndOffset on a file of interleaved ids in which a later duplicate has a
+// larger output (DESIGN §4.1, "An 8c change to the reader"): the record's counts come from the winning line, but its
+// EndOffset stays at the end of the id's first line, so saving it never skips a record that began after that line.
+func TestEndOffsetKeepsTheFirstLinesEnd(t *testing.T) {
+	a1 := asst("m1", "opus", 1, 5, 0, 0)
+	b1 := asst("m2", "opus", 1, 7, 0, 0)
+	a2 := asst("m1", "opus", 1, 9, 0, 0) // a later duplicate of m1 with a larger output: wins the counts
+	c1 := asst("m3", "opus", 1, 2, 0, 0)
+	b2 := asst("m2", "opus", 1, 3, 0, 0) // a later duplicate of m2 with a smaller output: loses
+	res := scan(t, a1+b1+a2+c1+b2)
+
+	if len(res.Records) != 3 {
+		t.Fatalf("records = %d, want 3", len(res.Records))
+	}
+	ends := []int64{
+		int64(len(a1)),
+		int64(len(a1) + len(b1)),
+		int64(len(a1) + len(b1) + len(a2) + len(c1)),
+	}
+	for i, want := range ends {
+		if got := res.Records[i].EndOffset; got != want {
+			t.Errorf("record %d (%s) EndOffset = %d, want %d", i, res.Records[i].MessageID, got, want)
+		}
+	}
+	if res.Records[0].Output != 9 {
+		t.Errorf("m1 output = %d, want 9: the later, larger line wins the counts", res.Records[0].Output)
+	}
+	// The end of m1's winning line lies beyond the first line of m2. Saving it would skip m2.
+	if res.Records[0].EndOffset >= int64(len(a1)+len(b1)) {
+		t.Errorf("m1 EndOffset %d reaches past m2's first line", res.Records[0].EndOffset)
+	}
+	if res.Offset != int64(len(a1)+len(b1)+len(a2)+len(c1)+len(b2)) {
+		t.Errorf("Offset = %d, want the end of the last complete line", res.Offset)
+	}
+}
+
+// TestEndOffsetIsAbsolute checks that a read from a saved offset gives EndOffsets in the file's own bytes, not the
+// bytes of the part read.
+func TestEndOffsetIsAbsolute(t *testing.T) {
+	first := asst("m1", "opus", 1, 1, 0, 0)
+	second := asst("m2", "opus", 1, 1, 0, 0)
+	path := filepath.Join(t.TempDir(), "t.jsonl")
+	if err := os.WriteFile(path, []byte(first+second), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res, err := Read(path, int64(len(first)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Records) != 1 || res.Records[0].EndOffset != int64(len(first)+len(second)) {
+		t.Errorf("records %+v, want one with EndOffset %d", res.Records, len(first)+len(second))
 	}
 }

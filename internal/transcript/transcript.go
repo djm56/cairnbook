@@ -58,6 +58,14 @@ type Usage struct {
 	CacheWrite5m int64
 	// CacheWrite1h is message.usage.cache_creation.ephemeral_1h_input_tokens, zero when the line has no split.
 	CacheWrite1h int64
+
+	// EndOffset is the byte offset just past the line on which MessageID first appeared (the first line, not the
+	// last, and not the line that won a duplicate). A collector that has sent this record and every one before it
+	// in a Result may save it as the place to read on from: every record after this one began on a later line, so
+	// nothing unsent lies behind it. Lines of different ids can interleave, so the end of a record's last line may
+	// lie beyond the first line of a later record; saving that would skip the later record. When a later line of
+	// the same id has a larger Output and replaces the counts, EndOffset keeps the first line's end.
+	EndOffset int64
 }
 
 // Totals is a sum of usage, in tokens, for one model.
@@ -167,7 +175,7 @@ func Scan(r io.Reader, start int64) (Result, error) {
 			if oversized {
 				res.Oversized++
 			} else {
-				res.add(line, seen)
+				res.add(line, res.Offset+consumed, seen)
 			}
 			res.Offset += consumed
 			line, consumed, oversized = line[:0], 0, false
@@ -182,8 +190,9 @@ func Scan(r io.Reader, start int64) (Result, error) {
 	}
 }
 
-// add decodes one complete line and records its usage, or counts why it was skipped.
-func (res *Result) add(line []byte, seen map[string]int) {
+// add decodes one complete line and records its usage, or counts why it was skipped. end is the byte offset just
+// past the line, which becomes the record's EndOffset when the line is the first of its message id.
+func (res *Result) add(line []byte, end int64, seen map[string]int) {
 	line = bytes.TrimRight(line, "\r\n")
 	if len(bytes.TrimSpace(line)) == 0 {
 		return
@@ -217,6 +226,7 @@ func (res *Result) add(line []byte, seen map[string]int) {
 		Output:     u.OutputTokens,
 		CacheRead:  u.CacheReadInputTokens,
 		CacheWrite: u.CacheCreationInputTokens,
+		EndOffset:  end,
 	}
 	if cc := u.CacheCreation; cc != nil {
 		rec.CacheWrite5m = cc.Ephemeral5m
@@ -235,6 +245,7 @@ func (res *Result) add(line []byte, seen map[string]int) {
 		res.Conflicts++
 	}
 	if rec.Output > first.Output {
+		rec.EndOffset = first.EndOffset // the first line's end, so no record that began after it can be skipped
 		res.Records[i] = rec
 	}
 }

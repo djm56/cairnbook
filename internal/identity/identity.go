@@ -306,6 +306,46 @@ func ResolveReview(workDir string) (Review, error) {
 	return ReviewAuto, core.Invalid("%s has review = %v: use \"auto\" or \"manual\"", path, rf.Review)
 }
 
+// Usage is whether the usage collector reports the token counts of a session's transcript (DESIGN §4.1, M6.5 8c).
+type Usage string
+
+const (
+	// UsageOn lets `cairnbook hook usage` read transcripts and report their token counts. It is the default.
+	UsageOn Usage = "on"
+	// UsageOff keeps the collector quiet: it reads only the project file, makes no call, reads no transcript and
+	// saves no state.
+	UsageOff Usage = "off"
+)
+
+// usageFile is the part of .cairnbook.toml that ResolveUsage reads.
+type usageFile struct {
+	Usage any `toml:"usage"`
+}
+
+// ResolveUsage returns the usage setting of the project a call from workDir is in: the usage key of the nearest
+// .cairnbook.toml. No key, and no project file, give UsageOn. A value that is not "on" or "off", or a file that is not
+// valid TOML, is an error, returned with UsageOn, the value the collector falls back to (DESIGN §4.1).
+func ResolveUsage(workDir string) (Usage, error) {
+	path, found, err := nearestFile(workDir)
+	if err != nil || !found {
+		return UsageOn, err
+	}
+	var uf usageFile
+	if _, err := toml.DecodeFile(path, &uf); err != nil {
+		return UsageOn, core.Invalid("%s is not valid TOML: %v", path, err)
+	}
+	switch v := uf.Usage.(type) {
+	case nil:
+		return UsageOn, nil
+	case string:
+		switch Usage(v) {
+		case UsageOn, UsageOff:
+			return Usage(v), nil
+		}
+	}
+	return UsageOn, core.Invalid("%s has usage = %v: use \"on\" or \"off\"", path, uf.Usage)
+}
+
 // noServerKey is the KindInvalid error for a .cairnbook.toml with no server key, or an
 // empty one. The text names the key to set and the command that writes it.
 func noServerKey(path string) *core.Error {

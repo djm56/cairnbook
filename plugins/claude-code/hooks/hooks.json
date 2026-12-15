@@ -17,6 +17,11 @@
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}\"/bin/cairnbook-launch hook pre-compact"
+          },
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/bin/cairnbook-launch hook usage",
+            "timeout": 5
           }
         ]
       }
@@ -27,6 +32,32 @@
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}\"/bin/cairnbook-launch hook stop"
+          },
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/bin/cairnbook-launch hook usage",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/bin/cairnbook-launch hook usage",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/bin/cairnbook-launch hook usage"
           }
         ]
       }
@@ -48,6 +79,16 @@
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}\"/bin/cairnbook-launch hook pre-tool-use"
+          }
+        ]
+      },
+      {
+        "matcher": "^mcp__(plugin_cairnbook_)?cairnbook__(step_update|task_close)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/bin/cairnbook-launch hook usage",
+            "timeout": 5
           }
         ]
       }
