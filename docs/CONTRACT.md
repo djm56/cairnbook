@@ -1,14 +1,15 @@
 # Cairnbook — Contract
 
-**Status as of 2026-12-15** (the conformance count below is as of 2026-12-08). Items 1–11 of §9 are operator-approved (2026-10-28,
+**Status as of 2026-12-15.** Items 1–11 of §9 are operator-approved (2026-10-28,
 phase 1 exit). Item 12 is deferred by the operator. Item 39 is adopted as D32
 (operator decision, 2026-11-07). Item 54 is operator-approved (2026-12-05), and
 items 13–30 and 33–53 are operator-approved (2026-12-06), item 36 in the changed
 form the operator asked for. Items 31 and 32 are withdrawn. Items 55–61 (#305,
-#306) are pending operator review. Items 64–77 (#325, 8a), with `usage_report`
-(§4), `ModelPriceSet` (§8), `model_price_list` and `usage_summary` (§8.1), are
-proposed and pending operator sign-off, and are numbered on the assumption that
-#328 merges first and takes item 63. Nothing in them is built.
+#306) are pending operator review. Item 62 is operator-approved (2026-12-15), and
+item 63 (#319) is added and operator-approved the same day. Items 64–77 (#325, 8a),
+which follow item 63, with `usage_report` (§4), `ModelPriceSet` (§8),
+`model_price_list` and `usage_summary` (§8.1), are proposed and pending operator
+sign-off. Nothing in them is built.
 `core.Local` passes every case in `internal/conformance` (117 as of
 2026-12-08), and none is deferred. The Go form is `internal/core` (`Service`,
 request and result types, errors). The conformance suite checks the behaviour
@@ -32,8 +33,8 @@ one request type, and each result back, without adding rules.
 §9 lists what this contract settles that DESIGN.md left open. Items 1–11 are
 operator-approved (2026-10-28), item 12 is deferred, item 39 is adopted (D32,
 2026-11-07), item 54 is operator-approved (2026-12-05), items 13–30 and 33–53
-are operator-approved (2026-12-06), item 36 as changed, and items 31 and 32 are
-withdrawn.
+are operator-approved (2026-12-06), item 36 as changed, items 62 and 63 on
+2026-12-15, and items 55–61 pending operator review. Items 31 and 32 are withdrawn.
 
 ## 1. Conventions
 
@@ -114,7 +115,7 @@ shape from a lower role gets the role's refusal, not `400` or `415`.
   the request's filters, whatever page it asked for. An `offset` past the end is
   an empty page and not an error. A call that does not offer these fields is
   unchanged, and a call that does offer them behaves as before when they are
-  left out. `task_browse` always carries `total`; `learning_list` carries it only
+  left out. `task_browse` always carries `total` (§9 item 63); `learning_list` carries it only
   when the request sent an `offset`, so an agent's list is the size it was
   (§9 item 62).
 - **Proposed exception (#325, 8b, pending operator sign-off): `usage_summary` pages by number alone.** It takes
@@ -634,7 +635,7 @@ in its title or its goal, as a substring (so a word's start matches), ignoring c
 There is no typo tolerance, and `%` and `_` match themselves. A `query` that is blank
 is no filter. Case is ignored for ASCII letters only. `offset`, `query` and `total`
 are additive: a request without `offset` and `query` answers as before, with
-`total` added.
+`total` added (§9 item 63).
 **Errors:** `operator_only`. `invalid` for a bad name, status, `limit`,
 `cursor`, a `query` of more than 200 characters, a negative `offset`, or an `offset`
 sent with a `cursor`. `not_found` when `project` names no row.
@@ -1143,12 +1144,30 @@ only a core test checks it. An item with no check of its own is marked
     The other MCP tools, the agent calls and the first decision of a proposed
     learning are unchanged. The backfill is checked by a store test, and the
     display of a backfilled row by a core test: the suite cannot make a row from
-    before the migration.
-    *Pending operator review.*
+    before the migration. The operator kept the inferred rows as built, with no
+    new status (2026-12-15). *Operator-approved (2026-12-15).*
+63. **The `task_browse` fields `query`, `offset` and `total` (2026-12-15, #319).**
+    `task_browse` (§8.1) takes two optional fields, `query` and `offset`, and
+    always returns `total`. They are additive: a request without them answers as
+    before, with `total` added.
+    - `query` is split on white space. A task matches when every word appears in
+      its title or its goal, as a substring, so a word's start matches. Case is
+      ignored for ASCII letters only, and there is no typo tolerance. `%` and `_`
+      match themselves. A blank `query` is no filter. A `query` of more than 200
+      characters is `invalid`.
+    - `offset` is 0 or more: how many tasks to skip, in the order of the list
+      (most recently updated first, `id` descending breaking a tie). It is sent
+      in place of `cursor` (§1.3), and a request with both is `invalid`. A
+      negative `offset` is `invalid`. An `offset` past the end is an empty page,
+      not an error. A request with `offset` still gets `next`, as before: the
+      cursor of the page's last task.
+    - `total` is the number of tasks that match `project`, `status` and `query`,
+      counted in the same snapshot as the page. It is returned whatever page the
+      request asked for.
+    *Operator-approved (2026-12-15).*
 
 Items 64–77 are the token usage design of #325, phase 8a. Each is proposed and
-pending operator sign-off, and nothing in them is built. They are numbered on the
-assumption that #328 merges first and takes item 63. The conformance cases for
+pending operator sign-off, and nothing in them is built. They follow item 63. The conformance cases for
 8b would check each of them. DESIGN §3.8 holds the store and the arithmetic, and
 DESIGN §9 holds the open questions each item depends on.
 

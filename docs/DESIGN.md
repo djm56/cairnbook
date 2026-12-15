@@ -1429,8 +1429,8 @@ nothing on the server and calls no core tool. It keeps the session, origin,
 body-size and CSRF checks and skips only the role check, so the viewer can choose
 an auto-refresh interval and the settings form is rendered for a viewer. The viewer
 is still read-only for every piece of Cairnbook data. This exception was added on
-2026-12-14 for #324 by the orchestrator in the operator's absence, pending the
-operator's confirmation. Core treats the viewer as
+2026-12-14 for #324 by the orchestrator in the operator's absence. The operator
+confirmed it on 2026-12-15. Core treats the viewer as
 an agent for reads and refuses no read on that account (`internal/core/caller.go`),
 so the UI's role check is the only guard on the viewer's writes, and it runs
 before the body is read.
@@ -1916,8 +1916,8 @@ status; they only recommend.
 
 **Proposed, pending operator sign-off (#325, 8a).** The design is in §3.8 (the store, the rules), §4.1 (the
 collector), §5.4 and §5.5 (the routes and pages), §6.1 (the plugin) and §8 (security), with the call rules in
-CONTRACT §4, §8, §8.1 and §9 items 64 to 77, and the milestone items in PLAN.md §3 (D43). CONTRACT item numbers
-assume #328 merges first and takes item 63. None of it is built. 8b, 8c and 8d each wait for the operator's
+CONTRACT §4, §8, §8.1 and §9 items 64 to 77, and the milestone items in PLAN.md §3 (D43). The CONTRACT items
+follow item 63. None of it is built. 8b, 8c and 8d each wait for the operator's
 sign-off on this design. Each question below says what the draft assumes. The operator's answer replaces it.
 
 1. **Default of `usage`.** What does a project with no `usage` key get, `on` or `off`? The draft says `on`
