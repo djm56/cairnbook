@@ -1,7 +1,7 @@
 # Token usage spike (issue #325, phase 8a)
 
-Status: spike report, 2026-12-15. It proves the approach. Nothing here is built into the server, store, API, schema, MCP
-tools or plugin hooks. The design and contract that follow it were approved by the operator on 2026-12-15 (D43,
+Status: spike report, 2026-12-15. It proves the approach. The spike's own code is not built into the server, store, API,
+schema, MCP tools or plugin hooks. The design and contract that follow it were approved by the operator on 2026-12-15 (D43,
 milestone M6.5). 8b, the store, API and core, is built (PR #334); 8c and 8d are not.
 
 The question: can the plugin's hooks read the Claude Code transcript and count input, output, cache-read and
