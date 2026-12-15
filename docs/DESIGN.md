@@ -673,8 +673,14 @@ hook that writes. Every other hook only reads.
   fields `session_id`, `transcript_path` and `hook_event_name`, and for `SubagentStop` `agent_id`, `agent_type` and
   `agent_transcript_path`. `SubagentStop` reads the subagent's own file, `agent_transcript_path`, since a
   subagent's usage is in that file and nowhere else (TOKENS-SPIKE.md, section 2). The other three read
-  `transcript_path`. A path must be absolute, end in `.jsonl` and name a regular file (not a link). Any other path
-  is refused with a line on stderr.
+  `transcript_path`. On `SessionEnd` it also sweeps the session's subagent files, `<session>/subagents/agent-*.jsonl`,
+  as the fallback named in §9, for a subagent whose `SubagentStop` never fired. A swept file's `agent_id` is the part of
+  its name after `agent-`, and its `agent_type` is read from the `agent-<id>.meta.json` beside it: only that one field,
+  from at most 64 KiB, nothing else in the file. A swept record that was not already sent takes the task and step
+  active at `SessionEnd`, not the step its subagent ran under (CONTRACT §9 item 70). Re-sending a record the
+  `SubagentStop` run already sent is harmless: the server keys on message id (item 66) and keeps the first arrival's
+  attribution (item 67). A path must be absolute, end in `.jsonl` and name a regular file (not a link). Any other
+  path is refused with a line on stderr. The sweep reads inside the same one-second deadline as the rest of the run.
 - **How it reads.** `internal/transcript.Read` from the saved offset. A run reads at most 64 MiB of new bytes,
   so one run on a huge file stays inside the time budget; the rest is read by the next run. `Scan` consumes only
   whole lines, so a cut ends cleanly. The collector then repeats the server's cheap field checks on each record
@@ -2941,7 +2947,7 @@ were answered otherwise than the draft assumed, and the text above was changed t
     `occurred_at`.
 
 Checks left to 8c, with no operator decision: whether `SubagentStop` fires for every subagent (if not,
-`SessionEnd` also sweeps the session's `subagents` folder), whether `PreToolUse` on `step_update` and `task_close`
+`SessionEnd` also sweeps the session's `subagents` folder; the sweep is on now, pending that check, and §4.1 says what it reads), whether `PreToolUse` on `step_update` and `task_close`
 sees `transcript_path`, whether `Stop` and `PreCompact` have a time limit like `SessionEnd`'s, logging the count
 of lines the reader skips for size, and, from question 11, a check against a real resumed session that a copied
 message id arrives under a new session id and is not counted twice.

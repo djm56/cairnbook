@@ -605,6 +605,43 @@ func TestUsageRestartsAtZeroOnAReplacedOrShortenedFile(t *testing.T) {
 	})
 }
 
+// bodiesClean fails the test when any usage_report body the server saw, of every call, holds a path (the ones given,
+// a transcript or sidecar file name), text from a transcript, a tool's data or the marker of a .meta.json. It also
+// fails when the server saw no call at all, so that an empty loop cannot pass.
+func bodiesClean(t *testing.T, us *usageServer, paths ...string) {
+	t.Helper()
+	if us.count() == 0 {
+		t.Fatal("the server saw no usage_report call to check")
+	}
+	forbidden := append([]string{".jsonl", ".meta.json", "agent-", "subagents", "Bash", "tool_use", "content", "cwd", "SECRET-META"}, secretMarkers...)
+	forbidden = append(forbidden, paths...)
+	for i := range us.count() {
+		body := us.call(t, i).body
+		for _, f := range forbidden {
+			if bytes.Contains(body, []byte(f)) {
+				t.Errorf("call %d: the request body holds %q: %s", i, f, body)
+			}
+		}
+	}
+}
+
+// setUsageReadBudget sets the most transcript bytes a run reads for this test and restores it after.
+func setUsageReadBudget(t *testing.T, n int64) {
+	t.Helper()
+	prev := usageReadBudget
+	usageReadBudget = n
+	t.Cleanup(func() { usageReadBudget = prev })
+}
+
+// setUsageReadShare sets the part of the deadline the reading gets for this test and restores it after. A share so
+// large that the reading time is zero makes every read outlast it, which is how a test forces a slow scan.
+func setUsageReadShare(t *testing.T, n int) {
+	t.Helper()
+	prev := usageReadShare
+	usageReadShare = n
+	t.Cleanup(func() { usageReadShare = prev })
+}
+
 // TestUsageSendsNoTextPathOrToolData reads the actual request bodies. The transcript lines carry marker text in the
 // reply, in a tool's input and in the cwd, the event carries one in last_assistant_message, and the transcript has a
 // path: none of them may appear in a body, and a record has no key outside the fourteen the contract names.
@@ -615,12 +652,8 @@ func TestUsageSendsNoTextPathOrToolData(t *testing.T) {
 	path := writeFile(t, dir, "s.jsonl", lines(idLines("p", 3)...))
 	quiet(t, runUsageOut(t, usageEventJSON(t, "Stop", path, nil)))
 
+	bodiesClean(t, us, dir, path)
 	body := us.call(t, 0).body
-	for _, forbidden := range append([]string{dir, path, ".jsonl", "Bash", "tool_use", "content", "cwd"}, secretMarkers...) {
-		if bytes.Contains(body, []byte(forbidden)) {
-			t.Errorf("the request body holds %q: %s", forbidden, body)
-		}
-	}
 	var top map[string]json.RawMessage
 	if err := json.Unmarshal(body, &top); err != nil {
 		t.Fatal(err)
@@ -888,6 +921,7 @@ func TestUsageReadsSubagentFiles(t *testing.T) {
 		usageEnv(t, url)
 		dir := t.TempDir()
 		path := writeFile(t, dir, "agent-zz.jsonl", lines(tline{id: "s1", agent: "zz"}, tline{id: "s2"}))
+		writeFile(t, dir, "agent-zz.meta.json", `{"agentType":"explore","description":"SECRET-META"}`)
 		missingMain := filepath.Join(dir, "main.jsonl") // never opened: SubagentStop reads the subagent's file
 		quiet(t, runUsageOut(t, usageEventJSON(t, "SubagentStop", missingMain, map[string]string{
 			"agent_transcript_path": path, "agent_id": "zz", "agent_type": "reviewer"})))
@@ -900,6 +934,7 @@ func TestUsageReadsSubagentFiles(t *testing.T) {
 				t.Errorf("record %v: want agent_id zz and agent_type reviewer, from the line or the event", r)
 			}
 		}
+		bodiesClean(t, us, dir, path, missingMain)
 	})
 
 	t.Run("SessionEnd", func(t *testing.T) {
@@ -912,7 +947,7 @@ func TestUsageReadsSubagentFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 		writeFile(t, subDir, "agent-a1.jsonl", lines(tline{id: "sub-a1", agent: "a1"}))
-		writeFile(t, subDir, "agent-a1.meta.json", `{"agentType":"explore","description":"SECRET-REPLY"}`)
+		writeFile(t, subDir, "agent-a1.meta.json", `{"agentType":"explore","description":"SECRET-META"}`)
 		writeFile(t, subDir, "agent-b2.jsonl", lines(tline{id: "sub-b2", agent: "b2"}))
 
 		state := usageStateDir(t)
@@ -946,9 +981,7 @@ func TestUsageReadsSubagentFiles(t *testing.T) {
 		if r := byID["sub-b2"]; r["agent_id"] != "b2" || r["agent_type"] != nil {
 			t.Errorf("b2's record %v: want agent_id b2 and no agent_type", r)
 		}
-		if bytes.Contains(us.call(t, 0).body, []byte("SECRET-REPLY")) {
-			t.Error("a body holds text from a .meta.json")
-		}
+		bodiesClean(t, us, dir, sessionFile, subDir)
 		if _, err := os.Stat(stale); err == nil {
 			t.Error("the offset file untouched for 100 days was not removed")
 		}
@@ -956,6 +989,70 @@ func TestUsageReadsSubagentFiles(t *testing.T) {
 			t.Errorf("a fresh offset file was removed: %v", err)
 		}
 	})
+}
+
+// TestUsageSlowReadStopsAtTheDeadlineAndMakesProgress checks that a read which outlasts its share of the deadline
+// stops at the end of a whole line, sends and saves what it read, and so advances the offset on every run until the
+// file is done, instead of failing the same way each time. A zero reading time forces every read to outlast it.
+func TestUsageSlowReadStopsAtTheDeadlineAndMakesProgress(t *testing.T) {
+	us, _, url := newUsageServer(t)
+	usageEnv(t, url)
+	setUsageReadShare(t, 1<<40)
+	ls := idLines("d", 5)
+	path := writeFile(t, t.TempDir(), "s.jsonl", lines(ls...))
+	event := usageEventJSON(t, "Stop", path, nil)
+
+	prev := int64(0)
+	var sent []string
+	for run := 1; run <= 5; run++ {
+		quiet(t, runUsageOut(t, event))
+		off := savedState(t, path).Offset
+		if off <= prev {
+			t.Fatalf("run %d: the offset is %d after %d: a slow read made no progress", run, off, prev)
+		}
+		if want := int64(len(lines(ls[:run]...))); off != want {
+			t.Errorf("run %d: the offset is %d, want %d: one whole line a run, none cut", run, off, want)
+		}
+		prev = off
+		sent = sent[:0]
+		for i := range us.count() {
+			sent = append(sent, us.call(t, i).ids(t)...)
+		}
+		if len(sent) != run {
+			t.Errorf("run %d: %d messages sent in all, want %d: each line once", run, len(sent), run)
+		}
+	}
+	if prev != int64(len(lines(ls...))) {
+		t.Errorf("the offset ends at %d, want the end of the file", prev)
+	}
+}
+
+// TestUsageLineOverTheBudgetIsSkipped checks that a line longer than a whole run's read budget does not stall the
+// transcript: the run skips to its newline, saves an offset past it and says so, and the next run reads the lines
+// after it. The budget is made small through its seam, so no large file is written.
+func TestUsageLineOverTheBudgetIsSkipped(t *testing.T) {
+	us, _, url := newUsageServer(t)
+	usageEnv(t, url)
+	setUsageReadBudget(t, 2048)
+	junk := strings.Repeat("x", 5000) + "\n"
+	path := writeFile(t, t.TempDir(), "s.jsonl", junk+lines(tline{id: "g1"}, tline{id: "g2"}))
+	event := usageEventJSON(t, "Stop", path, nil)
+
+	first := runUsageOut(t, event)
+	if first.code != 0 || first.stdout != "" || !strings.Contains(first.stderr, "skipped 1 transcript lines") {
+		t.Fatalf("exit %d, stdout %q, stderr %q: want 0, no stdout and a note of the skipped line", first.code, first.stdout, first.stderr)
+	}
+	if got := savedState(t, path).Offset; got != int64(len(junk)) {
+		t.Fatalf("saved offset = %d, want %d: just past the over-long line", got, len(junk))
+	}
+	if us.count() != 0 {
+		t.Errorf("calls = %d, want none: the skipped line held no usage", us.count())
+	}
+
+	quiet(t, runUsageOut(t, event))
+	if us.count() != 1 || !slices.Equal(us.call(t, 0).ids(t), []string{"g1", "g2"}) {
+		t.Fatalf("calls = %d, want one call with g1 g2: the lines after the over-long one", us.count())
+	}
 }
 
 // TestUsageOffsetFiles checks where the offsets are kept: a 0700 folder under the cache folder, one 0600 file for each

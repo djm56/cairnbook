@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -28,12 +29,17 @@ var (
 	usageBatchBytes = 512 << 10
 	// usageBatchRecords is the most records one call carries: CONTRACT §4's 500.
 	usageBatchRecords = core.MaxUsageRecords
+	// usageReadBudget is the most new transcript bytes one run reads, across every file, so a first read of a huge
+	// session stays inside the time budget. The rest is read by the next run (DESIGN §4.1, "How it reads"). A line
+	// that does not fit in a whole run's budget is skipped, not read again and again (see usageRun.file).
+	usageReadBudget int64 = 64 << 20
+	// usageReadShare is the part of the deadline the reading gets: the deadline divided by this. Reading stops at
+	// that time, at the end of the line it is in, and what was read is sent in the time that is left, so a slow
+	// read cannot use up the calls' time and leave the offset where it was.
+	usageReadShare = 2
 )
 
 const (
-	// usageReadBudget is the most new transcript bytes one run reads, across every file, so a first read of a huge
-	// session stays inside the time budget. The rest is read by the next run (DESIGN §4.1, "How it reads").
-	usageReadBudget = 64 << 20
 	// usageClient is the harness the server stores for these records: the client's name, not the agent's (DESIGN §9,
 	// question 7).
 	usageClient = "claude-code"
@@ -102,6 +108,7 @@ func runUsageHook(args []string, stdin io.Reader, _, stderr io.Writer) (code int
 		fmt.Fprintf(stderr, "cairnbook hook %s: %s: %s\n", event, nothing, fmt.Sprintf(format, a...))
 		return 0
 	}
+	began := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), usageDeadline)
 	defer cancel()
 
@@ -155,6 +162,7 @@ func runUsageHook(args []string, stdin io.Reader, _, stderr io.Writer) (code int
 		ev:     ev,
 		stderr: stderr,
 		budget: usageReadBudget,
+		readBy: began.Add(usageDeadline / time.Duration(usageReadShare)),
 		tally:  usageTally{dropped: map[string]int{}},
 	}
 	for _, src := range sources {
@@ -260,8 +268,60 @@ type usageRun struct {
 	store  usageStore
 	ev     usageEvent
 	stderr io.Writer
-	budget int64 // new transcript bytes the run may still read
+	budget int64     // new transcript bytes the run may still read
+	readBy time.Time // when reading stops, at the end of the line it is in; the calls get the time after it
+	began  bool      // a file has been started: from then on a late run reads no further file
 	tally  usageTally
+}
+
+// untilReader passes r through until the time by. From then on it delivers up to the end of the line it is in, the
+// first newline it meets, and then reports the end of the input, so the scan above it keeps every whole line read so
+// far and always completes at least the line in hand: a slow read makes progress and never repeats the same read.
+type untilReader struct {
+	r        io.Reader
+	by       time.Time
+	stopping bool // by has passed: stop at the next newline
+	done     bool // the newline was delivered: nothing more
+}
+
+// Read implements io.Reader. After by it returns the bytes up to and including the first newline, and the bytes the
+// underlying reader gave after it are dropped, which is safe because the caller's offsets come from what it consumed.
+func (u *untilReader) Read(p []byte) (int, error) {
+	if u.done {
+		return 0, io.EOF
+	}
+	if !u.stopping && !time.Now().Before(u.by) {
+		u.stopping = true
+	}
+	n, err := u.r.Read(p)
+	if u.stopping {
+		if i := bytes.IndexByte(p[:n], '\n'); i >= 0 {
+			u.done = true
+			return i + 1, nil
+		}
+	}
+	return n, err
+}
+
+// skipLine finds the newline that ends the line which runs on past from, scanning the file from there without
+// keeping anything, and returns the offset just after it. It returns false when the file ends first (the line is
+// still being written) or the run's deadline passes.
+func (r *usageRun) skipLine(f *os.File, from, size int64) (int64, bool) {
+	buf := make([]byte, 64<<10)
+	for pos := from; pos < size; {
+		if r.ctx.Err() != nil {
+			return 0, false
+		}
+		n, err := f.ReadAt(buf, pos)
+		if i := bytes.IndexByte(buf[:n], '\n'); i >= 0 {
+			return pos + int64(i) + 1, true
+		}
+		pos += int64(n)
+		if err != nil {
+			break
+		}
+	}
+	return 0, false
 }
 
 // usageItem is a record ready to send, with the offset to save once the server has answered for it.
@@ -306,9 +366,22 @@ func (r *usageRun) file(src usageSource) bool {
 		return true // nothing new
 	}
 
-	res, err := transcript.Scan(io.NewSectionReader(f, start, min(r.budget, info.Size()-start)), start)
+	if r.began && !time.Now().Before(r.readBy) {
+		return true // the reading time is spent: the next run takes this file
+	}
+	r.began = true
+	section := min(r.budget, info.Size()-start)
+	res, err := transcript.Scan(&untilReader{r: io.NewSectionReader(f, start, section), by: r.readBy}, start)
 	if err != nil {
 		fmt.Fprintf(r.stderr, "cairnbook hook usage: reading a transcript failed part way; what was read is sent\n")
+	}
+	// No whole line in a section that was cut short by the budget, and the budget was the whole run's: the line is
+	// longer than any run can read, so it would stall the transcript for good. Skip to its newline and go on.
+	if err == nil && res.Offset == start && section < info.Size()-start && r.budget >= usageReadBudget {
+		if next, ok := r.skipLine(f, start+section, info.Size()); ok {
+			res.Offset = next
+			res.Oversized++
+		}
 	}
 	r.budget -= res.Offset - start
 	r.tally.oversizedLines += res.Oversized
@@ -316,9 +389,9 @@ func (r *usageRun) file(src usageSource) bool {
 	items := r.items(res.Records, src)
 	last := start
 	for len(items) > 0 {
-		n, bytes := 0, usageEnvelopeBytes
-		for n < len(items) && n < usageBatchRecords && bytes+items[n].n <= usageBatchBytes {
-			bytes += items[n].n
+		n, size := 0, usageEnvelopeBytes
+		for n < len(items) && n < usageBatchRecords && size+items[n].n <= usageBatchBytes {
+			size += items[n].n
 			n++
 		}
 		batch := items[:n] // n is at least 1: a record over the batch limit was dropped in items
