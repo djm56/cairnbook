@@ -379,6 +379,100 @@ The policy is project settings, changed by the operator, never by an agent.
 This replaces bishop-harness's `completion-gate.sh`, and it checks content,
 not the shape of a Markdown table.
 
+### 3.8 Token usage (proposed, #325, 8b)
+
+**Proposed, pending operator sign-off (#325, 8a). Nothing in this section is built or approved.** The spike
+behind it is [TOKENS-SPIKE.md](TOKENS-SPIKE.md). The work is three phases: 8b is the store, the API and core
+(this section, CONTRACT §4, §8, §8.1 and §9 items 64 to 77), 8c is the plugin collector (§4.1), and 8d is the web
+UI (§5.5). The questions the operator must answer are in §9. Token tracking is its own milestone item and sits
+outside M6's exit check (PLAN.md §3, D43, proposed).
+
+**The rule.** Only counts leave the machine. A usage record holds a message id, a model name, five token counts,
+the message's own time, a session id and, for a subagent, its agent id and agent type. It never holds transcript
+text, a path, a prompt, a reply, or tool input or output. The request type has no field that could carry them,
+and the server refuses a field it does not know (§5.4).
+
+```
+token_usage                       one row for each message id         (schema 11, migration 0011)
+  id            INTEGER PK
+  project       TEXT NOT NULL
+  session_id    TEXT NOT NULL
+  message_id    TEXT NOT NULL UNIQUE   the model's message id; unique over every project
+  model         TEXT NOT NULL          as the transcript names it, for example claude-opus-5-5
+  agent_id      TEXT                   a subagent's id; null for the main session
+  agent_type    TEXT                   a subagent's type; null for the main session
+  harness       TEXT NOT NULL          the reporting agent's name (CONTRACT §1.1)
+  task_id       TEXT                   references tasks; null means unattributed
+  step_id       INTEGER                references steps; null when no step was active
+  input_tokens, output_tokens, cache_read_tokens,
+  cache_write_5m_tokens, cache_write_1h_tokens
+                INTEGER NOT NULL       each 0 to 1,000,000,000
+  occurred_at   the message's own time, as the transcript wrote it, stored in the stored form of store/codec.go
+  recorded_at   server time of the first report of this id
+  recorded_by   TEXT NOT NULL          <project>:<agent>
+  indexes: (project, occurred_at), (task_id), (step_id), (model)
+
+model_prices                      append-only: no update, no delete   (schema 11)
+  id            INTEGER PK
+  model         TEXT NOT NULL          the exact model name
+  effective_from  TEXT NOT NULL        a UTC calendar day, YYYY-MM-DD
+  input_price, output_price, cache_read_price,
+  cache_write_5m_price, cache_write_1h_price
+                INTEGER NOT NULL       nano-US dollars for one token, 0 to 10,000,000
+  set_by        TEXT NOT NULL          the operator's name
+  set_at        TEXT NOT NULL
+  index: (model, effective_from, id)
+```
+
+A trigger like migration 0003's refuses a `token_usage` row whose task belongs to another project, and a trigger
+refuses an update or a delete of a `model_prices` row, as `learning_decisions` does (CONTRACT §9 item 62). Migration
+0011 is the next number after 0010. If another migration lands first, this one takes the next free number.
+Migration 0011 only adds tables, indexes and triggers. It changes no existing table. An older binary cannot read
+a database at schema 11, so going back means restoring the backup taken before the upgrade, as for migration 0010.
+That is a one-way step, and the operator takes the backup first.
+
+**One row for each message id.** The key is the message id and nothing else, not the session. A resumed or forked
+session may copy earlier message ids into a new session id (TOKENS-SPIKE.md, question 3). Keying by the id alone
+means a copy is never counted twice. A second report of an id is never a second row. It changes the counts only
+when its `output_tokens` is larger, which is the reader's rule for a reply whose lines were written while it
+streamed (the spike's de-duplication rule). When it does, the five counts are replaced together, from the larger
+record, not one by one. The row's attribution, model, session and agent never move.
+
+**Attribution is done by the server, at report time.** The collector sends no task and no step. When a report
+arrives, the server finds the project's active task as `task_current` does (the one started last when parallel
+tasks are on), and that task's active step. A step that is `active` counts. A `pending` step does not, though the
+CLI's "current step" falls back to one. If a task has several active steps, the one started last. With no active
+task, the row has no task and no step: it is **unattributed**. With a task and no active step, it has the task
+and no step. A row is attributed once, by the first report of its id. Nothing re-attributes it later. A row
+reported after its step was finished therefore does not move back to that step. The collector runs often to keep
+that gap small (§4.1), and question 8 of §9 is about the one gap that remains.
+
+A subagent's usage is attributed like any other: to the active task and its active step, whatever agent ran it.
+The row keeps `agent_id` and `agent_type`, so a summary can show a step's cost split by agent type (§9,
+question 3).
+
+**Cost is computed when it is read, never stored.** For a message, the price in force is the latest
+`model_prices` row of the message's model whose `effective_from` is on or before the UTC day of `occurred_at`. If
+two rows share the day, the later row (higher id) wins. The cost is the sum of each count times its price:
+`input_tokens`, `output_tokens` and `cache_read_tokens` by their prices, and the two cache-write counts by the
+5 minute and 1 hour prices. The two cache-write counts are a split of the total, so the total is not priced as
+well (TOKENS-SPIKE.md, section 3). Thinking tokens are already in `output_tokens`. A model with no price in force
+has its tokens shown and its cost left out, with the words "no price", never as a zero. Adding a price row with
+an earlier `effective_from`, or one that repeats a day, changes the cost the next read shows for those messages.
+That is how a wrong price is corrected. Because rows are never edited or deleted, the cost that was shown at any
+past time can be rebuilt from `set_at`.
+
+**Why integer nano-dollars, not decimal text.** SQLite has no exact decimal type. Text cannot be multiplied or
+summed in SQL, and a float rounds. An integer count of nano-US dollars for one token is exact, sums in SQL, and
+fits `int64`: at real counts and prices the sums stay far below $9 billion. A price in US dollars for a million
+tokens is this number divided by 1,000, so every price with up to three decimal places is exact, and the known
+ones (0.30, 3.75, 18.75) are. The API and the pages speak US dollars for a million tokens as decimal text, as
+the operator reads prices on a price list. Core converts, and refuses a value with more than three decimal places
+rather than rounding it (CONTRACT §8, `ModelPriceSet`).
+
+**Retention.** The proposal keeps every row (§9, question 5). A row is a few hundred bytes. The whole of the
+spike's session, main file and 124 subagents, was 1,757 rows.
+
 ## 4. Tool surface (MCP)
 
 Each tool's fields, errors and rules are in [CONTRACT.md](CONTRACT.md).
@@ -476,6 +570,53 @@ and makes only reads. `review` in `.cairnbook.toml` is `auto` (the default) or
 `manual`; at `manual` the hook reads only the project file and prints nothing, and
 learnings get suggestions only from `/cairnbook:review-learnings`. A value that is
 neither is reported on stderr and taken as `auto`.
+
+**Token usage hook (proposed, #325, 8c; pending operator sign-off).** `cairnbook hook usage` is the plugin's
+collector. It reads the new part of a Claude Code transcript and reports its token counts to the server. It sends
+counts and ids only (§3.8). Claude Code runs it on `Stop`, `SubagentStop`, `PreCompact` and `SessionEnd`, and the
+plugin's `hooks/hooks.json` registers it for all four, beside the hooks already there. `cairnbook enable` writes
+the same four, and `cairnbook doctor --agent claude-code` checks them. It is the first hook that writes. Every
+other hook only reads.
+
+- **What it reads.** It reads stdin as `hook_close.go` does (`hookStdin`, at most 1 MiB, one small struct): the
+  fields `session_id`, `transcript_path` and `hook_event_name`, and for `SubagentStop` `agent_id`, `agent_type` and
+  `agent_transcript_path`. `SubagentStop` reads the subagent's own file, `agent_transcript_path`, since a
+  subagent's usage is in that file and nowhere else (TOKENS-SPIKE.md, section 2). The other three read
+  `transcript_path`. A path must be absolute, end in `.jsonl` and name a regular file (not a link). Any other path
+  is refused with a line on stderr.
+- **How it reads.** `internal/transcript.Read` from the saved offset. A run reads at most 64 MiB of new bytes,
+  so one run on a huge file stays inside the time budget; the rest is read by the next run. `Scan` consumes only
+  whole lines, so a cut ends cleanly. A record with no message id, a negative count or a time that does not parse
+  is dropped on the client and counted on stderr, so one bad line cannot block the lines after it. A line with
+  a cache-write total and no split is sent with the whole total as `cache_write_5m_tokens`, the default lifetime.
+  The `session_id` of a record is the line's own `sessionId`, and the event's `session_id` when the line has none.
+  The `agent_type` of a record is the event's, for a `SubagentStop`.
+- **How it sends.** One call, `usage_report` (CONTRACT §4), through `internal/client`, in batches of at most 500
+  records. The agent name is `CAIRNBOOK_AGENT` when it is set and valid, else `main`.
+- **When it saves the offset.** Only after the server has accepted every batch of the run. If any call fails, the
+  offset stays where it was, and the next run reads the same bytes again. That is safe: the server de-duplicates
+  by message id (CONTRACT §9 item 66). A reply whose lines fall on both sides of an offset is read by both runs and
+  de-duplicated the same way. If a future reader gives each record its end offset, the collector can save the
+  offset after each accepted batch, so a first read of a very long session needs only one run. That is an 8c
+  choice, and it changes nothing in the contract.
+- **Where the offset lives.** One small JSON file for each transcript, under `os.UserCacheDir()/cairnbook/usage/`,
+  mode 0600 in a 0700 folder. The file's name is the hex SHA-256 of the transcript's path, so the path is not
+  kept as text. It holds the offset, the file's size when it was saved, the length of its head (up to 4 KiB) and
+  a SHA-256 of that head. Before each read the collector checks the file. If it is now smaller than the saved
+  offset, or shorter than the saved head, or its head hashes differently, the file was replaced or truncated,
+  and the read starts at 0. The server's idempotency makes that restart safe. The file is written to a temporary
+  name and renamed, so a crash leaves the old state. State files not touched for 90 days are removed by
+  `SessionEnd`. Two runs on one transcript at once may both send the same records. The server ignores the copy.
+- **It never gets in the way.** It fails open, as D41's hooks do. Once its arguments are right it exits 0. A
+  missing event, no project, no server, a refused call, a panic or a timeout prints nothing on stdout and the
+  reason on stderr. On success it prints nothing at all, to the model or to the user. It sets its own deadline
+  of one second for the whole run, well inside the 1.5 seconds `SessionEnd` allows (TOKENS-SPIKE.md, section 1).
+  The spike's reads took a few milliseconds for the new part of a file, and under a tenth of a second for a first
+  read of 15 MB. It does not use `hookTimeout`, which is five seconds.
+- **The setting.** `usage = "on" | "off"` in `.cairnbook.toml`, as `track` and `review` are. At `off` the hook
+  reads only the project file, makes no call, reads no transcript and saves no state. A value that is neither is
+  reported on stderr and taken as the default. The default is an open question (§9, question 1). The proposal is
+  `on`. The key lives in the committed project file, so it is a choice for the project, not for one person.
 
 What Claude Code does with each hook's output follows the hooks reference,
 https://code.claude.com/docs/en/hooks.md:
@@ -791,7 +932,10 @@ client and the CLI. This section is how the adapter reaches the server.
   `/v1/operator/<call>`. The names are the snake_case tool names: `task_current`,
   `task_start` … `search`, and `learning_decide`, `directive_ratify`,
   `directive_retire`, `directive_reaffirm`, `directive_proposal_decline` (#306),
-  `project_settings_set`. A path that is no call is `404`,
+  `project_settings_set`. Proposed (#325, 8b, pending operator sign-off): the agent route `usage_report`, the
+  operator write route `model_price_set`, and the two read routes `model_price_list` and `usage_summary`, which
+  join the UI reads of CONTRACT §8.1. `usage_report` is not an MCP tool: the plugin's hook calls it through the
+  client (§4.1). A path that is no call is `404`,
   with the kind `no_route` and a message that names the server base URL to
   check. A method other than `POST` is `405`, with `Allow: POST`.
 - **Request.** A JSON object with the call's fields, as the request types in
@@ -988,7 +1132,7 @@ POST to one of them with no session is redirected like any form (#159).
 | GET | `/ui/signout` | Ends the session and clears the cookie, then redirects to `/ui/signin`. | any session |
 | GET | `/ui/` | Dashboard: the figures of CONTRACT §8.1. | operator, viewer |
 | GET | `/ui/tasks` | Tasks across projects. Query: `project` (optional), `status` (repeatable), `q` (optional search text), `page` (optional, from 1; 20 tasks a page). Each row names the task's lesson, mistake and learning counts, leaving out a count of zero. | operator, viewer |
-| GET | `/ui/p/{project}/tasks/{task_id}` | One task, in five sections with the ids `overview` (brief, facts, next action), `steps`, `journal`, `learnings` and `close`, always in that order. A nav of in-page links reaches each; with `app.js` they are tabs, picked by the URL hash (D40, #323). A closed task's header links to its close record with the lesson and mistake counts. `learnings` lists the learnings proposed with the task, from `learning_list` with `task_id`, each linked to its project's learnings page (#303), then the close lessons (`#lessons`) and mistakes (`#mistakes`); `close` holds the outcome, summary and deliverables. | operator, viewer |
+| GET | `/ui/p/{project}/tasks/{task_id}` | One task, in five sections with the ids `overview` (brief, facts, next action), `steps`, `journal`, `learnings` and `close`, always in that order. A nav of in-page links reaches each; with `app.js` they are tabs, picked by the URL hash (D40, #323). A closed task's header links to its close record with the lesson and mistake counts. `learnings` lists the learnings proposed with the task, from `learning_list` with `task_id`, each linked to its project's learnings page (#303), then the close lessons (`#lessons`) and mistakes (`#mistakes`); `close` holds the outcome, summary and deliverables. Proposed (#325, 8d, pending operator sign-off): a sixth section, `tokens`, after `close` (Token usage pages, below). | operator, viewer |
 | GET | `/ui/p/{project}/learnings` | A project's learnings. Query: `status` (default `proposed`; `deferred` lists the proposed learnings set aside, #305), `kind`, `category`, `page` (optional, from 1; 20 learnings a page, #320). | operator, viewer |
 | GET | `/ui/learnings` | Learnings across projects, from `learning_list` with `all_projects` (CONTRACT §5, item 50). Query: `status` (default `proposed`, or `deferred`), `kind`, `category`, `project` (optional, a project with a row), `page` (optional, from 1; 20 learnings a page, #320). A Clear link shows when a filter is set. Each row's title links to the learning's page. | operator, viewer |
 | GET | `/ui/learnings/{id}` | One learning (#320): the record, the decisions made on it oldest first (who, when, status, note, the superseded_by link and a deferral's day), and for an operator the decision form. A learning that is a source of a directive carries a warning that names it. From `learning_list` with `id` (CONTRACT §5, item 62). A number that is not a whole number from 1 up is `400`, and a learning that does not exist is `404`. | operator, viewer |
@@ -1000,6 +1144,7 @@ POST to one of them with no session is redirected like any form (#159).
 | GET | `/ui/search` | M5b (#260). Search across projects through `search` (CONTRACT §6) with `all_projects`, which needs no project for these roles (CONTRACT §9 item 54). Query: `q`, `kind` (repeatable), `cursor`. A blank `q` shows the form alone. The palette of `app.js` submits here. | operator, viewer |
 | GET | `/ui/settings` | The browser's own settings (#324): one form, "Refresh pages", with Off, 15, 30 and 60 seconds, showing the value of the `cb_refresh` cookie (Off when there is none or it is not one of those). `?saved=1` adds "Saved." This is not a project's settings page. | operator, viewer |
 | GET | `/ui/static/{file}` | The embedded files: `tokens.css` (generated from `internal/ui/tokens/tokens.json`), `app.css`, the fonts in `fonts/` and the pictures in `img/`; from #260, `app.js`. Each is served with its type. A name that is not an embedded file, a directory, or a file of another kind is `404`. | none |
+| GET | `/ui/prices` | Proposed (#325, 8d, pending operator sign-off). The model price table: every price row, newest first, the models with usage and no price, and for an operator the form that adds a row. From `model_price_list` (CONTRACT §8.1). See Token usage pages, below. | operator, viewer |
 | POST | `/ui/signin` | Sign-in. Field: `key`. | none (no session yet) |
 | POST | `/ui/learnings/{id}/decide` | `LearningDecide`. Fields: `status`, `superseded_by`, `note`, `until` (for `deferred`), `from` (`learning` on the form of the learning's own page, or a list address, below). The action carries the page's filter query and page number, so a failed decision shows the same list page. Redirects to the learning's project page; with `from=learning`, a success redirects to `/ui/learnings/{id}` and a failure shows that page again (#320). A `from` that is a list address, `/ui/learnings` or `/ui/p/{project}/learnings` with an optional query (no scheme, host, fragment, space or backslash), sends a success back to that list, with its filters and page, and a failure shows the learning's page with the same `from` kept; any other `from` is ignored, so the field is never an open redirect (#321). | operator |
 | POST | `/ui/directives` | `DirectiveRatify`. The fields of CONTRACT §8, and `from_learning` or `from_proposal` when given. Redirects to `/ui/directives`. | operator |
@@ -1007,6 +1152,7 @@ POST to one of them with no session is redirected like any form (#159).
 | POST | `/ui/directives/{code}/retire` | `DirectiveRetire`. Field `confirm` must be `yes`. Field `from`: `directive` on the forms of the directive's page and dialog, which return to `/ui/directives/{code}` on a success and show that page again on a failure; any other value is ignored and the action returns to `/ui/directives` (#322). | operator |
 | POST | `/ui/directives/{code}/reaffirm` | `DirectiveReaffirm` (CONTRACT §8). Field: `review_by`, optional. Field `from`, as for retire. | operator |
 | POST | `/ui/projects/{project}/settings` | `ProjectSettingsSet`. Fields: `display_name`, `parallel_tasks`, and the five close-policy switches. | operator |
+| POST | `/ui/prices` | Proposed (#325, 8d, pending operator sign-off). `ModelPriceSet` (CONTRACT §8): appends one price row. Fields: `model`, `effective_from` (optional, today by default), and the five prices in US dollars for a million tokens. Redirects to `/ui/prices`; a refused form shows the page again with the message and what was typed. | operator |
 | POST | `/ui/settings` | Saves the refresh choice in the `cb_refresh` cookie (#324). Field: `refresh`, one of `off`, `15`, `30`, `60`; any other value is `400` with a fixed message that does not repeat it, and no cookie is set. It calls no core tool. It makes the session, origin, body and CSRF checks of Forms, and not the role check, so a viewer may post it. Redirects `303` to `/ui/settings?saved=1`. | operator, viewer |
 
 **Built so far.** Every route of the table is built: the read pages, the ratify form and
@@ -1409,6 +1555,37 @@ form is named.
   policy changes what `task_close` accepts from every agent in the project. A
   viewer sees the same values as text.
 
+**Token usage pages (proposed, #325, 8d; pending operator sign-off).** Three additions. They read `usage_summary`
+and `model_price_list` (CONTRACT §8.1) and call `ModelPriceSet` (CONTRACT §8). Every rule of §5.5 holds for them
+as it does for the other pages: D40 (no fetch, no inline script, no `style=`), every link and form works with
+`app.js` off, and no sideways scroll at 320 px. A table on these pages carries the `stack` class, so on a phone
+each row stacks under its labels. Counts, ids, times and money are set in Geist Mono (WEB-UI-DESIGN.md, Type).
+There is no chart: WEB-UI-DESIGN.md bars bar charts and donuts, and a table states every figure.
+
+- **Tokens tab.** The task page's sixth section, id `tokens`, after `close`. The order of the six is `overview`,
+  `steps`, `journal`, `learnings`, `close`, `tokens`, and the tab list and the hash rules of #323 cover it as
+  they cover the five. It shows two tables for the task: totals by step (the step's number and title, the
+  messages, the five counts, the cost), with one row for tokens not tied to a step, and totals by model, with
+  the same columns. A row whose model has no price shows its tokens and the words "no price" where the cost
+  would be, and a link to `/ui/prices`. A total cost is shown as the sum of the priced rows, with a line that
+  says how many messages had no price when any did. A task with no usage says so in one line. From two reads of
+  `usage_summary` for the task, one grouped by step and one by model, in one read transaction each. A viewer sees
+  it as an operator does, apart from the link to the price form (question 6 of §9 asks whether a viewer sees
+  cost at all).
+- **Dashboard totals card.** One card, "Tokens, last 30 days", after the waiting figures: for each model, the
+  messages, the output tokens, the five counts in a row of a table, and the cost, with a total row. It is a
+  table, not a chart. The 30 days are the 30 UTC days ending today. It is read by a call of `usage_summary`
+  grouped by model, separate from `dashboard`, so the card and the other figures are not one snapshot, as the
+  directives page accepts for its head (#166). A project's unattributed tokens are in it. The card links to
+  `/ui/prices` when any model has no price.
+- **Prices** (`/ui/prices`). The price rows, newest first: the model, the day it takes effect, the five prices in
+  US dollars for a million tokens, who set it and when. Under it, the models that have usage and no price row,
+  each with its token total, so the operator knows what to add. For an operator, one form adds a row: `model`
+  (a free field, filled from a link on an unpriced model), `effective_from` (a date, today by default) and the
+  five prices, up to three decimal places. A row cannot be edited or deleted. A mistake is corrected by adding a
+  row for the same day. The form says so, and says that a new row changes the cost shown for the messages it
+  covers. A viewer sees the table and no form (D24).
+
 **GET filters.** The lists read their query as follows. A value outside the
 listed set is `400`, and a `cursor` that does not decode is `400` on each paged list.
 
@@ -1587,6 +1764,12 @@ released yet, so a binary from before it still writes the hooks.
 A harness with its own doctrine (Bishop) replaces steps 2–5 with its own
 rules, written in terms of the same tools.
 
+**Proposed (#325, 8c; pending operator sign-off).** The plugin's `hooks/hooks.json` also registers
+`cairnbook hook usage` for `Stop`, `PreCompact`, `SubagentStop` and `SessionEnd`, each through
+`bin/cairnbook-launch`. `Stop` and `PreCompact` already have a group, so the new command is a second entry in it,
+and `SubagentStop` and `SessionEnd` are new keys. The hook is described in §4.1. It adds no skill text, since the
+agent does nothing for it.
+
 ### 6.2 Other clients
 
 Plan v1 (decision D14) gives every client other than Claude Code the CLI over
@@ -1673,3 +1856,60 @@ status; they only recommend.
   action that touches Cairnbook data (built in M3). The one exception is
   `POST /ui/settings`, which sets only the browser's refresh cookie (D24).
 - Request bodies are capped on every route.
+- Token usage (proposed, #325, pending operator sign-off) sends counts and ids only (§3.8). A usage record has no
+  field for text, a path or a prompt, and the server refuses an unknown field. The collector reads a transcript on
+  the machine that holds it and decodes only the fields of `internal/transcript`. As with every agent call, a key is
+  not bound to a project (above), so a key holder can report usage for a message id under its own project, and
+  a message id already held by another project is ignored, never moved. A viewer key may read usage and prices
+  and cannot write either (§5.5).
+
+## 9. Token usage: questions for the operator (proposed, #325, 8a)
+
+**Proposed, pending operator sign-off (#325, 8a).** The design is in §3.8 (the store, the rules), §4.1 (the
+collector), §5.4 and §5.5 (the routes and pages), §6.1 (the plugin) and §8 (security), with the call rules in
+CONTRACT §4, §8, §8.1 and §9 items 64 to 77, and the milestone items in PLAN.md §3 (D43). CONTRACT item numbers
+assume #328 merges first and takes item 63. None of it is built. 8b, 8c and 8d each wait for the operator's
+sign-off on this design. Each question below says what the draft assumes. The operator's answer replaces it.
+
+1. **Default of `usage`.** What does a project with no `usage` key get, `on` or `off`? The draft says `on`
+   (recommended), so a project that installs the plugin gets usage without a step. `off` is the stricter
+   choice: nothing is sent until a project asks. Only counts and ids leave the machine either way.
+2. **Price units and currency.** The draft has prices in US dollars for a million tokens, stored as integer
+   nano-dollars for one token, with at most three decimal places, and US dollars only. Is USD enough? Is exact
+   matching of model names enough (a dated name needs its own row), or should a prefix rule be added?
+3. **Subagent roll-up.** Does a subagent's usage count toward the step that was active in its parent session?
+   The draft says yes (recommended), and shows each step's cost split by agent type. The alternative is to
+   leave subagent usage out of steps and show it as its own line.
+4. **Unattributed rows.** Usage reported with no active task is kept with no task and no step, and shown as
+   "unattributed". The draft keeps it (recommended): dropping it would hide real cost. The alternatives are to
+   drop it, or to hold it until the next task starts.
+5. **Retention.** The draft keeps every row, and recommends no pruning in v1. A row is a few hundred
+   bytes. Revisit at about a million rows, or say now how long rows are kept.
+6. **Does a viewer see cost?** The draft says a viewer sees tokens and cost, as every other page. The
+   alternative is tokens only for a viewer, with cost for an operator.
+7. **What `harness` holds.** The draft stores the reporting agent's name there (`CAIRNBOOK_AGENT`, else `main`),
+   as asked. That is also the agent half of `recorded_by`. The alternative is the client's name
+   (`claude-code`, `opencode`), which `recorded_by` does not hold and which tells harnesses apart. Which one?
+8. **A step finished in the same turn.** Attribution is at report time, and a message sent while a step ran is
+   attributed to no step if the step was finished before the next report. The draft's four events leave that
+   gap for the turn in which a step is finished. The fix is a fifth registration: `cairnbook hook usage` also on
+   `PreToolUse` for `step_update` and `task_close`, so the earlier messages are reported while the step is still
+   active. It costs one more small hook call at each step change. Recommended. Add it, or accept the gap?
+
+The spike's open questions (TOKENS-SPIKE.md, section 7) that still need a decision:
+
+9. **Resumed and forked sessions (spike question 3).** The draft keys a row by message id alone, so a copied id
+   is never counted twice. That was not observed on a real resumed session. Accept it, or have 8c check a live
+   resumed session before the store is built?
+10. **Where the offset lives (spike question 4).** The draft keeps it in a small file on the machine, with a
+    size and a hash of the file's start to catch a replaced file. The alternative is the server. Accept the file?
+11. **Clocks (spike question 5).** The draft attributes by the server's clock at report time, and uses the
+    message's own time only for the price in force and the day a message is grouped under. Accept?
+12. **Usage not priced in v1 (spike questions 8 and 9).** The draft prices the five counts only. It does not
+    price `server_tool_use` (web search and fetch, zero on every line seen) and does not read `api-request` or
+    `cost-state` lines. If web tool use is billed to the operator, that is a later change. Accept?
+
+Checks the draft leaves to 8c, with no operator decision: whether `SubagentStop` fires for every subagent (if not,
+`SessionEnd` also sweeps the session's `subagents` folder), whether `PostToolUse` on `step_update` sees
+`transcript_path`, whether `Stop` and `PreCompact` have a time limit like `SessionEnd`'s, and logging the count of
+lines the reader skips for size.

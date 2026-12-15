@@ -229,3 +229,16 @@ happens to a hand-chosen offset. A test pins it (`TestOffsetInsideALine`).
     was not checked.
 14. **A resumed `Read` and a rewritten line.** Claude Code might rewrite earlier lines in place (not seen). If it did,
     reading from a saved offset would miss the change. Not observed; the id-keyed store is the guard.
+
+## 8. Design
+
+The design drafts that follow this spike are proposed and pending operator sign-off (#325, 8a). Nothing in them is
+built.
+
+- Store, rules and cost: DESIGN.md §3.8.
+- The collector hook: DESIGN.md §4.1 (8c).
+- Pages: DESIGN.md §5.5, Token usage pages (8d).
+- Questions for the operator, including the spike's open questions that need a decision: DESIGN.md §9.
+- Calls and rules: CONTRACT.md §4 (`usage_report`), §8 (`ModelPriceSet`), §8.1 (`model_price_list`,
+  `usage_summary`) and §9 items 64 to 77.
+- Milestone items and exit checks: PLAN.md §3 (Tokens 8b, 8c, 8d) and D43.

@@ -70,6 +70,10 @@ M1 Server-mode MCP → M2 Server → M3 Web UI + dashboard → M4 Hooks + CLI
 M6 was the import from bishop-memory until 2026-12-08. The import moved to
 Later, and M6 now holds the learnings review and auto-track (D42).
 
+Token usage (#325) adds three items to the milestone table, Tokens 8b, 8c and 8d. They are proposed and wait for
+the operator's sign-off (D43, proposed). They sit outside the order above and outside M6's exit check, as M5b
+does (D39).
+
 This order replaces the phase order adopted as D10 on 2026-10-27 (see §8).
 Bishop's crew pack (bishop-harness) is deferred until after roll-out (see
 Scope of v1, §3).
@@ -150,6 +154,9 @@ the only thing that moves the status line (§9).
 | M5 Plugin | Phase 4 | `plugins/claude-code/`, skill text with the task loop and the hook reminders, `/cairnbook:init`, `/cairnbook:status`, `cairnbook-launch`, local marketplace, `claude plugin validate` in CI, internal install guide with confirmed tool names | A new developer on a clean machine installs and records a task in 10 minutes from the guide, with no other instruction file |
 | M5b Web UI: Carbon 3 | New (D39) | Restyle every M3 page in Carbon 3 (Trailhead), the design in the Cairnbook Carbon design system and its clickable prototype: Carbon 3 tokens, embedded fonts and haze pictures, dashboard charts drawn on the server as SVG, a server-side search page `/ui/search`, and one first-party script for the `⌘K` palette, the `?` help drawer and tooltips (D40); the rules in [WEB-UI-DESIGN.md](WEB-UI-DESIGN.md). No store or API change; the one core and CONTRACT change is §9 item 54, which lets `search` with `all_projects` run for the operator and viewer with no project, for the search page (#260). Runs beside M5 and closes before M7 | The M3 exit-check test passes unchanged; the operator runs the M3 flow on the central server in the new UI, at desktop and phone width, once with JavaScript on and once with it off; a viewer key sees every page and gets 403 on every action (amended 2026-12-14, #324: `POST /ui/settings`, which sets only the browser's refresh cookie, is the one exception, pending the operator's confirmation; D24); every page passes the header tests with the new CSP |
 | M6 Learnings review | Phase 7, renamed (D42) | Suggested decisions on proposed learnings, deferral and categories, directive proposals with a length budget, and the at-close review (#307: #303 to #306, #312); auto-track, with the `track` setting and the prompt and edit hooks (#299, D41). The import from bishop-memory moved to Later (D42) | In a live run on `cairnbook-test`, the operator works through the proposed learnings by agreeing with or overriding each suggestion, and ratifies one directive drafted from a repeated lesson (#307); with the plugin installed and `track` left at `nudge`, a plain prompt that changes a file records a Cairnbook task without being asked (#299) |
+| Tokens 8b Store, API, core | New (#325, D43, proposed) | **Proposed, pending operator sign-off (#325, 8a).** Migration 0011 with `token_usage` and `model_prices`; core's `usage_report`, `ModelPriceSet`, `model_price_list` and `usage_summary`; their routes in `internal/api` and methods in `internal/client`; CONTRACT §4, §8, §8.1 and §9 items 64 to 77 and DESIGN §3.8, made final; conformance cases for each item. No plugin, UI or MCP change. Outside M6's exit check | The conformance suite passes in process and over HTTP with the new cases: a re-sent batch gives no new row (item 66); a larger output replaces the counts and leaves the attribution (item 67); usage is attributed to the active task and step at report time, and is unattributed with none (items 68 and 69); a batch over 500, and a viewer's report, are refused (item 65); a project cannot move another's row (item 77); cost is computed from the price in force at `occurred_at` and a model with no price shows no cost (items 73 and 74); an agent key is refused on the reads, a viewer key passes them and is refused `ModelPriceSet` (items 72 and 75). Migration 0011 is tried on a copy of the live database, after a backup, with the server stopped; `go test -race` is clean |
+| Tokens 8c Plugin collector | New (#325, D43, proposed) | **Proposed, pending operator sign-off (#325, 8a).** `cairnbook hook usage`, with its offset files and the `usage` key of `.cairnbook.toml`; registered in `plugins/claude-code/hooks/hooks.json` for `Stop`, `SubagentStop`, `PreCompact` and `SessionEnd` (DESIGN §4.1, and the answer to §9 question 8), in `cairnbook enable` and in `cairnbook doctor --agent`; the plugin's checks updated. Needs 8b on the server. No server or UI change | Tests for the hook: a first read sends every message once; a second run sends nothing new; the offset is saved only after the server accepts; a replaced or shortened file restarts at 0; no transcript text, path or tool data is in any request body (the test reads the body); a failing server, a bad event and a panic exit 0 with nothing on stdout; `usage = "off"` makes no call and reads no transcript; the run stays under one second. A live run on `cairnbook-test`: the totals the server shows for one session equal `tokenscan`'s for the same transcript and its subagents, to the token; the checks DESIGN §9 leaves to 8c are done and recorded |
+| Tokens 8d Web UI | New (#325, D43, proposed) | **Proposed, pending operator sign-off (#325, 8a).** The sixth task-page tab `tokens`, the dashboard's "Tokens, last 30 days" card, and `/ui/prices` with its form (DESIGN §5.5, Token usage pages). Needs 8b, and 8c for real data. No store or API change | The UI tests pass: the tab and its order; both tables; the "no price" wording; the dashboard card; `/ui/prices` adds a row for an operator and shows none of its form to a viewer, whose POST is `403`; every answer carries the D40 headers; every page and the form work with JavaScript off; no sideways scroll at 320 px. The operator checks the three pages at desktop and 320 wide, with JavaScript on and off, on a server that holds usage from 8c, and the totals agree with the live run of 8c |
 | M7 Pilot | New | One pilot project, two developers, one operator; daily review of findings; weekly look at the dashboard with a teammate | Two weeks of real tasks; every finding decided within 48 hours; five directives ratified; a teammate can answer 'what is running' from the dashboard alone |
 | M8 Roll-out | Cut-over (§5.3) | `.cairnbook.toml` in every active project; operator keys to the people who rule on findings, viewer keys to the people who only read; harnesses move between tasks; bishop-memory read-only, then archived, with its history left there (D42) | No harness writes to bishop-memory; backups verified by a restore to a scratch server |
 | Later | Phases 8–10, Postgres | Scheduled review loop; per-harness plugins; public releases; Postgres store; documentation ingestion; the optional import from bishop-memory (§5, D42) | Opened only after M8 |
@@ -582,6 +589,26 @@ that is not a numbered decision here, and the table says what.
   bishop-memory is set read-only and archived with its history in place.
   *Why: the operator wants Cairnbook to be a clean environment; the history may
   be imported at a later stage.*
+
+**Operator decision, 2026-12-14; design proposed 2026-12-15: D43 (pending sign-off).**
+
+- **D43 (proposed, pending operator sign-off, #325, 8a). Token usage is its own
+  milestone item, built in three phases.** On 2026-12-14 the operator decided that
+  token tracking is not part of M6's exit check. The 8a spike (issue #325,
+  [TOKENS-SPIKE.md](TOKENS-SPIKE.md)) showed the plugin's hooks can count tokens
+  from the Claude Code transcript, once for each message id, and send counts only.
+  The design is DESIGN §3.8, §4.1, §5.5 and §9, and CONTRACT §4, §8, §8.1 and §9
+  items 64 to 77. The build is Tokens 8b (store, API, core), Tokens 8c (plugin
+  collector) and Tokens 8d (web UI), in that order, each with its own exit check
+  in the table of §3. Only counts leave the machine: never transcript text, a
+  path, a prompt, or tool data. Cost comes from an operator-edited price table and
+  is computed when read. None of it is built, and nothing here is approved until
+  the operator signs it off and answers the questions in DESIGN §9. The status
+  line and the `cairn-milestone` marker do not change for these items, and the
+  GitHub milestones and `.github/roadmap.json` entries for 8b to 8d are made when
+  the operator signs off, in the same pull request that changes this paragraph to
+  adopted. *Why: the operator wants token use and cost per task, step, harness and
+  model, without any transcript text leaving the machine.*
 
 ## 9. Project management
 

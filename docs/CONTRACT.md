@@ -5,7 +5,10 @@ phase 1 exit). Item 12 is deferred by the operator. Item 39 is adopted as D32
 (operator decision, 2026-11-07). Item 54 is operator-approved (2026-12-05), and
 items 13–30 and 33–53 are operator-approved (2026-12-06), item 36 in the changed
 form the operator asked for. Items 31 and 32 are withdrawn. Items 55–61 (#305,
-#306) are pending operator review.
+#306) are pending operator review. Items 64–77 (#325, 8a), with `usage_report`
+(§4), `ModelPriceSet` (§8), `model_price_list` and `usage_summary` (§8.1), are
+proposed and pending operator sign-off, and are numbered on the assumption that
+#328 merges first and takes item 63. Nothing in them is built.
 `core.Local` passes every case in `internal/conformance` (117 as of
 2026-12-08), and none is deferred. The Go form is `internal/core` (`Service`,
 request and result types, errors). The conformance suite checks the behaviour
@@ -342,6 +345,37 @@ along unread. The step is optional, and may be in any status.
 **Out:** the event, with `occurred_at` set by the server.
 There is no call that edits or deletes an event.
 
+### `usage_report` — write (proposed, #325, 8b)
+
+**Proposed, pending operator sign-off (#325, 8a). Not built.** An agent call that is not an MCP tool: the plugin's
+`cairnbook hook usage` makes it through the client (DESIGN §4.1). It reports the token counts of model messages,
+and nothing else (§9 item 64).
+
+**In:** `records`, a list of 1 to 500 usage records. Each record has:
+
+- `message_id`, `model`, `session_id`: required text, each at most 200 characters, with no control character and no
+  space at either end.
+- `agent_id`, `agent_type`: optional text, with the same limits. A subagent's record has them; the main session's
+  does not.
+- `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_5m_tokens`, `cache_write_1h_tokens`: whole
+  numbers from 0 to 1,000,000,000. A count left out is 0.
+- `occurred_at`: required, the message's own time as an RFC 3339 time (§9 item 71).
+
+A record has no task, step, project or agent field: the server attributes the usage (§9 items 68 and 69), the
+project is the caller's, and the agent is the caller's (§1.1). Any other key is `invalid` (§9 item 40).
+
+**Out:** `accepted` (records that made a new row), `updated` (records that replaced the counts of an existing row,
+§9 item 67) and `ignored` (the rest, §9 items 66 and 77). The three are always present, and add up to the number
+of records sent. `task_id` and `step_id` name what this call's new rows were attributed to, and are left out when
+the call made no new row or the rows are unattributed.
+**Errors:** `invalid` for no records, more than 500, or a record with a bad field: the message names the record's
+position and the field, and nothing is written. On the wire a viewer key is `read_only`, before the body is read.
+There is no `not_found` or `refused`: no task need exist.
+
+The call is a write, so it needs the caller's `agent`, moves the project's `last_seen_at` and creates the
+project's row when it has none (§1.1). The records of a call are checked together and written in one
+transaction.
+
 ## 5. Learnings and directives
 
 ### `learning_add` — write
@@ -492,6 +526,7 @@ refuse a nameless call all the same.
 | `DirectiveRetire` | `code` | Sets `retired`, and `retired_at`. A `code` of the wrong form (not `D-` and four or more digits) is `invalid`, as for `DirectiveReaffirm`; a well-formed code with no row is `not_found`. A directive retires once: a second call for the same code is `refused`, and the first time stands. Retired directives are no longer listed. |
 | `DirectiveReaffirm` | `code`, `review_by` (optional) | Sets the `review_by` of an active directive, in place. Its rule and code do not change. A retired directive is `refused`. The rules are below. |
 | `ProjectSettingsSet` | `project`, `display_name`, `settings` (`parallel_tasks`, `close_policy`) | Replaces the project's settings, all of them: `settings` is required and must give every switch. An object with no `settings`, or missing any one switch, is `invalid`, and the message names the missing switch. The close policy has one switch per row of the table in §2 (`task_close`), except `outcome`, which is always required. A project with no row is `not_found` (see below). |
+| `ModelPriceSet` | `model`, `effective_from` (optional), `input_price`, `output_price`, `cache_read_price`, `cache_write_5m_price`, `cache_write_1h_price` | Proposed (#325, 8b), pending operator sign-off. Appends one row to the model price table and returns it, with `set_by` (the operator's name) and `set_at`. `model` is text of at most 200 characters, with no control character and no space at either end. It need not have usage yet. `effective_from` is a `YYYY-MM-DD` day in UTC, today by default; a past or a future day is allowed. Each price is decimal text in US dollars for a million tokens, from 0 to 10000, with at most three decimal places: `"3.75"`, `"0.30"`. All five are required, since a missing price would read as free. A value with a fourth decimal place is `invalid`, never rounded. Core stores each as an integer count of nano-dollars for one token (DESIGN §3.8). The call never changes or deletes a row, and a second row for the same model and day wins over the first (§9 item 72). Errors: `operator_only`; `invalid` for a missing name, a bad `model`, a bad day, or a missing or bad price. |
 
 **These two operator calls do not create a project (M3, issue #164).** `DirectiveRatify`
 with scope `project`, and `ProjectSettingsSet`, name a project. When that project has no
@@ -539,7 +574,9 @@ The web UI needs four reads that no agent read gives it: the project list with
 each project's settings, the tasks of every project, the directives of every
 state, and the dashboard figures. These four are the reads of this section.
 Item 50 adds a fifth call with the same role rule, `learning_list` with
-`all_projects` (§5), so the family is five calls in all. They are reads, and
+`all_projects` (§5), so the family is five calls in all. Proposed (#325, 8b): item 75
+adds two more, `model_price_list` and `usage_summary`, below, so the family would be
+seven. They are reads, and
 they follow these rules (§9 item 50). They are not operator calls: a viewer may make them, and item 50
 gives them their own role rule. Their wire routes sit under `/v1/operator/` for
 grouping only, and M3 mounts them (DESIGN §5.4, 2026-11-03). The role rule decides
@@ -654,6 +691,73 @@ whole days, rounded down.
 
 The UI shows a rate as its count over its base, and a percentage beside it when
 the base is not zero. The read returns the counts only.
+
+### `model_price_list` — read (proposed, #325, 8b)
+
+**Proposed, pending operator sign-off (#325, 8a). Not built.** A UI read with the role rule of this section
+(§9 item 75).
+
+**In:** `model` (optional; an exact name); `limit` (default 20); `cursor`.
+**Out:** `prices`, newest first (by `set_at`, then id descending), each `{id, model, effective_from,
+input_price, output_price, cache_read_price, cache_write_5m_price, cache_write_1h_price, set_by, set_at}`, with
+the prices as decimal text in US dollars for a million tokens, as `ModelPriceSet` takes them; `next`; and
+`unpriced`, on the first page only (an empty `cursor`): the models that have at least one message with no price in
+force (§9 item 74), most messages first, at most 50, each `{model, messages, tokens}`, where `tokens` is the sum
+of the five counts. A `model` filter limits `prices` and `unpriced` to that name.
+**Errors:** `operator_only`. `invalid` for a bad `model`, `limit` or `cursor`.
+
+### `usage_summary` — read (proposed, #325, 8b)
+
+**Proposed, pending operator sign-off (#325, 8a). Not built.** A UI read with the role rule of this section
+(§9 items 75 and 76). Token counts and cost, grouped.
+
+**In:**
+
+- `project`: optional, an exact name. Without it, every project.
+- `task_id`: optional. Only that task's usage.
+- `from`, `to`: optional `YYYY-MM-DD` days in UTC, both inclusive, matched to the UTC day of each message's
+  `occurred_at`. A `from` after `to` is `invalid`.
+- `group_by`: a list of one to three of `task`, `step`, `model`, `harness`, `agent_type` and `day`, none repeated.
+  Left out, it is `["model"]`.
+- `limit` (default 20) and `offset` (0 or more), the numbered paging of §1.3.
+
+**Out:** `currency` (always `"USD"`); `rows`; `totals`; `total`, the number of groups, counted in the same snapshot
+as the page. Each row has one field for each key of `group_by`, then the figures:
+
+```json
+{"currency": "USD",
+ "rows": [{"model": "claude-opus-5-5", "messages": 825, "input_tokens": 1664, "output_tokens": 670560,
+           "cache_read_tokens": 131780347, "cache_write_5m_tokens": 2340788, "cache_write_1h_tokens": 1246889,
+           "cost": "412.318807500", "unpriced_messages": 0},
+          {"model": "claude-haiku-5-5", "messages": 383, "input_tokens": 794, "output_tokens": 321297,
+           "cache_read_tokens": 15960680, "cache_write_5m_tokens": 3048466, "cache_write_1h_tokens": 0,
+           "unpriced_messages": 383}],
+ "totals": {"messages": 1208, "input_tokens": 2458, "output_tokens": 991857, "cache_read_tokens": 147741027,
+            "cache_write_5m_tokens": 5389254, "cache_write_1h_tokens": 1246889,
+            "cost": "412.318807500", "unpriced_messages": 383},
+ "total": 2}
+```
+
+(The counts in the example are the spike's real ones; the prices behind the cost are invented for the example.)
+
+- A group key's field is the value: `task_id`; `step_id`, `step_number` and `step_title` for `step` (the number is
+  the one the task shows now); `model`; `harness`; `agent_type`; `day`, a `YYYY-MM-DD` UTC day. A row whose value
+  is null has no such field: a row with no `task_id` is the usage with no task, and a row with no `step_id` is the
+  usage with no step (§9 item 69), and a row with no `agent_type` is the main session's. Grouping by `step`
+  alone names each step's `task_id` too, since a step belongs to one task.
+- `cost` is the exact cost of the group's priced messages, in US dollars, as decimal text with nine decimal places
+  (§9 item 73). `unpriced_messages` is how many of the group's messages had no price in force. A group with
+  no priced message has no `cost`, so it is never read as zero (§9 item 74). A group with some of each has the
+  cost of the priced part, and a reader sees that from `unpriced_messages`.
+- `totals` has the same figures over every message that matches the filters, not only the page's groups.
+- Order: by each key of `group_by` in the order given, ascending, except `day`, which is newest first. A null
+  sorts last. A tie cannot occur, since a row is one distinct combination of keys.
+
+The counts, the groups and the prices in force are read in one snapshot (§9 item 35). The read creates no project
+row.
+**Errors:** `operator_only`. `invalid` for a bad `project`, `task_id`, day, `group_by` or `limit`, a negative
+`offset`, or a `to` before a `from`. `not_found` when `project` names no row, or `task_id` names no task
+(or one that is not in `project`).
 
 ## 9. Settled here, for review
 
@@ -1025,3 +1129,114 @@ only a core test checks it. An item with no check of its own is marked
     display of a backfilled row by a core test: the suite cannot make a row from
     before the migration.
     *Pending operator review.*
+
+Items 64–77 are the token usage design of #325, phase 8a. Each is proposed and
+pending operator sign-off, and nothing in them is built. They are numbered on the
+assumption that #328 merges first and takes item 63. The conformance cases for
+8b would check each of them. DESIGN §3.8 holds the store and the arithmetic, and
+DESIGN §9 holds the open questions each item depends on.
+
+64. **Only counts leave the machine (2026-12-15, #325).** `usage_report` carries
+    a message id, a model name, five token counts, the message's own time, a
+    session id and, for a subagent, an agent id and an agent type. It carries no
+    transcript text, path, prompt, reply, or tool input or output. The request
+    type has no field for them, and an unknown key is `invalid` (item 40). The
+    server stores only what the call carries and what it adds itself (the
+    project, the harness, the task and step, `recorded_at`, `recorded_by`).
+    *Proposed, pending operator sign-off (#325, 8a).*
+65. **`usage_report` is a batch of 1 to 500, all or nothing (2026-12-15, #325).**
+    It is an agent call and not an MCP tool (§4). No records, or more than 500,
+    is `invalid`, so a body of 500 records stays well under the 1 MiB cap. Every
+    record is checked before any is written, and the records are written in one
+    transaction, so a call that fails changes nothing. A viewer key is refused
+    with `read_only` before the body is read, as for every write (item 44).
+    *Proposed, pending operator sign-off (#325, 8a).*
+66. **A message id is reported once, however often it is sent (2026-12-15,
+    #325).** The key is the message id alone: it is unique over every project and
+    every session. A report of an id the store already holds makes no new row.
+    Sending the same call twice gives `accepted` 0 the second time. An id that
+    appears twice in one call is handled in the order given, as if sent in two
+    calls. This makes the collector's retry safe: it re-sends a batch whenever it
+    is not sure the server received it. *Proposed, pending operator sign-off
+    (#325, 8a).*
+67. **A larger output replaces the counts, and attribution stays (2026-12-15,
+    #325).** When a record repeats a held id and its `output_tokens` is larger
+    than the held row's, the row's five counts are all replaced by the record's,
+    and the call counts it `updated`. When the output is equal or smaller, nothing
+    changes and the call counts it `ignored`, so the earlier one wins a tie. This
+    is the reader's rule for a reply written as it streamed (TOKENS-SPIKE.md,
+    section 4). The row's task, step, model, session, agent id, agent type,
+    harness, `occurred_at`, `recorded_at` and `recorded_by` never change.
+    *Proposed, pending operator sign-off (#325, 8a).*
+68. **The server attributes usage when the report arrives (2026-12-15, #325).**
+    A new row gets the task and step as they are at that moment, in the same
+    transaction. The task is the project's active task, as `task_current` finds it:
+    the one started last when parallel tasks are on. The step is that task's
+    `active` step, the one started last if there are several. A `pending` step is
+    not current here. The record names neither. Nothing attributes a row again
+    later, so a message reported after its step was finished stays with the task
+    alone or with the step then active (DESIGN §9 question 8 proposes a hook that
+    narrows this). The session and the agent of the report are not used to pick the
+    task. *Proposed, pending operator sign-off (#325, 8a).*
+69. **Usage with no active task is kept, unattributed (2026-12-15, #325).** With
+    no active task, a new row has no `task_id` and no `step_id`. With an active
+    task and no active step, it has the task and no step. Summaries show these as
+    rows with no `task_id` or no `step_id` (§8.1). Dropping such rows, or holding
+    them for the next task, is the operator's choice (DESIGN §9 question 4).
+    *Proposed, pending operator sign-off (#325, 8a).*
+70. **A subagent's usage counts toward the step it ran under (2026-12-15,
+    #325).** A record with an `agent_id` is attributed as any other record is:
+    to the active task and step. The row keeps `agent_id` and `agent_type`, and
+    `usage_summary` groups by `agent_type`, so a step's cost can be shown split by
+    agent type. Whether it rolls up is the operator's choice (DESIGN §9 question
+    3). *Proposed, pending operator sign-off (#325, 8a).*
+71. **`occurred_at` is the one time a client sets (2026-12-15, #325).** §1.3 says
+    no request carries a time. A usage record does: the message's own time, copied
+    from the transcript, as an RFC 3339 time. Core stores it in UTC, in the stored
+    form of `store/codec.go`. It decides only which price is in force and which
+    day a message is grouped under. It does not decide the task or step, and it
+    does not set `recorded_at`, which is the server's time. A time that does not
+    parse is `invalid`. A time far in the future is not refused, since a client's
+    clock may be wrong and one such record must not block the rest. *Proposed,
+    pending operator sign-off (#325, 8a).*
+72. **Prices are exact, append-only and the operator's (2026-12-15, #325).**
+    `ModelPriceSet` appends a row and nothing changes or deletes one; the database
+    refuses both. Each price is stored as an integer count of nano-dollars for one
+    token, from decimal text of US dollars for a million tokens with at most three
+    decimal places (§8). Two rows for one model and one day are both kept, and the
+    later one wins. Every call needs the operator's name (item 20), recorded as
+    `set_by`. *Proposed, pending operator sign-off (#325, 8a).*
+73. **Cost is computed when read and never stored (2026-12-15, #325).** For a
+    message, the price in force is the latest row for its exact model name whose
+    `effective_from` is on or before the UTC day of its `occurred_at`; of rows for
+    one day, the highest id. Cost is the sum of each count times its price. The
+    5 minute and 1 hour cache-write counts are priced by their own prices, and
+    the total of cache writes is not priced on top. `usage_summary` returns it
+    exact, in nano-dollars written as US dollars with nine decimal places. A new
+    price row changes the cost of the messages it covers on the next read. *Proposed,
+    pending operator sign-off (#325, 8a).*
+74. **A model with no price shows no cost (2026-12-15, #325).** A message whose
+    model has no price in force is counted in `unpriced_messages` and adds nothing
+    to `cost`. A group with no priced message has no `cost` field, so it is never
+    shown as zero, and the UI says "no price". `model_price_list` names the models
+    that have such messages. Model names match exactly (DESIGN §9 question 2).
+    *Proposed, pending operator sign-off (#325, 8a).*
+75. **The usage reads are UI reads (2026-12-15, #325).** `model_price_list` and
+    `usage_summary` (§8.1) have the role rule of item 50: an operator or a viewer
+    may make them and an agent key is refused with `operator_only`. They take no
+    project, create no project row, and read one snapshot (item 35). Neither is an
+    MCP tool, and no agent read of usage exists in v1. The family of UI reads is
+    seven calls, not five. A viewer sees cost as an operator does (DESIGN §9
+    question 6). *Proposed, pending operator sign-off (#325, 8a).*
+76. **`usage_summary` groups and filters as §8.1 says (2026-12-15, #325).** Up to
+    three keys from `task`, `step`, `model`, `harness`, `agent_type` and `day`, in
+    the order given, none repeated, `["model"]` by default. Filters are `project`,
+    `task_id` and a day range `from` to `to`, both inclusive, by the UTC day of
+    `occurred_at`. It pages by number (§1.3), and `totals` cover every match.
+    *Proposed, pending operator sign-off (#325, 8a).*
+77. **An agent reports only for its own project (2026-12-15, #325).** The record
+    has no project: a new row's project is the caller's, and its task and step come
+    from that project (a trigger refuses any other pairing). A record whose message
+    id is held by another project is counted `ignored`. It is not moved, and the
+    answer does not say whose it was, so one project cannot learn what another
+    holds. *Proposed, pending operator sign-off (#325, 8a).*
