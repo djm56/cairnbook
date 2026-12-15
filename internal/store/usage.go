@@ -986,7 +986,8 @@ func UsageSummary(ctx context.Context, q Querier, f UsageFilter) (UsageSummaryRe
 // fillSteps sets StepNumber and StepTitle on each row whose key has a step. One query reads them
 // for the whole page, so they are computed for the groups shown and never for the totals. A row
 // with no step is left as it is: both stay nil. The number is the step's place among its task's
-// steps in (position, id) order, as stepRanked in steps.go ranks it.
+// steps in (position, id) order, as stepRanked in steps.go ranks it. A step id that the query does
+// not find is an error, and no row is left with a made-up title and number.
 func fillSteps(ctx context.Context, q Querier, rows []UsageRow) error {
 	var ids []int64
 	for _, r := range rows {
@@ -1027,7 +1028,13 @@ func fillSteps(ctx context.Context, q Querier, rows []UsageRow) error {
 	}
 	for i := range rows {
 		if id := rows[i].Key.StepID; id != nil {
-			si := info[*id]
+			si, ok := info[*id]
+			if !ok {
+				// token_usage.step_id is a foreign key, so a missing step means the database is not
+				// what the schema says. An error is better than a row showing a blank title and
+				// number 0 as if they were real.
+				return fmt.Errorf("store: usage summary: step %d has no row", *id)
+			}
 			title, number := si.title, si.number
 			rows[i].Key.StepTitle, rows[i].Key.StepNumber = &title, &number
 		}

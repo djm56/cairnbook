@@ -649,7 +649,12 @@ func TestClockIsReadInsideTheWriteLock(t *testing.T) {
 					return nil
 				})
 			}()
-			<-holding
+			// A holder that fails before it holds the lock must fail the test now, not hang it.
+			select {
+			case <-holding:
+			case err := <-holderDone:
+				t.Fatalf("holder ended before it held the lock: %v", err)
+			}
 
 			waiterDone := make(chan error, 1)
 			go func() {
@@ -667,7 +672,14 @@ func TestClockIsReadInsideTheWriteLock(t *testing.T) {
 					return err
 				})
 			}()
-			time.Sleep(200 * time.Millisecond) // let the waiter reach the lock
+			// Let the waiter reach the lock, unless it ends first, which is a failure: the lock is
+			// still held, so it cannot have finished.
+			select {
+			case err := <-waiterDone:
+				close(release)
+				t.Fatalf("waiter finished while the lock was held (error %v): it did not wait for the lock", err)
+			case <-time.After(200 * time.Millisecond):
+			}
 			note("release")
 			close(release)
 			if err := <-holderDone; err != nil {
@@ -1044,29 +1056,64 @@ func TestUsageSummaryGroupings(t *testing.T) {
 	}
 }
 
-// TestUsageSummaryStepNumbers checks that each step group shows its place among its task's steps,
-// counting from 1, with its title, whichever step has usage; that a task filter with step and task
-// grouping agrees; and that a no-step group beside them has a nil number and title.
+// insertStepBefore writes a step at a position before every step of task, and returns its id. The new
+// step has a higher id than the steps already there but a lower position, so it displays first.
+func insertStepBefore(t *testing.T, s *Store, task, title, status string) int64 {
+	t.Helper()
+	var id int64
+	err := s.WithTx(context.Background(), func(q Querier) error {
+		pos, err := StepPositionBetween(context.Background(), q, task, nil)
+		if err != nil {
+			return err
+		}
+		id, err = InsertStep(context.Background(), q, StepRow{TaskID: task, Position: pos, Title: title, Status: status})
+		return err
+	})
+	if err != nil {
+		t.Fatalf("insert step %q before the others: %v", title, err)
+	}
+	return id
+}
+
+// insertStepUsage writes one usage row of task and step for project, with no price, as the report
+// would have attributed it. It is a plain insert, so the case can name a step that is not active.
+func insertStepUsage(t *testing.T, s *Store, project, message, task string, step int64) {
+	t.Helper()
+	if _, err := s.db.Exec(`INSERT INTO token_usage (project, session_id, message_id, model, harness, task_id, step_id,
+		input_tokens, output_tokens, cache_read_tokens, cache_write_5m_tokens, cache_write_1h_tokens,
+		occurred_at, recorded_at, recorded_by)
+		VALUES (?, 's', ?, 'model-a', 'claude-code', ?, ?, 1, 1, 0, 0, 0, ?, ?, ?)`,
+		project, message, task, step, formatTime(usageNow), formatTime(usageNow), project+":main"); err != nil {
+		t.Fatalf("insert %s: %v", message, err)
+	}
+}
+
+// TestUsageSummaryStepNumbers checks that each step group shows its place among its own task's
+// steps, counting from 1 in (position, id) order, with its title, whichever step has usage. Task one
+// has a step inserted before the others, so its place is 1 though its id is the highest; a second
+// task has its own steps numbered from 1; and the task filter, with step and task grouping, gives
+// the same numbers. A no-step group beside them has a nil step, number and title.
 func TestUsageSummaryStepNumbers(t *testing.T) {
 	s := openTemp(t)
-	seedProjects(t, s, "acme-api")
+	seedProjects(t, s, "acme-api", "acme-web")
 	mustSetPrice(t, s, "model-a", "2026-12-01", priceA, usageNow)
 	task := activeTask(t, s, "task-20261215-01", "acme-api", usageNow.Add(-time.Hour))
 	first := insertStepAt(t, s, task, "first", "done")
 	second := insertStepAt(t, s, task, "second", "done")
 	third := insertStepAt(t, s, task, "third", "active")
+	early := insertStepBefore(t, s, task, "early", "done") // the lowest position, the highest id
+	other := activeTask(t, s, "task-20261215-02", "acme-web", usageNow.Add(-time.Hour))
+	alpha := insertStepAt(t, s, other, "alpha", "done")
+	beta := insertStepAt(t, s, other, "beta", "done")
 	record(t, s, mkRec("on-third", "model-a", 10, usageNow)) // the active step is the third
 	if r := readUsage(t, s, "on-third"); !r.step.Valid || r.step.Int64 != third {
 		t.Fatalf("on-third step = %+v, want %d", r.step, third)
 	}
-	for id, step := range map[string]int64{"on-first": first, "on-second": second} {
-		if _, err := s.db.Exec(`INSERT INTO token_usage (project, session_id, message_id, model, harness, task_id, step_id,
-			input_tokens, output_tokens, cache_read_tokens, cache_write_5m_tokens, cache_write_1h_tokens,
-			occurred_at, recorded_at, recorded_by)
-			VALUES ('acme-api', 's', ?, 'model-a', 'claude-code', ?, ?, 1, 1, 0, 0, 0, ?, ?, 'acme-api:main')`,
-			id, task, step, formatTime(usageNow), formatTime(usageNow)); err != nil {
-			t.Fatalf("insert %s: %v", id, err)
-		}
+	for id, step := range map[string]int64{"on-first": first, "on-second": second, "on-early": early} {
+		insertStepUsage(t, s, "acme-api", id, task, step)
+	}
+	for id, step := range map[string]int64{"on-alpha": alpha, "on-beta": beta} {
+		insertStepUsage(t, s, "acme-web", id, other, step)
 	}
 	if _, err := s.db.Exec(`INSERT INTO token_usage (project, session_id, message_id, model, harness,
 			input_tokens, output_tokens, cache_read_tokens, cache_write_5m_tokens, cache_write_1h_tokens,
@@ -1076,27 +1123,97 @@ func TestUsageSummaryStepNumbers(t *testing.T) {
 		t.Fatalf("insert no-step: %v", err)
 	}
 
+	want := map[int64]stepWant{
+		early: {1, "early"}, first: {2, "first"}, second: {3, "second"}, third: {4, "third"},
+		alpha: {1, "alpha"}, beta: {2, "beta"},
+	}
 	for name, f := range map[string]UsageFilter{
 		"step":           {GroupBy: []string{GroupStep}, Limit: 20},
 		"step and task":  {GroupBy: []string{GroupStep, GroupTask}, Limit: 20},
 		"step and model": {GroupBy: []string{GroupStep, GroupModel}, Limit: 20},
 	} {
 		got := summary(t, s, f)
-		if len(got.Rows) != 4 {
-			t.Fatalf("%s: %d rows, want 4", name, len(got.Rows))
+		if len(got.Rows) != 7 {
+			t.Fatalf("%s: %d rows, want 7 (six steps and the no-step group)", name, len(got.Rows))
 		}
-		for i, want := range []struct {
-			number int64
-			title  string
-		}{{1, "first"}, {2, "second"}, {3, "third"}} {
-			k := got.Rows[i].Key
-			if k.StepNumber == nil || *k.StepNumber != want.number || keyStr(k.StepTitle) != want.title {
-				t.Errorf("%s: row %d step number %v title %s, want %d %s", name, i, k.StepNumber, keyStr(k.StepTitle), want.number, want.title)
+		checkStepNumbers(t, name, got.Rows, want, 1)
+	}
+
+	// The task filter gives the same numbers, and only its task's steps.
+	mine := summary(t, s, UsageFilter{TaskID: task, GroupBy: []string{GroupStep, GroupTask}, Limit: 20})
+	checkStepNumbers(t, "task one", mine.Rows, want, 0)
+	if len(mine.Rows) != 4 {
+		t.Errorf("task one: %d rows, want its 4 steps", len(mine.Rows))
+	}
+	theirs := summary(t, s, UsageFilter{TaskID: other, GroupBy: []string{GroupStep, GroupTask}, Limit: 20})
+	checkStepNumbers(t, "task two", theirs.Rows, want, 0)
+	if len(theirs.Rows) != 2 {
+		t.Errorf("task two: %d rows, want its 2 steps", len(theirs.Rows))
+	}
+}
+
+// stepWant is the number and title a step group must show.
+type stepWant struct {
+	number int64
+	title  string
+}
+
+// checkStepNumbers fails the test unless every row with a step shows the number and title want gives
+// for its step id, and every other row has a nil step, number and title. It also checks that exactly
+// noStep rows have no step.
+func checkStepNumbers(t *testing.T, name string, rows []UsageRow, want map[int64]stepWant, noStep int) {
+	t.Helper()
+	seen := 0
+	for _, r := range rows {
+		k := r.Key
+		if k.StepID == nil {
+			seen++
+			if k.StepNumber != nil || k.StepTitle != nil {
+				t.Errorf("%s: no-step row has %+v, want a nil number and title", name, k)
+			}
+			continue
+		}
+		w := want[*k.StepID]
+		if k.StepNumber == nil || *k.StepNumber != w.number || keyStr(k.StepTitle) != w.title {
+			t.Errorf("%s: step %d shows number %v title %s, want %d %s", name, *k.StepID, k.StepNumber, keyStr(k.StepTitle), w.number, w.title)
+		}
+	}
+	if seen != noStep {
+		t.Errorf("%s: %d no-step rows, want %d", name, seen, noStep)
+	}
+}
+
+// TestFillStepsEmptyPage checks that a page with no step groups, or no rows at all, runs no query and
+// changes nothing.
+func TestFillStepsEmptyPage(t *testing.T) {
+	s := openTemp(t)
+	model := "model-a"
+	for name, rows := range map[string][]UsageRow{
+		"no rows":      nil,
+		"no step keys": {{Key: UsageKey{}}, {Key: UsageKey{Model: &model}}},
+	} {
+		if err := fillSteps(context.Background(), s, rows); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		for _, r := range rows {
+			if r.Key.StepNumber != nil || r.Key.StepTitle != nil {
+				t.Errorf("%s: a row was given a step: %+v", name, r.Key)
 			}
 		}
-		if k := got.Rows[3].Key; k.StepID != nil || k.StepNumber != nil || k.StepTitle != nil {
-			t.Errorf("%s: no-step row has %+v, want a nil step, number and title", name, k)
-		}
+	}
+}
+
+// TestFillStepsMissingStepIsAnError checks that a step id the database does not hold is an error, and
+// that no row is left with a blank title and number 0.
+func TestFillStepsMissingStepIsAnError(t *testing.T) {
+	s := openTemp(t)
+	id := int64(987654)
+	rows := []UsageRow{{Key: UsageKey{StepID: &id}}}
+	if err := fillSteps(context.Background(), s, rows); err == nil {
+		t.Error("a missing step: no error")
+	}
+	if rows[0].Key.StepNumber != nil || rows[0].Key.StepTitle != nil {
+		t.Errorf("a missing step left %+v, want a nil number and title", rows[0].Key)
 	}
 }
 

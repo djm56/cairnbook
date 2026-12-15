@@ -214,6 +214,13 @@ func (c *Client) Search(ctx context.Context, req core.SearchRequest) (*core.Sear
 	return post[core.SearchResult](ctx, c, api.RouteSearch, req)
 }
 
+// UsageReport sends the usage_report call (CONTRACT §4). It is an agent call that is not an
+// MCP tool: the plugin's usage collector makes it. The client sends the request as it is, so a
+// request over the wire's body cap is refused by the server with the kind invalid.
+func (c *Client) UsageReport(ctx context.Context, req core.UsageReportRequest) (*core.UsageReportResult, error) {
+	return post[core.UsageReportResult](ctx, c, api.RouteUsageReport, req)
+}
+
 // LearningDecide sends the learning_decide operator call.
 func (c *Client) LearningDecide(ctx context.Context, req core.LearningDecideRequest) (*core.Learning, error) {
 	return post[core.Learning](ctx, c, api.RouteLearningDecide, req)
@@ -254,6 +261,11 @@ func (c *Client) ProjectSettingsSet(ctx context.Context, req core.ProjectSetting
 	return post[core.Project](ctx, c, api.RouteProjectSettingsSet, req)
 }
 
+// ModelPriceSet sends the model_price_set operator call.
+func (c *Client) ModelPriceSet(ctx context.Context, req core.ModelPriceSetRequest) (*core.ModelPrice, error) {
+	return post[core.ModelPrice](ctx, c, api.RouteModelPriceSet, req)
+}
+
 // ProjectList sends the project_list web UI read.
 func (c *Client) ProjectList(ctx context.Context, req core.ProjectListRequest) (*core.ProjectList, error) {
 	return post[core.ProjectList](ctx, c, api.RouteProjectList, req)
@@ -273,6 +285,16 @@ func (c *Client) DirectiveBrowse(ctx context.Context, req core.DirectiveBrowseRe
 // the empty object.
 func (c *Client) Dashboard(ctx context.Context) (*core.Dashboard, error) {
 	return post[core.Dashboard](ctx, c, api.RouteDashboard, struct{}{})
+}
+
+// ModelPriceList sends the model_price_list web UI read.
+func (c *Client) ModelPriceList(ctx context.Context, req core.ModelPriceListRequest) (*core.ModelPriceList, error) {
+	return post[core.ModelPriceList](ctx, c, api.RouteModelPriceList, req)
+}
+
+// UsageSummary sends the usage_summary web UI read.
+func (c *Client) UsageSummary(ctx context.Context, req core.UsageSummaryRequest) (*core.UsageSummary, error) {
+	return post[core.UsageSummary](ctx, c, api.RouteUsageSummary, req)
 }
 
 // post sends one call: req as the JSON body of route, with the caller that ctx

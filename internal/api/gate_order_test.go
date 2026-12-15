@@ -78,12 +78,14 @@ func TestOperatorRouteRefusesAnAgentBeforeTheBody(t *testing.T) {
 	}
 }
 
-// readerRouteList is the four web UI reads of CONTRACT §8.1, by their route constants.
+// readerRouteList is the six web UI reads of CONTRACT §8.1, by their route constants.
 var readerRouteList = []string{
 	api.RouteProjectList,
 	api.RouteTaskBrowse,
 	api.RouteDirectiveBrowse,
 	api.RouteDashboard,
+	api.RouteModelPriceList,
+	api.RouteUsageSummary,
 }
 
 // TestReaderRouteRefusesAnAgentBeforeTheBody checks the order of CONTRACT §1.2 and §8.1 on the

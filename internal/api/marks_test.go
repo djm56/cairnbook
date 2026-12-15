@@ -21,8 +21,8 @@ type expectedRoute struct {
 	operator bool
 }
 
-// expectedRoutes is every call of the wire form: the 15 agent calls, then the five
-// operator calls, which are write routes that need the operator role.
+// expectedRoutes is every call of the wire form: the agent calls (usage_report is a
+// write), then the operator calls, which are write routes that need the operator role.
 var expectedRoutes = []expectedRoute{
 	{RouteTaskCurrent, accessRead, false},
 	{RouteTaskStart, accessWrite, false},
@@ -42,15 +42,17 @@ var expectedRoutes = []expectedRoute{
 	{RouteProposalList, accessRead, false},
 	{RouteRecall, accessRead, false},
 	{RouteSearch, accessRead, false},
+	{RouteUsageReport, accessWrite, false},
 	{RouteLearningDecide, accessWrite, true},
 	{RouteDirectiveRatify, accessWrite, true},
 	{RouteDirectiveRetire, accessWrite, true},
 	{RouteDirectiveReaffirm, accessWrite, true},
 	{RouteProposalDecline, accessWrite, true},
 	{RouteProjectSettingsSet, accessWrite, true},
+	{RouteModelPriceSet, accessWrite, true},
 }
 
-// expectedReaders is the four web UI reads of CONTRACT §8.1, written out by hand. Each is a
+// expectedReaders is the six web UI reads of CONTRACT §8.1, written out by hand. Each is a
 // read, under /operator/, and an agent key is refused on it. A viewer key and an operator key
 // may make it.
 var expectedReaders = []string{
@@ -58,6 +60,8 @@ var expectedReaders = []string{
 	RouteTaskBrowse,
 	RouteDirectiveBrowse,
 	RouteDashboard,
+	RouteModelPriceList,
+	RouteUsageSummary,
 }
 
 // TestRouteMarksMatchTheExpectedTable compares every mark with the table. It fails when
@@ -92,10 +96,10 @@ func TestRouteMarksMatchTheExpectedTable(t *testing.T) {
 			t.Errorf("%s: marked as an operator write, but it is a read that a viewer may make", route)
 		}
 	}
-	if want := 6; len(operatorRoutes) != want {
+	if want := 7; len(operatorRoutes) != want {
 		t.Errorf("operatorRoutes has %d routes, want %d (CONTRACT §8)", len(operatorRoutes), want)
 	}
-	if want := 4; len(uiReadRoutes) != want {
+	if want := 6; len(uiReadRoutes) != want {
 		t.Errorf("uiReadRoutes has %d routes, want %d (CONTRACT §8.1)", len(uiReadRoutes), want)
 	}
 }

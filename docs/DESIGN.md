@@ -531,8 +531,8 @@ changes the cost of a task that has a lock for that model. Because rows are neve
 that was shown at any past time can be rebuilt from the locks and the prices.
 
 **Why integer nano-dollars, not decimal text.** SQLite has no exact decimal type. Text cannot be multiplied or
-summed in SQL, and a float rounds. An integer count of nano-US dollars for one token is exact and sums
-in SQL. One message's cost fits `int64`: at the limits, five counts of 1,000,000,000 times five prices of
+summed in SQL, and a float rounds. An integer count of nano-US dollars for one token is exact. The token
+counts are summed in SQL; the cost is not (see below), because a sum of costs can overflow `int64`. One message's cost fits `int64`: at the limits, five counts of 1,000,000,000 times five prices of
 10,000,000 is 5 x 10^16 nano-dollars, under the 9.2 x 10^18 of `int64`. A sum of many messages at the limits does
 not fit: about 185 such messages overflow it, and SQLite's `SUM` over integers raises "integer overflow" rather than
 wrap. So SQL never adds cost. A read sums the five counts of each group in SQL, for each model and each locked

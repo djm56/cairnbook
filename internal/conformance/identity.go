@@ -76,6 +76,9 @@ var agentCalls = []call{
 	{"Search", false, func(ctx context.Context, s core.Service) error {
 		return ignore(s.Search(ctx, core.SearchRequest{Query: "q"}))
 	}},
+	{"UsageReport", true, func(ctx context.Context, s core.Service) error {
+		return ignore(s.UsageReport(ctx, core.UsageReportRequest{Records: []core.UsageRecord{usageRec("m1", modelA, 1)}}))
+	}},
 }
 
 // operatorCalls has one entry per method of core.Operator.
@@ -97,6 +100,9 @@ var operatorCalls = []call{
 	}},
 	{"ProjectSettingsSet", true, func(ctx context.Context, s core.Service) error {
 		return ignore(s.ProjectSettingsSet(ctx, core.ProjectSettingsRequest{Project: projA, Settings: core.DefaultSettings().AsInput()}))
+	}},
+	{"ModelPriceSet", true, func(ctx context.Context, s core.Service) error {
+		return ignore(s.ModelPriceSet(ctx, priceRequest(modelA, dayOne, false)))
 	}},
 }
 

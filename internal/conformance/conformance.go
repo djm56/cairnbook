@@ -170,6 +170,7 @@ func Cases() []Case {
 	all = append(all, directiveCapCases...)
 	all = append(all, searchCases...)
 	all = append(all, webCases...)
+	all = append(all, usageCases...)
 	return all
 }
 

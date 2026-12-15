@@ -242,6 +242,7 @@ adds its entry under Unreleased, unless it carries the `skip-changelog` label
 - Roadmap: milestones M6.5 Token usage and M6.6 Accounts, labels `m6.5` and `m6.6`, and one issue per phase in `.github/roadmap.json`, for `scripts/github/bootstrap.sh`.
 - Docs: the operator approved (2026-12-15) refusing a future price date and a backdated price row older than a model's latest (CONTRACT items 72 and 78).
 - Store: migration 0011 (`token_usage`, `model_prices`, `task_price_locks`) and the store layer for token usage with the per-task price lock (M6.5 8b; no API yet).
+- Core and HTTP (no MCP tool, by the contract): usage_report, ModelPriceSet, model_price_list and usage_summary (M6.5 8b), with conformance cases for the per-task price lock.
 
 ### Fixed
 
