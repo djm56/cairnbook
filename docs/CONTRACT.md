@@ -1470,7 +1470,7 @@ its case will check.
     year), **which NIST SP 800-63B-4 §3.2.2 does not allow** (a limit of 100 consecutive failures, by disabling the
     authenticator); the operator's answer 6, never a permanent lock, conflicts with it, and DESIGN §5.6 question 8
     puts the choice to the operator, with a hold at 100 consecutive failures as the recommendation (a count cleared
-    only by a good sign-in, `unlock` or `reset-password`). A locked
+    only by a good sign-in or a rebind, `reset-password` or the admin page's reset, never `unlock`). A locked
     account's answer is the one error of item 82. `cairnbook user unlock` and `user reset-password`
     only clear the counter; the recovery that works during an attack is `user add --admin` under a username nobody
     knows yet (DESIGN §5.6.6; question 7 offers a pass for clean addresses, bounded only with question 8's hold). Checked with a
@@ -1545,7 +1545,7 @@ its case will check.
     owner's included, until the source is blocked; a restart does not end it. Attempts on one name run one at a time,
     so a busy name makes the owner wait; at most 4 wait for one gate and the next is `503`, which takes 20 requests a
     second (900 IPv4 addresses) to cause for one name, and a full queue of 32 answers `503` to everyone, which takes
-    about 80 a second (3 600 addresses), the cost of saturating hashing with or without the gate (DESIGN §5.6.13). A stale hash
+    about c × 20 a second (c × 900 addresses, c = min(4, CPUs): 900 on one CPU, 3 600 at four or more), the cost of saturating hashing with or without the gate (DESIGN §5.6.13). A stale hash
     that fails takes one stale verification longer than an unknown name. Failure rows beyond their budgets (30 a
     minute against existing accounts, 10 for unknown names) are counted, not written, so an attack over many accounts
     can hide the exact rows of one, which the summary row's per-target counts and `lockout.start` still show. API-key sign-in stays until M8 (answer 1), then its route is removed. The journal and other

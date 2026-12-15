@@ -2084,8 +2084,10 @@ The layers are:
   second tab never notice; a larger limit lets one name hold more of the 32 places. *The effect on others, stated.*
   One name can hold at most 4 of the 32 places, not all of them. To make every other user's sign-in `503`, an
   attacker must fill all 32: at least 8 busy gates (32 ÷ 4), and in any case more arrivals than hashing serves,
-  which is 4 slots ÷ 50 ms = 80 a second. One IPv4 address supplies 20 failures in 15 minutes (a `503` counts as
-  one), 20 ÷ 900 s = 0.022 a second, so 80 a second takes 80 ÷ 0.022 = 3 600 addresses. That is the price of
+  which is c slots ÷ 50 ms = c × 20 a second, where c = min(4, CPUs) is the number of hash slots (80 a second at
+  4 slots). One IPv4 address supplies 20 failures in 15 minutes (a `503` counts as
+  one), 20 ÷ 900 s = 0.022 a second, so c × 20 a second takes c × 900 addresses: 900 on one CPU, 3 600 at four or
+  more. That is the price of
   saturating hashing with or without a gate, so the gate is no cheaper a lever than hashing itself. To deny one
   owner by the gate alone takes 20 a second at one name, 20 ÷ 0.022 = 900 addresses, where the lock denies the same
   owner for one request every 15 minutes: the gate adds no cheaper way to keep the owner out. The gate is held for
@@ -2433,8 +2435,9 @@ session." and "This needs an admin."
   owner's included, is answered `503` (a per-gate limit, so one name never fills the global queue of 32, §5.6.2).
   Keeping one name's gate full takes 20 requests a second, 900 IPv4 addresses (20 ÷ (20 ÷ 900 s)), against one
   request every 15 minutes for the lock, so it adds no cheaper way to keep the owner out. Answering every other
-  user's sign-in `503` takes 32 places filled, at least 8 gates, and more than the 80 a second hashing serves
-  (4 slots ÷ 50 ms), which is 3 600 IPv4 addresses (80 ÷ (20 ÷ 900 s)); that is the cost of saturating hashing with
+  user's sign-in `503` takes 32 places filled, at least 8 gates, and more than the c × 20 a second hashing serves
+  (c slots ÷ 50 ms, c = min(4, CPUs)), which is c × 900 IPv4 addresses (c × 20 ÷ (20 ÷ 900 s)): 900 on one CPU,
+  3 600 at four or more (on a one-CPU host, the same 900 that deny one owner); that is the cost of saturating hashing with
   or without a gate. Each `503` is also one of its client's 20 failures. Residues: two names that select one
   of the 1 024 gates wait for each other; the wait is the same for every name, so it is no oracle for whether a name
   exists, but an observer who saturates one name's gate sees the same wait on a colliding name, which says nothing about
@@ -2582,7 +2585,7 @@ in full under the question, to be adopted if the operator says so.
    | | Guesses against one account | What it costs |
    |---|---|---|
    | **A. Keep answer 6** (the text above) | **No limit on the total.** 96 a day at the lock's cap, 35 040 a year (96 × 365), from any number of addresses, for as long as an attacker keeps sending; about 104 in the first 24 hours. | **Not NIST-conformant** on this point. The figures are stated plainly in §5.6.6, §5.6.13, §8 and CONTRACT item 92. An attacker can keep an account locked only while it keeps sending; nothing it does outlasts it. |
-   | **B. A hold at 100 consecutive failures** (written out below) | **At most 100 consecutive failed verifications** between a good sign-in, `user unlock` or `user reset-password`. At the lock's cap they take about 23 hours: the first ten arrive in 15.5 minutes, then 90 more at one each 15 minutes, 15.5 + 90 × 15 = 1 365.5 minutes, 22.8 hours. | **NIST-conformant.** **An attacker can force the hold**: about 23 hours of one request every 15 minutes, 100 requests in all, from one address (one address can run about 20 accounts at once, §5.6.6). The hold does not end by itself, so the owner is refused until someone runs `cairnbook user unlock` or `reset-password` on the host, **even after the attacker has gone** (a lock ends 15 minutes after the attacker's last request). |
+   | **B. A hold at 100 consecutive failures** (written out below) | **At most 100 consecutive failed verifications** between a good sign-in and a rebind (`user reset-password`, or the admin page's reset); `user unlock` does not reset the count. At the lock's cap they take about 23 hours: the first ten arrive in 15.5 minutes, then 90 more at one each 15 minutes, 15.5 + 90 × 15 = 1 365.5 minutes, 22.8 hours. | **NIST-conformant.** **An attacker can force the hold**: about 23 hours of one request every 15 minutes, 100 requests in all, from one address (one address can run about 20 accounts at once, §5.6.6). The hold does not end by itself, so the owner is refused until an admin resets the password (the page, or `cairnbook user reset-password` on the host), which gives a new one-time password and **discards the old password**, **even after the attacker has gone** (a lock ends 15 minutes after the attacker's last request). |
 
    **What the owner's sign-in does to the bound, plainly.** The count is consecutive, so **a good sign-in by the owner
    resets it to 0**, as NIST's own "disregard any previous failed attempts" has it, and the attacker's progress toward
@@ -2594,10 +2597,13 @@ in full under the question, to be adopted if the operator says so.
    right is a sign-in, and then the attacker has the password and no count matters.
 
    **What a hold means for recovery.** A held account answers like a wrong password (nothing tells an attacker it is
-   held). Sessions and keys that already exist keep working. `unlock` and `reset-password` clear the hold, the
-   consecutive count and the lock's counters, so after one an attacker starts again from 0: another 23 hours to hold,
-   and at 5 failures a lock again. As with a lock, an attacker still sending can lock the account again within seconds
-   of an `unlock`, so the recovery that works during an attack is still `user add --admin` under a username nobody
+   held). Sessions and keys that already exist keep working. Only a rebind lifts a hold: `reset-password` (the
+   command) and the admin page's reset (`UserPasswordReset`) clear the hold, the consecutive count and the lock's
+   counters, and issue a new one-time password; `unlock` does not lift a hold (it still clears a timed lock, and
+   leaves the consecutive count alone). So after a rebind an attacker starts again from 0: another 23 hours to hold,
+   and at 5 failures a lock again. The cost of recovery is that the owner's old password is gone and a new one-time
+   password must be passed on. As with a lock, an attacker still sending can lock the account again within seconds
+   of a reset, so the recovery that works during an attack is still `user add --admin` under a username nobody
    knows, and a block of the attacker's address at the proxy or the firewall. If every admin account is held, no one
    can use the admin pages until a server command runs, but the host's operator can always run one: no one is locked
    out of the system, only out of the web. A held admin account is a cost a small pilot with an admin who is not at
@@ -2606,8 +2612,11 @@ in full under the question, to be adopted if the operator says so.
    *Recommend:* **B, the hold.** Reasons. It is the only form that bounds the guesses: A leaves 35 040 a year for ever
    against a password rule that is length only. The standard the design cites asks for it. The denial it adds is one
    an attacker already has: today anyone who knows a username can keep the owner out for as long as they send, and B
-   changes that to "until the operator runs a command", at a price of 23 hours of requests. The recovery is a command
-   the host's operator already has, and a hold is undone without loss. *The alternative, A,* is the right answer if
+   changes that to "until an admin resets the password", at a price of 23 hours of requests. The recovery is a reset
+   an admin already has (page or command), and a hold is undone without loss of data, though the owner's old password
+   is replaced. *Why `unlock` does not lift a hold:* NIST says a disabled authenticator "SHALL be required to
+   rebind", and an `unlock` that left the password as it was would not be a rebind; B is conformant only if a hold
+   is lifted by a rebind alone. (An `unlock` that did lift a hold could not honestly be called conformant.) *The alternative, A,* is the right answer if
    you value answer 6's "never a permanent lock" above a bound on guesses and do not need NIST conformance; the
    figures above are then the honest statement of what v1 has, and nothing else changes. Answer *A* or *B*.
 
@@ -2628,16 +2637,22 @@ in full under the question, to be adopted if the operator says so.
      failure while held moves no counter and refuses without checking the password.
    - *Password change.* A held account's current-password check is made against the dummy and is refused as a wrong
      password; a good current-password check does not reset the count (only a sign-in does, as NIST words it).
-   - *Recovery.* `cairnbook user unlock` and `user reset-password` set `held_at` and `run_failed_count` to null and 0,
-     with the rest of the counters, and write their events; **nothing else lifts a hold, and no time does.** `user
-     list` shows a held account. A new `user add --admin` under another name is as it was.
-   - *§5.6.6, §5.6.13, §8, CONTRACT items 85 and 92 and PLAN.* "Never locks for good" reads "a lock never lasts for
+   - *Recovery (a rebind lifts a hold).* `cairnbook user reset-password` and the admin page's reset
+     (`UserPasswordReset`) set `held_at` to null and `run_failed_count` to 0, with the rest of the counters, in the
+     transaction that sets the new one-time password, and write their events. **The ways the count is reset are
+     exactly three: a good sign-in, `user reset-password`, and the page's reset; no time resets it, and `cairnbook
+     user unlock` does not.** `unlock` clears only `failed_count`, `last_failed_at` and `locked_until` (a timed lock),
+     as before, and on a held account it changes nothing that matters: the hold stays. **Nothing else lifts a hold.**
+     `user list` shows a held account. A new `user add --admin` under another name is as it was.
+   - *§5.6.6, §5.6.7, §5.6.13, §8, CONTRACT items 85, 87 and 92, the `user unlock` row of the command table and
+     PLAN.* §5.6.7's "the lockout counters cleared" and item 87's "clears the lockout" read as including the hold and
+     `run_failed_count`; the `unlock` row and §5.6.6's recovery paragraph say that `unlock` leaves a hold in place. "Never locks for good" reads "a lock never lasts for
      good; a hold does, until a server command"; the "no limit on the total" sentences give way to the bound above,
      with the owner's-sign-in and attacker-forces-a-hold costs of this question; answer 6 is recorded as departed
      from, at the operator's decision. The tests add: the 100th consecutive failure holds the account and a correct
      password is then refused until `unlock`; 99 failures, then a good sign-in, then 99 more do not hold it (the count
-     is consecutive); 24 hours without a failure leaves `run_failed_count` and clears `failed_count`; `unlock` and
-     `reset-password` clear the hold; a held account answers as a wrong password, byte for byte and in time; a refusal
+     is consecutive); 24 hours without a failure leaves `run_failed_count` and clears `failed_count`; `reset-password`
+     and the page's reset clear the hold and `unlock` does not (it leaves `run_failed_count` too); a held account answers as a wrong password, byte for byte and in time; a refusal
      without a verification (a lock, a hold, an unknown name) does not move `run_failed_count`.
 
 ## 6. Clients
@@ -2824,7 +2839,7 @@ status; they only recommend.
     before it has written, and only one real guess passes a lock's expiry. Locks are taken in one order, gate, then
     hash slot, then database transaction, and every hash is computed before its transaction opens (§5.6.2). The gate's
     effect on others is stated: it takes 20 requests a second (900 IPv4 addresses) to keep one name's gate full, which
-    makes that name's owner `503`, and about 80 a second (3 600 addresses) to refuse every other user, which is the
+    makes that name's owner `503`, and about c × 20 a second (c × 900 addresses, c = min(4, CPUs): 900 on one CPU, 3 600 at four or more) to refuse every other user, which is the
     cost of saturating hashing with or without it (§5.6.13). A full address table
     refuses new addresses and evicts none, and **can be kept full by about 11 requests a second from 10 000 addresses
     (about 1 100 /48s, or 10 000 IPv4 addresses), when every new address, the owner's included, is refused `429`**
@@ -2837,8 +2852,9 @@ status; they only recommend.
     the lock's cap, 35 040 a year.** NIST SP 800-63B-4 §3.2.2 requires a limit of 100 consecutive failures, by disabling
     the authenticator, and so conflicts with answer 6 ("never a permanent lock"); v1 as written is not conformant
     with it. Question 8 of §5.6 puts the choice to the operator and recommends a hold at 100 consecutive failures
-    (cleared only by a good sign-in, `unlock` or `reset-password`), at the cost that an attacker who sends 100
-    failures, about 23 hours at one request every 15 minutes, holds the account until a server command runs.
+    (cleared only by a good sign-in or a rebind: `reset-password` or the admin page's reset, never `unlock`), at the
+    cost that an attacker who sends 100 failures, about 23 hours at one request every 15 minutes, holds the account
+    until an admin resets the password.
   - **Username lookup and timing.** An unknown, a disabled and a locked account are each verified against a dummy hash
     and answered with the same status and message as a wrong password, so neither the answer nor the time says whether
     a name exists (§5.6.4). The gate is taken for every typed name, an unknown or malformed one included, so waiting
