@@ -93,7 +93,7 @@ A failure the caller can act on has a kind and a message:
 |---|---|
 | `invalid` | The request is malformed: a required field is empty, a value is unknown, there is no project or agent. Fix the request. |
 | `not_found` | The task, step, learning or directive does not exist. For an agent call, that means **in the caller's project**: another project's rows are not found, not forbidden. An operator call (§8) finds its row by id or code in any project. An operator call that names a project with no row (§8) is also `not_found`. |
-| `refused` | Well formed, but a rule forbids it now: a status transition, a second active task, the close policy. `task_close` adds `missing`. |
+| `refused` | Well formed, but a rule forbids it now: a status transition, a second active task, the close policy. `task_close` adds `missing`. *Proposed (M6.6, item 82):* `KeySignIn` returns it for every key it refuses, a malformed one included, with the messages of DESIGN §5.5. |
 | `operator_only` | An operator call made without the operator role, or a UI read of §8.1 made with an agent key. |
 | `no_route` | Wire form only (DESIGN §5.4): the path is not a call. The message says to check the server base URL. Answered `404`. Core never returns it. |
 | `unsupported_media_type` | Wire form only (DESIGN §5.4): the body is not `application/json`. Answered `415`. Core never returns it. |
@@ -1424,18 +1424,25 @@ its case will check.
     session is made, nothing is consumed, and the answer is the one error.** The verification before that
     transaction decides nothing alone. An over-throttle sign-in
     is a separate `429` answer of the wire and UI forms, before any hashing. `KeySignIn(key)` is the transition path for an
-    `operator` or `viewer` key and makes a key session; a refused key is kind `refused`, with the messages of DESIGN
-    §5.5. Both end the session the browser already held and make a new
-    token. Checked by: the three failures' answers equal, a hash run for each, a stale hash re-hashed after a good
-    sign-in, a new token on each sign-in, **and the reset race: an admin reset (or a password change, a disable, a
-    lock) that commits between a sign-in's verification and its session transaction gives that sign-in no session,
-    for a normal password and for a one-time one, and leaves a new one-time password unconsumed** (DESIGN §5.6.4).
+    `operator` or `viewer` key and makes a key session; **every refused key, a malformed one included,** is kind
+    `refused`, with the messages of DESIGN §5.5 (§1.2). Both end the session the browser already held and make a new
+    token. A refusal at the session transaction writes its failure in a **separate transaction** after the first is
+    rolled back, and the in-memory throttle slot is released only after a commit. Checked by: the three failures'
+    answers equal, a hash run for each, a stale hash re-hashed after a good
+    sign-in, a new token on each sign-in, **and the reset race, through one test hook called after the first decision
+    and before the session transaction (a no-op in the server): an admin reset, a password change, a disable, or a
+    write of `locked_until` that commits in the hook gives that sign-in no session, for a normal password and for a
+    one-time one, and leaves a new one-time password unconsumed**, and a refusal there still writes its failure row
+    (DESIGN §5.6.4).
 83. **Passwords.** *Proposed — awaiting operator sign-off of M6.6 phase A.* A password is at least 12 Unicode code
     points and at most 128 bytes of UTF-8, is not the username (case-folded), is not trimmed or normalised, and is
     not checked against any list of breached passwords. A break of the rule is `invalid`, with the fixed reason
     ("at least 12 characters", "at most 128 bytes", "not the username"), and nothing is hashed. It is stored as an
     argon2id hash: 19456 KiB, 2 passes, 1 lane, 16-byte salt, 32-byte tag, with the parameters in columns beside it. At most
-    `min(4, CPUs)` hashes run at once and at most 32 wait (DESIGN §5.6.2). Checked by: the length edges, a creation by
+    `min(4, CPUs)` hashes run at once and at most 32 wait, at most 4 of them for any one gate (DESIGN §5.6.2,
+    §5.6.6). **One lock order: the account's gate, then a hash slot, then the database write transaction; a gate or a
+    slot is never taken inside a transaction, and every hash (a verification, a re-hash, a password change's new hash, a
+    reset's or a create's one-time password) is computed before the transaction that stores it opens.** Checked by: the length edges, a creation by
     each path (first admin command, admin create, reset) that finds no account with an empty password, the username
     or a short fixed list of common defaults.
 84. **Sessions.** *Proposed — awaiting operator sign-off of M6.6 phase A.* A user session lives 12 hours absolute and
@@ -1448,9 +1455,10 @@ its case will check.
     account is locked for 30 s, 1, 2, 4 and 8 minutes for the 6th to 9th, and 15 minutes for the 10th and after. A
     failure while locked is refused without checking the password and does not move the count or the end. A good
     sign-in, and 24 hours without a failure, set the count to 0. A wrong current password on `PasswordChange` counts.
-    **Attempts on one account run one at a time (a per-account gate, in memory, taken before the account's row is
-    read and given back after the outcome is written), so each reads the lock the one before it wrote; exactly one
-    attempt passes a lock's expiry.** At most 20
+    **Attempts on one name run one at a time (a gate, in memory, one of a fixed 1 024 selected by a keyed hash of the
+    folded typed name, whether or not an account has that name, taken before the account's row is read and given back
+    after the outcome is committed; at most 4 wait for one gate, and the next is `503`), so each reads the lock the one
+    before it wrote; exactly one attempt passes a lock's expiry.** At most 20
     failed sign-ins for one address in 15 minutes, an attempt counted when it is checked, before hashing, and released
     on success; an IPv6 address counts by its /64, and by its /48 once 8 of that /48's /64s hold live entries; when the
     table of 10 000 addresses is full of live entries a new address, the owner's included, is refused `429` with no
@@ -1458,10 +1466,14 @@ its case will check.
     cannot alone; a restart does not end it); later attempts are throttled before hashing. There is no permanent
     lock, **and no way to stop an attacker who knows a username from keeping the account locked**: one request every
     15 minutes relocks it, one address can do so for about 20 accounts, and the owner's correct password is refused
-    meanwhile. The total of guesses against one account is not capped (96 a day at the lock's cap). A locked
+    meanwhile. **The total of guesses against one account is not limited** (96 a day at the lock's cap, 35 040 a
+    year), **which NIST SP 800-63B-4 §3.2.2 does not allow** (a limit of 100 consecutive failures, by disabling the
+    authenticator); the operator's answer 6, never a permanent lock, conflicts with it, and DESIGN §5.6 question 8
+    puts the choice to the operator, with a hold at 100 consecutive failures as the recommendation (a count cleared
+    only by a good sign-in, `unlock` or `reset-password`). A locked
     account's answer is the one error of item 82. `cairnbook user unlock` and `user reset-password`
     only clear the counter; the recovery that works during an attack is `user add --admin` under a username nobody
-    knows yet (DESIGN §5.6.6; question 7 offers a pass for clean addresses, bounded, and a daily cap). Checked with a
+    knows yet (DESIGN §5.6.6; question 7 offers a pass for clean addresses, bounded only with question 8's hold). Checked with a
     fake clock, including requests sent at the same moment from one address, requests for one account sent
     together at a lock's expiry (one real guess), an IPv6 /64, a /48 with nine /64s, and a full table (DESIGN §5.6.6).
 86. **Key ownership and the creation matrix.** *Proposed — awaiting operator sign-off of M6.6 phase A.* Every key has
@@ -1500,14 +1512,16 @@ its case will check.
     success and failure (a failure during a lock included, with outcome `locked`), a key sign-in, a lockout, a password
     change, a user's own key create and revoke, and a server command's key create (`key add`) and revoke (`key revoke`,
     actor `server`) writes one
-    row to the append-only `account_events`, in the transaction of its cause, with the actor, the key's id for a call
+    row to the append-only `account_events`, in the transaction of its cause (a failure's row in the failure's own
+    transaction with its counter, a refusal at the session transaction included), with the actor, the key's id for a call
     made with a key (the actor then being the key's owner), the target, the client address and a small detail that never
     holds a password, key, hash or typed username. An unknown name's failure event names nobody. The database
     refuses to change or delete a row. `AccountEventList` reads them, admin only, paged by number. The actions are the
     table of DESIGN §5.6.9. Failure rows have two budgets: at most 30 `signin.failure` rows a minute for failures
     against existing accounts and 10 for unknown names; the rest are counted and one `signin.failures_suppressed` row
     for each kind that overflowed records the count, and, for existing accounts, the count for each target (the
-    largest 20). Checked by one case for each action, by a flood of unknown names that leaves the budget for existing
+    largest 20; a target outside them, which can hold 1 to 4 failures and so is not locked, is counted only in the rest).
+    Checked by one case for each action, by a flood of unknown names that leaves the budget for existing
     accounts whole, and by a flood of failures that writes no more than the bounds.
 90. **Server commands.** *Proposed — awaiting operator sign-off of M6.6 phase A.* `cairnbook user add [--admin]
     [--role operator|viewer] [--generate|--password-stdin] <username>`, `user list`, `user unlock <username>`,
@@ -1525,10 +1539,13 @@ its case will check.
     OIDC come later, operator answer 9), no breached-password check, no email, no self-registration, no user deletion, no
     password expiry. A known username can be kept locked for as long as an attacker likes, with one request every 15
     minutes, and the owner's correct password is refused meanwhile (item 85; DESIGN §5.6.6, question 7). The total
-    of guesses against one account is not capped. The table of addresses can be kept full by about 11 requests a
-    second from 10 000 addresses, and a full table refuses every new address, the owner's included, until the source
-    is blocked; a restart does not end it. Attempts on one account run one at a time, so a busy account makes the owner
-    wait, and a full queue of 32 answers `503`. A stale hash
+    of guesses against one account is not limited (96 a day, 35 040 a year), against NIST SP 800-63B-4 §3.2.2; this
+    conflicts with answer 6 and is the operator's decision (DESIGN §5.6, question 8). The table of addresses can be
+    kept full by about 11 requests a second from 10 000 addresses, and a full table refuses every new address, the
+    owner's included, until the source is blocked; a restart does not end it. Attempts on one name run one at a time,
+    so a busy name makes the owner wait; at most 4 wait for one gate and the next is `503`, which takes 20 requests a
+    second (900 IPv4 addresses) to cause for one name, and a full queue of 32 answers `503` to everyone, which takes
+    about 80 a second (3 600 addresses), the cost of saturating hashing with or without the gate (DESIGN §5.6.13). A stale hash
     that fails takes one stale verification longer than an unknown name. Failure rows beyond their budgets (30 a
     minute against existing accounts, 10 for unknown names) are counted, not written, so an attack over many accounts
     can hide the exact rows of one, which the summary row's per-target counts and `lockout.start` still show. API-key sign-in stays until M8 (answer 1), then its route is removed. The journal and other

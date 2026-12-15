@@ -251,10 +251,17 @@ per-address throttle and the 429 before hashing, the append-only `account_events
 password length cap, `key add --owner` and its refusal without one once a user exists, and the rule that a key of
 an owner who is disabled is refused; and the rule that a session is made only if, inside the session transaction,
 the user row still has the verified hash, is enabled and is not locked (S-e: a reset, a password change, a disable
-or a lock that lands between a sign-in's verification and its session transaction gives that sign-in no session, for
-a normal and for a one-time password, and leaves a new one-time password unconsumed), the per-account gate (requests
-for one account sent together make one real guess at a lock's expiry), the /48 entry once 8 /64s are live, a full
-address table, and the two failure-row budgets (DESIGN §5.6.4 step 7, §5.6.6, §5.6.9); **C** also tests that a key session gets `403` on every account write, that the
+or a write of the lock, made in a test hook between a sign-in's verification and its session transaction, gives that
+sign-in no session, for a normal and for a one-time password, leaves a new one-time password unconsumed, and still
+writes the refusal's failure row in a separate transaction), the per-name gate (one of 1 024, taken for every typed
+name; requests for one name sent together make one real guess at a lock's expiry; a fifth waiter for one gate is
+`503`, and a name that does not exist waits as one that does), the one lock order (gate, hash slot, database
+transaction; every hash computed before its transaction opens, for sign-in, password change and reset), the /48 entry
+once 8 /64s are live, a full address table, and the two failure-row budgets (DESIGN §5.6.2, §5.6.4 step 7, §5.6.6,
+§5.6.9). **One conflict is for the operator:** answer 6, never a permanent lock, leaves no limit on the total of
+guesses against one account (96 a day at the lock's cap), and NIST SP 800-63B-4 §3.2.2 requires a hold at 100
+consecutive failures; DESIGN §5.6 question 8 sets out both answers and recommends the hold, and phase B builds
+whichever the operator chooses; **C** also tests that a key session gets `403` on every account write, that the
 sign-in page's key form posts to its own route, and that a viewer may post only its own password change and
 `viewer` keys (question 5 of DESIGN §5.6); **D** also tests that an admin cannot reset their own password on the
 page, that a reassign respects the matrix, that the one-time password is shown once, and two races: two sign-ins with
@@ -262,7 +269,7 @@ the same one-time password at the same moment give exactly one session, and an a
 sign-in with the old one-time password was verified and before its session transaction gives that sign-in no session
 and leaves the new one-time password unconsumed (the conditional update, with its hash condition, of DESIGN §5.6.7);
 **E** also tests that every
-UI session ends at the upgrade. Seven questions for the operator are at the end of DESIGN §5.6.
+UI session ends at the upgrade. Eight questions for the operator are at the end of DESIGN §5.6.
 
 ### Scope of v1
 
