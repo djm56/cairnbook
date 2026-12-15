@@ -262,7 +262,7 @@ name; requests for one name sent together make one real guess at a lock's expiry
 `503`, and a name that does not exist waits as one that does), the one lock order (gate, hash slot, database
 transaction; every hash computed before its transaction opens, for sign-in, password change and reset), the /48 entry
 once 8 /64s are live, a full address table, and the two failure-row budgets (DESIGN §5.6.2, §5.6.4 step 7, §5.6.6,
-§5.6.9). **The operator answered the eight questions on 2026-12-15 (question 7 no, question 8 option B), and phase B
+§5.6.9). **The operator answered the nine questions on 2026-12-15 (question 7 no, question 8 option B, question 9 (a)), and phase B
 builds the hold:** after 100 failed password attempts in a row an account is put on hold (`run_failed_count`,
 `held_at`; a good sign-in resets the count and time never does), a hold is lifted only by a password reset, from the
 admin page (phase D) or with `cairnbook user reset-password` (`unlock` and time do not lift it, and `unlock` clears only
@@ -283,7 +283,7 @@ the same one-time password at the same moment give exactly one session, and an a
 sign-in with the old one-time password was verified and before its session transaction gives that sign-in no session
 and leaves the new one-time password unconsumed (the conditional update, with its hash condition, of DESIGN §5.6.7);
 **E** also tests that every
-UI session ends at the upgrade. The eight questions, with the operator's answers of 2026-12-15, are at the end of
+UI session ends at the upgrade. The nine questions, with the operator's answers of 2026-12-15, are at the end of
 DESIGN §5.6.
 
 ### Scope of v1

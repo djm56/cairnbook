@@ -1824,8 +1824,8 @@ answered the twelve questions of PLAN §3, Accounts milestone, on 2026-12-15 (al
 This section is the design those answers call for, so that phases B to E can be built from it. It is a new
 section and not a rewrite of §5.5: §5.5 keeps describing what is built (key sign-in, `ui_sessions` by key), and
 phase C changes §5.5 when it lands. The call rules are in CONTRACT §9 items 80 to 92. The answer numbers are kept;
-§5.6.14 says where each is designed. The eight questions at the end of the section were answered by the operator on
-2026-12-15 (question 7 no, question 8 option B); the text is written to those answers.
+§5.6.14 says where each is designed. The nine questions at the end of the section were answered by the operator on
+2026-12-15 (question 7 no, question 8 option B, question 9 (a)); the text is written to those answers.
 
 #### 5.6.1 Users and roles
 
@@ -2637,9 +2637,10 @@ answered (a)** as recommended: the text above stands.
      signed-in owner from changing the password, and a stolen session cannot guess the current password past the lock.
    - **(b) The check is a real one. Rejected.** The owner could have changed their password during a lock. A stolen
      session could then have made current-password guesses during a lock, past the limit that a sign-in has. Under (b)
-     the check would be a real verification, not a refusal without one, so the rule that a locked account's refusal
-     moves no counter would not apply to it: a wrong guess would add 1 to `run_failed_count` (and to `failed_count`),
-     as any failed real verification of a password change does (§5.6.4, step 6), and so would count toward a hold at 100.
+     the check would be a real verification, not a refusal without one, so a wrong guess would add 1 to
+     `run_failed_count` and so count toward a hold at 100 (§5.6.6 defines the hold by failed real verifications in a
+     row, a wrong current password on a password change included). Whether it would also move `failed_count` during a
+     lock, and so whether a guess could extend `locked_until`, is a choice that (b) never made, because it was rejected.
    *Recommended (a)*: a lock is meant to stop guessing at the password, and a signed-in session is not proof of the
    owner. **The operator chose (a) on 2026-12-15, as recommended.**
 
