@@ -356,7 +356,7 @@ ui_sessions     (schema 6, M3) token_hash PK, key_id, created_at, expires_at,
 Schema 6 (M3, migration 0006) adds `ui_sessions` here and `directive_reaffirmations`
 in §3.4.
 
-*Proposed for M6.6 (D44), awaiting operator sign-off of phase A; not built.* Accounts adds
+*Approved by the operator on 2026-12-15 for M6.6 (D44, phase A sign-off); not built.* Accounts adds
 `users` and `account_events`, adds `api_keys.owner_id`, and rebuilds `ui_sessions` so a
 row belongs to a user or to a key. The definitions are in §5.6.10.
 
@@ -1328,7 +1328,7 @@ mistyped name from creating a row.
 - **Accounts will change sign-in (D44, M6.6).** Operator-approved 2026-12-15; not built yet. The Accounts
   milestone adds users with passwords and roles, and the sign-in and session rules in this list are what it will
   change. API-key sign-in stays for a transition and is retired at M8 (Roll-out). Phase A of M6.6 designs the
-  change in §5.6 (proposed, awaiting operator sign-off); this list is not rewritten until phase C builds it.
+  change in §5.6 (approved by the operator on 2026-12-15, not built); this list is not rewritten until phase C builds it.
   One security rule runs through it: API keys never reach admin actions. The user, role, password-reset and
   key-of-others actions need a signed-in password session, for a key of any scope (operator answer 13, issue #330;
   §5.6.8).
@@ -1838,7 +1838,7 @@ use: `ui_sessions (last_seen_at)`, for the idle half of the cleanup, and
 
 ### 5.6 Accounts: users, sessions and owned keys (M6.6, D44)
 
-**Proposed 2026-12-15 (phase A), awaiting operator sign-off. Nothing here is approved or built.** The operator
+**Approved by the operator on 2026-12-15 (phase A sign-off). Nothing here is built.** The operator
 answered the twelve questions of PLAN §3, Accounts milestone, on 2026-12-15 (all as recommended) and added rule 13.
 This section is the design those answers call for, so that phases B to E can be built from it. It is a new
 section and not a rewrite of §5.5: §5.5 keeps describing what is built (key sign-in, `ui_sessions` by key), and
@@ -2822,7 +2822,7 @@ status; they only recommend.
 - An agent key cannot reach operator routes. The web UI asks for an operator
   or a viewer key (§5.5). A viewer key sees every page and gets 403 on every
   action that touches Cairnbook data (built in M3). The one exception is
-  `POST /ui/settings`, which sets only the browser's refresh cookie (D24). *Proposed (M6.6; question 5 of §5.6, answered yes on 2026-12-15):* a
+  `POST /ui/settings`, which sets only the browser's refresh cookie (D24). *Approved by the operator on 2026-12-15 (M6.6 phase A; question 5 of §5.6, answered yes); not built:* a
   viewer's **password session** may also post its own password change and make and revoke its own `viewer` keys; they
   write account rows and no Cairnbook project data, and every other viewer POST stays `403` `read_only`. A viewer
   **key** session gets neither (§5.6.8).
@@ -2834,7 +2834,7 @@ status; they only recommend.
   a message id already held by another project is ignored, never moved. A viewer key may read usage and prices
   and cannot write either (§5.5).
 - Accounts (D44, M6.6; operator-approved 2026-12-15, not built yet) will change who may sign in and what a key
-  may do. The design is §5.6, **proposed and awaiting operator sign-off of phase A**; the rule it carries: an API key,
+  may do. The design is §5.6, **approved by the operator on 2026-12-15 (phase A sign-off)**; the rule it carries: an API key,
   of any scope, never reaches an admin action (users, roles, password resets, keys of other people). Those need a
   signed-in password session. The threats, and the rule that answers each:
   - **Credential stuffing and guessing.** Passwords are at least 12 characters, hashed with argon2id at a cost an
