@@ -3,7 +3,7 @@
 Status: spike report, 2026-12-15. It proves the approach. The spike's own tool, `tokenscan`, is not built into the server,
 store, API, schema, MCP tools or plugin hooks; its reader, `internal/transcript`, is what the 8c collector uses. The design and
 contract that follow it were approved by the operator on 2026-12-15 (D43, milestone M6.5). 8b, the store, API and core, is
-built (PR #334), and so is 8c, the plugin collector; 8d is not.
+built (PR #334), and so are 8c, the plugin collector, and 8d, the web UI; the operator's check of the 8d pages is still to do. The 8c live run passed on 2026-12-16: the server's totals equal `tokenscan`'s to the token, for one session and over all three sessions of a check project; a resumed session, which appends to the same transcript, was not counted twice; and the subagent's usage arrived on its own `agent_type` row.
 
 The question: can the plugin's hooks read the Claude Code transcript and count input, output, cache-read and
 cache-write tokens for each model, once for each message id, sending counts and never transcript text?

@@ -335,10 +335,10 @@ func closedTaskPage() taskPage {
 }
 
 // sectionOf returns the HTML of the task page section with this id: from its opening tag to the
-// next section of the five, or to the end of the page for the last.
+// next section of the six, or to the end of the page for the last.
 func sectionOf(t *testing.T, body, id string) string {
 	t.Helper()
-	ids := []string{"overview", "steps", "journal", "learnings", "close"}
+	ids := []string{"overview", "steps", "journal", "learnings", "close", "tokens"}
 	start := strings.Index(body, `<section id="`+id+`" class="tab-panel"`)
 	if start < 0 {
 		t.Fatalf("no section %q", id)
@@ -355,12 +355,12 @@ func sectionOf(t *testing.T, body, id string) string {
 	return rest[:end]
 }
 
-// TestTaskPageHasFiveSectionsInOrder checks #323 for a viewer and an operator alike (the page
-// holds no action form): five sections with the ids overview, steps, journal, learnings and
-// close, in that order, each labelled by its heading, and a nav of in-page links to them in the
-// same order.
-func TestTaskPageHasFiveSectionsInOrder(t *testing.T) {
-	ids := []string{"overview", "steps", "journal", "learnings", "close"}
+// TestTaskPageHasSixSectionsInOrder checks #323 and the tokens tab for a viewer and an operator
+// alike (the page holds no action form): six sections with the ids overview, steps, journal,
+// learnings, close and tokens, in that order, each labelled by its heading, and a nav of in-page
+// links to them in the same order.
+func TestTaskPageHasSixSectionsInOrder(t *testing.T) {
+	ids := []string{"overview", "steps", "journal", "learnings", "close", "tokens"}
 	for _, role := range []string{"viewer", "operator"} {
 		body := renderPage(t, "task", view{Title: "t", Nav: &navView{Name: "n", Role: role}, Page: closedTaskPage()})
 		last := -1
@@ -383,8 +383,19 @@ func TestTaskPageHasFiveSectionsInOrder(t *testing.T) {
 		if n := strings.Count(body, `<nav class="tab-nav" aria-label="Task sections">`); n != 1 {
 			t.Errorf("%s: %d tab navs, want 1", role, n)
 		}
-		if n := strings.Count(body, `class="tab-panel"`); n != 5 {
-			t.Errorf("%s: %d sections, want 5", role, n)
+		if n := strings.Count(body, `class="tab-panel"`); n != 6 {
+			t.Errorf("%s: %d sections, want 6", role, n)
+		}
+		// The nav lists them in the same order as the sections.
+		nav := body[strings.Index(body, `<nav class="tab-nav"`):]
+		nav = nav[:strings.Index(nav, "</nav>")]
+		pos := -1
+		for _, id := range ids {
+			at := strings.Index(nav, `<a href="#`+id+`">`)
+			if at <= pos {
+				t.Errorf("%s: the nav link to #%s is missing or out of order", role, id)
+			}
+			pos = at
 		}
 	}
 }
@@ -413,7 +424,7 @@ func TestTaskPageKeepsItsContentInTheRightSection(t *testing.T) {
 			t.Errorf("#%s is in Close, want Learnings", id)
 		}
 	}
-	// An open task has all five sections too, with a close state and no lessons.
+	// An open task has all six sections too, with a close state and no lessons.
 	open := closedTaskPage()
 	open.HasClose, open.Lessons, open.Mistakes, open.Status = false, nil, nil, "active"
 	body = renderPage(t, "task", view{Title: "t", Nav: &navView{Name: "n", Role: "viewer"}, Page: open})

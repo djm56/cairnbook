@@ -256,14 +256,15 @@ Run the whole of steps 3 and 4 in one shell, because step 3.3 sets `STAMP` and l
 
 ## 10. Task page tabs (#323)
 
-- [ ] **10.1 Tabs.** Open the test task. Expect five tabs: Overview, Steps, Journal, Learnings and
-  Close. Only Overview shows on first load.
+- [ ] **10.1 Tabs.** Open the test task. Expect six tabs: Overview, Steps, Journal, Learnings,
+  Close and Tokens (the sixth was added by M6.5 8d; [M65-UI-CHECK.md](M65-UI-CHECK.md) checks it).
+  Only Overview shows on first load.
 - [ ] **10.2 Hash links.** Open the task's URL with `#journal` at the end: the Journal tab opens.
   With `#learnings`: the Learnings tab. Click a tab, and use the arrow keys, Home and End on the
   tab row: the tab changes, and the browser's Back button does not step through tabs.
 - [ ] **10.3 The skip link keeps the tab.** Choose the Journal tab. Press Tab from the top of the
   page until "Skip to the page" shows, and press Enter. The Journal tab stays open.
-- [ ] **10.4 JavaScript off.** Reload: the five sections stack in order under a row of links, and
+- [ ] **10.4 JavaScript off.** Reload: the six sections stack in order under a row of links, and
   each link jumps to its section.
 
 ## 11. Settings and auto-refresh (#324)

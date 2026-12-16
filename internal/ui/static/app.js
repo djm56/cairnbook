@@ -7,7 +7,7 @@
 //     instead of going to the learning's page (#321). The dialog's form is a plain POST;
 //   - a directive's code or title on the directives list opens that directive's detail, which the
 //     page already holds in a <template>, in one dialog instead of going to its page (#322);
-//   - the task page's five sections become tabs, picked by the URL hash (#323);
+//   - the task page's six sections become tabs, picked by the URL hash (#323);
 //   - the dashboard, tasks list and task page reload on the interval the settings page chose, which
 //     the server draws as data-refresh; a reload waits while the user is typing (#324).
 // It never fetches, never writes storage, never writes markup from text, and never sends a
@@ -264,7 +264,7 @@
   }
 
   // ---- the task page's tabs (#323): the nav of in-page links becomes a tab list ----
-  // The page holds five <section class="tab-panel"> in order and a <nav class="tab-nav"> of links to
+  // The page holds six <section class="tab-panel"> in order and a <nav class="tab-nav"> of links to
   // them. Here the nav gets role="tablist", each link role="tab" (aria-selected, aria-controls, one
   // tab stop) and each section role="tabpanel"; only the selected panel is shown, by `hidden`. The URL
   // hash picks the panel on load and on hashchange: a hash naming an element inside a panel (such as

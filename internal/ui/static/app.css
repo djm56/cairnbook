@@ -264,7 +264,7 @@ main > section.flush { padding: var(--cb-space-2) 0; }
 .row-id { display: block; margin-top: 2px; font-family: var(--font-mono); font-size: var(--cb-size-12); color: var(--cb-graphite); }
 td.id { color: var(--cb-ink-soft); white-space: nowrap; }
 
-/* ---- One task: five sections (#323). Stacked, with a row of in-page links, until app.js makes
+/* ---- One task: six sections (#323). Stacked, with a row of in-page links, until app.js makes
    them tabs (D40). The selected tab is marked from aria-selected, as the nav's blaze is from
    aria-current; the Carbon underline is the phone nav's. Nothing here moves. ---- */
 .tab-nav { display: flex; flex-wrap: wrap; gap: var(--cb-space-1) var(--cb-space-2); margin: 0 0 var(--cb-space-6); border-bottom: 1px solid var(--cb-line); }

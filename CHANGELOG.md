@@ -248,6 +248,8 @@ adds its entry under Unreleased, unless it carries the `skip-changelog` label
 - Docs: the M6.5 status lines in PROGRESS, PLAN, `docs/TOKENS-SPIKE.md`, the wiki roadmap and `.github/roadmap.json` now say that 8b is built (PR #334) and 8c and 8d are not; the next action is 8c, the plugin collector.
 - Docs: the operator signed off the M6.6 Accounts phase A design on 2026-12-15 (DESIGN §5.6, CONTRACT items 80 to 92 now approved, not built); the next phase is B, the store and core.
 - Plugin: `cairnbook hook usage`, the token-usage collector (M6.5 8c), registered for Stop, SubagentStop, PreCompact, SessionEnd and PreToolUse on step_update and task_close; the `usage` setting in `.cairnbook.toml` (default on).
+- Web UI, token usage (M6.5 8d, issue #339): the `tokens` tab, the sixth section of the task page, with the task's usage by step and by model, the price locked for each model and the day it was locked; the dashboard card "Tokens, last 30 days"; `/ui/prices` with its form for an operator; and a "Prices" item in the top nav for operators and viewers (operator decision, 2026-12-16). Cost is shown to four decimals, rounded half up, with `<0.0001` for a cost that rounds to zero. No store, core or API change.
+- Docs: M6.5 8d is built, and the status lines in DESIGN, PLAN, CONTRACT, PROGRESS, `docs/TOKENS-SPIKE.md`, the wiki and `.github/roadmap.json` say so, with the operator's three-page check still to do (`docs/M65-UI-CHECK.md`). They also record that the 8c live run passed on 2026-12-16: server totals equal `tokenscan`'s to the token for one session and over all three sessions of a check project, a resumed session was not counted twice, and the subagent's usage arrived on its own `agent_type` row.
 
 ### Fixed
 

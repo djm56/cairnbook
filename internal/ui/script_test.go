@@ -110,7 +110,7 @@ func TestAppScriptTabsKeepTheirSelectionOnAnyOtherHash(t *testing.T) {
 			t.Errorf("app.js lacks %q", want)
 		}
 	}
-	// The skip link is the case the fix is for: it points outside the five panels.
+	// The skip link is the case the fix is for: it points outside the six panels.
 	layout, err := fs.ReadFile(templateFiles, "templates/layout.html")
 	if err != nil {
 		t.Fatal(err)
