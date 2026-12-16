@@ -59,7 +59,9 @@ type tokensTab struct {
 // not depend on it. Only an operator gets links to the price page.
 func (u *ui) tokensTab(r *http.Request, s signedIn, project, id string) tokensTab {
 	ctx := readerCtx(r, s, project)
-	req := core.UsageSummaryRequest{TaskID: id, Limit: taskTokenLimit}
+	// Project is set so the task is looked up inside the read transaction with its project checked, and
+	// never through the any-project lookup that only recall may use.
+	req := core.UsageSummaryRequest{TaskID: id, Project: project, Limit: taskTokenLimit}
 	req.GroupBy = []string{"step"}
 	bySteps, err := u.cfg.Service.UsageSummary(ctx, req)
 	if err != nil {

@@ -251,9 +251,9 @@ func TestTokensTabIsTheSixthSectionOfTheLivePage(t *testing.T) {
 		}
 		for i, group := range []string{"step", "model"} {
 			got := svc.reqs[i]
-			if got.TaskID != tokensTaskID || len(got.GroupBy) != 1 || got.GroupBy[0] != group ||
-				got.Limit != 100 || got.From != "" || got.To != "" {
-				t.Errorf("read %d is %+v, want task %s grouped by %s with limit 100 and no days", i, got, tokensTaskID, group)
+			if got.TaskID != tokensTaskID || got.Project != "acme-api" || len(got.GroupBy) != 1 ||
+				got.GroupBy[0] != group || got.Limit != 100 || got.From != "" || got.To != "" {
+				t.Errorf("read %d is %+v, want task %s in project acme-api grouped by %s with limit 100 and no days", i, got, tokensTaskID, group)
 			}
 		}
 		link := strings.Contains(sectionOf(t, body, "tokens"), `<a href="/ui/prices`)

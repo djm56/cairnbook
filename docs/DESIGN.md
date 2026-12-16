@@ -2993,9 +2993,17 @@ were answered otherwise than the draft assumed, and the text above was changed t
     backdated row older than the model's latest, are operator-approved (2026-12-15, after #332). This replaces the draft's cost at read time from the price in force at
     `occurred_at`.
 
-Checks left to 8c, with no operator decision (8c is built; these wait for the live run on the test server, and the
-operator records the answers): whether `SubagentStop` fires for every subagent (if not,
-`SessionEnd` also sweeps the session's `subagents` folder; the sweep is on now, pending that check, and §4.1 says what it reads), whether `PreToolUse` on `step_update` and `task_close`
-sees `transcript_path`, whether `Stop` and `PreCompact` have a time limit like `SessionEnd`'s, logging the count
-of lines the reader skips for size, and, from question 11, a check against a real resumed session that a copied
-message id arrives under a new session id and is not counted twice.
+Checks left to 8c, with no operator decision (8c is built). The live run on the test server on 2026-12-16 answered
+part of them. Recorded as checked: the server's totals equalled `tokenscan`'s to the token, per model and on the
+separate `agent_type` row for the subagent (6 subagent messages, all five counts equal), over all three sessions of a
+check project; and a resumed session, which appended to the same transcript, grew the server's messages by exactly the
+one new reply (29 to 30), so nothing was counted twice (question 11). That is the totals-and-resume part of 8c's exit
+check only; the exit check as a whole is not recorded as passed. One open finding: the first session, the one in which
+the project was set up, was not sent by the hooks on its own. Its counts arrived only when the operator fed a `Stop`
+event to `cairnbook hook usage` by hand, and then they matched. Why the hooks did not send it is not known (the new
+hooks were probably not yet active in that session; not proven). Still not recorded: whether `SubagentStop` fires for
+every subagent (the subagent's usage arrived, but whether `SubagentStop` or the `SessionEnd` sweep delivered it was not
+observed; if `SubagentStop` does not fire for every subagent, the sweep of the session's `subagents` folder is what
+covers it, and the sweep is on now, pending that check; §4.1 says what it reads), whether `PreToolUse` on `step_update`
+and `task_close` sees `transcript_path`, whether `Stop` and `PreCompact` have a time limit like `SessionEnd`'s, and the
+count of lines the reader skips for size, which is not logged yet.

@@ -130,8 +130,10 @@ step 10 describes.
   you just added. Expect the page again with a message that says why, and what you typed still in
   the fields. The browser itself asks for the model and the five prices before it sends the form,
   so leaving one empty shows the browser's own prompt and sends nothing.
-- [ ] **6.6 Prices lock per task.** If an older task had already locked that model at another price,
-  its Tokens tab still shows its old price and cost. Record what you saw, or "no such task".
+- [ ] **6.6 Prices lock per task.** Step 6.4 gave a model its first price, so no older task can
+  have locked that model at another price, and this page cannot show a price lock changing nothing.
+  The lock is covered by the 8b conformance cases (the price-lock test in PLAN §3, M6.5). Record
+  "covered by the 8b conformance cases".
 - [ ] **6.7 JavaScript off.** Repeat 6.2 and 6.4 with JavaScript off. The form, the links and the
   messages work the same.
 
@@ -159,7 +161,7 @@ step 10 describes.
 ## 9. Cleanup
 
 - [ ] **9.1 Leave the price row you added** as history. Nothing in the UI removes it.
-- [ ] **9.2 Revoke `<viewer-key>`** unless you keep it, as M3-UI-CHECK.md step 11.5 does.
+- [ ] **9.2 Revoke `<viewer-key>`** unless you keep it, as M3-UI-CHECK.md step 11.2 does.
 
 ## 10. What to paste back
 
