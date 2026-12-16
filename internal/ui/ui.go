@@ -132,6 +132,7 @@ func (u *ui) routes() []route {
 		{http.MethodGet, pathProjects, u.page(u.projects)},
 		{http.MethodGet, pathSettings, u.page(u.projectSettings)},
 		{http.MethodGet, pathSearch, u.page(u.search)},
+		{http.MethodGet, pathPrices, u.page(u.prices)},
 		{http.MethodGet, pathPrefs, u.page(u.prefs)},
 		{http.MethodPost, pathPrefs, u.formAnyRole(u.prefsSave)},
 		{http.MethodGet, pathRatify, u.operatorPage(u.ratifyForm)},
@@ -141,6 +142,7 @@ func (u *ui) routes() []route {
 		{http.MethodPost, pathReaffirm, u.form(u.directiveReaffirm)},
 		{http.MethodPost, pathDecline, u.form(u.proposalDecline)},
 		{http.MethodPost, pathSettings, u.form(u.projectSettingsSet)},
+		{http.MethodPost, pathPrices, u.form(u.pricesSet)},
 		{http.MethodGet, pathSignin, u.signinPage},
 		{http.MethodPost, pathSignin, u.signinPost},
 		{http.MethodGet, pathSignout, u.signout},
@@ -243,6 +245,7 @@ var sections = map[string]string{
 	"project":    "projects",
 	"search":     "search",
 	"settings":   "settings",
+	"prices":     "dashboard",
 }
 
 // pages holds one parsed template set per page. Each set is the layout and one page, so
@@ -261,6 +264,7 @@ var pages = map[string]*template.Template{
 	"project":    parsePage("project"),
 	"search":     parsePage("search"),
 	"settings":   parsePage("settings"),
+	"prices":     parsePage("prices"),
 	"error":      parsePage("error"),
 }
 

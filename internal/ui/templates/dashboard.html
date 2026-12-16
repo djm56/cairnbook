@@ -11,7 +11,23 @@
 </ul>
 </section>
 
-<div class="duo">
+{{with .Tokens}}<section class="card" aria-labelledby="tokens">
+<h2 id="tokens">Tokens, last 30 days</h2>
+{{if .Failed}}<p class="muted">The token figures could not be read just now. Load the page again to retry.</p>
+{{else if .Empty}}<p class="muted">No token usage was reported from <span class="id">{{.From}}</span> to <span class="id">{{.To}}</span> (UTC).</p>
+{{else}}<p class="muted">By model, the 30 UTC days from <span class="id">{{.From}}</span> to <span class="id">{{.To}}</span>. Cost is in US dollars.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Model</th><th>Messages</th><th>Input</th><th>Output</th><th>Cache read</th><th>Cache write 5m</th><th>Cache write 1h</th><th>Cost</th></tr></thead>
+<tbody>
+{{range .Rows}}<tr><td class="id lead">{{.Label}}</td><td class="id" data-label="Messages">{{.Messages}}</td><td class="id" data-label="Input">{{.Input}}</td><td class="id" data-label="Output">{{.Output}}</td><td class="id" data-label="Cache read">{{.CacheRead}}</td><td class="id" data-label="Cache write 5m">{{.Write5m}}</td><td class="id" data-label="Cache write 1h">{{.Write1h}}</td><td class="id" data-label="Cost">{{if .NoPrice}}no price{{else}}${{.Cost}}{{with .Unpriced}} <span class="muted">+ {{.}} with no price</span>{{end}}{{end}}</td></tr>
+{{end}}<tr class="total"><td class="id lead"><strong>{{.Total.Label}}</strong></td><td class="id" data-label="Messages">{{.Total.Messages}}</td><td class="id" data-label="Input">{{.Total.Input}}</td><td class="id" data-label="Output">{{.Total.Output}}</td><td class="id" data-label="Cache read">{{.Total.CacheRead}}</td><td class="id" data-label="Cache write 5m">{{.Total.Write5m}}</td><td class="id" data-label="Cache write 1h">{{.Total.Write1h}}</td><td class="id" data-label="Cost">{{if .Total.NoPrice}}no price{{else}}${{.Total.Cost}}{{end}}</td></tr>
+</tbody>
+</table></div>
+{{if .Cut}}<p class="muted">The first {{.Shown}} of {{.Groups}} models. The total row counts every model.</p>{{end}}
+{{if .Unpriced}}<p class="muted">{{with .UnpricedText}}{{.}} messages have no price, so the total cost counts only the priced ones. {{end}}A model with no price shows "no price" for its cost. <a href="{{.PricesHref}}">Model prices</a></p>{{end}}
+{{end}}</section>
+
+{{end}}<div class="duo">
 <section class="card" aria-labelledby="months">
 <h2 id="months">Six months</h2>
 <p class="muted">Tasks closed as done, by month.{{if .AnyRatified}} A cairn marks a month a directive was ratified.{{end}}</p>

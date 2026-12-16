@@ -1,0 +1,53 @@
+{{define "body"}}{{with .Page}}<div class="page-head">
+<p class="crumb"><a href="/ui/">Dashboard</a> · prices</p>
+<h1>Model prices</h1>
+</div>
+<p class="lede">What a million tokens of each kind cost, in US dollars, for each model. A task locks the price in force for a model when it first uses it, and its cost is worked out from that price.</p>
+
+<section aria-labelledby="price-rows">
+<h2 id="price-rows">Price rows</h2>
+{{if .Prices}}<div class="scroll"><table class="stack">
+<thead><tr><th>Model</th><th>Effective from</th><th>Input</th><th>Output</th><th>Cache read</th><th>Cache write 5m</th><th>Cache write 1h</th><th>Set by</th><th>Set at</th></tr></thead>
+<tbody>
+{{range .Prices}}<tr><td class="id lead">{{.Model}}</td><td class="id" data-label="Effective from">{{.EffectiveFrom}}</td><td class="id" data-label="Input">{{.Input}}</td><td class="id" data-label="Output">{{.Output}}</td><td class="id" data-label="Cache read">{{.CacheRead}}</td><td class="id" data-label="Cache write 5m">{{.Write5m}}</td><td class="id" data-label="Cache write 1h">{{.Write1h}}</td><td class="id" data-label="Set by">{{.SetBy}}</td><td class="id" data-label="Set at">{{.SetAt}}</td></tr>
+{{end}}</tbody>
+</table></div>
+{{with .Next}}<p><a class="button quiet" href="{{.}}" rel="next">Next page</a></p>{{end}}
+{{else if .First}}<p class="muted">No price is recorded yet.</p>
+{{else}}<p class="muted">No more price rows. <a href="/ui/prices">Back to the newest</a></p>{{end}}
+</section>
+
+{{if .First}}<section aria-labelledby="unpriced">
+<h2 id="unpriced">Models with no price</h2>
+{{if .Unpriced}}<p class="muted">These models have usage that no price covers, so they show no cost until a price is added.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Model</th><th>Messages</th><th>Tokens</th></tr></thead>
+<tbody>
+{{range .Unpriced}}<tr><td class="id lead">{{if .Href}}<a href="{{.Href}}">{{.Model}}</a>{{else}}{{.Model}}{{end}}</td><td class="id" data-label="Messages">{{.Messages}}</td><td class="id" data-label="Tokens">{{.Tokens}}</td></tr>
+{{end}}</tbody>
+</table></div>
+{{else}}<p class="muted">Every model with usage has a price.</p>{{end}}
+</section>
+{{end}}
+{{if .Operator}}<section class="card" aria-labelledby="add-price-title">
+<h2 id="add-price-title">Add a price</h2>
+<ul class="muted">
+<li>A row cannot be edited or deleted. A mistake is corrected by adding a row.</li>
+<li>A new row is used by tasks that lock a price after it. It never changes the cost of a task that has already locked that model.</li>
+<li>The day is never after today (UTC), and for a model that already has a price never earlier than that model's latest price day. A model with no price may take any past day.</li>
+<li>Prices are in US dollars for a million tokens, up to three decimal places.</li>
+</ul>
+<form method="post" action="/ui/prices" id="add-price">
+<input type="hidden" name="csrf" value="{{$.Nav.CSRF}}">
+<label>Model <input type="text" name="model" value="{{.Draft.model}}" maxlength="200" required></label>
+<label>Effective from, a day in UTC <input type="date" name="effective_from" value="{{.Draft.effective_from}}" max="{{.Today}}"></label>
+<label>Input <input type="text" name="input_price" value="{{.Draft.input_price}}" inputmode="decimal" required></label>
+<label>Output <input type="text" name="output_price" value="{{.Draft.output_price}}" inputmode="decimal" required></label>
+<label>Cache read <input type="text" name="cache_read_price" value="{{.Draft.cache_read_price}}" inputmode="decimal" required></label>
+<label>Cache write, 5 minutes <input type="text" name="cache_write_5m_price" value="{{.Draft.cache_write_5m_price}}" inputmode="decimal" required></label>
+<label>Cache write, 1 hour <input type="text" name="cache_write_1h_price" value="{{.Draft.cache_write_1h_price}}" inputmode="decimal" required></label>
+<p><button type="submit">Add price</button></p>
+</form>
+</section>
+{{end}}{{end}}{{end}}
+{{define "help"}}<p>Each row is the price of a million tokens of each kind for one model, from the day it takes effect. A task locks the price in force when it first uses a model, so a new row never changes a task that has locked one.</p>{{end}}
