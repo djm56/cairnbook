@@ -5,14 +5,16 @@
 {{if or .HasClose .Learnings}}<p class="meta">{{if .HasClose}}<a href="#close">Close record{{with .CloseCounts}}: {{.}}{{end}}</a>{{end}}{{if and .HasClose .Learnings}} · {{end}}{{with .LearningsCount}}<a href="#learnings">{{.}}</a>{{end}}</p>{{end}}
 </div>
 
-{{/* Five sections (#323). Without the script they stack in this order and the nav is a row of
-in-page links. With app.js the nav becomes a tab list and only one section shows (D40). */}}
+{{/* Six sections (#323, and the tokens section of M6.5 8d). Without the script they stack in this
+order and the nav is a row of in-page links. With app.js the nav becomes a tab list and only one
+section shows (D40). */}}
 <nav class="tab-nav" aria-label="Task sections">
 <a href="#overview">Overview</a>
 <a href="#steps">Steps</a>
 <a href="#journal">Journal</a>
 <a href="#learnings">Learnings</a>
 <a href="#close">Close</a>
+<a href="#tokens">Tokens</a>
 </nav>
 
 <div class="task-tabs">
@@ -131,6 +133,38 @@ in-page links. With app.js the nav becomes a tab list and only one section shows
 {{else}}<p class="muted">This task has no close record.</p>{{end}}
 </div>
 </section>
+
+<section id="tokens" class="tab-panel" aria-labelledby="tokens-heading">
+<h2 id="tokens-heading" class="panel-title">Tokens</h2>
+<div class="card">
+{{with .Tokens}}{{if .Failed}}<p class="muted">The token figures could not be read just now. Load the page again to retry.</p>
+{{else if not .HasUsage}}<p class="muted">No token usage was reported for this task.</p>
+{{else}}<p class="muted">Cost is in US dollars, from the price this task locked for each model.</p>
+<p>Total cost: <strong class="id">{{if .Total.NoPrice}}no price{{else}}${{.Total.Cost}}{{end}}</strong>{{with .UnpricedText}} <span class="muted">{{.}} messages have no price, so the total cost counts only the priced ones.</span>{{end}}</p>
+<h3>By step</h3>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Step</th><th>Messages</th><th>Input</th><th>Output</th><th>Cache read</th><th>Cache write 5m</th><th>Cache write 1h</th><th>Cost</th></tr></thead>
+<tbody>
+{{range .Steps}}<tr><td class="id lead">{{.Label}}</td><td class="id" data-label="Messages">{{.Messages}}</td><td class="id" data-label="Input">{{.Input}}</td><td class="id" data-label="Output">{{.Output}}</td><td class="id" data-label="Cache read">{{.CacheRead}}</td><td class="id" data-label="Cache write 5m">{{.Write5m}}</td><td class="id" data-label="Cache write 1h">{{.Write1h}}</td><td class="id" data-label="Cost">{{template "tokcost" .}}</td></tr>
+{{end}}<tr class="total"><td class="id lead"><strong>{{.Total.Label}}</strong></td><td class="id" data-label="Messages">{{.Total.Messages}}</td><td class="id" data-label="Input">{{.Total.Input}}</td><td class="id" data-label="Output">{{.Total.Output}}</td><td class="id" data-label="Cache read">{{.Total.CacheRead}}</td><td class="id" data-label="Cache write 5m">{{.Total.Write5m}}</td><td class="id" data-label="Cache write 1h">{{.Total.Write1h}}</td><td class="id" data-label="Cost">{{if .Total.NoPrice}}no price{{else}}${{.Total.Cost}}{{end}}</td></tr>
+</tbody>
+</table></div>
+{{if .StepsCut}}<p class="muted">The first {{.StepsShown}} of {{.StepsGroups}} steps. The total row counts every step.</p>{{end}}
+<h3>By model</h3>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Model</th><th>Messages</th><th>Input</th><th>Output</th><th>Cache read</th><th>Cache write 5m</th><th>Cache write 1h</th><th>Cost</th><th>Locked price, USD per million tokens</th><th>Locked on</th></tr></thead>
+<tbody>
+{{range .Models}}<tr><td class="id lead">{{.Label}}</td><td class="id" data-label="Messages">{{.Messages}}</td><td class="id" data-label="Input">{{.Input}}</td><td class="id" data-label="Output">{{.Output}}</td><td class="id" data-label="Cache read">{{.CacheRead}}</td><td class="id" data-label="Cache write 5m">{{.Write5m}}</td><td class="id" data-label="Cache write 1h">{{.Write1h}}</td><td class="id" data-label="Cost">{{template "tokcost" .}}</td>{{with .Lock}}<td class="id" data-label="Locked price">input {{.Input}}, output {{.Output}}, cache read {{.CacheRead}}, cache write 5m {{.Write5m}}, cache write 1h {{.Write1h}}</td><td class="id" data-label="Locked on">{{.On}}</td>{{else}}<td class="id" data-label="Locked price">no price</td><td class="id" data-label="Locked on"></td>{{end}}</tr>
+{{end}}<tr class="total"><td class="id lead"><strong>{{.Total.Label}}</strong></td><td class="id" data-label="Messages">{{.Total.Messages}}</td><td class="id" data-label="Input">{{.Total.Input}}</td><td class="id" data-label="Output">{{.Total.Output}}</td><td class="id" data-label="Cache read">{{.Total.CacheRead}}</td><td class="id" data-label="Cache write 5m">{{.Total.Write5m}}</td><td class="id" data-label="Cache write 1h">{{.Total.Write1h}}</td><td class="id" data-label="Cost">{{if .Total.NoPrice}}no price{{else}}${{.Total.Cost}}{{end}}</td><td></td><td></td></tr>
+</tbody>
+</table></div>
+{{if .ModelsCut}}<p class="muted">The first {{.ModelsShown}} of {{.ModelsGroups}} models. The total row counts every model.</p>{{end}}
+{{end}}{{end}}
+</div>
+</section>
 </div>
 {{end}}{{end}}
-{{define "help"}}<p>One task in five sections: the overview, its steps as a trail with the current step marked, the journal newest first, the learnings and, once closed, the close record.</p><p>Learnings from this task are what its agents proposed to keep. Decide on each one on the learnings page.</p>{{end}}
+{{/* The cost of one tokens row: "no price" (a link to the price page for an operator) where no message
+has a price, else the cost, with how many messages had none when the row is only partly priced. */}}
+{{define "tokcost"}}{{if .NoPrice}}{{if .Href}}<a href="{{.Href}}">no price</a>{{else}}no price{{end}}{{else}}${{.Cost}}{{with .Unpriced}} <span class="muted">+ {{.}} with no price</span>{{end}}{{end}}{{end}}
+{{define "help"}}<p>One task in six sections: the overview, its steps as a trail with the current step marked, the journal newest first, the learnings, the close record once closed and the tokens it used.</p><p>Learnings from this task are what its agents proposed to keep. Decide on each one on the learnings page.</p>{{end}}

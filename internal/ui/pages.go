@@ -301,6 +301,8 @@ type dashboardPage struct {
 	Active         int
 	OldestReview   string
 	OldestRatified string
+	// Tokens is the card "Tokens, last 30 days". Nil draws no card.
+	Tokens *tokensCard
 }
 
 // monthRow is one UTC month of the dashboard's history.
@@ -322,8 +324,11 @@ func (u *ui) dashboard(w http.ResponseWriter, r *http.Request, s signedIn) {
 		u.pageError(ctx, w, r, s, err)
 		return
 	}
+	page := dashboardOf(d)
+	// The token card is its own read, not part of the dashboard's snapshot (DESIGN §5.5).
+	page.Tokens = u.tokenCard(r, s)
 	u.render(w, http.StatusOK, "dashboard", view{
-		Title: "Dashboard", Nav: u.navFor(ctx, s), Refresh: refreshOf(r), Page: dashboardOf(d),
+		Title: "Dashboard", Nav: u.navFor(ctx, s), Refresh: refreshOf(r), Page: page,
 	})
 }
 
@@ -611,7 +616,8 @@ type mistakeRow struct {
 	Agent, Mistake, Impact, Correction, Prevention string
 }
 
-// taskPage is one task: the header, the brief, the steps, the journal and the close record.
+// taskPage is one task: the header, the brief, the steps, the journal, the close record and the
+// token usage.
 type taskPage struct {
 	Project, ID, Title, Status, Priority, Owner string
 	ProjectHref                                 string
@@ -634,6 +640,8 @@ type taskPage struct {
 	// "4 learnings" for them, or "" for none (#303).
 	Learnings      []learningRow
 	LearningsCount string
+	// Tokens is the usage of the task, by step and by model, for the tokens section.
+	Tokens tokensTab
 }
 
 // task shows one task of the project named in the path. The project and the id are checked
@@ -671,6 +679,7 @@ func (u *ui) task(w http.ResponseWriter, r *http.Request, s signedIn) {
 		out.Learnings = append(out.Learnings, row)
 	}
 	out.LearningsCount = countOf(len(out.Learnings), "learning", "learnings")
+	out.Tokens = u.tokensTab(r, s, project, id)
 	u.render(w, http.StatusOK, "task", view{Title: id, Nav: u.navFor(pctx, s), Refresh: refreshOf(r), Page: out})
 }
 

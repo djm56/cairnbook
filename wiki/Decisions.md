@@ -50,7 +50,7 @@ D1 to D10 were adopted on 2026-10-27, D11 to D19 on 2026-10-30 (D19 from issue #
 
 - **D42. Cairnbook starts clean.** Nothing is imported from bishop-memory in v1. M6 is renamed M6 Learnings review, holding the learnings review (#307) and auto-track (#299). The import (#29, #89, #90) moves to Later, with PLAN §5.1 as its design; in M8, bishop-memory is archived with its history in place. Operator decision, 2026-12-08. [PLAN §8](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#8-decisions)
 
-- **D43. Token usage is milestone M6.5.** Built after M6 and before M6.6 and M7, in three phases: the store, API and core (8b), the plugin collector (8c) and the web UI (8d). Only counts leave the machine. `usage` is on by default, `harness` holds the client's name, and the collector writes as the reserved name `usage-collector` when no agent name is set. Prices are locked per task: a price added later never changes the cost of a task that has locked that model. Operator decision, 2026-12-15 (issue [#325](https://github.com/djm56/cairnbook/issues/325)). 8b and 8c are built; 8d is not. [PLAN §8](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#8-decisions)
+- **D43. Token usage is milestone M6.5.** Built after M6 and before M6.6 and M7, in three phases: the store, API and core (8b), the plugin collector (8c) and the web UI (8d). Only counts leave the machine. `usage` is on by default, `harness` holds the client's name, and the collector writes as the reserved name `usage-collector` when no agent name is set. Prices are locked per task: a price added later never changes the cost of a task that has locked that model. Operator decision, 2026-12-15 (issue [#325](https://github.com/djm56/cairnbook/issues/325)). 8b, 8c and 8d are built; the operator's check of the three pages of 8d is still to do. The 8c live run of 2026-12-16 passed its totals-and-resume part; the first session was not sent by the hooks on its own, and the other checks left to 8c are not recorded yet. 8d adds a "Prices" item to the top nav, shown to operators and viewers (operator decision, 2026-12-16). [PLAN §8](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#8-decisions)
 
 - **D44. Accounts is milestone M6.6, in v1.** Users with passwords, an admin role that also holds operator powers, keys each owned by a person, and self-service keys. Built after M6.5 and before M7. API-key sign-in stays for a transition and is retired at M8. API keys never reach admin actions, which need a signed-in password session. Operator decision, 2026-12-15 (issue [#330](https://github.com/djm56/cairnbook/issues/330)). Not built yet. [PLAN §8](https://github.com/djm56/cairnbook/blob/main/docs/PLAN.md#8-decisions)
 
@@ -64,7 +64,7 @@ To reopen one, open a [decision issue](https://github.com/djm56/cairnbook/issues
 
 ## Settled in the contract
 
-[CONTRACT.md §9](https://github.com/djm56/cairnbook/blob/main/docs/CONTRACT.md#9-settled-here-for-review) lists the questions the design left open and how the contract answers them. Items 1 to 11 were approved by the operator on 2026-10-28. Item 12 is deferred to phase 8 ([#41](https://github.com/djm56/cairnbook/issues/41)), which Plan v1 moves to Later. Items 13 and later are Bishop's defaults, written during phase 2 and after. The operator adopted item 39 as D32 on 2026-11-07, approved item 54 on 2026-12-05, and approved items 13 to 30 and 33 to 53 on 2026-12-06, with item 36 in the changed form the operator asked for (a move out of `blocked` keeps its reason). Items 62 and 63 were approved on 2026-12-15, and so were items 64 to 79 (token usage; 8b and 8c are built, 8d is not). Items 55 to 61 are pending operator review. Items 31 and 32 were withdrawn and are not listed.
+[CONTRACT.md §9](https://github.com/djm56/cairnbook/blob/main/docs/CONTRACT.md#9-settled-here-for-review) lists the questions the design left open and how the contract answers them. Items 1 to 11 were approved by the operator on 2026-10-28. Item 12 is deferred to phase 8 ([#41](https://github.com/djm56/cairnbook/issues/41)), which Plan v1 moves to Later. Items 13 and later are Bishop's defaults, written during phase 2 and after. The operator adopted item 39 as D32 on 2026-11-07, approved item 54 on 2026-12-05, and approved items 13 to 30 and 33 to 53 on 2026-12-06, with item 36 in the changed form the operator asked for (a move out of `blocked` keeps its reason). Items 62 and 63 were approved on 2026-12-15, and so were items 64 to 79 (token usage; 8b, 8c and 8d are built, the operator's check of 8d still to do). Items 55 to 61 are pending operator review. Items 31 and 32 were withdrawn and are not listed.
 
 1. Operator calls are part of `Service`
 2. The project is needed for reads too
@@ -127,7 +127,7 @@ Items 62 and 63, as approved on 2026-12-15:
 - **62.** Decision history and re-decisions (#320). The inferred backfill rows are kept as built.
 - **63.** The `task_browse` fields `query`, `offset` and `total` (#319).
 
-Items 64 to 79, token usage (D43, #325), as approved on 2026-12-15 (M6.5; 8b and 8c are built, 8d is not):
+Items 64 to 79, token usage (D43, #325), as approved on 2026-12-15 (M6.5; 8b, 8c and 8d are built, the operator's check of 8d still to do):
 
 - **64.** Only counts leave the machine
 - **65.** `usage_report` is a batch of 1 to 500, and each record stands alone

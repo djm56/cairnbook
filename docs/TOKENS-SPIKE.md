@@ -3,7 +3,7 @@
 Status: spike report, 2026-12-15. It proves the approach. The spike's own tool, `tokenscan`, is not built into the server,
 store, API, schema, MCP tools or plugin hooks; its reader, `internal/transcript`, is what the 8c collector uses. The design and
 contract that follow it were approved by the operator on 2026-12-15 (D43, milestone M6.5). 8b, the store, API and core, is
-built (PR #334), and so is 8c, the plugin collector; 8d is not.
+built (PR #334), and so are 8c, the plugin collector, and 8d, the web UI; the operator's check of the 8d pages is still to do. The 8c live run on 2026-12-16 checked part of its exit check: the server's totals equal `tokenscan`'s to the token, over all three sessions of a check project, and on the subagent's own `agent_type` row; and a resumed session, which appends to the same transcript, was not counted twice. It also found that the first session was not sent by the hooks on its own (its counts matched once a `Stop` event was fed to `cairnbook hook usage` by hand; the cause is not known). The other checks that DESIGN §9 leaves to 8c are not recorded yet, so the 8c exit check is not recorded as passed as a whole.
 
 The question: can the plugin's hooks read the Claude Code transcript and count input, output, cache-read and
 cache-write tokens for each model, once for each message id, sending counts and never transcript text?
@@ -44,7 +44,8 @@ Source: the Claude Code hooks reference, <https://code.claude.com/docs/en/hooks>
 - SessionEnd has a 1.5 second budget shared by its hooks (stated in the docs), so a read there must be short. The
   timings in section 6 fit.
 - Not confirmed: whether a `post-step` style hook, that is a PostToolUse on `step_update`, sees `transcript_path`.
-  The common fields say it does; 8c should check on a live event.
+  The common fields say it does; 8c should check on a live event. The 2026-12-16 live run did not check this, so it is
+  still open (DESIGN §9, "Checks left to 8c").
 
 **Pattern for 8c.** The existing post-close hook, `cmd/cairnbook/hook_close.go`, is the shape to follow:
 

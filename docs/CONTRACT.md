@@ -10,7 +10,7 @@ item 63 (#319) is added and operator-approved the same day. Items 64–79 (#325,
 which follow item 63, with `usage_report` (§4), `ModelPriceSet` (§8),
 `model_price_list` and `usage_summary` (§8.1), are operator-approved (2026-12-15).
 The store, core and HTTP side of them is built (M6.5, 8b), and so is the plugin
-collector (8c); the web UI (8d) is not. Items 78 and 79 were added at the sign-off: the per-task
+collector (8c); the web UI (8d) is built too, with the operator's check of its three pages still to do. Items 78 and 79 were added at the sign-off: the per-task
 price lock, and the collector's reserved agent name. Items 80–92 (M6.6 Accounts, phase A,
 D44) are **approved by the operator on 2026-12-15 (M6.6 phase A)**; nothing in them is built.
 `core.Local` passes every case in `internal/conformance` (117 as of
@@ -37,7 +37,7 @@ one request type, and each result back, without adding rules.
 operator-approved (2026-10-28), item 12 is deferred, item 39 is adopted (D32,
 2026-11-07), item 54 is operator-approved (2026-12-05), items 13–30 and 33–53
 are operator-approved (2026-12-06), item 36 as changed, items 62 and 63 on
-2026-12-15, items 64–79 on 2026-12-15 (8b and 8c are built; 8d, the UI, is not), and items 55–61 pending operator
+2026-12-15, items 64–79 on 2026-12-15 (8b, 8c and 8d, the UI, are built; the operator's check of 8d is still to do), and items 55–61 pending operator
 review. Items 31 and 32 are withdrawn.
 
 ## 1. Conventions
@@ -561,7 +561,7 @@ refuse a nameless call all the same.
 | `DirectiveRetire` | `code` | Sets `retired`, and `retired_at`. A `code` of the wrong form (not `D-` and four or more digits) is `invalid`, as for `DirectiveReaffirm`; a well-formed code with no row is `not_found`. A directive retires once: a second call for the same code is `refused`, and the first time stands. Retired directives are no longer listed. |
 | `DirectiveReaffirm` | `code`, `review_by` (optional) | Sets the `review_by` of an active directive, in place. Its rule and code do not change. A retired directive is `refused`. The rules are below. |
 | `ProjectSettingsSet` | `project`, `display_name`, `settings` (`parallel_tasks`, `close_policy`) | Replaces the project's settings, all of them: `settings` is required and must give every switch. An object with no `settings`, or missing any one switch, is `invalid`, and the message names the missing switch. The close policy has one switch per row of the table in §2 (`task_close`), except `outcome`, which is always required. A project with no row is `not_found` (see below). |
-| `ModelPriceSet` | `model`, `effective_from` (optional), `input_price`, `output_price`, `cache_read_price`, `cache_write_5m_price`, `cache_write_1h_price` | Operator-approved 2026-12-15 (D43); built in 8b (store, core and HTTP; the price page of 8d is not built). Appends one row to the model price table and returns it, with `set_by` (the operator's name) and `set_at`. In the same transaction it completes what the new row completes (§9 item 78): a lock, to the row just added, for every task that has usage of this model and no lock for it, and the `price_id`, set to the row just added, of every usage row of this model that has no task and no `price_id`. The row just added is taken even if its day is in the past. `model` is text of at most 200 characters, with no control character and no space at either end. It need not have usage yet. `effective_from` is a `YYYY-MM-DD` day in UTC, today by default; today or a past day is allowed. A day after today (UTC, by server time) is `invalid`, with the fixed reason "effective_from must not be after today (UTC)". This is a v1 limit, operator-approved 2026-12-15 (after #332): a vendor's price change is entered on the day it takes effect, so every price row is in force when it is added. For a model that already has a price row, a day earlier than that model's latest `effective_from` is `invalid`, with the fixed reason "effective_from must not be earlier than the latest price date for this model"; a day equal to it is allowed. A model with no price row may take any past day, which is how earlier unpriced usage is priced (§9 items 72 and 78). Each price is decimal text in US dollars for a million tokens, from 0 to 10000, with at most three decimal places: `"3.75"`, `"0.30"`. All five are required, since a missing price would read as free. A value with a fourth decimal place is `invalid`, never rounded. Core stores each as an integer count of nano-dollars for one token (DESIGN §3.8). The call never changes or deletes a row, and a second row for the same model and day wins over the first for a lock made after it (§9 items 72 and 78); it never changes a lock already made. Errors: `operator_only`; `invalid` for a missing name, a bad `model`, a bad day (a day after today, or earlier than the model's latest price day, included), or a missing or bad price. |
+| `ModelPriceSet` | `model`, `effective_from` (optional), `input_price`, `output_price`, `cache_read_price`, `cache_write_5m_price`, `cache_write_1h_price` | Operator-approved 2026-12-15 (D43); built in 8b (store, core and HTTP), and in 8d the price page that calls it. Appends one row to the model price table and returns it, with `set_by` (the operator's name) and `set_at`. In the same transaction it completes what the new row completes (§9 item 78): a lock, to the row just added, for every task that has usage of this model and no lock for it, and the `price_id`, set to the row just added, of every usage row of this model that has no task and no `price_id`. The row just added is taken even if its day is in the past. `model` is text of at most 200 characters, with no control character and no space at either end. It need not have usage yet. `effective_from` is a `YYYY-MM-DD` day in UTC, today by default; today or a past day is allowed. A day after today (UTC, by server time) is `invalid`, with the fixed reason "effective_from must not be after today (UTC)". This is a v1 limit, operator-approved 2026-12-15 (after #332): a vendor's price change is entered on the day it takes effect, so every price row is in force when it is added. For a model that already has a price row, a day earlier than that model's latest `effective_from` is `invalid`, with the fixed reason "effective_from must not be earlier than the latest price date for this model"; a day equal to it is allowed. A model with no price row may take any past day, which is how earlier unpriced usage is priced (§9 items 72 and 78). Each price is decimal text in US dollars for a million tokens, from 0 to 10000, with at most three decimal places: `"3.75"`, `"0.30"`. All five are required, since a missing price would read as free. A value with a fourth decimal place is `invalid`, never rounded. Core stores each as an integer count of nano-dollars for one token (DESIGN §3.8). The call never changes or deletes a row, and a second row for the same model and day wins over the first for a lock made after it (§9 items 72 and 78); it never changes a lock already made. Errors: `operator_only`; `invalid` for a missing name, a bad `model`, a bad day (a day after today, or earlier than the model's latest price day, included), or a missing or bad price. |
 
 **These two operator calls do not create a project (M3, issue #164).** `DirectiveRatify`
 with scope `project`, and `ProjectSettingsSet`, name a project. When that project has no
@@ -730,7 +730,7 @@ the base is not zero. The read returns the counts only.
 
 ### `model_price_list` — read (operator-approved 2026-12-15, #325, 8b; built in M6.5, 8b)
 
-**Operator-approved 2026-12-15 (D43). Built in 8b: store, core and HTTP; the price page that reads it (8d) is not built.** A UI read with the role rule of this section
+**Operator-approved 2026-12-15 (D43). Built in 8b: store, core and HTTP; the price page that reads it is built in 8d.** A UI read with the role rule of this section
 (§9 item 75).
 
 **In:** `model` (optional; an exact name); `limit` (default 20); `cursor`.
@@ -744,7 +744,7 @@ of the five counts. A `model` filter limits `prices` and `unpriced` to that name
 
 ### `usage_summary` — read (operator-approved 2026-12-15, #325, 8b; built in M6.5, 8b)
 
-**Operator-approved 2026-12-15 (D43). Built in 8b: store, core and HTTP; the pages that read it (8d) are not built.** A UI read with the role rule of this section
+**Operator-approved 2026-12-15 (D43). Built in 8b: store, core and HTTP; the pages that read it are built in 8d.** A UI read with the role rule of this section
 (§9 items 75 and 76). Token counts and cost, grouped. Cost comes from each task's locked prices (§9 item 78).
 
 **In:**
@@ -1194,7 +1194,7 @@ only a core test checks it. An item with no check of its own is marked
     *Operator-approved (2026-12-15).*
 
 Items 64–79 are the token usage design of #325, phase 8a. Each is operator-approved
-(2026-12-15). Their store, core and HTTP side is built (M6.5, 8b), and so is the collector (8c); the UI (8d) is not.
+(2026-12-15). Their store, core and HTTP side is built (M6.5, 8b), and so are the collector (8c) and the UI (8d); the operator's check of the 8d pages is still to do.
 They follow item 63. Items 78 and 79 were
 added at the sign-off. The conformance cases for
 8b will check each of them. DESIGN §3.8 holds the store and the arithmetic, and

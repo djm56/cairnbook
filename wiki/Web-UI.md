@@ -41,6 +41,9 @@ The ones waiting on you are tinted. A running task's project links to that proje
 
 - **Six months:** tasks closed as done, by month. A cairn marks each month in which a directive was ratified. The table under it gives every figure.
 - **The last 30 days:** the share of criteria met, and the closes and high-impact mistakes.
+- **Tokens, last 30 days:** a table of token use and cost by model, with a total row. A model with no price says "no price" in place of a cost. Built in M6.5 8d.
+
+The **Prices** item in the nav, at `/ui/prices`, lists each model's price rows, newest first, and the models that have usage but no price. An operator adds a row there; a viewer sees the table and no form. Operators and viewers both see the nav item. Built in M6.5 8d; the operator's check of these pages is [M65-UI-CHECK.md](https://github.com/djm56/cairnbook/blob/main/docs/M65-UI-CHECK.md), still to do.
 
 ![The dashboard: six proposed learnings and one proposed directive waiting](https://raw.githubusercontent.com/djm56/cairnbook/main/docs/images/ui/dashboard.png)
 
@@ -56,15 +59,16 @@ The list pages 20 to a page, with numbered links at the foot. A page past the en
 
 ![The tasks list](https://raw.githubusercontent.com/djm56/cairnbook/main/docs/images/ui/tasks.png)
 
-A task's page has five tabs, in this order:
+A task's page has six tabs, in this order:
 
 - **Overview:** the brief (goal, criteria and key files), the "Facts" panel, and the next action;
 - **Steps:** with the current one marked;
 - **Journal:** newest first;
 - **Learnings:** the learnings proposed with the task, then the lessons and mistakes of its close record;
-- **Close:** the outcome, summary and deliverables of a closed task.
+- **Close:** the outcome, summary and deliverables of a closed task;
+- **Tokens:** the task's token use by step and by model, with the cost, the price the task locked for each model and the day it was locked. Built in M6.5 8d; the operator's check of it is still to do.
 
-Without JavaScript the five sections stack under a nav of links to each. With the script the nav is a row of tabs. The URL's hash picks the tab, so a link to `#journal` opens the Journal tab. A click, or the arrow keys, Home and End, switches tabs and does not add a history entry.
+Without JavaScript the six sections stack under a nav of links to each. With the script the nav is a row of tabs. The URL's hash picks the tab, so a link to `#journal` opens the Journal tab. A click, or the arrow keys, Home and End, switches tabs and does not add a history entry.
 
 ![An active task: step 2 of 4, with a note in the journal](https://raw.githubusercontent.com/djm56/cairnbook/main/docs/images/ui/task-active.png)
 

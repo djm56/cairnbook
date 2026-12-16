@@ -385,7 +385,7 @@ not the shape of a Markdown table.
 
 ### 3.8 Token usage (operator-approved 2026-12-15, #325, 8b)
 
-**Operator-approved 2026-12-15 (D43). 8b and 8c are built; 8d is not (M6.5).** The spike
+**Operator-approved 2026-12-15 (D43). 8b, 8c and 8d are built (M6.5); the operator's check of the three pages of 8d is still to do.** The spike
 behind it is [TOKENS-SPIKE.md](TOKENS-SPIKE.md). The work is three phases: 8b is the store, the API and core
 (this section, CONTRACT §4, §8, §8.1 and §9 items 64 to 79), 8c is the plugin collector (§4.1), and 8d is the web
 UI (§5.5). The operator's answers to the fourteen questions are recorded in §9. Token tracking is milestone M6.5
@@ -1302,7 +1302,7 @@ POST to one of them with no session is redirected like any form (#159).
 | GET | `/ui/signout` | Ends the session and clears the cookie, then redirects to `/ui/signin`. | any session |
 | GET | `/ui/` | Dashboard: the figures of CONTRACT §8.1. | operator, viewer |
 | GET | `/ui/tasks` | Tasks across projects. Query: `project` (optional), `status` (repeatable), `q` (optional search text), `page` (optional, from 1; 20 tasks a page). Each row names the task's lesson, mistake and learning counts, leaving out a count of zero. | operator, viewer |
-| GET | `/ui/p/{project}/tasks/{task_id}` | One task, in five sections with the ids `overview` (brief, facts, next action), `steps`, `journal`, `learnings` and `close`, always in that order. A nav of in-page links reaches each; with `app.js` they are tabs, picked by the URL hash (D40, #323). A closed task's header links to its close record with the lesson and mistake counts. `learnings` lists the learnings proposed with the task, from `learning_list` with `task_id`, each linked to its project's learnings page (#303), then the close lessons (`#lessons`) and mistakes (`#mistakes`); `close` holds the outcome, summary and deliverables. Operator-approved 2026-12-15 (D43); not built yet (M6.5, 8d): a sixth section, `tokens`, after `close` (Token usage pages, below). | operator, viewer |
+| GET | `/ui/p/{project}/tasks/{task_id}` | One task, in six sections with the ids `overview` (brief, facts, next action), `steps`, `journal`, `learnings`, `close` and `tokens`, always in that order. A nav of in-page links reaches each; with `app.js` they are tabs, picked by the URL hash (D40, #323). A closed task's header links to its close record with the lesson and mistake counts. `learnings` lists the learnings proposed with the task, from `learning_list` with `task_id`, each linked to its project's learnings page (#303), then the close lessons (`#lessons`) and mistakes (`#mistakes`); `close` holds the outcome, summary and deliverables. Operator-approved 2026-12-15 (D43); built (M6.5, 8d): the sixth section, `tokens`, after `close`, holds the task's token usage by step and by model (Token usage pages, below). | operator, viewer |
 | GET | `/ui/p/{project}/learnings` | A project's learnings. Query: `status` (default `proposed`; `deferred` lists the proposed learnings set aside, #305), `kind`, `category`, `page` (optional, from 1; 20 learnings a page, #320). | operator, viewer |
 | GET | `/ui/learnings` | Learnings across projects, from `learning_list` with `all_projects` (CONTRACT §5, item 50). Query: `status` (default `proposed`, or `deferred`), `kind`, `category`, `project` (optional, a project with a row), `page` (optional, from 1; 20 learnings a page, #320). A Clear link shows when a filter is set. Each row's title links to the learning's page. | operator, viewer |
 | GET | `/ui/learnings/{id}` | One learning (#320): the record, the decisions made on it oldest first (who, when, status, note, the superseded_by link and a deferral's day), and for an operator the decision form. A learning that is a source of a directive carries a warning that names it. From `learning_list` with `id` (CONTRACT §5, item 62). A number that is not a whole number from 1 up is `400`, and a learning that does not exist is `404`. | operator, viewer |
@@ -1314,7 +1314,7 @@ POST to one of them with no session is redirected like any form (#159).
 | GET | `/ui/search` | M5b (#260). Search across projects through `search` (CONTRACT §6) with `all_projects`, which needs no project for these roles (CONTRACT §9 item 54). Query: `q`, `kind` (repeatable), `cursor`. A blank `q` shows the form alone. The palette of `app.js` submits here. | operator, viewer |
 | GET | `/ui/settings` | The browser's own settings (#324): one form, "Refresh pages", with Off, 15, 30 and 60 seconds, showing the value of the `cb_refresh` cookie (Off when there is none or it is not one of those). `?saved=1` adds "Saved." This is not a project's settings page. | operator, viewer |
 | GET | `/ui/static/{file}` | The embedded files: `tokens.css` (generated from `internal/ui/tokens/tokens.json`), `app.css`, the fonts in `fonts/` and the pictures in `img/`; from #260, `app.js`. Each is served with its type. A name that is not an embedded file, a directory, or a file of another kind is `404`. | none |
-| GET | `/ui/prices` | Operator-approved 2026-12-15 (D43); not built yet (M6.5, 8d). The model price table: every price row, newest first, the models with usage that has no locked price, and for an operator the form that adds a row. From `model_price_list` (CONTRACT §8.1). See Token usage pages, below. | operator, viewer |
+| GET | `/ui/prices` | Operator-approved 2026-12-15 (D43); built (M6.5, 8d). The model price table: every price row, newest first, the models with usage that has no locked price, and for an operator the form that adds a row. From `model_price_list` (CONTRACT §8.1). See Token usage pages, below. | operator, viewer |
 | POST | `/ui/signin` | Sign-in. Field: `key`. | none (no session yet) |
 | POST | `/ui/learnings/{id}/decide` | `LearningDecide`. Fields: `status`, `superseded_by`, `note`, `until` (for `deferred`), `from` (`learning` on the form of the learning's own page, or a list address, below). The action carries the page's filter query and page number, so a failed decision shows the same list page. Redirects to the learning's project page; with `from=learning`, a success redirects to `/ui/learnings/{id}` and a failure shows that page again (#320). A `from` that is a list address, `/ui/learnings` or `/ui/p/{project}/learnings` with an optional query (no scheme, host, fragment, space or backslash), sends a success back to that list, with its filters and page, and a failure shows the learning's page with the same `from` kept; any other `from` is ignored, so the field is never an open redirect (#321). | operator |
 | POST | `/ui/directives` | `DirectiveRatify`. The fields of CONTRACT §8, and `from_learning` or `from_proposal` when given. Redirects to `/ui/directives`. | operator |
@@ -1322,13 +1322,12 @@ POST to one of them with no session is redirected like any form (#159).
 | POST | `/ui/directives/{code}/retire` | `DirectiveRetire`. Field `confirm` must be `yes`. Field `from`: `directive` on the forms of the directive's page and dialog, which return to `/ui/directives/{code}` on a success and show that page again on a failure; any other value is ignored and the action returns to `/ui/directives` (#322). | operator |
 | POST | `/ui/directives/{code}/reaffirm` | `DirectiveReaffirm` (CONTRACT §8). Field: `review_by`, optional. Field `from`, as for retire. | operator |
 | POST | `/ui/projects/{project}/settings` | `ProjectSettingsSet`. Fields: `display_name`, `parallel_tasks`, and the five close-policy switches. | operator |
-| POST | `/ui/prices` | Operator-approved 2026-12-15 (D43); not built yet (M6.5, 8d). `ModelPriceSet` (CONTRACT §8): appends one price row. Fields: `model`, `effective_from` (optional, today by default, never after today, and never earlier than the model's latest price date), and the five prices in US dollars for a million tokens. Redirects to `/ui/prices`; a refused form shows the page again with the message and what was typed. | operator |
+| POST | `/ui/prices` | Operator-approved 2026-12-15 (D43); built (M6.5, 8d). `ModelPriceSet` (CONTRACT §8): appends one price row. Fields: `model`, `effective_from` (optional, today by default, never after today, and never earlier than the model's latest price date), and the five prices in US dollars for a million tokens. Redirects to `/ui/prices`; a refused form shows the page again with the message and what was typed. | operator |
 | POST | `/ui/settings` | Saves the refresh choice in the `cb_refresh` cookie (#324). Field: `refresh`, one of `off`, `15`, `30`, `60`; any other value is `400` with a fixed message that does not repeat it, and no cookie is set. It calls no core tool. It makes the session, origin, body and CSRF checks of Forms, and not the role check, so a viewer may post it. Redirects `303` to `/ui/settings?saved=1`. | operator, viewer |
 
 **Built so far.** Every route of the table is built: the read pages, the ratify form and
-the action routes. The exception is the two rows marked "Operator-approved 2026-12-15 (D43); not built yet (M6.5, 8d)",
-`GET /ui/prices` and `POST /ui/prices`, and the `tokens` section of the task page: they are not built, and until
-8d lands a request for them is `404` like any path not in the table. A path not in the table is `404`, and a wrong
+the action routes, and, since M6.5 8d, `GET /ui/prices`, `POST /ui/prices` and the `tokens` section of the task page.
+The operator's check of those three pages is still to do, after the merge. A path not in the table is `404`, and a wrong
 method on a listed path is `405`.
 
 **Actions.** Each POST runs after the form checks of Sessions (session, origin, role,
@@ -1735,7 +1734,7 @@ form is named.
   policy changes what `task_close` accepts from every agent in the project. A
   viewer sees the same values as text.
 
-**Token usage pages (operator-approved 2026-12-15 (D43); not built yet (M6.5), phase 8d).** Three additions. They read `usage_summary`
+**Token usage pages (operator-approved 2026-12-15 (D43); built (M6.5), phase 8d; the operator's check of the three pages is still to do).** Three additions, and a "Prices" item in the top nav (operator decision, 2026-12-16), shown to operators and viewers, that links to `/ui/prices`. They read `usage_summary`
 and `model_price_list` (CONTRACT §8.1) and call `ModelPriceSet` (CONTRACT §8). Every rule of §5.5 holds for them
 as it does for the other pages: D40 (no fetch, no inline script, no `style=`), every link and form works with
 `app.js` off, and no sideways scroll at 320 px. A table on these pages carries the `stack` class, so on a phone
@@ -1768,6 +1767,15 @@ There is no chart: WEB-UI-DESIGN.md bars bar charts and donuts, and a table stat
   and that a model with no price may take any past date. A row cannot be edited or deleted. A mistake is corrected by adding a
   row. The form says so, and says that a new row is used by tasks that lock a price after it, and never changes
   the cost of a task that has already locked that model (§3.8). A viewer sees the table and no form (D24).
+- **As built in 8d (choices the design left open).** A cost is shown to four decimals, rounded half up, in US
+  dollars; a cost that is not zero but rounds to zero shows `<0.0001`, so rows rounded one by one can differ from
+  the rounded total. A row with a cost and some messages that had no price shows the cost and "+ N with no price".
+  A total row, and the tab's total cost, are the summary's totals, which count every group, not only the rows
+  shown. The tab and the card read at most 100 groups for each table and say "The first N of M" when there are
+  more. A token card whose read fails shows one line, and the dashboard still renders; a tab whose read fails
+  shows one line, and the rest of the task page renders. A refused price POST whose re-render cannot read the
+  price list answers with the error page, and the typed values are lost. On the tab, an operator's "no price"
+  links to `/ui/prices`, with the model filled in on the by-model table; a viewer sees the words and no link.
 
 **GET filters.** The lists read their query as follows. A value outside the
 listed set is `400`, and a `cursor` that does not decode is `400` on each paged list.
@@ -2872,7 +2880,7 @@ status; they only recommend.
   write account rows and no Cairnbook project data, and every other viewer POST stays `403` `read_only`. A viewer
   **key** session gets neither (§5.6.8).
 - Request bodies are capped on every route.
-- Token usage (operator-approved 2026-12-15 (D43); 8b and 8c are built, 8d is not (M6.5)) sends counts and ids only (§3.8). A usage record has no
+- Token usage (operator-approved 2026-12-15 (D43); 8b, 8c and 8d are built (M6.5), the operator's check of 8d still to do) sends counts and ids only (§3.8). A usage record has no
   field for text, a path or a prompt, and the server refuses an unknown field. The collector reads a transcript on
   the machine that holds it and decodes only the fields of `internal/transcript`. As with every agent call, a key is
   not bound to a project (above), so a key holder can report usage for a message id under its own project, and
@@ -2946,7 +2954,7 @@ status; they only recommend.
 
 ## 9. Token usage: the operator's decisions (2026-12-15, #325, D43)
 
-**Operator-approved 2026-12-15 (D43). 8b and 8c are built; 8d is not (M6.5).** The operator answered the fourteen questions of the
+**Operator-approved 2026-12-15 (D43). 8b, 8c and 8d are built (M6.5); the operator's check of the three pages of 8d is still to do.** The operator answered the fourteen questions of the
 draft on 2026-12-15, and added one requirement, the per-task price lock (§3.8). This section is the record of the
 answers, one line for each, with the question numbers kept. The design is in §3.8 (the store, the rules), §4.1 (the
 collector), §5.4 and §5.5 (the routes and pages), §6.1 (the plugin) and §8 (security), with the call rules in
@@ -2985,9 +2993,17 @@ were answered otherwise than the draft assumed, and the text above was changed t
     backdated row older than the model's latest, are operator-approved (2026-12-15, after #332). This replaces the draft's cost at read time from the price in force at
     `occurred_at`.
 
-Checks left to 8c, with no operator decision (8c is built; these wait for the live run on the test server, and the
-operator records the answers): whether `SubagentStop` fires for every subagent (if not,
-`SessionEnd` also sweeps the session's `subagents` folder; the sweep is on now, pending that check, and §4.1 says what it reads), whether `PreToolUse` on `step_update` and `task_close`
-sees `transcript_path`, whether `Stop` and `PreCompact` have a time limit like `SessionEnd`'s, logging the count
-of lines the reader skips for size, and, from question 11, a check against a real resumed session that a copied
-message id arrives under a new session id and is not counted twice.
+Checks left to 8c, with no operator decision (8c is built). The live run on the test server on 2026-12-16 answered
+part of them. Recorded as checked: the server's totals equalled `tokenscan`'s to the token, per model and on the
+separate `agent_type` row for the subagent (6 subagent messages, all five counts equal), over all three sessions of a
+check project; and a resumed session, which appended to the same transcript, grew the server's messages by exactly the
+one new reply (29 to 30), so nothing was counted twice (question 11). That is the totals-and-resume part of 8c's exit
+check only; the exit check as a whole is not recorded as passed. One open finding: the first session, the one in which
+the project was set up, was not sent by the hooks on its own. Its counts arrived only when the operator fed a `Stop`
+event to `cairnbook hook usage` by hand, and then they matched. Why the hooks did not send it is not known (the new
+hooks were probably not yet active in that session; not proven). Still not recorded: whether `SubagentStop` fires for
+every subagent (the subagent's usage arrived, but whether `SubagentStop` or the `SessionEnd` sweep delivered it was not
+observed; if `SubagentStop` does not fire for every subagent, the sweep of the session's `subagents` folder is what
+covers it, and the sweep is on now, pending that check; §4.1 says what it reads), whether `PreToolUse` on `step_update`
+and `task_close` sees `transcript_path`, whether `Stop` and `PreCompact` have a time limit like `SessionEnd`'s, and the
+count of lines the reader skips for size, which is not logged yet.
