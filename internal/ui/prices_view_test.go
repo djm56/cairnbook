@@ -22,6 +22,8 @@ type priceService struct {
 	setErr error
 	// sumErr, when set, is what UsageSummary answers.
 	sumErr error
+	// listErr, when set, is what ModelPriceList answers.
+	listErr error
 
 	sets    []core.ModelPriceSetRequest
 	setBy   core.Caller
@@ -29,9 +31,12 @@ type priceService struct {
 	sumReq  []core.UsageSummaryRequest
 }
 
-// ModelPriceList answers with the fixed list and records the request.
+// ModelPriceList records the request and answers with listErr or the fixed list.
 func (p *priceService) ModelPriceList(_ context.Context, req core.ModelPriceListRequest) (*core.ModelPriceList, error) {
 	p.listReq = append(p.listReq, req)
+	if p.listErr != nil {
+		return nil, p.listErr
+	}
 	return p.list, nil
 }
 
@@ -307,6 +312,63 @@ func TestPricesPostFailureOfCoreIsInternal(t *testing.T) {
 	}
 }
 
+// TestPricesPageBadCursorIs400 checks that a cursor core refuses as invalid is a 400 with core's message.
+func TestPricesPageBadCursorIs400(t *testing.T) {
+	svc := &priceService{list: fixturePrices(), listErr: core.Invalid("cursor is not valid")}
+	hr := priceHarness(t, svc)
+	cookie := hr.signIn(hr.viewKey, nil)
+	rec := hr.do(http.MethodGet, "/ui/prices?cursor=%25%25", "", cookie, nil)
+	if rec.status() != http.StatusBadRequest || !strings.Contains(rec.body.String(), "cursor is not valid") {
+		t.Errorf("status %d, body %q: want 400 with core's message", rec.status(), rec.body.String())
+	}
+	checkHeaders(t, "bad cursor", rec, false)
+}
+
+// TestPricesPageListFailureIsInternal checks that a list read that fails for any other reason is the
+// error page at 500 with no cause shown.
+func TestPricesPageListFailureIsInternal(t *testing.T) {
+	svc := &priceService{list: fixturePrices(), listErr: errors.New("database is locked at /secret/path")}
+	hr := priceHarness(t, svc)
+	rec := hr.do(http.MethodGet, "/ui/prices", "", hr.signIn(hr.viewKey, nil), nil)
+	if rec.status() != http.StatusInternalServerError || strings.Contains(rec.body.String(), "/secret/path") {
+		t.Errorf("status %d, body %q: want 500 and no cause", rec.status(), rec.body.String())
+	}
+	checkHeaders(t, "list failure", rec, false)
+}
+
+// TestPricesPostRefusedThenListFailureIsInternal checks a refused form whose re-render cannot read the
+// list: the answer is the error page at 500 (not the form's 400), with no cause and no typed values.
+func TestPricesPostRefusedThenListFailureIsInternal(t *testing.T) {
+	svc := &priceService{
+		list: fixturePrices(), setErr: core.Invalid("effective_from is after today"),
+		listErr: errors.New("database is locked at /secret/path"),
+	}
+	hr := priceHarness(t, svc)
+	rec := postPrices(hr, hr.signIn(hr.opKey, nil), url.Values{"model": {"m"}})
+	if rec.status() != http.StatusInternalServerError || strings.Contains(rec.body.String(), "/secret/path") {
+		t.Errorf("status %d, body %q: want 500 and no cause", rec.status(), rec.body.String())
+	}
+	if len(svc.sets) != 1 || len(svc.listReq) != 1 {
+		t.Errorf("%d sets and %d list reads, want 1 and 1", len(svc.sets), len(svc.listReq))
+	}
+}
+
+// TestPricesNavItemIsLinkedAndMarkedForEveryRole checks the Prices item of the top nav: present for a
+// viewer and an operator, and the one item marked current on the price page.
+func TestPricesNavItemIsLinkedAndMarkedForEveryRole(t *testing.T) {
+	hr := priceHarness(t, &priceService{list: fixturePrices()})
+	for _, key := range []string{hr.viewKey, hr.opKey} {
+		cookie := hr.signIn(key, nil)
+		body := hr.do(http.MethodGet, "/ui/prices", "", cookie, nil).body.String()
+		if !strings.Contains(body, `<a href="/ui/prices" aria-current="page">Prices</a>`) {
+			t.Error("the price page does not mark its Prices nav item")
+		}
+		if strings.Count(body, `aria-current="page"`) != 1 {
+			t.Errorf("%d items marked current, want 1", strings.Count(body, `aria-current="page"`))
+		}
+	}
+}
+
 // fixtureSummary is a usage summary of one priced model and one with no price.
 func fixtureSummary() *core.UsageSummary {
 	return &core.UsageSummary{
@@ -423,7 +485,8 @@ func TestDashboardTokenCardWithEveryModelPricedHasNoPriceLink(t *testing.T) {
 	sum.Total = 1
 	sum.Totals.UnpricedMessages = 0
 	body := dashboardBody(t, &priceService{summary: sum}, false)
-	if strings.Contains(body, "/ui/prices") || strings.Contains(body, "no price") {
+	// The top nav always links to the page, so the card's own link is what is checked.
+	if strings.Contains(body, `<a href="/ui/prices">Model prices</a>`) || strings.Contains(body, "no price") {
 		t.Error("an all-priced card links to the prices or says no price")
 	}
 	if !strings.Contains(body, "$412.3188") {

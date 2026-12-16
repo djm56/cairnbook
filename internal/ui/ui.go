@@ -245,7 +245,7 @@ var sections = map[string]string{
 	"project":    "projects",
 	"search":     "search",
 	"settings":   "settings",
-	"prices":     "dashboard",
+	"prices":     "prices",
 }
 
 // pages holds one parsed template set per page. Each set is the layout and one page, so
