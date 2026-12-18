@@ -76,6 +76,45 @@ func addKey(t *testing.T, st *store.Store, name string, scope auth.Scope) string
 	return key
 }
 
+// TestStoreLookupPassesTheOwnerAndItsDisabledState checks that FindActive carries a key's
+// owner and whether that owner is disabled through to auth.Key (DESIGN §5.6.5): a dropped
+// field would let a disabled owner's key keep resolving.
+func TestStoreLookupPassesTheOwnerAndItsDisabledState(t *testing.T) {
+	st := openKeyStore(t)
+	ctx := context.Background()
+	now := time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC)
+	key, err := auth.NewKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ownerID int64
+	if err := st.WithTx(ctx, func(q store.Querier) error {
+		var err error
+		ownerID, err = store.CreateUser(ctx, q, store.UserNew{Username: "ana", PasswordHash: "h", HashMemoryKiB: 1,
+			HashIterations: 1, HashParallelism: 1, Role: "operator", CreatedAt: now})
+		if err != nil {
+			return err
+		}
+		_, err = store.AddAPIKey(ctx, q, store.APIKeyNew{Name: "ana-laptop", Hash: auth.HashKey(key), Scope: "operator",
+			OwnerID: ownerID, CreatedAt: now})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	lookup := api.NewStoreLookup(st)
+	got, err := lookup.FindActive(ctx, auth.HashKey(key))
+	if err != nil || got.OwnerID != ownerID || got.OwnerDisabled {
+		t.Fatalf("FindActive of an enabled owner's key = %+v, %v; want owner %d and OwnerDisabled false", got, err, ownerID)
+	}
+	if err := st.WithTx(ctx, func(q store.Querier) error { return store.DisableUser(ctx, q, ownerID, now) }); err != nil {
+		t.Fatal(err)
+	}
+	got, err = lookup.FindActive(ctx, auth.HashKey(key))
+	if err != nil || got.OwnerID != ownerID || !got.OwnerDisabled {
+		t.Errorf("FindActive of a disabled owner's key = %+v, %v; want OwnerDisabled true", got, err)
+	}
+}
+
 // keyedHandler serves svc behind the key resolver over st, as cairnbook serve will.
 func keyedHandler(st *store.Store, svc core.Service) http.Handler {
 	return api.Handler(svc, api.KeyCaller(auth.NewResolver(api.NewStoreLookup(st), nil)), nil)

@@ -207,9 +207,107 @@ func CountEnabledAdmins(ctx context.Context, q Querier) (int, error) {
 	return n, nil
 }
 
+// AnyUserExists reports whether the users table holds at least one row, disabled users
+// included. It reads no column, so no hash leaves the database. `key add` without
+// `--owner` is refused once it is true (DESIGN §5.6.3).
+//
+// Read function: call it on s, or on q inside the transaction of the write that
+// depends on the answer.
+func AnyUserExists(ctx context.Context, q Querier) (bool, error) {
+	var has int
+	if err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM users)`).Scan(&has); err != nil {
+		return false, fmt.Errorf("store: any user exists: %w", err)
+	}
+	return has == 1, nil
+}
+
+// What NameInUse reports a name is taken as.
+const (
+	NameFree   = ""     // no user and no key has the name
+	NameIsUser = "user" // a user's folded name equals the folded name
+	NameIsKey  = "key"  // a key's name, revoked or not, equals the name once folded
+)
+
+// NameInUse says whether name is already a username or a key name, for the rule that a
+// username may not equal a key name and a key name may not equal a username (DESIGN
+// §5.6.1, CONTRACT §9 item 80). It returns NameIsUser, NameIsKey or NameFree; a name
+// that is both, which the rule should have prevented, reports NameIsUser.
+//
+// The comparison folds both sides with FoldUsername's rule (ASCII lower case), so a
+// username `Ana` and a key `ana` collide. DESIGN does not say whether "equal" is
+// folded for key names, which are stored as typed; folding is the stricter reading and
+// keeps `decided_by` naming one thing whichever case is typed. Revoked keys count: the
+// name stays in the key table and in the records it made.
+//
+// Read function: call it on q inside the WithTx that creates the user or the key, so
+// the check and the insert share one transaction and two creations at once cannot
+// both pass. It does not check the reserved name or the username shape, which are the
+// caller's.
+func NameInUse(ctx context.Context, q Querier, name string) (string, error) {
+	fold := FoldUsername(name)
+	var n int
+	if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE username_fold = ?`, fold).Scan(&n); err != nil {
+		return "", fmt.Errorf("store: name in use: %w", err)
+	}
+	if n > 0 {
+		return NameIsUser, nil
+	}
+	// SQLite's lower() folds ASCII only, the same rule as FoldUsername.
+	if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM api_keys WHERE lower(name) = ?`, fold).Scan(&n); err != nil {
+		return "", fmt.Errorf("store: name in use: %w", err)
+	}
+	if n > 0 {
+		return NameIsKey, nil
+	}
+	return NameFree, nil
+}
+
+// SetUserLockStateIf writes the five lock and hold columns of the user with id as s
+// says, only if the row still is what the caller read: the stored password_hash is
+// expectHash and the five columns equal expect. A reset (new hash, lock and hold
+// cleared), a `user unlock` (lock cleared) or another write to the counters that landed
+// since the read therefore changes nothing, so a stale count is never put back over it
+// and a hold an admin lifted is never re-imposed (DESIGN §5.6.4 step 5, §5.6.6,
+// §5.6.7). It does not touch updated_at: a counter moves on every failed sign-in and is
+// not an edit of the account.
+//
+// It reports whether the row was written. False means the row changed (or is gone);
+// the caller then re-reads and works the failure out again, or drops it. Times are
+// compared as stored text, so expect must hold the values as GetUserByID returned them.
+//
+// Write function: call it through WithTx. The sign-in failure's own transaction
+// (DESIGN §5.6.4 step 6) must re-read the user in that transaction first and pass what
+// it read as expect; the failure worked out from the earlier step-4 read must not be
+// written with this function against that older read.
+func SetUserLockStateIf(ctx context.Context, q Querier, id int64, expectHash string, expect, s UserLockState) (bool, error) {
+	res, err := q.ExecContext(ctx, `UPDATE users SET failed_count = ?, last_failed_at = ?, locked_until = ?,
+		run_failed_count = ?, held_at = ?
+		WHERE id = ? AND password_hash = ? AND failed_count = ? AND last_failed_at IS ? AND locked_until IS ?
+		AND run_failed_count = ? AND held_at IS ?`,
+		s.FailedCount, timeOrNil(s.LastFailedAt), timeOrNil(s.LockedUntil), s.RunFailedCount, timeOrNil(s.HeldAt),
+		id, expectHash, expect.FailedCount, timeOrNil(expect.LastFailedAt), timeOrNil(expect.LockedUntil),
+		expect.RunFailedCount, timeOrNil(expect.HeldAt))
+	if err != nil {
+		return false, fmt.Errorf("store: set user lock state if: %w", err)
+	}
+	return oneRowChanged(res, "set user lock state if")
+}
+
+// LockStateOf returns the five lock and hold columns of u, in the form
+// SetUserLockStateIf takes as its expected state.
+func LockStateOf(u UserInfo) UserLockState {
+	return UserLockState{FailedCount: u.FailedCount, LastFailedAt: u.LastFailedAt, LockedUntil: u.LockedUntil,
+		RunFailedCount: u.RunFailedCount, HeldAt: u.HeldAt}
+}
+
 // SetUserLockState writes the five lock and hold columns of the user with id as
-// given. It does not touch updated_at: a counter moves on every failed sign-in and is
-// not an edit of the account. It returns ErrNotFound (wrapped) when no row has that id.
+// given, with no condition. It does not touch updated_at: a counter moves on every
+// failed sign-in and is not an edit of the account. It returns ErrNotFound (wrapped)
+// when no row has that id.
+//
+// It is for a write that has no earlier read to go stale (setting up a row, a server
+// command). A sign-in failure must use SetUserLockStateIf: this function would put
+// pre-reset counters back over a reset that landed after the caller's read.
 //
 // Write function: call it through WithTx.
 func SetUserLockState(ctx context.Context, q Querier, id int64, s UserLockState) error {

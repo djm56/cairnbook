@@ -13,6 +13,41 @@ import (
 // signing in, who gets the one error of DESIGN §5.6.4, step 6.
 var ErrSessionRefused = errors.New("user session refused")
 
+// The outcomes of a sign-in failure, as the `signin.failure` event names them
+// (DESIGN §5.6.4 step 6, §5.6.9).
+const (
+	OutcomeWrong   = "wrong"
+	OutcomeExpired = "expired"
+	OutcomeLocked  = "locked"
+	OutcomeHeld    = "held"
+)
+
+// SessionRefusal is the error CreateUserSession returns when it refuses. It matches
+// ErrSessionRefused with errors.Is and is read with errors.As, so step 6's failure
+// write (DESIGN §5.6.4) needs no second read and no string parsing.
+//
+// Outcome is one of the Outcome constants. Locked, held and expired (an expired or used
+// one-time password) map to their own; a changed hash (the typed value was right for the
+// hash that was read, typically the old password after a reset), a disabled user and a
+// vanished user map to OutcomeWrong, since DESIGN names no other value for them. Core
+// may choose differently. User is the row as this transaction read it, the row the
+// failure is "handled against"; Found is false, and User is zero, when there is no such
+// row. Reason is for tests and logs only.
+type SessionRefusal struct {
+	Outcome string
+	User    UserInfo
+	Found   bool
+	Reason  string
+}
+
+// Error returns the reason wrapped in the ErrSessionRefused text.
+func (e *SessionRefusal) Error() string {
+	return fmt.Sprintf("store: %s: %s", e.Reason, ErrSessionRefused)
+}
+
+// Unwrap lets errors.Is(err, ErrSessionRefused) match.
+func (e *SessionRefusal) Unwrap() error { return ErrSessionRefused }
+
 // UserRehash is a new hash for the password a sign-in has just verified, computed
 // before the session transaction opened (DESIGN §5.6.2).
 type UserRehash struct {
@@ -54,7 +89,8 @@ type UserSessionAttempt struct {
 //
 // Each check is read, and the one write that can fail, the one-time consume, comes
 // after every read-only check, so a refusal has written nothing. When any condition
-// fails it returns an error that wraps ErrSessionRefused; the caller then rolls the
+// fails it returns a *SessionRefusal (which matches ErrSessionRefused) carrying the row
+// as read and the outcome; the caller then rolls the
 // transaction back (returning the error from WithTx does that), so no session is made,
 // nothing is consumed, and a new one-time password left by a reset stays unconsumed. A
 // refusal does not move a counter: the failure's own writes are made in a separate
@@ -74,20 +110,20 @@ type UserSessionAttempt struct {
 func CreateUserSession(ctx context.Context, q Querier, a UserSessionAttempt) error {
 	u, err := GetUserByID(ctx, q, a.UserID)
 	if errors.Is(err, ErrNotFound) {
-		return sessionRefused("the user is gone")
+		return &SessionRefusal{Outcome: OutcomeWrong, Reason: "the user is gone"}
 	}
 	if err != nil {
 		return err
 	}
 	switch {
 	case u.PasswordHash != a.VerifiedHash:
-		return sessionRefused("the stored hash is not the one verified")
+		return sessionRefused(u, OutcomeWrong, "the stored hash is not the one verified")
 	case u.DisabledAt != nil:
-		return sessionRefused("the user is disabled")
+		return sessionRefused(u, OutcomeWrong, "the user is disabled")
 	case u.LockedUntil != nil && u.LockedUntil.After(a.Now):
-		return sessionRefused("the user is locked")
+		return sessionRefused(u, OutcomeLocked, "the user is locked")
 	case u.HeldAt != nil:
-		return sessionRefused("the user is held")
+		return sessionRefused(u, OutcomeHeld, "the user is held")
 	}
 	if u.TempExpiresAt != nil {
 		// A one-time password: consume it, carrying the verified hash, so two sign-ins
@@ -103,7 +139,7 @@ func CreateUserSession(ctx context.Context, q Querier, a UserSessionAttempt) err
 			return err
 		}
 		if !changed {
-			return sessionRefused("the one-time password is used or expired")
+			return sessionRefused(u, OutcomeExpired, "the one-time password is used or expired")
 		}
 	}
 	if _, err := q.ExecContext(ctx, `UPDATE users SET failed_count = 0, last_failed_at = NULL, locked_until = NULL,
@@ -127,7 +163,8 @@ func CreateUserSession(ctx context.Context, q Querier, a UserSessionAttempt) err
 	return CreateUISession(ctx, q, s)
 }
 
-// sessionRefused returns the refusal of CreateUserSession for reason.
-func sessionRefused(reason string) error {
-	return fmt.Errorf("store: %s: %w", reason, ErrSessionRefused)
+// sessionRefused returns the refusal of CreateUserSession for the row u as read, with
+// the outcome and the reason.
+func sessionRefused(u UserInfo, outcome, reason string) error {
+	return &SessionRefusal{Outcome: outcome, User: u, Found: true, Reason: reason}
 }

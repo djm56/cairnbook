@@ -499,21 +499,21 @@ func TestCreateUserSessionRefusals(t *testing.T) {
 	ctx := context.Background()
 	future, past := acct0.Add(time.Hour), acct0.Add(-time.Hour)
 	cases := []struct {
-		name   string
-		change func(q Querier, id int64) error // the write that lands after the verification
-		reason string
+		name    string
+		change  func(q Querier, id int64) error // the write that lands after the verification
+		outcome string                          // the typed outcome the refusal carries
 	}{
 		{"hash changed", func(q Querier, id int64) error {
 			_, err := SetUserPassword(ctx, q, id, UserPasswordSet{PasswordHash: "other", At: acct0})
 			return err
-		}, "not the one verified"},
-		{"disabled", func(q Querier, id int64) error { return DisableUser(ctx, q, id, acct0) }, "disabled"},
+		}, OutcomeWrong},
+		{"disabled", func(q Querier, id int64) error { return DisableUser(ctx, q, id, acct0) }, OutcomeWrong},
 		{"locked", func(q Querier, id int64) error {
 			return SetUserLockState(ctx, q, id, UserLockState{FailedCount: 5, LockedUntil: &future})
-		}, "locked"},
+		}, OutcomeLocked},
 		{"held", func(q Querier, id int64) error {
 			return SetUserLockState(ctx, q, id, UserLockState{FailedCount: 5, RunFailedCount: 100, HeldAt: &past})
-		}, "held"},
+		}, OutcomeHeld},
 	}
 	for _, oneTime := range []bool{false, true} {
 		for _, c := range cases {
@@ -533,8 +533,15 @@ func TestCreateUserSessionRefusals(t *testing.T) {
 				before := getUser(t, st, id)
 
 				err := inTx(st, func(q Querier) error { return CreateUserSession(ctx, q, userSessionAttempt(id, "hash-ana")) })
-				if !errors.Is(err, ErrSessionRefused) || !strings.Contains(err.Error(), c.reason) {
-					t.Fatalf("CreateUserSession = %v, want ErrSessionRefused with %q", err, c.reason)
+				var refusal *SessionRefusal
+				if !errors.Is(err, ErrSessionRefused) || !errors.As(err, &refusal) {
+					t.Fatalf("CreateUserSession = %v, want a *SessionRefusal matching ErrSessionRefused", err)
+				}
+				// The refusal carries the row as read, for the failure write of step 6.
+				if refusal.Outcome != c.outcome || !refusal.Found || refusal.User.ID != id ||
+					refusal.User.PasswordHash != before.PasswordHash || refusal.User.FailedCount != before.FailedCount ||
+					(refusal.User.DisabledAt == nil) != (before.DisabledAt == nil) {
+					t.Fatalf("refusal = %+v, want outcome %q and the row as read %+v", refusal, c.outcome, before)
 				}
 				if got := sessionHashes(t, st); len(got) != 0 {
 					t.Errorf("sessions after a refusal = %v, want none", got)
@@ -596,8 +603,9 @@ func TestCreateUserSessionOneTimeExpires(t *testing.T) {
 	a := userSessionAttempt(id, "hash-ana")
 	a.Now = exp // expiry is "temp_expires_at > now": at the instant it has gone
 	err := inTx(st, func(q Querier) error { return CreateUserSession(ctx, q, a) })
-	if !errors.Is(err, ErrSessionRefused) || !strings.Contains(err.Error(), "expired") {
-		t.Fatalf("CreateUserSession at expiry = %v, want a refusal for expiry", err)
+	var refusal *SessionRefusal
+	if !errors.As(err, &refusal) || refusal.Outcome != OutcomeExpired || !refusal.Found || refusal.User.ID != id {
+		t.Fatalf("CreateUserSession at expiry = %v, want a *SessionRefusal with outcome %q", err, OutcomeExpired)
 	}
 	if u := getUser(t, st, id); u.TempConsumedAt != nil {
 		t.Errorf("an expired password was consumed: %+v", u)
@@ -786,5 +794,172 @@ func TestFindActiveAPIKeyReportsDisabledOwner(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "FOREIGN KEY") {
 		t.Errorf("AddAPIKey with an unknown owner = %v, want a foreign key refusal", err)
+	}
+}
+
+// TestSetUserLockStateIf checks the conditional lock write: it applies to a row that is
+// still as read, and it does nothing, reporting false, once a reset or an unlock has
+// landed since the read, so a stale count is never put back and a lifted hold is never
+// re-imposed (DESIGN §5.6.4 step 5, §5.6.6, §5.6.7).
+func TestSetUserLockStateIf(t *testing.T) {
+	ctx := context.Background()
+	failed, locked := acct0.Add(-time.Minute), acct0.Add(10*time.Minute)
+	// write runs the conditional write built from a read of id, as step 6 does, and
+	// reports whether it applied.
+	write := func(t *testing.T, st *Store, id int64, read UserInfo, next UserLockState) bool {
+		t.Helper()
+		var ok bool
+		mustTx(t, st, func(q Querier) (err error) {
+			ok, err = SetUserLockStateIf(ctx, q, id, read.PasswordHash, LockStateOf(read), next)
+			return
+		})
+		return ok
+	}
+
+	t.Run("unchanged row applies", func(t *testing.T) {
+		st := openTemp(t)
+		id := addUser(t, st, userAt("ana", "operator"))
+		mustTx(t, st, func(q Querier) error {
+			return SetUserLockState(ctx, q, id, UserLockState{FailedCount: 4, LastFailedAt: &failed, LockedUntil: &locked, RunFailedCount: 4})
+		})
+		read := getUser(t, st, id)
+		held, now := acct0, acct0
+		next := UserLockState{FailedCount: 5, LastFailedAt: &now, LockedUntil: &locked, RunFailedCount: 100, HeldAt: &held}
+		if !write(t, st, id, read, next) {
+			t.Fatal("the write did not apply to a row that is as read")
+		}
+		u := getUser(t, st, id)
+		if u.FailedCount != 5 || u.RunFailedCount != 100 || u.HeldAt == nil || !u.HeldAt.Equal(held) || !u.UpdatedAt.Equal(acct0) {
+			t.Errorf("after the write = %+v", u)
+		}
+	})
+
+	t.Run("a reset after the read leaves the hold lifted", func(t *testing.T) {
+		st := openTemp(t)
+		id := addUser(t, st, userAt("ana", "operator"))
+		mustTx(t, st, func(q Querier) error {
+			return SetUserLockState(ctx, q, id, UserLockState{FailedCount: 20, LastFailedAt: &failed, LockedUntil: &locked, RunFailedCount: 99})
+		})
+		read := getUser(t, st, id) // the stale read: 99 in a row, one short of a hold
+		mustTx(t, st, func(q Querier) error {
+			_, err := SetUserPassword(ctx, q, id, UserPasswordSet{PasswordHash: "otp-new", MustChange: true, ClearLockout: true, At: acct0})
+			return err
+		})
+		held, now := acct0, acct0
+		if write(t, st, id, read, UserLockState{FailedCount: 21, LastFailedAt: &now, RunFailedCount: 100, HeldAt: &held}) {
+			t.Fatal("the write applied over a reset that landed after the read")
+		}
+		if u := getUser(t, st, id); u.FailedCount != 0 || u.RunFailedCount != 0 || u.HeldAt != nil || u.LockedUntil != nil {
+			t.Errorf("after the refused write = %+v; want the reset's cleared counters and no hold", u)
+		}
+	})
+
+	t.Run("a password change that left the counters alone still changes the hash", func(t *testing.T) {
+		st := openTemp(t)
+		id := addUser(t, st, userAt("ana", "operator"))
+		read := getUser(t, st, id)
+		mustTx(t, st, func(q Querier) error {
+			_, err := SetUserPassword(ctx, q, id, UserPasswordSet{PasswordHash: "other", At: acct0}) // counters untouched
+			return err
+		})
+		now := acct0
+		if write(t, st, id, read, UserLockState{FailedCount: 1, LastFailedAt: &now}) {
+			t.Error("the write applied although the stored hash is no longer the one read")
+		}
+	})
+
+	t.Run("an unlock after the read leaves the lock cleared", func(t *testing.T) {
+		st := openTemp(t)
+		id := addUser(t, st, userAt("ana", "operator"))
+		mustTx(t, st, func(q Querier) error {
+			return SetUserLockState(ctx, q, id, UserLockState{FailedCount: 8, LastFailedAt: &failed, LockedUntil: &locked, RunFailedCount: 8})
+		})
+		read := getUser(t, st, id)
+		mustTx(t, st, func(q Querier) error { return ClearUserLock(ctx, q, id) })
+		now := acct0
+		if write(t, st, id, read, UserLockState{FailedCount: 9, LastFailedAt: &now, LockedUntil: &locked, RunFailedCount: 9}) {
+			t.Fatal("the write applied over an unlock that landed after the read")
+		}
+		if u := getUser(t, st, id); u.FailedCount != 0 || u.LockedUntil != nil || u.LastFailedAt != nil {
+			t.Errorf("after the refused write = %+v; want the lock still cleared", u)
+		}
+	})
+
+	t.Run("a missing user is not written", func(t *testing.T) {
+		st := openTemp(t)
+		if write(t, st, 999, UserInfo{PasswordHash: "x"}, UserLockState{FailedCount: 1}) {
+			t.Error("the write reported applying to a user that does not exist")
+		}
+	})
+}
+
+// TestAnyUserExists checks the cheap existence read: false on an empty table, true after
+// a user is made, and true for a table whose only user is disabled.
+func TestAnyUserExists(t *testing.T) {
+	ctx := context.Background()
+	st := openTemp(t)
+	if has, err := AnyUserExists(ctx, st); err != nil || has {
+		t.Fatalf("AnyUserExists on an empty table = %v, %v; want false", has, err)
+	}
+	id := addUser(t, st, userAt("ana", "admin"))
+	if has, err := AnyUserExists(ctx, st); err != nil || !has {
+		t.Fatalf("AnyUserExists with a user = %v, %v; want true", has, err)
+	}
+	mustTx(t, st, func(q Querier) error { return DisableUser(ctx, q, id, acct0) })
+	if has, err := AnyUserExists(ctx, st); err != nil || !has {
+		t.Errorf("AnyUserExists with only a disabled user = %v, %v; want true", has, err)
+	}
+}
+
+// TestNameInUse checks the username and key-name collision read in both directions: a
+// proposed key name that is a username (folded), a proposed username that is a key name
+// (folded, a revoked key included), a free name, and that it runs inside the write
+// transaction that creates the row.
+func TestNameInUse(t *testing.T) {
+	ctx := context.Background()
+	st := openTemp(t)
+	addUser(t, st, userAt("Ana", "operator"))
+	addKey(t, st, keyAt("Agent-1", "h1", "agent", acct0))
+	addKey(t, st, keyAt("old-key", "h2", "viewer", acct0))
+	mustTx(t, st, func(q Querier) error { return RevokeAPIKey(ctx, q, "old-key", acct0) })
+
+	for _, c := range []struct{ name, want string }{
+		{"ana", NameIsUser},    // a key named like a user
+		{"ANA", NameIsUser},    // folded
+		{"agent-1", NameIsKey}, // a user named like a key, folded
+		{"Agent-1", NameIsKey}, // exact
+		{"old-key", NameIsKey}, // a revoked key still holds its name
+		{"someone", NameFree},
+	} {
+		var got string
+		mustTx(t, st, func(q Querier) (err error) { got, err = NameInUse(ctx, q, c.name); return })
+		if got != c.want {
+			t.Errorf("NameInUse(%q) = %q, want %q", c.name, got, c.want)
+		}
+	}
+
+	// Inside one transaction: the check passes, the insert follows, and the next check sees it.
+	mustTx(t, st, func(q Querier) error {
+		if got, err := NameInUse(ctx, q, "newbie"); err != nil || got != NameFree {
+			t.Fatalf("NameInUse before the insert = %q, %v", got, err)
+		}
+		if _, err := CreateUser(ctx, q, userAt("newbie", "viewer")); err != nil {
+			return err
+		}
+		if got, err := NameInUse(ctx, q, "newbie"); err != nil || got != NameIsUser {
+			t.Errorf("NameInUse after the insert = %q, %v; want %q", got, err, NameIsUser)
+		}
+		return nil
+	})
+}
+
+// TestCreateUserSessionRefusalOfMissingUser checks that a user who is gone is refused
+// with the wrong outcome and Found false.
+func TestCreateUserSessionRefusalOfMissingUser(t *testing.T) {
+	st := openTemp(t)
+	err := inTx(st, func(q Querier) error { return CreateUserSession(context.Background(), q, userSessionAttempt(999, "x")) })
+	var refusal *SessionRefusal
+	if !errors.Is(err, ErrSessionRefused) || !errors.As(err, &refusal) || refusal.Found || refusal.Outcome != OutcomeWrong {
+		t.Fatalf("CreateUserSession of a missing user = %v, want a *SessionRefusal, Found false, outcome %q", err, OutcomeWrong)
 	}
 }

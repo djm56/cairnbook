@@ -360,3 +360,56 @@ func TestSessionStoreAdapterRoundTrip(t *testing.T) {
 		t.Errorf("DeleteSession of a row already gone: %v", err)
 	}
 }
+
+// TestSessionStoreAdapterPassesOwnerAndUserState checks that ReadSession carries the
+// owner-disabled flag of a key session and the user fields of a user session through to
+// auth.SessionRecord (DESIGN §5.6.5): a dropped field would let a disabled owner's key
+// session stay live.
+func TestSessionStoreAdapterPassesOwnerAndUserState(t *testing.T) {
+	st := openStore(t)
+	ctx := context.Background()
+	t0 := time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC)
+	var userID, keyID int64
+	if err := st.WithTx(ctx, func(q store.Querier) error {
+		var err error
+		userID, err = store.CreateUser(ctx, q, store.UserNew{Username: "ana", PasswordHash: "h", HashMemoryKiB: 1,
+			HashIterations: 1, HashParallelism: 1, Role: "operator", MustChange: true, CreatedAt: t0})
+		if err != nil {
+			return err
+		}
+		keyID, err = store.AddAPIKey(ctx, q, store.APIKeyNew{Name: "ana-laptop", Hash: "hk", Scope: "operator",
+			OwnerID: userID, CreatedAt: t0})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ss := NewSessionStore(st)
+	for _, n := range []auth.NewSession{
+		{TokenHash: "key", KeyID: keyID, CreatedAt: t0, ExpiresAt: t0.Add(time.Hour), LastSeenAt: t0},
+		{TokenHash: "user", UserID: userID, CreatedAt: t0, ExpiresAt: t0.Add(time.Hour), LastSeenAt: t0},
+	} {
+		if err := ss.CreateSession(ctx, n); err != nil {
+			t.Fatalf("CreateSession %s: %v", n.TokenHash, err)
+		}
+	}
+
+	rec, err := ss.ReadSession(ctx, "key")
+	if err != nil || rec.OwnerDisabled || rec.KeyID != keyID || rec.UserID != 0 {
+		t.Fatalf("key session of an enabled owner = %+v, %v; want OwnerDisabled false", rec, err)
+	}
+	rec, err = ss.ReadSession(ctx, "user")
+	if err != nil || rec.UserID != userID || rec.Username != "ana" || rec.UserRole != "operator" ||
+		!rec.MustChange || rec.UserDisabled || rec.KeyID != 0 {
+		t.Fatalf("user session = %+v, %v; want the user's name, role and forced-change flag", rec, err)
+	}
+
+	if err := st.WithTx(ctx, func(q store.Querier) error { return store.DisableUser(ctx, q, userID, t0) }); err != nil {
+		t.Fatal(err)
+	}
+	if rec, err = ss.ReadSession(ctx, "key"); err != nil || !rec.OwnerDisabled {
+		t.Errorf("key session of a disabled owner = %+v, %v; want OwnerDisabled true", rec, err)
+	}
+	if rec, err = ss.ReadSession(ctx, "user"); err != nil || !rec.UserDisabled {
+		t.Errorf("user session of a disabled user = %+v, %v; want UserDisabled true", rec, err)
+	}
+}
