@@ -177,15 +177,30 @@ func (a *accounts) attempt(ctx context.Context, req UserSignInRequest, shapeOK b
 	if found {
 		target = u.ID
 	}
+	// The verification has run, so what follows records its outcome. A client that has gone
+	// away (the request's context cancelled) must not erase a failure or lose a session the
+	// work was already done for, so the writes run on a context that keeps the request's
+	// values and not its cancellation, bounded by a timeout of its own.
+	wctx, cancel := writeContext(ctx)
+	defer cancel()
 	if !plan.real || !h.ok {
 		// Refused without a check, or a failed real verification: the only refusal that adds
 		// to the count in a row.
-		return nil, a.refuse(ctx, req.RemoteAddr, failure{userID: target, outcome: plan.outcome, real: plan.real})
+		return nil, a.refuse(wctx, req.RemoteAddr, failure{userID: target, outcome: plan.outcome, real: plan.real})
 	}
 	if a.afterVerify != nil {
 		a.afterVerify()
 	}
-	return a.sessionPhase(ctx, req, u, h)
+	return a.sessionPhase(wctx, req, u, h)
+}
+
+// writeContext returns the context of the writes that follow a sign-in's verification: ctx's
+// values, none of its cancellation, and a timeout of signInWriteTimeout. A hash costs a
+// second or more, so a client that disconnects during it would otherwise cancel the request's
+// context and make the failure's transaction fail, leaving no counters moved and no
+// signin.failure row (DESIGN §5.6.4, step 6). The caller calls the returned cancel.
+func writeContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), signInWriteTimeout)
 }
 
 // hashPhase takes a hash slot and runs every hash of the attempt inside it, then gives the
@@ -267,7 +282,7 @@ func (a *accounts) sessionPhase(ctx context.Context, req UserSignInRequest, u st
 		att.PreviousTokenHash = auth.HashToken(req.PreviousToken)
 	}
 	var signed store.UserInfo
-	err = l.st.WithTx(ctx, func(q store.Querier) error {
+	err = a.budget.run(ctx, l.st, func(q store.Querier, bt *budgetTx) error {
 		a.tr("tx-begin")
 		if err := store.CreateUserSession(ctx, q, att); err != nil {
 			return err
@@ -278,7 +293,7 @@ func (a *accounts) sessionPhase(ctx context.Context, req UserSignInRequest, u st
 		}); err != nil {
 			return err
 		}
-		if err := a.budget.flush(ctx, q, now); err != nil {
+		if err := bt.flush(ctx, q, now); err != nil {
 			return err
 		}
 		var err error
@@ -343,7 +358,7 @@ const maxLockRetries = 3
 // An unknown name's row names no user and no name. No event holds a username typed, a
 // password or a hash.
 func (a *accounts) writeFailure(ctx context.Context, addr string, f failure) error {
-	err := a.l.st.WithTx(ctx, func(q store.Querier) error {
+	err := a.budget.run(ctx, a.l.st, func(q store.Querier, bt *budgetTx) error {
 		a.tr("tx-begin")
 		now := a.l.now()
 		var target int64
@@ -394,7 +409,7 @@ func (a *accounts) writeFailure(ctx context.Context, addr string, f failure) err
 		if target != 0 {
 			kind, detail = kindAccount, map[string]any{"outcome": f.outcome}
 		}
-		write, err := a.budget.admit(ctx, q, now, kind, target)
+		write, err := bt.admit(ctx, q, now, kind, target)
 		if err != nil {
 			return err
 		}

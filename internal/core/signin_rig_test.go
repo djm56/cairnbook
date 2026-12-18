@@ -121,6 +121,13 @@ type siRig struct {
 // of hash slots, or 0 for the default.
 func newSiRig(t *testing.T, slots int) *siRig {
 	t.Helper()
+	return newSiRigParams(t, slots, siParams)
+}
+
+// newSiRigParams is newSiRig with the "current" hash parameters params: the timing test
+// raises them so a hash dominates the noise of a request.
+func newSiRigParams(t *testing.T, slots int, params auth.HashParams) *siRig {
+	t.Helper()
 	st, err := store.Open(filepath.Join(t.TempDir(), "cairnbook.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -129,7 +136,7 @@ func newSiRig(t *testing.T, slots int) *siRig {
 	clk := &siClock{t: siT0}
 	l := NewLocal(st)
 	l.clock = clk.now
-	l.acctCfg = accountsConfig{params: siParams, slots: slots}
+	l.acctCfg = accountsConfig{params: params, slots: slots}
 	a, err := l.accounts()
 	if err != nil {
 		t.Fatal(err)

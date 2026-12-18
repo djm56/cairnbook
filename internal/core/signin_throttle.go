@@ -57,6 +57,16 @@ type throttle struct {
 	// live ones it would join.
 	byP48  map[string]map[string]struct{}
 	nextID uint64
+	// nextExpiry is a lower bound on when the first entry of the table can have no live
+	// failure left: the earliest, over the entries, of an entry's newest failure plus the
+	// window. Before it nothing can be purged, so a refusal from a full table is answered
+	// from this one value without a scan. It is exact after a purge, and may be early (never
+	// late) after a release or a new failure on an old entry, which costs one purge, not a
+	// wrong answer. It is zero when the table is empty.
+	nextExpiry time.Time
+	// purges counts the full scans purge has made. It is for tests, to show that a refusal
+	// from a full table does not scan.
+	purges int
 }
 
 // throttleEntry is the failures of one address (or one /48, once it has too many /64s). A
@@ -120,6 +130,31 @@ func (e *throttleEntry) live(now time.Time) []throttleSlot {
 	return out
 }
 
+// hasLive reports whether e holds a failure inside the window at now. It allocates nothing,
+// so the table-wide scans of purge and liveP64s do not make garbage for each entry.
+func (e *throttleEntry) hasLive(now time.Time) bool {
+	cut := now.Add(-throttleWindow)
+	for _, s := range e.slots {
+		if s.at.After(cut) {
+			return true
+		}
+	}
+	return false
+}
+
+// newestLive returns the time of e's newest failure, and whether it is inside the window at
+// now. It allocates nothing.
+func (e *throttleEntry) newestLive(now time.Time) (time.Time, bool) {
+	cut := now.Add(-throttleWindow)
+	var newest time.Time
+	for _, s := range e.slots {
+		if s.at.After(newest) {
+			newest = s.at
+		}
+	}
+	return newest, newest.After(cut)
+}
+
 // reserve counts one attempt from addr at now, before any hashing (DESIGN §5.6.4, step 2).
 // Over the limit, counting attempts still in flight, it returns a *ThrottledError and counts
 // nothing. A refused attempt is not added to the window, so a client that keeps asking cannot
@@ -138,14 +173,23 @@ func (t *throttle) reserve(addr string, now time.Time) (reservation, error) {
 	}
 	e, have := t.entries[key]
 	if !have {
-		if len(t.entries) >= throttleMaxEntries {
+		// A full table is scanned only when an entry can have expired since the last scan
+		// (nextExpiry), so a flood of new addresses against a full table costs one comparison
+		// each, not a pass over 10 000 entries under t.mu, and an address already in the table
+		// is not held up behind it.
+		if len(t.entries) >= throttleMaxEntries && !now.Before(t.nextExpiry) {
 			t.purge(now)
 		}
 		if len(t.entries) >= throttleMaxEntries {
-			return reservation{}, &ThrottledError{RetryAfter: t.soonest(now)}
+			// Every entry is live; the first has room again at nextExpiry (exact after a
+			// purge, and never late).
+			return reservation{}, &ThrottledError{RetryAfter: retryAfter(t.nextExpiry.Sub(now))}
 		}
 		e = &throttleEntry{p48: p48}
 		t.entries[key] = e
+		if end := now.Add(throttleWindow); t.nextExpiry.IsZero() || end.Before(t.nextExpiry) {
+			t.nextExpiry = end
+		}
 		if p48 != "" {
 			if t.byP48[p48] == nil {
 				t.byP48[p48] = map[string]struct{}{}
@@ -186,20 +230,29 @@ func (t *throttle) release(r reservation) {
 func (t *throttle) liveP64s(p48 string, now time.Time) int {
 	n := 0
 	for k := range t.byP48[p48] {
-		if e := t.entries[k]; e != nil && len(e.live(now)) > 0 {
+		if e := t.entries[k]; e != nil && e.hasLive(now) {
 			n++
 		}
 	}
 	return n
 }
 
-// purge removes every entry with no failure in the window.
+// purge removes every entry with no failure in the window, and makes nextExpiry exact for
+// the entries that stay. The caller holds t.mu. It is the only full scan of the table.
 func (t *throttle) purge(now time.Time) {
+	t.purges++
+	var next time.Time
 	for k, e := range t.entries {
-		if len(e.live(now)) == 0 {
+		newest, live := e.newestLive(now)
+		if !live {
 			t.remove(k, e)
+			continue
+		}
+		if end := newest.Add(throttleWindow); next.IsZero() || end.Before(next) {
+			next = end
 		}
 	}
+	t.nextExpiry = next
 }
 
 // remove deletes the entry under key, and its place in the /48 index.
@@ -211,20 +264,6 @@ func (t *throttle) remove(key string, e *throttleEntry) {
 			delete(t.byP48, e.p48)
 		}
 	}
-}
-
-// soonest returns how long until the earliest failure in the table leaves the window: when a
-// full table next has room.
-func (t *throttle) soonest(now time.Time) time.Duration {
-	var first time.Time
-	for _, e := range t.entries {
-		for _, s := range e.slots {
-			if first.IsZero() || s.at.Before(first) {
-				first = s.at
-			}
-		}
-	}
-	return retryAfter(first.Add(throttleWindow).Sub(now))
 }
 
 // retryAfter rounds d up to a whole second, with a floor of one.

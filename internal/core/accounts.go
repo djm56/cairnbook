@@ -1,9 +1,22 @@
 package core
 
 import (
+	"context"
 	"sync"
+	"time"
 
 	"github.com/djm56/cairnbook/internal/auth"
+	"github.com/djm56/cairnbook/internal/store"
+)
+
+const (
+	// summaryTickEvery is how often the timer looks for a minute whose summary is due. It
+	// reads memory only; a transaction opens only when a summary is due, so the summary lands
+	// within a second of the minute's end.
+	summaryTickEvery = time.Second
+	// signInWriteTimeout bounds the writes of a sign-in that run after its hash, which no
+	// longer follow the request's cancellation (see writeContext), and the final flush.
+	signInWriteTimeout = 10 * time.Second
 )
 
 // accounts is the state of password sign-in that lives in memory and is shared by every
@@ -32,6 +45,11 @@ type accounts struct {
 	// decision and before the session transaction opens, and a test commits a reset, a
 	// password change, a disable, or a lock or hold there. It is nil in the server.
 	afterVerify func()
+
+	// summaryTicker is a test seam: it returns the channel the summary timer waits on, and a
+	// function that stops it. It is nil in the server, which ticks once a second on the wall
+	// clock. The time a tick acts at is always the Local's clock, never the tick's value.
+	summaryTicker func() (<-chan time.Time, func())
 }
 
 // accountsConfig is what a test sets before the first sign-in to run it fast or narrow. The
@@ -83,6 +101,72 @@ func (l *Local) PrepareSignIn() error {
 	}
 	_, err = a.dummyHash()
 	return err
+}
+
+// StartSignIn starts the timer that writes the suppressed-failures summary of each minute when
+// the minute ends (DESIGN §5.6.9), and returns the function that stops it. Stopping waits for
+// the timer, then writes the summary of the minute in progress, so a stop of the server loses
+// no counts. onError, when set, is told of a write that failed; the counts stay in memory for
+// the next attempt. The returned function may be called more than once. Call it before the
+// server serves sign-ins and stop it after the listener has drained.
+func (l *Local) StartSignIn(onError func(error)) (stop func(), err error) {
+	a, err := l.accounts()
+	if err != nil {
+		return nil, err
+	}
+	tick := func() (<-chan time.Time, func()) {
+		t := time.NewTicker(summaryTickEvery)
+		return t.C, t.Stop
+	}
+	if a.summaryTicker != nil {
+		tick = a.summaryTicker
+	}
+	ch, stopTick := tick()
+	quit, done := make(chan struct{}), make(chan struct{})
+	report := func(err error) {
+		if err != nil && onError != nil {
+			onError(err)
+		}
+	}
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-quit:
+				return
+			case <-ch:
+				report(a.flushSummaries(false))
+			}
+		}
+	}()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			stopTick()
+			close(quit)
+			<-done
+			report(a.flushSummaries(true))
+		})
+	}, nil
+}
+
+// flushSummaries writes the suppressed-failures summary if one is due at the Local's now: with
+// final unset, for a minute that has ended; with it set, for the minute in progress too. It
+// opens no transaction when nothing is due. It runs under its own bounded context, since it
+// belongs to no request.
+func (a *accounts) flushSummaries(final bool) error {
+	now := a.l.now()
+	if !a.budget.due(now, final) {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), signInWriteTimeout)
+	defer cancel()
+	return a.budget.run(ctx, a.l.st, func(q store.Querier, bt *budgetTx) error {
+		if final {
+			return bt.drain(ctx, q, now)
+		}
+		return bt.flush(ctx, q, now)
+	})
 }
 
 // dummyHash returns the dummy hash, making it on the first call. It runs one hash and holds
