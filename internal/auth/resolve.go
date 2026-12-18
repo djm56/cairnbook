@@ -9,7 +9,7 @@ import (
 )
 
 // ErrUnauthenticated is what Resolve returns for a header that is missing,
-// malformed, names no key, or names a revoked key. It carries no detail: the
+// malformed, names no key, names a revoked key, or names a key whose owner is disabled. It carries no detail: the
 // caller learns that the key did not pass, and nothing about which fault it was.
 var ErrUnauthenticated = errors.New("unauthenticated")
 
@@ -18,18 +18,24 @@ var ErrUnauthenticated = errors.New("unauthenticated")
 var ErrUnknownKey = errors.New("no active key has this hash")
 
 // Key is an active key as the resolver needs it: its id for the touch, its name
-// for the operator, and its scope, which sets the role.
+// for the operator, its scope, which sets the role, and its owner. OwnerID is the
+// owning user's id, or 0 for a key with no owner; OwnerDisabled is true when that
+// owner is disabled (DESIGN §5.6.3).
 type Key struct {
-	ID    int64
-	Name  string
-	Scope Scope
+	ID            int64
+	Name          string
+	Scope         Scope
+	OwnerID       int64
+	OwnerDisabled bool
 }
 
 // Lookup is what the resolver needs from the key table. The store adapter in
 // internal/api implements it; this package names no store type.
 type Lookup interface {
-	// FindActive returns the unrevoked key whose hash is hash, or an error that
-	// wraps ErrUnknownKey when there is none.
+	// FindActive returns the unrevoked key whose hash is hash, with its owner's
+	// disabled state (DESIGN §5.6.10), or an error that wraps ErrUnknownKey when
+	// there is none. A key of a disabled owner is returned, not hidden: the resolver
+	// refuses it.
 	FindActive(ctx context.Context, hash string) (Key, error)
 	// Touch sets last_used_at of the key with id to at.
 	Touch(ctx context.Context, id int64, at time.Time) error
@@ -98,6 +104,11 @@ func (r *Resolver) Find(ctx context.Context, raw string) (Key, error) {
 	}
 	if !ValidScope(k.Scope) {
 		return Key{}, fmt.Errorf("auth: key %s has scope %q, which is none of the three", k.Name, k.Scope)
+	}
+	if k.OwnerDisabled {
+		// A key never outlives its owner's disable, even if a revoke was missed (DESIGN
+		// §5.6.3). It is refused as an unknown key is, so the answer says nothing more.
+		return Key{}, ErrUnauthenticated
 	}
 	return k, nil
 }

@@ -110,6 +110,18 @@ func (d *fakeDB) DeleteSession(_ context.Context, hash string) error {
 	return nil
 }
 
+// DeleteUserSessions implements SessionStore: it deletes the user's rows but the one kept.
+func (d *fakeDB) DeleteUserSessions(_ context.Context, userID int64, except string) (int64, error) {
+	var n int64
+	for hash, s := range d.sessions {
+		if s.UserID == userID && hash != except {
+			delete(d.sessions, hash)
+			n++
+		}
+	}
+	return n, nil
+}
+
 // DeleteExpired implements SessionStore, with the cutoffs of the store's rule.
 func (d *fakeDB) DeleteExpired(_ context.Context, expiredBy, idleBefore time.Time) (int64, error) {
 	d.sweeps++

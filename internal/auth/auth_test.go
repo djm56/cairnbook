@@ -141,6 +141,33 @@ func TestResolveReturnsTheScope(t *testing.T) {
 	}
 }
 
+// TestResolveRefusesAKeyOfADisabledOwner checks that a key whose owner is disabled is
+// ErrUnauthenticated, as an unknown key is, and is not stamped as used; a key whose owner
+// is enabled, or that has none, still resolves (DESIGN §5.6.3).
+func TestResolveRefusesAKeyOfADisabledOwner(t *testing.T) {
+	disabledKey, _ := NewKey()
+	ownedKey, _ := NewKey()
+	looseKey, _ := NewKey()
+	f := &fakeLookup{keys: map[string]Key{
+		HashKey(disabledKey): {ID: 1, Name: "ana-ci", Scope: ScopeAgent, OwnerID: 5, OwnerDisabled: true},
+		HashKey(ownedKey):    {ID: 2, Name: "bob-ci", Scope: ScopeAgent, OwnerID: 6},
+		HashKey(looseKey):    {ID: 3, Name: "loose", Scope: ScopeAgent},
+	}}
+	clock := time.Now()
+	r := newTestResolver(f, &clock, nil)
+	if _, err := r.Resolve(context.Background(), "Bearer "+disabledKey); !errors.Is(err, ErrUnauthenticated) {
+		t.Errorf("key of a disabled owner: err = %v, want ErrUnauthenticated", err)
+	}
+	if f.touches != 0 {
+		t.Errorf("a refused key was stamped %d times", f.touches)
+	}
+	for _, key := range []string{ownedKey, looseKey} {
+		if _, err := r.Resolve(context.Background(), "Bearer "+key); err != nil {
+			t.Errorf("key of an enabled or absent owner: err = %v, want it to resolve", err)
+		}
+	}
+}
+
 // TestResolveTouchesOncePerMinute checks the throttle: repeated calls within a
 // minute write last_used_at once, and a call a minute later writes it again.
 func TestResolveTouchesOncePerMinute(t *testing.T) {
