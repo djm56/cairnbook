@@ -149,6 +149,9 @@ func planVerification(u store.UserInfo, found bool, now time.Time, typed string,
 type hashed struct {
 	ok     bool
 	rehash *store.UserRehash
+	// fresh is, for a password change, the hash of the new password computed in the same slot
+	// after a good verification. It is nil for a sign-in and for a failed verification.
+	fresh *store.UserRehash
 }
 
 // attempt runs steps 3 to 5 of UserSignIn while the caller holds the name's gate.
@@ -211,6 +214,15 @@ func writeContext(ctx context.Context) (context.Context, context.CancelFunc) {
 // re-hash. A stored hash that cannot be parsed fails its verification and takes the dummy
 // follow-up, like a stale one.
 func (a *accounts) hashPhase(ctx context.Context, plan verification, u store.UserInfo) (hashed, error) {
+	return a.hashPhaseFor(ctx, plan, u, "")
+}
+
+// hashPhaseFor is hashPhase with the password of a password change: when newPassword is not
+// empty and the verification passes, the new password is hashed in the same slot (the trace
+// event "hash:new") and returned as hashed.fresh, and the re-hash of the old password, which
+// the change replaces, is skipped. It is how a password change computes both of its hashes
+// before its transaction opens (DESIGN §5.6.2, §5.6.8).
+func (a *accounts) hashPhaseFor(ctx context.Context, plan verification, u store.UserInfo, newPassword string) (hashed, error) {
 	releaseSlot, err := a.adm.acquireSlot(ctx)
 	if err != nil {
 		return hashed{}, err
@@ -246,6 +258,14 @@ func (a *accounts) hashPhase(ctx context.Context, plan verification, u store.Use
 		return hashed{}, nil
 	}
 	out := hashed{ok: true}
+	if newPassword != "" {
+		fresh, err := a.hashNewLocked(newPassword)
+		if err != nil {
+			return hashed{}, err
+		}
+		out.fresh = fresh
+		return out, nil
+	}
 	if stale {
 		// A re-hash that fails does not fail the sign-in: the old hash stays, and the next
 		// good sign-in tries again.
@@ -362,46 +382,10 @@ func (a *accounts) writeFailure(ctx context.Context, addr string, f failure) err
 		a.tr("tx-begin")
 		now := a.l.now()
 		var target int64
-		var move failureMove
-		moved := false
 		if f.userID != 0 {
-			for try := 0; ; try++ {
-				u, err := store.GetUserByID(ctx, q, f.userID)
-				if errors.Is(err, store.ErrNotFound) {
-					break
-				}
-				if err != nil {
-					return err
-				}
-				target = u.ID
-				if held(u) || locked(u, now) {
-					break
-				}
-				m := nextLockState(u, f.real, now)
-				ok, err := store.SetUserLockStateIf(ctx, q, u.ID, u.PasswordHash, store.LockStateOf(u), m.next)
-				if err != nil {
-					return err
-				}
-				if ok {
-					move, moved = m, true
-					break
-				}
-				if try >= maxLockRetries {
-					return errors.New("core: the lock state of an account kept changing during a sign-in failure")
-				}
-			}
-		}
-		if moved && move.lockDelay > 0 {
-			if err := insertDetail(ctx, q, now, "lockout.start", target, addr, map[string]any{
-				"delay_seconds": int(move.lockDelay / time.Second), "failed_count": move.next.FailedCount,
-			}); err != nil {
-				return err
-			}
-		}
-		if moved && move.heldNow {
-			if err := insertDetail(ctx, q, now, "lockout.hold", target, addr, map[string]any{
-				"count": move.next.RunFailedCount,
-			}); err != nil {
+			var err error
+			target, err = a.moveCounters(ctx, q, now, f.userID, f.real, actor{kind: "anonymous", addr: addr})
+			if err != nil {
 				return err
 			}
 		}
@@ -420,6 +404,58 @@ func (a *accounts) writeFailure(ctx context.Context, addr string, f failure) err
 	})
 	a.tr("tx-end")
 	return err
+}
+
+// moveCounters is the counter step of a failure, shared by a sign-in failure and a wrong
+// current password on a password change. Inside the write transaction of q it reads the user
+// row again, works the new lock and hold state out from that row, writes it with
+// store.SetUserLockStateIf (never from an earlier read), and writes the lockout.start and
+// lockout.hold events the move brings, as who. A locked or held account's refusal moves
+// neither counter. It returns the id of the user the failure is against, 0 when the row is gone.
+func (a *accounts) moveCounters(ctx context.Context, q store.Querier, now time.Time, userID int64, real bool, who actor) (int64, error) {
+	var target int64
+	var move failureMove
+	moved := false
+	for try := 0; ; try++ {
+		u, err := store.GetUserByID(ctx, q, userID)
+		if errors.Is(err, store.ErrNotFound) {
+			break
+		}
+		if err != nil {
+			return 0, err
+		}
+		target = u.ID
+		if held(u) || locked(u, now) {
+			break
+		}
+		m := nextLockState(u, real, now)
+		ok, err := store.SetUserLockStateIf(ctx, q, u.ID, u.PasswordHash, store.LockStateOf(u), m.next)
+		if err != nil {
+			return 0, err
+		}
+		if ok {
+			move, moved = m, true
+			break
+		}
+		if try >= maxLockRetries {
+			return 0, errors.New("core: the lock state of an account kept changing during a failure")
+		}
+	}
+	if moved && move.lockDelay > 0 {
+		if err := who.emit(ctx, q, now, "lockout.start", target, 0, map[string]any{
+			"delay_seconds": int(move.lockDelay / time.Second), "failed_count": move.next.FailedCount,
+		}); err != nil {
+			return 0, err
+		}
+	}
+	if moved && move.heldNow {
+		if err := who.emit(ctx, q, now, "lockout.hold", target, 0, map[string]any{
+			"count": move.next.RunFailedCount,
+		}); err != nil {
+			return 0, err
+		}
+	}
+	return target, nil
 }
 
 // insertDetail appends one anonymous account event with a small JSON detail (nil for none).

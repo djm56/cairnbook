@@ -25,6 +25,12 @@ const (
 	// KindUnauthenticated: a password sign-in was refused. UserSignIn is the one call core
 	// answers with it, with one fixed message for every refusal (CONTRACT §1.2, §9 item 82).
 	KindUnauthenticated Kind = "unauthenticated"
+	// KindSessionRequired: an admin or own-account action was made by a caller that did not
+	// sign in with a password, an API key of any scope included (rule 13, CONTRACT §9 item 81).
+	KindSessionRequired Kind = "session_required"
+	// KindAdminOnly: an admin action was made from a password session whose user is not an
+	// admin (CONTRACT §9 item 81).
+	KindAdminOnly Kind = "admin_only"
 )
 
 // Error is the error every Service call returns for a failure the caller
@@ -73,6 +79,27 @@ func Refused(format string, args ...any) *Error {
 
 func OperatorOnly(format string, args ...any) *Error {
 	return &Error{Kind: KindOperatorOnly, Message: fmt.Sprintf(format, args...)}
+}
+
+// SessionRequired returns the error of an admin or own-account action made without a password
+// session.
+func SessionRequired(format string, args ...any) *Error {
+	return &Error{Kind: KindSessionRequired, Message: fmt.Sprintf(format, args...)}
+}
+
+// AdminOnly returns the error of an admin action made by a user who is not an admin.
+func AdminOnly(format string, args ...any) *Error {
+	return &Error{Kind: KindAdminOnly, Message: fmt.Sprintf(format, args...)}
+}
+
+// PasswordRefusedMessage is the one message of a refused password change: a wrong current
+// password, a locked or held account, and a hash that changed under the change all read alike
+// (DESIGN §5.6.8). It never says which.
+const PasswordRefusedMessage = "The password was not accepted."
+
+// PasswordRefused returns the one error of a refused password change, of kind refused.
+func PasswordRefused() *Error {
+	return &Error{Kind: KindRefused, Message: PasswordRefusedMessage}
 }
 
 // SignInRefusedMessage is the one message of every refused password sign-in: an unknown,

@@ -78,6 +78,86 @@ func RevokeAPIKey(ctx context.Context, q Querier, name string, at time.Time) err
 	return requireOneRow(res, "active api key")
 }
 
+// GetAPIKeyByID returns the key with id, revoked or not, with its owner's disabled state.
+// It returns ErrNotFound (wrapped) when no row has that id. The hash is not in the result.
+//
+// Read function: call it on s, or on q inside the transaction of the write that depends on it.
+func GetAPIKeyByID(ctx context.Context, q Querier, id int64) (APIKeyInfo, error) {
+	row := q.QueryRowContext(ctx, `SELECT `+apiKeyColumns+`
+		FROM api_keys k LEFT JOIN users u ON u.id = k.owner_id WHERE k.id = ?`, id)
+	k, err := scanAPIKey(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return k, fmt.Errorf("store: api key %d: %w", id, ErrNotFound)
+	}
+	return k, err
+}
+
+// GetAPIKeyByName returns the key named name, revoked or not (a name is never reused, so
+// there is at most one). It returns ErrNotFound (wrapped, with no part of the name) when there
+// is none.
+//
+// Read function: as GetAPIKeyByID.
+func GetAPIKeyByName(ctx context.Context, q Querier, name string) (APIKeyInfo, error) {
+	row := q.QueryRowContext(ctx, `SELECT `+apiKeyColumns+`
+		FROM api_keys k LEFT JOIN users u ON u.id = k.owner_id WHERE k.name = ?`, name)
+	k, err := scanAPIKey(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return k, fmt.Errorf("store: api key: %w", ErrNotFound)
+	}
+	return k, err
+}
+
+// RevokeAPIKeyByID sets revoked_at on the active key with id. A key that does not exist, or is
+// already revoked, returns ErrNotFound (wrapped): the first revocation stands.
+//
+// Write function: call it through WithTx.
+func RevokeAPIKeyByID(ctx context.Context, q Querier, id int64, at time.Time) error {
+	res, err := q.ExecContext(ctx, `UPDATE api_keys SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL`,
+		formatTime(at), id)
+	if err != nil {
+		return fmt.Errorf("store: revoke api key: %w", err)
+	}
+	return requireOneRow(res, "active api key")
+}
+
+// RevokeOwnerKeys sets revoked_at on every active key of the user ownerID whose scope is not
+// one of keepScopes, and returns how many it revoked (DESIGN §5.6.3: a disable revokes all, with
+// no scope kept; a role change revokes the keys the new role's row of the matrix does not
+// allow). Revoked keys keep their first time.
+//
+// Write function: call it through WithTx, in the transaction of the disable or the role change.
+func RevokeOwnerKeys(ctx context.Context, q Querier, ownerID int64, keepScopes []string, at time.Time) (int64, error) {
+	query := `UPDATE api_keys SET revoked_at = ? WHERE owner_id = ? AND revoked_at IS NULL`
+	args := []any{formatTime(at), ownerID}
+	for _, s := range keepScopes {
+		query += ` AND scope <> ?`
+		args = append(args, s)
+	}
+	res, err := q.ExecContext(ctx, query, args...)
+	if err != nil {
+		return 0, fmt.Errorf("store: revoke owner keys: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("store: revoke owner keys: rows affected: %w", err)
+	}
+	return n, nil
+}
+
+// CountActiveOwnerKeys returns how many unrevoked keys the user ownerID owns, for the cap of
+// 25 active keys a user may hold (DESIGN §5.6.3).
+//
+// Read function: call it on q inside the WithTx that makes the key, so the count and the
+// insert share one transaction.
+func CountActiveOwnerKeys(ctx context.Context, q Querier, ownerID int64) (int, error) {
+	var n int
+	if err := q.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM api_keys WHERE owner_id = ? AND revoked_at IS NULL`, ownerID).Scan(&n); err != nil {
+		return 0, fmt.Errorf("store: count active owner keys: %w", err)
+	}
+	return n, nil
+}
+
 // FindActiveAPIKey returns the unrevoked key whose hash is hash. It returns
 // ErrNotFound (wrapped) when no active key has that hash, which covers a revoked
 // key and an unknown one alike. A key whose owner is disabled is still returned,

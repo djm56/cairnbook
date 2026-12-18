@@ -963,3 +963,81 @@ func TestCreateUserSessionRefusalOfMissingUser(t *testing.T) {
 		t.Fatalf("CreateUserSession of a missing user = %v, want a *SessionRefusal, Found false, outcome %q", err, OutcomeWrong)
 	}
 }
+
+// TestOwnerKeyWrites checks the key reads and writes the account actions use: a key is read by
+// id and by name whatever its state, revoked by id once, revoked in bulk by owner with some
+// scopes kept, and counted while active.
+func TestOwnerKeyWrites(t *testing.T) {
+	st := openTemp(t)
+	ctx := context.Background()
+	ana := addUser(t, st, userAt("ana", "operator"))
+	bob := addUser(t, st, userAt("bob", "operator"))
+	var ids [4]int64
+	mustTx(t, st, func(q Querier) error {
+		for i, k := range []APIKeyNew{
+			{Name: "ana-a", Hash: "h1", Scope: "agent", OwnerID: ana, CreatedAt: acct0},
+			{Name: "ana-o", Hash: "h2", Scope: "operator", OwnerID: ana, CreatedAt: acct0},
+			{Name: "ana-v", Hash: "h3", Scope: "viewer", OwnerID: ana, CreatedAt: acct0},
+			{Name: "bob-a", Hash: "h4", Scope: "agent", OwnerID: bob, CreatedAt: acct0},
+		} {
+			id, err := AddAPIKey(ctx, q, k)
+			if err != nil {
+				return err
+			}
+			ids[i] = id
+		}
+		return nil
+	})
+	byID, err := GetAPIKeyByID(ctx, st, ids[1])
+	if err != nil || byID.Name != "ana-o" || byID.OwnerID != ana {
+		t.Fatalf("GetAPIKeyByID = %+v, %v", byID, err)
+	}
+	byName, err := GetAPIKeyByName(ctx, st, "bob-a")
+	if err != nil || byName.ID != ids[3] {
+		t.Fatalf("GetAPIKeyByName = %+v, %v", byName, err)
+	}
+	if _, err := GetAPIKeyByName(ctx, st, "nobody"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("GetAPIKeyByName of a missing name = %v, want ErrNotFound", err)
+	}
+	if _, err := GetAPIKeyByID(ctx, st, 999); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("GetAPIKeyByID of a missing id = %v, want ErrNotFound", err)
+	}
+	if n, err := CountActiveOwnerKeys(ctx, st, ana); err != nil || n != 3 {
+		t.Fatalf("CountActiveOwnerKeys(ana) = %d, %v, want 3", n, err)
+	}
+	mustTx(t, st, func(q Querier) error { return RevokeAPIKeyByID(ctx, q, ids[0], acct0) })
+	if err := inTx(st, func(q Querier) error { return RevokeAPIKeyByID(ctx, q, ids[0], acct0.Add(time.Hour)) }); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("a second RevokeAPIKeyByID = %v, want ErrNotFound", err)
+	}
+	// Keep the viewer scope: the operator key goes, the viewer key stays, the already revoked
+	// key is not counted again, and bob's key is not touched.
+	var n int64
+	mustTx(t, st, func(q Querier) error {
+		var err error
+		n, err = RevokeOwnerKeys(ctx, q, ana, []string{"viewer"}, acct0.Add(time.Minute))
+		return err
+	})
+	if n != 1 {
+		t.Fatalf("RevokeOwnerKeys revoked %d, want 1", n)
+	}
+	if k, _ := GetAPIKeyByID(ctx, st, ids[1]); k.RevokedAt == nil {
+		t.Error("the operator key was not revoked")
+	}
+	if k, _ := GetAPIKeyByID(ctx, st, ids[2]); k.RevokedAt != nil {
+		t.Error("the viewer key was revoked though its scope was kept")
+	}
+	if k, _ := GetAPIKeyByID(ctx, st, ids[3]); k.RevokedAt != nil {
+		t.Error("another owner's key was revoked")
+	}
+	mustTx(t, st, func(q Querier) error {
+		var err error
+		n, err = RevokeOwnerKeys(ctx, q, ana, nil, acct0.Add(2*time.Minute))
+		return err
+	})
+	if n != 1 {
+		t.Fatalf("RevokeOwnerKeys with no scope kept revoked %d, want the one left", n)
+	}
+	if c, _ := CountActiveOwnerKeys(ctx, st, ana); c != 0 {
+		t.Fatalf("CountActiveOwnerKeys(ana) = %d after a full revoke, want 0", c)
+	}
+}

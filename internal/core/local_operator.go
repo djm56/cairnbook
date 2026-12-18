@@ -20,7 +20,8 @@ import (
 // act across projects.
 func operatorFor(ctx context.Context) (Caller, error) {
 	c, ok := CallerFrom(ctx)
-	if !ok || c.Role != RoleOperator {
+	// An admin holds every operator power (CONTRACT §9 item 80), so the operator calls admit it.
+	if !ok || (c.Role != RoleOperator && c.Role != RoleAdmin) {
 		return c, OperatorOnly("this call is an operator decision, and only an operator may make it")
 	}
 	if blank(c.Agent) {

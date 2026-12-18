@@ -20,16 +20,40 @@ const (
 	// (CONTRACT §9 item 44). Only the wire form refuses its writes (DESIGN.md §5.4,
 	// CONTRACT §1.2).
 	RoleViewer Role = "viewer"
+	// RoleAdmin is the role of a user who may do everything an operator may and the admin
+	// actions of DESIGN §5.6.8. It comes from a signed-in password session alone, never from
+	// a key (CONTRACT §9 items 80 and 81).
+	RoleAdmin Role = "admin"
+)
+
+// AuthMethod is how a caller signed in (CONTRACT §1.1, §9 item 81). The admin and own-account
+// calls of DESIGN §5.6.8 accept AuthPasswordSession only, so the zero value, a caller whose
+// way in is not known, is refused like a key: a missing value never opens an admin action.
+type AuthMethod string
+
+const (
+	// AuthPasswordSession is a user who signed in with a username and password.
+	AuthPasswordSession AuthMethod = "password_session"
+	// AuthKey is a call made with an API key, directly or through a key session.
+	AuthKey AuthMethod = "key"
 )
 
 // Caller identifies who makes a call (DESIGN.md §2.1). It travels in the
 // context so that request types carry only the call's own fields.
+//
+// The last three fields are the account fields (DESIGN §5.6.8, §5.6.9). Auth is how the
+// caller signed in. UserID is the signed-in user of a password session, and the owner of the
+// key for a key caller (0 for a key with no owner). KeyID is the key of a key caller. The
+// adapter sets them from the session or the key, never from anything the client sends.
 type Caller struct {
 	Project string // required for every Agent call
 	Agent   string // required for every Agent write: "main", "reviewer", ...
 	Session string // optional, when the client supplies one
 	Client  string // optional: "claude-code", "opencode", ...
 	Role    Role
+	Auth    AuthMethod
+	UserID  int64
+	KeyID   int64
 }
 
 type callerKey struct{}
