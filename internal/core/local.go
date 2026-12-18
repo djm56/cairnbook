@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/djm56/cairnbook/internal/store"
@@ -30,6 +31,12 @@ type Local struct {
 	// clock is a test seam for the server's time. When it is set, now returns
 	// its value instead of the wall clock. It is nil in production.
 	clock func() time.Time
+
+	// acct is the in-memory state of password sign-in, made on first use (see accounts).
+	// acctCfg is a test seam read when it is made; it is zero in production.
+	acctMu  sync.Mutex
+	acct    *accounts
+	acctCfg accountsConfig
 }
 
 var _ Service = (*Local)(nil)

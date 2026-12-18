@@ -51,7 +51,21 @@ func Handler(st *store.Store, logger *slog.Logger) http.Handler {
 
 // NewHandler is Handler with the transport the server is reached over.
 func NewHandler(st *store.Store, logger *slog.Logger, tr Transport) http.Handler {
-	return handler(api.NewStoreLookup(st), NewSessionStore(st), core.NewLocal(st), logger, tr)
+	return buildHandler(st, logger, tr, false)
+}
+
+// buildHandler is NewHandler, and with prepare set it also makes the sign-in dummy hash now
+// (DESIGN §5.6.2: made once, at server start). Run sets it; NewHandler does not, so a test
+// that builds many handlers does not pay for a hash each. A failure to make it is logged and
+// not fatal: the first sign-in makes it itself, and fails if entropy is still unavailable.
+func buildHandler(st *store.Store, logger *slog.Logger, tr Transport, prepare bool) http.Handler {
+	local := core.NewLocal(st)
+	if prepare {
+		if err := local.PrepareSignIn(); err != nil {
+			logger.Error("the sign-in dummy hash was not made at start", "cause", redact(err.Error()))
+		}
+	}
+	return handler(api.NewStoreLookup(st), NewSessionStore(st), local, logger, tr)
 }
 
 // handler builds the server's handler over a key lookup, a session store and a Service.
@@ -72,13 +86,18 @@ func handler(lookup auth.Lookup, sessions auth.SessionStore, svc core.Service, l
 	// HSTS is scoped to the host name, not the port, so a trusted certificate here would
 	// hold every other service on this host to https. Loopback is therefore excluded.
 	hsts := tr.TLS && !tr.Loopback
+	// Password sign-in is a call of core's Local, not yet of Service (core.PasswordSignIn), so
+	// a core without it leaves the UI with the key form only.
+	accounts, _ := svc.(core.PasswordSignIn)
 	web := ui.New(ui.Config{
-		Sessions: sess,
-		Service:  svc,
-		Secure:   tr.TLS || tr.BehindProxy,
-		HSTS:     hsts,
-		Logger:   logger,
-		Redact:   redact,
+		Sessions:    sess,
+		Service:     svc,
+		Secure:      tr.TLS || tr.BehindProxy,
+		HSTS:        hsts,
+		Accounts:    accounts,
+		BehindProxy: tr.BehindProxy,
+		Logger:      logger,
+		Redact:      redact,
 	})
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", healthz)

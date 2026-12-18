@@ -102,7 +102,7 @@ func Run(ctx context.Context, o Options) error {
 		stop()
 	}()
 	transport := Transport{TLS: tlsOn, BehindProxy: o.BehindProxy, Loopback: loopback}
-	if err := Serve(ctx, ln, NewHandler(st, logger, transport), tlsCfg, logger); err != nil {
+	if err := Serve(ctx, ln, buildHandler(st, logger, transport, true), tlsCfg, logger); err != nil {
 		return fmt.Errorf("cairnbook serve: %w", err)
 	}
 	logger.Info("stopped")

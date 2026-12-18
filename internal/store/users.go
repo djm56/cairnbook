@@ -272,13 +272,15 @@ func NameInUse(ctx context.Context, q Querier, name string) (string, error) {
 // not an edit of the account.
 //
 // It reports whether the row was written. False means the row changed (or is gone);
-// the caller then re-reads and works the failure out again, or drops it. Times are
-// compared as stored text, so expect must hold the values as GetUserByID returned them.
+// the caller then re-reads and recomputes. Times are compared as stored text, so expect
+// must hold the values as GetUserByID returned them.
 //
-// Write function: call it through WithTx. The sign-in failure's own transaction
-// (DESIGN §5.6.4 step 6) must re-read the user in that transaction first and pass what
-// it read as expect; the failure worked out from the earlier step-4 read must not be
-// written with this function against that older read.
+// Write function: call it through WithTx. A sign-in failure is written in its own write
+// transaction (DESIGN §5.6.4 step 6): re-read the user with GetUserByID on that
+// transaction's q, work the new state out from that row, and pass its hash and LockStateOf
+// as expect. A failure is never written with SetUserLockState, and never against the
+// earlier step-4 read or against the User of a SessionRefusal, which is the row as the
+// session transaction read it.
 func SetUserLockStateIf(ctx context.Context, q Querier, id int64, expectHash string, expect, s UserLockState) (bool, error) {
 	res, err := q.ExecContext(ctx, `UPDATE users SET failed_count = ?, last_failed_at = ?, locked_until = ?,
 		run_failed_count = ?, held_at = ?

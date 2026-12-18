@@ -23,16 +23,18 @@ const (
 )
 
 // SessionRefusal is the error CreateUserSession returns when it refuses. It matches
-// ErrSessionRefused with errors.Is and is read with errors.As, so step 6's failure
-// write (DESIGN §5.6.4) needs no second read and no string parsing.
+// ErrSessionRefused with errors.Is and is read with errors.As, so the caller learns the
+// outcome with no string parsing. The failure it leads to (DESIGN §5.6.4 step 6) is written
+// in a new transaction, which re-reads the user there and works the lock state out from
+// that row with SetUserLockStateIf; User below is not what that write is made against.
 //
 // Outcome is one of the Outcome constants. Locked, held and expired (an expired or used
 // one-time password) map to their own; a changed hash (the typed value was right for the
 // hash that was read, typically the old password after a reset), a disabled user and a
 // vanished user map to OutcomeWrong, since DESIGN names no other value for them. Core
-// may choose differently. User is the row as this transaction read it, the row the
-// failure is "handled against"; Found is false, and User is zero, when there is no such
-// row. Reason is for tests and logs only.
+// may choose differently. User is the row as the rolled-back transaction read it: use it
+// for the user's id, not as the state a failure is written from. Found is false, and User
+// is zero, when there is no such row. Reason is for tests and logs only.
 type SessionRefusal struct {
 	Outcome string
 	User    UserInfo

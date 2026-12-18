@@ -256,8 +256,21 @@ The web UI at `/ui/` adds these things to check. DESIGN.md §5.5 sets each one.
   a proxy on another host. Open the UI at the proxy's https
   address. Over plain `http` the browser refuses the cookie, and sign-in does not stick.
 - **Rate-limit `POST /ui/signin` at the proxy or the firewall, per client address.**
-  The server has no rate cap of its own. A key has 256 random bits, so guessing one
-  is not the risk, and the limit is there against floods of attempts.
+  The key form has no rate cap of its own. A key has 256 random bits, so guessing one
+  is not the risk, and the limit is there against floods of attempts. The password
+  form has its own per-address throttle in the server (DESIGN.md §5.6.6), which a
+  proxy limit does not replace.
+- **The proxy must set or overwrite `X-Forwarded-For`, and exactly one proxy may sit in
+  front of the server.** With `--behind-proxy` the server counts a password sign-in's
+  failures against the **last** `X-Forwarded-For` entry, the one the proxy adds
+  (DESIGN.md §5.6.6). The proxy must never pass a client's own `X-Forwarded-For`
+  through: it sets the header to the connection's address, or it overwrites what the
+  client sent. A proxy that adds no entry makes every client share the proxy's own
+  address. With two proxies in front the last entry is the first proxy's address, and
+  every client looks like it. Without `--behind-proxy` the server ignores the header and
+  uses the connection's address. The nginx and Apache configs below do this, and Caddy
+  does it by default (it replaces the header with the client's address unless
+  `trusted_proxies` is set; do not set it).
 
 - **The proxy must pass `Host` through unchanged.** The UI refuses a form POST whose
   `Origin` does not match the request's `Host`. A proxy that rewrites `Host` makes
@@ -318,6 +331,8 @@ server {
         proxy_pass http://127.0.0.1:8788;
         proxy_set_header Host $http_host;
         proxy_set_header X-Forwarded-Proto https;
+        # Set, never append: $proxy_add_x_forwarded_for would keep a client's own value.
+        proxy_set_header X-Forwarded-For $remote_addr;
     }
 }
 ```
@@ -335,6 +350,8 @@ Apache, with a certificate from `certbot`. Enable the modules first:
     ProxyPass        / http://127.0.0.1:8788/
     ProxyPassReverse / http://127.0.0.1:8788/
     RequestHeader set X-Forwarded-Proto "https"
+    # Drop a client's own X-Forwarded-For. mod_proxy then adds the connection's address.
+    RequestHeader unset X-Forwarded-For
     # 1 MiB. Apache allows no comment at the end of a directive line.
     LimitRequestBody 1048576
 

@@ -29,10 +29,17 @@ func (u *ui) signinPage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if u.cfg.Accounts != nil {
+		// The page of phase C puts the HMAC of this value in its form's csrf field.
+		if _, err := u.issueSigninCookie(w); err != nil {
+			u.internal(w, r, err)
+			return
+		}
+	}
 	u.render(w, http.StatusOK, "signin", view{Title: "Sign in"})
 }
 
-// signinPost signs a key in. Its checks run in this order: the origin (there is no
+// signinPost signs a key in, or hands a password form to passwordSignin. Its checks run in this order: the origin (there is no
 // session yet, so no session check and no CSRF value), then the body, capped at 4 KiB.
 // The key is trimmed of white space at each end and checked by auth. An operator or
 // viewer key makes a session, the browser's previous session is deleted, the cookie is
@@ -44,6 +51,14 @@ func (u *ui) signinPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !u.readForm(w, r, signinBodyCap) {
+		return
+	}
+	// Until phase C moves the key form to /ui/signin/key (DESIGN §5.6.4), the password form
+	// and the key form share this route and are told apart by the field they carry. They
+	// share nothing after this line: the password form has its own handler, throttle and
+	// counters.
+	if u.cfg.Accounts != nil && r.PostForm.Has("username") {
+		u.passwordSignin(w, r)
 		return
 	}
 	key := strings.TrimSpace(r.PostForm.Get("key"))

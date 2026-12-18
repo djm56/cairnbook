@@ -22,6 +22,9 @@ const (
 	// KindOperatorOnly: the call is an operator decision and the caller is
 	// not an operator.
 	KindOperatorOnly Kind = "operator_only"
+	// KindUnauthenticated: a password sign-in was refused. UserSignIn is the one call core
+	// answers with it, with one fixed message for every refusal (CONTRACT §1.2, §9 item 82).
+	KindUnauthenticated Kind = "unauthenticated"
 )
 
 // Error is the error every Service call returns for a failure the caller
@@ -70,6 +73,16 @@ func Refused(format string, args ...any) *Error {
 
 func OperatorOnly(format string, args ...any) *Error {
 	return &Error{Kind: KindOperatorOnly, Message: fmt.Sprintf(format, args...)}
+}
+
+// SignInRefusedMessage is the one message of every refused password sign-in: an unknown,
+// malformed, disabled, locked, held or wrong-password sign-in, and an expired or used one-time
+// password. It never says which (DESIGN §5.6.4, step 6).
+const SignInRefusedMessage = "The username or password was not accepted."
+
+// SignInRefused returns the one error of a refused password sign-in.
+func SignInRefused() *Error {
+	return &Error{Kind: KindUnauthenticated, Message: SignInRefusedMessage}
 }
 
 // ErrNoProject is returned for every agent call whose caller has no project.
