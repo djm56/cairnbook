@@ -41,8 +41,8 @@ type UserSignInResult struct {
 	ExpiresAt time.Time
 }
 
-// PasswordSignIn is the sign-in call the UI holds: the password sign-in, and the reservation
-// the key sign-in makes in the same per-address throttle. Local implements it. It is not yet
+// PasswordSignIn is the sign-in call the UI holds: the password sign-in, the key sign-in, and the
+// reservation the key sign-in makes in the same per-address throttle. Local implements it. It is not yet
 // part of Service: the call is one of the signed-in forms of CONTRACT §9 item 82, which joins
 // Service with the UI that uses it (M6.6 phase C), so the adapters that implement Service
 // are not changed by this step.
@@ -61,6 +61,13 @@ type PasswordSignIn interface {
 	// every refusal and every error, so a failed attempt stays counted. release may be called
 	// more than once. Any other error is a failure to make the sign-in state.
 	ReserveKeySignIn(addr string) (release func(), err error)
+
+	// KeySignIn signs a key in, after ReserveKeySignIn. It returns the new key session, or an
+	// *Error of KindRefused for every key it refuses (KeyAgentMessage for an agent key,
+	// KeyRefusedMessage for the rest), or a failure of the store. A good sign-in writes one
+	// signin.key_success event, attributed to the key's owner with the key's id. See
+	// Local.KeySignIn.
+	KeySignIn(ctx context.Context, req KeySignInRequest) (*KeySignInResult, error)
 
 	// UserSignIn signs a user in with a password. It returns the user and a new session, or:
 	//

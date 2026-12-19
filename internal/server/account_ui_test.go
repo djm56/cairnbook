@@ -9,7 +9,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -234,6 +233,10 @@ func TestKeyAndPasswordRoutesAreSeparate(t *testing.T) {
 		t.Errorf("a password on the key route: status %d, %d sessions; want 401 and none", resp.StatusCode, sessionRows(t, st))
 	}
 
+	if n := eventRows(t, st, "signin.key_success"); n != 0 {
+		t.Errorf("refused keys wrote %d signin.key_success events, want none", n)
+	}
+
 	resp, _ = keySignInBody(t, c, base, op, "")
 	session := uiCookie(resp, "cairnbook_ui")
 	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/ui/" || session == nil {
@@ -249,32 +252,93 @@ func TestKeyAndPasswordRoutesAreSeparate(t *testing.T) {
 	if r, body := page(t, c, base, "/ui/", session); r.StatusCode != http.StatusOK || !strings.Contains(body, "ops (operator)") {
 		t.Errorf("dashboard of a key session: status %d", r.StatusCode)
 	}
+	if n := eventRows(t, st, "signin.key_success"); n != 1 {
+		t.Errorf("a good key wrote %d signin.key_success events, want 1", n)
+	}
 }
 
-// countingLookup is a key lookup that counts its calls, so a test can see that a request was
-// refused before the key was looked up.
-type countingLookup struct {
-	auth.Lookup
-	calls atomic.Int64
+// TestKeyRouteWritesTheKeySuccessEventForTheKeysOwner: over the real server and store, a good key
+// sign-in on /ui/signin/key writes exactly one signin.key_success event (DESIGN §5.6.4, §5.6.9):
+// the key's owner as the acting user, the key as the key the call was made with and the key the
+// event is about, the client address, and nothing that is the key. A refused key beforehand leaves
+// no event, and the key's last_used_at moves.
+func TestKeyRouteWritesTheKeySuccessEventForTheKeysOwner(t *testing.T) {
+	st := openStore(t)
+	ctx := context.Background()
+	owner := addPasswordUser(t, st, "ana", "operator", "a long enough password")
+	key, err := auth.NewKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keyID int64
+	if err := st.WithTx(ctx, func(q store.Querier) error {
+		var err error
+		keyID, err = store.AddAPIKey(ctx, q, store.APIKeyNew{Name: "ana-laptop", Hash: auth.HashKey(key), Scope: "operator",
+			OwnerID: owner, CreatedAt: time.Now()})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	base := startServer(t, signInHandler(t, st, testLogger(&syncBuffer{}), Transport{}), nil)
+	c := noRedirect()
+
+	if resp, _ := keySignInBody(t, c, base, "cairnbook_"+strings.Repeat("J", 43), ""); resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("a refused key: status %d, want 401", resp.StatusCode)
+	}
+	if n := eventRows(t, st, "signin.key_success"); n != 0 || keyLastUsed(t, st, "ana-laptop") != nil {
+		t.Fatalf("a refused key left %d events, and the key's last_used_at moved: %v", n, keyLastUsed(t, st, "ana-laptop"))
+	}
+	if resp, _ := keySignInBody(t, c, base, key, ""); resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("a good key: status %d, want 303", resp.StatusCode)
+	}
+
+	var kind, detail string
+	var actor, via, targetKey, targetUser *int64
+	var addr *string
+	err = st.QueryRowContext(ctx, `SELECT actor_kind, actor_user_id, via_key_id, target_key_id, target_user_id, remote_addr, detail
+		FROM account_events WHERE action = 'signin.key_success'`).Scan(&kind, &actor, &via, &targetKey, &targetUser, &addr, &detail)
+	if err != nil {
+		t.Fatalf("reading the event: %v (events: %d)", err, eventRows(t, st, "signin.key_success"))
+	}
+	if kind != "user" || actor == nil || *actor != owner || via == nil || *via != keyID || targetKey == nil || *targetKey != keyID ||
+		targetUser != nil || addr == nil || *addr == "" || detail != "{}" {
+		t.Errorf("event: kind %q, actor %v, via %v, target key %v, target user %v, addr %v, detail %q", kind, actor, via, targetKey, targetUser, addr, detail)
+	}
+	if strings.Contains(detail, key) || keyLastUsed(t, st, "ana-laptop") == nil {
+		t.Errorf("the event holds the key, or the key's last_used_at did not move")
+	}
+	if n := eventRows(t, st, "signin.key_success"); n != 1 {
+		t.Errorf("%d signin.key_success events, want 1", n)
+	}
 }
 
-// FindActive counts the call and answers as the lookup under it does.
-func (l *countingLookup) FindActive(ctx context.Context, hash string) (auth.Key, error) {
-	l.calls.Add(1)
-	return l.Lookup.FindActive(ctx, hash)
+// keyLastUsed reads the last_used_at of the key named name: nil when no sign-in or call has used it.
+func keyLastUsed(t *testing.T, st *store.Store, name string) *time.Time {
+	t.Helper()
+	keys, err := store.ListAPIKeys(context.Background(), st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range keys {
+		if k.Name == name {
+			return k.LastUsedAt
+		}
+	}
+	t.Fatalf("no key named %s", name)
+	return nil
 }
 
 // TestKeyRouteIsThrottledBeforeAnyLookup: the key route shares the per-address window of 20 with
 // the password form (DESIGN §5.6.6). Once it is full, a post with a good key is 429 with a
-// Retry-After, no key is looked up, and no session is made. Refused keys stay counted, a good
-// sign-in gives its slot back (so more than 20 good ones pass), and the password form is refused
-// from the same full window.
+// Retry-After and the key is not looked up: no session, no signin.key_success event and no
+// last_used_at come of it (a lookup that found the key would make all three). Refused keys stay
+// counted, a good sign-in gives its slot back (so more than 20 good ones pass), and the password
+// form is refused from the same full window.
 func TestKeyRouteIsThrottledBeforeAnyLookup(t *testing.T) {
 	st := openStore(t)
 	op := addKey(t, st, "ops", auth.ScopeOperator)
-	lookup := &countingLookup{Lookup: api.NewStoreLookup(st)}
 	local := core.NewLocal(st)
-	base := startServer(t, handler(lookup, NewSessionStore(st), local, local, local, testLogger(&syncBuffer{}), Transport{}), nil)
+	base := startServer(t, handler(api.NewStoreLookup(st), NewSessionStore(st), local, local, local, testLogger(&syncBuffer{}), Transport{}), nil)
 	c := noRedirect()
 	cookie := uiCookie(get(t, c, base+"/ui/signin", nil), "cairnbook_signin")
 	if cookie == nil {
@@ -293,17 +357,13 @@ func TestKeyRouteIsThrottledBeforeAnyLookup(t *testing.T) {
 			t.Fatalf("refused password %d: status %d, want 401", i+1, resp.StatusCode)
 		}
 	}
-	seen := lookup.calls.Load()
-	if seen != 15 {
-		t.Fatalf("lookups after 15 refused keys = %d, want 15", seen)
-	}
-
 	resp, _ := postKeyWith(t, c, base, cookie, op, "")
 	if resp.StatusCode != http.StatusTooManyRequests || resp.Header.Get("Retry-After") == "" {
 		t.Errorf("a good key at a full window: status %d, Retry-After %q; want 429 with a Retry-After", resp.StatusCode, resp.Header.Get("Retry-After"))
 	}
-	if uiCookie(resp, "cairnbook_ui") != nil || sessionRows(t, st) != 0 || lookup.calls.Load() != seen {
-		t.Errorf("the throttled post set a cookie, made a session (%d) or looked the key up (%d lookups)", sessionRows(t, st), lookup.calls.Load()-seen)
+	if uiCookie(resp, "cairnbook_ui") != nil || sessionRows(t, st) != 0 || eventRows(t, st, "signin.key_success") != 0 || keyLastUsed(t, st, "ops") != nil {
+		t.Errorf("the throttled post set a cookie, made a session (%d), wrote a key_success event (%d) or used the key",
+			sessionRows(t, st), eventRows(t, st, "signin.key_success"))
 	}
 	if pw := passwordSignIn(t, c, base, false, "ghost", "a password typed here", ""); pw.StatusCode != http.StatusTooManyRequests {
 		t.Errorf("the password form at the same full window: status %d, want 429", pw.StatusCode)
@@ -477,6 +537,25 @@ func TestForcedChangeGateOverTheRealServer(t *testing.T) {
 		if r.StatusCode != http.StatusSeeOther || r.Header.Get("Location") != "/ui/account/password" {
 			t.Errorf("POST %s: status %d, location %q; want 303 to the password page", path, r.StatusCode, r.Header.Get("Location"))
 		}
+	}
+	// The two sign-in POSTs are closed to it too (DESIGN §5.6.5), before the CSRF check, the throttle
+	// and any lookup: 25 posts of each form, more than the window of 20 holds, are all the 303 and
+	// none is a 429, so none took a slot; no key is looked up (no event, no new session).
+	events, sessions := eventRows(t, st, "signin.success"), sessionRows(t, st)
+	op := addKey(t, st, "ops", auth.ScopeOperator)
+	for i := 0; i < 25; i++ {
+		for path, form := range map[string]url.Values{
+			"/ui/signin":     {"username": {"newbie"}, "password": {"ABCDE-FGHJK-MNPQR-STUVW"}},
+			"/ui/signin/key": {"key": {op}},
+		} {
+			r, _ := postForm(t, c, base+path, form, map[string]string{"Origin": base, "Cookie": "cairnbook_ui=" + forced.Value})
+			if r.StatusCode != http.StatusSeeOther || r.Header.Get("Location") != "/ui/account/password" {
+				t.Fatalf("POST %s with a forced session: status %d, location %q; want 303 to the password page", path, r.StatusCode, r.Header.Get("Location"))
+			}
+		}
+	}
+	if eventRows(t, st, "signin.success") != events || eventRows(t, st, "signin.key_success") != 0 || sessionRows(t, st) != sessions || keyLastUsed(t, st, "ops") != nil {
+		t.Error("a sign-in post with a forced session signed something in or looked a key up")
 	}
 	if r, _ := page(t, c, base, "/ui/static/tokens.css", forced); r.StatusCode != http.StatusOK {
 		t.Errorf("a static file: status %d, want 200", r.StatusCode)

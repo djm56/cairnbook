@@ -375,10 +375,11 @@ func TestPasswordChangeAnswers(t *testing.T) {
 	}
 }
 
-// TestPasswordChangeIsUnroutedWithoutTheCall: a server built with no PasswordChanger has no
+// TestPasswordChangeIsUnroutedWithoutTheCall: a server built with no PasswordChanger, which is a
+// server with no accounts (newUI refuses the one without the other), has no
 // /ui/account/password: 404 for the page and 404 for the post.
 func TestPasswordChangeIsUnroutedWithoutTheCall(t *testing.T) {
-	hr, _ := passwordHarness(t, false, false)
+	hr := newHarness(t, false, false)
 	cookie, _ := hr.userSession("ana", "operator", false)
 	if rec := hr.do(http.MethodGet, pathAccountPassword, "", cookie, nil); rec.status() != http.StatusNotFound {
 		t.Errorf("GET status %d, want 404", rec.status())

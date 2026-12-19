@@ -9,13 +9,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/djm56/cairnbook/internal/auth"
 	"github.com/djm56/cairnbook/internal/core"
 )
 
 // fakeAccounts is the password sign-in call the UI is given in these tests. It records each
 // request and answers with the result and error a test sets. It records the key route's
 // reservations too: the addresses reserved, how many releases were called, and the error a
-// reservation answers with (reserveErr).
+// reservation answers with (reserveErr). It records the key route's sign-ins (keyCalls) and
+// answers them as keys does, the session service over the fake key and session tables, mapped to
+// core's refusals as core.KeySignIn gives them; keyErr, when set, is answered instead.
 type fakeAccounts struct {
 	calls      []core.UserSignInRequest
 	result     *core.UserSignInResult
@@ -23,6 +26,28 @@ type fakeAccounts struct {
 	reserves   []string
 	reserveErr error
 	released   int
+	keys       *auth.Sessions
+	keyCalls   []core.KeySignInRequest
+	keyErr     error
+}
+
+// KeySignIn records req and answers as set: keyErr, or the sign-in of the fake tables with an
+// agent key refused by name and every other refused key as core refuses it (kind refused).
+func (f *fakeAccounts) KeySignIn(ctx context.Context, req core.KeySignInRequest) (*core.KeySignInResult, error) {
+	f.keyCalls = append(f.keyCalls, req)
+	if f.keyErr != nil {
+		return nil, f.keyErr
+	}
+	_, token, err := f.keys.SignIn(ctx, req.Key, req.PreviousToken)
+	switch {
+	case errors.Is(err, auth.ErrAgentKey):
+		return nil, core.Refused(core.KeyAgentMessage)
+	case errors.Is(err, auth.ErrUnauthenticated):
+		return nil, core.Refused(core.KeyRefusedMessage)
+	case err != nil:
+		return nil, err
+	}
+	return &core.KeySignInResult{Token: token}, nil
 }
 
 // UserSignIn records req and answers as set.
@@ -52,8 +77,9 @@ func goodResult() *core.UserSignInResult {
 func passwordHarness(t *testing.T, secure, behindProxy bool) (*harness, *fakeAccounts) {
 	t.Helper()
 	hr := newHarness(t, secure, false)
-	fa := &fakeAccounts{result: goodResult()}
+	fa := &fakeAccounts{result: goodResult(), keys: hr.cfg.Sessions}
 	hr.cfg.Accounts = fa
+	hr.cfg.Passwords = &fakePasswords{result: &core.PasswordChangeResult{Token: "tok-rotated"}} // Accounts needs it (newUI)
 	hr.cfg.BehindProxy = behindProxy
 	hr.h = New(hr.cfg)
 	hr.u = newUI(hr.cfg)
@@ -101,8 +127,9 @@ func passwordForm(cookie *http.Cookie) url.Values {
 }
 
 // TestSigninPageSetsTheCSRFCookie checks DESIGN §5.6.4: 32 random bytes in unpadded base64url,
-// Path=/ui/signin, HttpOnly, SameSite=Strict, Max-Age=1800, __Secure- over TLS. Two loads give
-// two values, and a server with no password sign-in sets none.
+// Path=/ui/signin, HttpOnly, SameSite=Strict, Max-Age=1800, __Secure- over TLS. Two loads by
+// browsers that hold none give two values, and a server with no password sign-in sets none. A
+// browser that holds a cookie keeps it: TestSigninPageReusesALiveCookie.
 func TestSigninPageSetsTheCSRFCookie(t *testing.T) {
 	for _, secure := range []bool{false, true} {
 		hr, _ := passwordHarness(t, secure, false)

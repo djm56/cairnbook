@@ -70,6 +70,13 @@ func (u *ui) issueSigninCookie(w http.ResponseWriter) (string, error) {
 	return value, nil
 }
 
+// wellFormedSigninCookie reports whether value has the form issueSigninCookie gives: 32 bytes
+// in unpadded base64url. A cookie of any other form is replaced, not reused.
+func wellFormedSigninCookie(value string) bool {
+	b, err := base64.RawURLEncoding.DecodeString(value)
+	return err == nil && len(b) == signinCookieBytes
+}
+
 // clearSigninCookie drops the sign-in cookie, after a good sign-in.
 func (u *ui) clearSigninCookie(w http.ResponseWriter) {
 	http.SetCookie(w, u.signinCookie("", -1))

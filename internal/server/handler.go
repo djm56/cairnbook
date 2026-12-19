@@ -39,38 +39,26 @@ type Transport struct {
 	Loopback    bool // the listen address is a loopback address
 }
 
-// Handler returns the server's handler over st, for tests only (see NewHandler). It takes
-// the zero Transport, so the UI's cookie is not Secure and HSTS is not sent: wrong for any
-// server reached over TLS or a proxy. A served server uses NewHandler with its real
-// Transport, as Run does. The handler holds the calls under /v1, the liveness probe at
-// /healthz, the web UI under /ui, and the body cap over all of them. The causes of failures
-// and the failures of last_used_at go to logger.
-func Handler(st *store.Store, logger *slog.Logger) http.Handler {
-	return NewHandler(st, logger, Transport{})
-}
-
-// NewHandler is Handler with the transport the server is reached over.
-func NewHandler(st *store.Store, logger *slog.Logger, tr Transport) http.Handler {
-	h, _ := buildHandler(st, logger, tr, false)
-	return h
-}
-
 // productionHandler is the handler a served server runs, and the stop function Run calls
-// after the listener has drained. Password sign-in is ON (M6.6 phase C): the sign-in page holds
-// the password form (POST /ui/signin) and the key form on its own route (POST /ui/signin/key,
-// DESIGN §5.6.4), both behind the sign-in CSRF check and the shared per-address throttle, and
-// the password change page is wired. Only the test handlers (Handler, NewHandler) leave it off.
+// after the listener has drained. It is the only handler a served server uses. Password sign-in
+// is ON (M6.6 phase C): the sign-in page holds the password form (POST /ui/signin) and the key
+// form on its own route (POST /ui/signin/key, DESIGN §5.6.4), both behind the sign-in CSRF check
+// and the shared per-address throttle, the key form goes through core.KeySignIn, and the password
+// change page is wired. The handler holds the calls under /v1, the liveness probe at /healthz, the
+// web UI under /ui, and the body cap over all of them. The causes of failures and the failures of
+// last_used_at go to logger. The key-only handlers the tests use (Handler, NewHandler) are in
+// handler_test.go: they have none of those sign-in protections and are not in the production build.
 func productionHandler(st *store.Store, logger *slog.Logger, tr Transport) (http.Handler, func()) {
 	return buildHandler(st, logger, tr, true)
 }
 
-// buildHandler is NewHandler, and with passwordSignIn set it wires the accounts: the UI gets
+// buildHandler builds the server's handler, and with passwordSignIn set it wires the accounts: the UI gets
 // core's PasswordSignIn (which carries the key route's throttle reservation) and PasswordChanger,
 // the sign-in dummy hash is made now (DESIGN §5.6.2: made once, at server start), and the timer
 // that writes each minute's suppressed-failures summary is started. The returned function stops
 // that timer and writes the summary of the minute in progress; it is a no-op without
-// passwordSignIn. Nothing is prepared or started when it is off, so the key-only server of the
-// tests does no start-up hashing. A failure to make the dummy hash is logged and not fatal: the
+// passwordSignIn. Nothing is prepared or started when it is off, so the key-only handler of the
+// tests (NewHandler, in handler_test.go) does no start-up hashing. A failure to make the dummy hash is logged and not fatal: the
 // first sign-in makes it itself, and fails if entropy is still unavailable.
 func buildHandler(st *store.Store, logger *slog.Logger, tr Transport, passwordSignIn bool) (http.Handler, func()) {
 	local := core.NewLocal(st)
@@ -95,7 +83,7 @@ func buildHandler(st *store.Store, logger *slog.Logger, tr Transport, passwordSi
 }
 
 // handler builds the server's handler over a key lookup, a session store and a Service.
-// NewHandler passes the store's; a test passes its own to reach a failure the store
+// buildHandler passes the store's; a test passes its own to reach a failure the store
 // cannot give. accounts is the password sign-in the UI offers, or nil for the key form only;
 // changer is the password change call of the account page, nil with it.
 func handler(lookup auth.Lookup, sessions auth.SessionStore, svc core.Service, accounts core.PasswordSignIn, changer core.PasswordChanger, logger *slog.Logger, tr Transport) http.Handler {

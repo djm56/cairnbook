@@ -1246,12 +1246,17 @@ to the shapes §5.3 and §5.5 first gave.
   taken off. It does not move `last_used_at`, so sign-in can refuse an agent key without
   counting it as used. `TouchKey(ctx, id)` is the once-a-minute `last_used_at` write,
   which a session's request makes. `Resolve` is still the one call that reads a header.
-- `server.NewHandler(st, logger, Transport)` builds the handler a served server uses.
-  `Transport` says how the server is reached: `TLS` (it serves TLS itself), `BehindProxy`
-  (a proxy terminates TLS), and `Loopback` (the listen address is loopback). `Secure`
-  and `HSTS` follow from it. `server.Handler(st, logger)` takes the zero `Transport` and
-  is for tests only. Its cookie is not `Secure` and it sends no HSTS, which is wrong for
-  any server reached over TLS or a proxy. `Run` uses `NewHandler`.
+- `productionHandler(st, logger, Transport)` in `internal/server` builds the handler a
+  served server uses, and `Run` uses it. `Transport` says how the server is reached: `TLS`
+  (it serves TLS itself), `BehindProxy` (a proxy terminates TLS), and `Loopback` (the listen
+  address is loopback). `Secure` and `HSTS` follow from it. It wires the accounts of §5.6:
+  the password sign-in, the key route behind the sign-in CSRF check and the per-address
+  throttle, and the password change page. `Handler(st, logger)` and `NewHandler(st, logger,
+  Transport)` are in a `_test.go` file, so no non-test code can use them. They build a
+  key-only UI with none of those protections: `POST /ui/signin` is the one key form of this
+  section with no sign-in CSRF value and no throttle, and `Handler` takes the zero
+  `Transport`, so its cookie is not `Secure` and it sends no HSTS, which is wrong for any
+  server reached over TLS or a proxy.
 
 **The seam with the store.** `internal/ui` and `internal/auth` are guarded by the
 reach guard, which bars `internal/store`, so neither imports the store. The
@@ -2008,7 +2013,10 @@ at M8 (Roll-out) (answer 1).
 
 **Sign-in CSRF.** A browser with no session has no session token to derive a CSRF value from (§5.5, CSRF). The
 sign-in page therefore sets a short-lived cookie `cairnbook_signin` (`__Secure-cairnbook_signin` when `Secure` is
-set): 32 random bytes in unpadded base64url, `Path=/ui/signin`, `HttpOnly`, `SameSite=Strict`, `Max-Age=1800`. Both
+set): 32 random bytes in unpadded base64url, `Path=/ui/signin`, `HttpOnly`, `SameSite=Strict`, `Max-Age=1800`. The
+page sets it when the browser holds none, or one that is not of that form; a load that carries a well-formed cookie
+keeps its value and sends it again with a new `Max-Age`, so a second open tab does not break the form of the first.
+Both
 forms carry a hidden `csrf` field, the HMAC-SHA256 of the fixed label `cairnbook-ui-csrf-signin` keyed by that cookie
 value, as §5.5 does for a session. The POST compares it in constant time. No cookie, no field or a mismatch is the
 `403` of §5.5, CSRF. The cookie is cleared on a good sign-in. With the origin check and `SameSite=Strict`, a page

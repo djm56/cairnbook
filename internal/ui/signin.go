@@ -11,10 +11,11 @@ import (
 )
 
 // The sign-in messages. They are fixed text: none repeats what was typed, and none names
-// the key (DESIGN §5.5).
+// the key (DESIGN §5.5). They are core's, so the key route shows what core.KeySignIn refused
+// with and the key-only form shows the same words.
 const (
-	msgAgentKey   = "This is an agent key. The web UI signs in operator and viewer keys."
-	msgKeyRefused = "The key was not accepted."
+	msgAgentKey   = core.KeyAgentMessage
+	msgKeyRefused = core.KeyRefusedMessage
 )
 
 // pathSigninKey is the key form's route (DESIGN §5.6.4, §5.6.12): the transition path, removed
@@ -40,7 +41,9 @@ type signinData struct {
 // signinPage shows the sign-in page. A browser that already holds a live session is sent
 // to the dashboard instead, or to the password change when the session is in the forced-change
 // state (DESIGN §5.6.5). A failure of the store is answered as internal. With password sign-in
-// the page sets a new sign-in CSRF cookie and carries its HMAC in both forms.
+// the page sets the sign-in CSRF cookie, and carries its HMAC in both forms: a well-formed cookie
+// the browser already holds keeps its value (and gets a new Max-Age), so a second tab does not
+// break the form of the first; a browser with none, or a malformed one, gets a new one.
 func (u *ui) signinPage(w http.ResponseWriter, r *http.Request) {
 	if token := u.presented(r); token != "" {
 		s, err := u.cfg.Sessions.Check(r.Context(), token)
@@ -61,15 +64,21 @@ func (u *ui) signinPage(w http.ResponseWriter, r *http.Request) {
 
 // renderSignin writes the sign-in page with status. msg is a refusal's fixed text and failed the
 // form it belongs to ("" for none). With password sign-in the forms carry the sign-in CSRF
-// value: fresh sets a new cookie (a page load), and otherwise the cookie the browser sent is
-// kept, since the post that is being refused has just proved it. A browser that sent none gets a
-// new one. A failure to make the cookie is answered as internal.
-func (u *ui) renderSignin(w http.ResponseWriter, r *http.Request, status int, msg, failed string, fresh bool) {
+// value, derived from the cookie the browser sent when it is well formed (32 bytes in unpadded
+// base64url): a post that is being refused has just proved it, and a page load must not
+// replace the cookie another open tab's form depends on. pageLoad says the page is a load and
+// not a refusal: the cookie it keeps is sent again, so its 30 minutes start over. A browser that
+// sent none, or a malformed one, gets a new cookie. A failure to make the cookie is answered as
+// internal.
+func (u *ui) renderSignin(w http.ResponseWriter, r *http.Request, status int, msg, failed string, pageLoad bool) {
 	data := signinData{Accounts: u.cfg.Accounts != nil, Failed: failed}
 	if data.Accounts {
 		value := ""
-		if c, err := r.Cookie(u.signinCookieName()); err == nil && !fresh {
+		if c, err := r.Cookie(u.signinCookieName()); err == nil && wellFormedSigninCookie(c.Value) {
 			value = c.Value
+			if pageLoad {
+				http.SetCookie(w, u.signinCookie(value, signinCookieMaxAge))
+			}
 		}
 		if value == "" {
 			var err error
@@ -83,13 +92,41 @@ func (u *ui) renderSignin(w http.ResponseWriter, r *http.Request, status int, ms
 	u.render(w, status, "signin", view{Title: "Sign in", Message: msg, Page: data})
 }
 
-// signinPost is POST /ui/signin. Its checks run in this order: the origin (there is no session
-// yet, so no session check and no CSRF value), then the body, capped at 4 KiB. With password
-// sign-in the form is the password form, handled by passwordSignin (DESIGN §5.6.4). A server
-// without it, which only the tests build, has the one key form on this route and handles it by
-// keySignin, as §5.5 did before the accounts; the key form of a server with accounts is
-// POST /ui/signin/key.
+// forcedSessionSent sends a browser that presents a live session in the forced-change state to
+// the password change, 303, and reports true: the request does no sign-in work (DESIGN §5.6.5:
+// such a session reaches the password page, sign-out and static files only, and every other path
+// is a 303 there). It is the first step of both sign-in posts, as the session check is the first
+// of every other route's checks (§5.5: session, origin, role, body, csrf), so a forced session
+// takes no throttle slot and no lookup. A browser with no session, an ended one, or a live one
+// that is not forced is not sent anywhere and gets false. A failure of the store is answered as
+// internal and also reports true, since the request is over.
+func (u *ui) forcedSessionSent(w http.ResponseWriter, r *http.Request) bool {
+	token := u.presented(r)
+	if token == "" {
+		return false
+	}
+	s, err := u.cfg.Sessions.Check(r.Context(), token)
+	switch {
+	case err == nil && s.MustChange:
+		http.Redirect(w, r, pathAccountPassword, http.StatusSeeOther)
+		return true
+	case err == nil, isNoSession(err):
+		return false
+	}
+	u.internal(w, r, err)
+	return true
+}
+
+// signinPost is POST /ui/signin. Its checks run in this order: a forced-change session is sent
+// to the password change (forcedSessionSent), then the origin (there is no session to check, so
+// no session CSRF value), then the body, capped at 4 KiB. With password sign-in the form is the
+// password form, handled by passwordSignin (DESIGN §5.6.4). A server without it, which only the
+// tests build, has the one key form on this route and handles it by keySignin, as §5.5 did before
+// the accounts; the key form of a server with accounts is POST /ui/signin/key.
 func (u *ui) signinPost(w http.ResponseWriter, r *http.Request) {
+	if u.forcedSessionSent(w, r) {
+		return
+	}
 	if !u.originOK(r) {
 		u.fail(w, http.StatusForbidden, msgFormRefused)
 		return
@@ -101,16 +138,22 @@ func (u *ui) signinPost(w http.ResponseWriter, r *http.Request) {
 		u.passwordSignin(w, r)
 		return
 	}
-	u.keySignin(w, r, nil)
+	u.keySignin(w, r)
 }
 
 // keySigninPost is POST /ui/signin/key, the key form of a server with password sign-in
-// (DESIGN §5.6.4, Key sign-in). Its checks run in this order: the origin, the body (capped at
-// 4 KiB), the sign-in CSRF value, then the per-address throttle, which counts this attempt
-// before the key is looked up (§5.6.6: the window is shared with the password form). Over the
-// limit is 429 with Retry-After, and nothing else is done. The slot stays counted as a failure
-// unless a session is made: keySignin gives it back only for a good sign-in.
+// (DESIGN §5.6.4, Key sign-in). Its checks run in this order: a forced-change session is sent
+// to the password change (forcedSessionSent), the origin, the body (capped at 4 KiB), the
+// sign-in CSRF value, then the per-address throttle, which counts this attempt before the key is
+// looked up (§5.6.6: the window is shared with the password form). Over the limit is 429 with
+// Retry-After, and nothing else is done. The key is then signed in by core.KeySignIn, which
+// writes the signin.key_success event of a good sign-in. The slot stays counted as a failure
+// unless a session is made: it is given back only for a good sign-in. Every key core refuses is
+// 401 with the fixed message of its kind, and any other error is 500 with the cause in the log.
 func (u *ui) keySigninPost(w http.ResponseWriter, r *http.Request) {
+	if u.forcedSessionSent(w, r) {
+		return
+	}
 	if !u.originOK(r) {
 		u.fail(w, http.StatusForbidden, msgFormRefused)
 		return
@@ -132,7 +175,27 @@ func (u *ui) keySigninPost(w http.ResponseWriter, r *http.Request) {
 		u.internal(w, r, err)
 		return
 	}
-	u.keySignin(w, r, release)
+	res, err := u.cfg.Accounts.KeySignIn(r.Context(), core.KeySignInRequest{
+		Key:           strings.TrimSpace(r.PostForm.Get("key")),
+		RemoteAddr:    u.clientAddr(r),
+		PreviousToken: u.presented(r),
+	})
+	var refusal *core.Error
+	switch {
+	case err == nil:
+		release()
+		u.clearSigninCookie(w)
+		u.setCookie(w, res.Token)
+		http.Redirect(w, r, pathRoot, http.StatusSeeOther)
+	case errors.As(err, &refusal) && refusal.Kind == core.KindRefused:
+		msg := msgKeyRefused
+		if refusal.Message == core.KeyAgentMessage {
+			msg = msgAgentKey
+		}
+		u.signinRefused(w, r, formKey, msg)
+	default:
+		u.internal(w, r, err)
+	}
 }
 
 // signinThrottled answers the per-address throttle: 429 with the Retry-After of the refusal, and
@@ -142,23 +205,19 @@ func (u *ui) signinThrottled(w http.ResponseWriter, t *core.ThrottledError) {
 	u.fail(w, http.StatusTooManyRequests, msgThrottled)
 }
 
-// keySignin signs a key in, on a request whose checks have passed. The key is trimmed of white
-// space at each end and checked by auth. An operator or viewer key makes a session, the browser's
-// previous session is deleted, the cookie is set, the sign-in cookie is cleared, and the browser is
-// sent to the dashboard; release, which is nil on a server with no throttle, is called then and only
-// then, so every refusal and every error leaves the throttle slot counted. Any other key
-// re-renders the form with the refusal, at 401, and leaves the browser's session as it was.
-func (u *ui) keySignin(w http.ResponseWriter, r *http.Request, release func()) {
+// keySignin signs a key in on the one key form of a server with no accounts, which only the tests
+// build (§5.5 as it stood before the accounts), on a request whose checks have passed. It goes
+// through auth directly and writes no audit event: the audit trail is the accounts' (DESIGN
+// §5.6.9), so a server that serves real users has the key route, keySigninPost, which goes through
+// core.KeySignIn. The key is trimmed of white space at each end and checked by auth. An operator
+// or viewer key makes a session, the browser's previous session is deleted, the cookie is set, and
+// the browser is sent to the dashboard. Any other key re-renders the form with the refusal, at
+// 401, and leaves the browser's session as it was.
+func (u *ui) keySignin(w http.ResponseWriter, r *http.Request) {
 	key := strings.TrimSpace(r.PostForm.Get("key"))
 	_, token, err := u.cfg.Sessions.SignIn(r.Context(), key, u.presented(r))
 	switch {
 	case err == nil:
-		if release != nil {
-			release()
-		}
-		if u.cfg.Accounts != nil {
-			u.clearSigninCookie(w)
-		}
 		u.setCookie(w, token)
 		http.Redirect(w, r, pathRoot, http.StatusSeeOther)
 	case errors.Is(err, auth.ErrAgentKey):

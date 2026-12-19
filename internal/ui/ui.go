@@ -38,10 +38,12 @@ type Config struct {
 	// /ui/signin/key, and the sign-in page holds both with the sign-in CSRF value. Nil means the
 	// server has no password sign-in, which only the tests build: POST /ui/signin takes the key
 	// form, there is no key route, and the sign-in page sets no sign-in cookie and has no throttle.
-	// The server passes its core when that core implements the call.
+	// The server passes its core when that core implements the call. Accounts needs Passwords:
+	// New panics with the one and not the other.
 	Accounts core.PasswordSignIn
 	// Passwords is the password change call of the account page (DESIGN §5.6.8). Nil leaves
-	// /ui/account/password unrouted, which is a 404.
+	// /ui/account/password unrouted, which is a 404. It is required when Accounts is set, since
+	// a one-time password's sign-in is sent to that page.
 	Passwords core.PasswordChanger
 	// BehindProxy is set when the server runs with --behind-proxy. The client address is then
 	// the last X-Forwarded-For entry, not the connection's (DESIGN §5.6.6).
@@ -110,10 +112,15 @@ func New(cfg Config) http.Handler {
 
 // newUI builds the UI over cfg, with a discarding logger when none is given. It panics
 // when cfg has no Service: a page cannot answer without one, so a server built without it
-// is a fault at start, not at the first request.
+// is a fault at start, not at the first request. It panics too when cfg has Accounts and no
+// Passwords: a one-time password's sign-in is sent to the password change page, which exists only
+// with Passwords, so that config would end in a 404 for the user it just signed in.
 func newUI(cfg Config) *ui {
 	if cfg.Service == nil {
 		panic("ui: Config.Service is nil: the pages need core.Service")
+	}
+	if cfg.Accounts != nil && cfg.Passwords == nil {
+		panic("ui: Config.Accounts is set and Config.Passwords is nil: a forced password change would have no page")
 	}
 	logger := cfg.Logger
 	if logger == nil {
