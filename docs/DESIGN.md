@@ -356,7 +356,7 @@ ui_sessions     (schema 6, M3) token_hash PK, key_id, created_at, expires_at,
 Schema 6 (M3, migration 0006) adds `ui_sessions` here and `directive_reaffirmations`
 in §3.4.
 
-*Approved by the operator on 2026-12-15 for M6.6 (D44, phase A sign-off); not built.* Accounts adds
+*Approved by the operator on 2026-12-15 for M6.6 (D44, phase A sign-off); built in phase B (migration 0012).* Accounts adds
 `users` and `account_events`, adds `api_keys.owner_id`, and rebuilds `ui_sessions` so a
 row belongs to a user or to a key. The definitions are in §5.6.10.
 
@@ -1372,10 +1372,11 @@ mistyped name from creating a row.
 
 **Sessions.**
 
-- **Accounts will change sign-in (D44, M6.6).** Operator-approved 2026-12-15; not built yet. The Accounts
-  milestone adds users with passwords and roles, and the sign-in and session rules in this list are what it will
-  change. API-key sign-in stays for a transition and is retired at M8 (Roll-out). Phase A of M6.6 designs the
-  change in §5.6 (approved by the operator on 2026-12-15, not built); this list is not rewritten until phase C builds it.
+- **Accounts change sign-in (D44, M6.6).** Operator-approved 2026-12-15; phases B and C are built, D and E are
+  not. The Accounts milestone adds users with passwords and roles, and the sign-in and session rules in this list are what it
+  changes. API-key sign-in stays for a transition and is retired at M8 (Roll-out). Phase A of M6.6 designed the
+  change in §5.6 (approved by the operator on 2026-12-15); phase C built the sign-in and the account pages, and §5.6 is the
+  text that governs them.
   One security rule runs through it: API keys never reach admin actions. The user, role, password-reset and
   key-of-others actions need a signed-in password session, for a key of any scope (operator answer 13, issue #330;
   §5.6.8).
@@ -1894,11 +1895,11 @@ use: `ui_sessions (last_seen_at)`, for the idle half of the cleanup, and
 
 ### 5.6 Accounts: users, sessions and owned keys (M6.6, D44)
 
-**Approved by the operator on 2026-12-15 (phase A sign-off). Nothing here is built.** The operator
+**Approved by the operator on 2026-12-15 (phase A sign-off). Phases B and C are built; the admin pages of phase D and the upgrade work of phase E are not.** The operator
 answered the twelve questions of PLAN §3, Accounts milestone, on 2026-12-15 (all as recommended) and added rule 13.
 This section is the design those answers call for, so that phases B to E can be built from it. It is a new
-section and not a rewrite of §5.5: §5.5 keeps describing what is built (key sign-in, `ui_sessions` by key), and
-phase C changes §5.5 when it lands. The call rules are in CONTRACT §9 items 80 to 92. The answer numbers are kept;
+section and not a rewrite of §5.5: §5.5 describes the sign-in and the sessions as built, with phase C's changes
+to them. The call rules are in CONTRACT §9 items 80 to 92. The answer numbers are kept;
 §5.6.14 says where each is designed. The nine questions at the end of the section were answered by the operator on
 2026-12-15 (question 7 no, question 8 option B, question 9 (a)); the text is written to those answers.
 
@@ -2347,7 +2348,7 @@ an admin session.
 - **Password change by the user.** `POST /ui/account/password` needs the current password, the new password and its
   confirmation. A wrong current password is a failure on the account's counters (§5.6.6: it adds to both `failed_count` and
   `run_failed_count`) and is `403` with the same
-  generic message "The password was not accepted." The current-password check of a locked or held account is made
+  generic message "The password was not accepted." The current-password check of a locked, held or missing account is made
   against the dummy and refused the same way (**for a held account this is the answer to question 8; for a locked
   account it is a new rule, put as question 9, and the operator chose (a), the dummy, on 2026-12-15**), and a good check does not reset `run_failed_count` (only a sign-in does,
   as NIST words it). A good change follows the lock order of §5.6.2: the user's gate,
@@ -2517,8 +2518,8 @@ password creates no database file: both are checked before it is opened. It
 needs `--admin` or `--role admin|operator|viewer`. **Accepted by the operator, 2026-12-19:** `--role admin` is accepted
 as a synonym for `--admin` (the command table keeps its signed-off text), and `key revoke` keeps its flag,
 `--name <name>`, where the table shows a positional `<name>`. A server command that makes a user or a key creates the database when it is absent (`user add`,
-`key add`), and either one says on stderr that it created the file, a refusal included (a refusal only the database can judge, such as an unknown owner, leaves the new empty file, and the line names it); `user list`, `unlock` and `reset-password` need it to exist. Password sign-in is not switched on in the
-server until phase C, so a user made by these commands cannot yet sign in on the web.
+`key add`), and either one says on stderr that it created the file, a refusal included (a refusal only the database can judge, such as an unknown owner, leaves the new empty file, and the line names it); `user list`, `unlock` and `reset-password` need it to exist. Password sign-in is on in the
+server (phase C), so a user made by these commands signs in on the web with the password.
 
 **Existing keys at the upgrade (answer 5).** The migration changes no key. Every key, agent keys in `client.env` files
 included, works as before, with no owner, until the first `cairnbook user add --admin`. That command assigns every key
@@ -2904,7 +2905,7 @@ status; they only recommend.
 - An agent key cannot reach operator routes. The web UI asks for an operator
   or a viewer key (§5.5). A viewer key sees every page and gets 403 on every
   action that touches Cairnbook data (built in M3). The one exception is
-  `POST /ui/settings`, which sets only the browser's refresh cookie (D24). *Approved by the operator on 2026-12-15 (M6.6 phase A; question 5 of §5.6, answered yes); not built:* a
+  `POST /ui/settings`, which sets only the browser's refresh cookie (D24). *Approved by the operator on 2026-12-15 (M6.6 phase A; question 5 of §5.6, answered yes); built in phase C:* a
   viewer's **password session** may also post its own password change and make and revoke its own `viewer` keys; they
   write account rows and no Cairnbook project data, and every other viewer POST stays `403` `read_only`. A viewer
   **key** session gets neither (§5.6.8).
@@ -2915,7 +2916,7 @@ status; they only recommend.
   not bound to a project (above), so a key holder can report usage for a message id under its own project, and
   a message id already held by another project is ignored, never moved. A viewer key may read usage and prices
   and cannot write either (§5.5).
-- Accounts (D44, M6.6; operator-approved 2026-12-15, not built yet) will change who may sign in and what a key
+- Accounts (D44, M6.6; operator-approved 2026-12-15; phases B and C built, the admin pages of D not yet) change who may sign in and what a key
   may do. The design is §5.6, **approved by the operator on 2026-12-15 (phase A sign-off)**; the rule it carries: an API key,
   of any scope, never reaches an admin action (users, roles, password resets, keys of other people). Those need a
   signed-in password session. The threats, and the rule that answers each:

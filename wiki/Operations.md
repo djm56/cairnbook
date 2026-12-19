@@ -48,10 +48,11 @@ sudo -u cairnbook /usr/local/bin/cairnbook key revoke --db /var/lib/cairnbook/ca
 
 The web UI is at `/ui/` on the server's address, or the proxy's address for setup (b).
 
-- **Sign-in** takes an operator key or a viewer key, pasted once. An agent key is refused, with its own message.
+- **Sign-in** takes a username and password, made with `cairnbook user add` (a user made with `--generate` must set a new password at the first sign-in). The page also keeps the key form, on its own route, for a transition until M8: it takes an operator key or a viewer key, pasted once, and an agent key is refused with its own message. Both forms share one per-address rate limit.
+- **The account page** at `/ui/account` lets a signed-in user change their own password (the current one is needed, and the change ends their other sessions) and make, list and revoke their own keys. A new key is shown once. A key's scope must be one the user's role allows. A key session cannot change a password or make a key.
 - **A session** lasts at most 12 hours from sign-in, and ends after 2 hours without a request. Sign out with `/ui/signout`.
 - **The cookie** is `cairnbook_ui`. Over TLS, or with `--behind-proxy`, it is `__Secure-cairnbook_ui`, which a browser keeps only for an `https` page.
-- **Sign-in has no rate limit in the server.** The proxy or the firewall must rate-limit `POST /ui/signin` per client address. [DEPLOY.md](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md) explains why.
+- **Sign-in rate limit.** The server limits sign-in attempts per address, on both forms, and locks an account after repeated failures. Behind a proxy it needs `--behind-proxy`, and the proxy must set `X-Forwarded-For`. [DEPLOY.md](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md) has the detail.
 
 The decisions are made in the UI, not in the CLI or through MCP:
 

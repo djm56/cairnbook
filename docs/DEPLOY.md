@@ -245,21 +245,25 @@ Two rules for the proxy:
 
 The web UI at `/ui/` adds these things to check. DESIGN.md §5.5 sets each one.
 
-- **Sign-in takes an operator key or a viewer key.** The sign-in page takes the key
+- **Sign-in takes a username and password, or an operator or viewer key.** A user made
+  with `cairnbook user add` signs in on the sign-in page with the password (a user made
+  with `--generate` must set a new one at the first sign-in). The page's key form posts to its own
+  route, `POST /ui/signin/key`, and is kept for a transition until M8. It takes the key
   once, and the browser keeps only a session cookie. An agent key is refused there.
   A viewer key reads every page and is refused every change, so a viewer can look
-  but cannot act.
+  but cannot act. A signed-in user changes their own password and makes, lists and revokes
+  their own keys at `/ui/account`; a key session can do neither.
 - **Behind a proxy the cookie is `Secure`, but only when `--behind-proxy` is given.**
   The server sets the flag from that option, so the cookie is `__Secure-cairnbook_ui`, and
   a browser keeps it only for an https page. The shipped unit does not give the flag, so
   setup (b) adds it: with the same-host override installed in its step 3, or with the override for
   a proxy on another host. Open the UI at the proxy's https
   address. Over plain `http` the browser refuses the cookie, and sign-in does not stick.
-- **Rate-limit `POST /ui/signin` at the proxy or the firewall, per client address.**
-  The key form has no rate cap of its own. A key has 256 random bits, so guessing one
-  is not the risk, and the limit is there against floods of attempts. The password
-  form has its own per-address throttle in the server (DESIGN.md §5.6.6), which a
-  proxy limit does not replace.
+- **Rate-limit `POST /ui/signin` and `POST /ui/signin/key` at the proxy or the firewall,
+  per client address.** Both forms share one per-address throttle in the server (DESIGN.md
+  §5.6.6), which answers `429` before any work once its window is full. A proxy limit
+  does not replace it, and the two together cover floods of attempts. A key has 256 random
+  bits, so guessing one is not the risk.
 - **The proxy must set or overwrite `X-Forwarded-For`, and exactly one proxy may sit in
   front of the server.** With `--behind-proxy` the server counts a password sign-in's
   failures against the **last** `X-Forwarded-For` entry, the one the proxy adds
@@ -557,6 +561,12 @@ Once a user exists, `key add` needs `--owner <username>`, and the scope must be 
 owner's role allows (an admin or operator may own any scope; a viewer owns `viewer` keys
 only).
 
+`key add` and `user add` create the database when it is absent, and say so on stderr. A
+refusal only the database can judge, such as an unknown `--owner` or a scope the owner's
+role does not allow, can leave that new, empty database file behind; the message names it,
+and it can be removed if the database was not wanted. `user add` checks the name, the
+password and the role before it opens the database, so a bad one of those leaves no file.
+
 ## Users
 
 Users are made with commands on the server host, against the same database as the keys
@@ -725,13 +735,14 @@ previous binary cannot read the new schema.
   `cairnbook restore` with the pre-upgrade backup, and start it. Anything written after the
   upgrade started is lost from the live database, as for any migration.
 - **Every web session is signed out by the upgrade**, because the session table is replaced.
-  Each person signs in again with an API key, which is still how the web UI signs in.
+  Each person signs in again, with an API key or, once a user exists, with a password.
 - **Existing keys keep working.** The migration changes no key, and no key has an owner yet.
   An agent key in a `client.env` file works as before.
-- **Password sign-in is off.** This release adds the users store, the account actions and the
-  server commands (`cairnbook user add|list|unlock|reset-password`, `key add --owner`), but
-  the web UI and the HTTP routes do not accept a password until phase C. A user made now cannot
-  sign in on the web yet. Once any user exists, `key add` needs `--owner`, so make no user on a
+- **Password sign-in is on (phase C).** The users store, the account actions and the
+  server commands (`cairnbook user add|list|unlock|reset-password`, `key add --owner`) came
+  with migration 0012, and the web UI now accepts a password: a user made with `user add`
+  signs in on the sign-in page, and changes their password and makes their own keys at
+  `/ui/account`. Key sign-in stays beside it until M8. Once any user exists, `key add` needs `--owner`, so make no user on a
   server that still mints ownerless keys unless you mean to.
 - Key names and user names now compare without regard to case. A new key whose name differs
   from an existing key's or user's only in case is refused.

@@ -113,12 +113,12 @@ The import from bishop-memory (#29 epic, #89 mapping, #90 counts report) moved t
 
 Three phases, in order: 8b store, API and core (migration 0011, `usage_report`, `ModelPriceSet`, `model_price_list`, `usage_summary`; CONTRACT §9 items 64 to 79); 8c the plugin collector (`cairnbook hook usage`, five registrations, the `usage` setting); 8d the web UI (the `tokens` tab, the dashboard card, `/ui/prices`). v1 limits the operator accepted or the design set: two sessions at once, no re-lock of a wrong price, no future-dated price and no backdated row older than a model's latest (the last two operator-approved 2026-12-15). The operator's answers are in DESIGN §9.
 
-### M6.6 Accounts (approved; phase A signed off, phase B built, C to E not built)
+### M6.6 Accounts (approved; phases A to C built, D and E not built)
 
 - **Goal:** Users with passwords, an admin role, keys each owned by a person, and self-service keys, so a pilot with several people knows who did what (D44).
-- **Status:** Approved by the operator on 2026-12-15, in v1. Phase A, the design (DESIGN §5.6, CONTRACT items 80–92), was signed off by the operator on 2026-12-15. Phase B is built (#341, draft PR): migration 0012 (one-way; it ends every web session), the store, core password sign-in (off in the real server until phase C), the account actions and the server commands `user add|list|unlock|reset-password` and `key add --owner`. Phases C to E are not built. Epic #330. API-key sign-in stays for a transition and is retired at M8.
+- **Status:** Approved by the operator on 2026-12-15, in v1. Phase A, the design (DESIGN §5.6, CONTRACT items 80–92), was signed off by the operator on 2026-12-15. Phase B is built (#341, merged as #348): migration 0012 (one-way; it ends every web session), the store, core password sign-in, the account actions and the server commands `user add|list|unlock|reset-password` and `key add --owner`. Phase C is built (#342, draft PR): password sign-in is on in the web UI, with key sign-in on its own route, the account page, password change (normal and forced) and self-service keys. Phases D and E are not built. Epic #330. API-key sign-in stays for a transition and is retired at M8.
 - **Exit check:** "Each phase's exit check passes: the design signed off in writing; users, roles, owned keys and the audit trail in the store; sign-in, session and self-service keys in the UI, with CSRF and origin checks on every form; admin pages; an API key of any scope refused on every admin route; the upgrade run on a copy of a real database and rolled back from the backup; and the operator's own run of the check guide, with JavaScript on and off." (PLAN §3)
-- **Next action:** Merge the phase B pull request, then phase C, the UI sign-in and self-service keys. Before password sign-in is switched on, settle the two items in phase C's exit check: the throttle's `nextExpiry` after `release()` (W-A) and the timing test's power under `-race` (W-B).
+- **Next action:** Merge the phase C pull request, then phase D, the admin pages.
 
 **Detail**
 
