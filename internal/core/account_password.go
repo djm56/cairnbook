@@ -49,9 +49,10 @@ var errChangeRefused = errors.New("core: the account changed under the password 
 //     password against an account that is neither locked nor held moves failed_count and
 //     run_failed_count and writes lockout.start or lockout.hold as a sign-in failure does, in a
 //     transaction of its own. A locked or held account's refusal moves neither. A good check does
-//     not clear run_failed_count: only a sign-in does. Every such refusal also writes a
-//     signin.failure row naming the user, inside the same per-minute budget as a sign-in
-//     failure (see refuseChange).
+//     not clear run_failed_count: only a sign-in does. A wrong current password, checked
+//     against the real hash, also writes a signin.failure row naming the user, inside the same
+//     per-minute budget as a sign-in failure; a locked or held refusal writes no row (see
+//     refuseChange).
 //  3. The transaction re-reads the row. The change is written only if the stored hash is still
 //     the verified one, the user is enabled, and (normal change) neither locked nor held;
 //     otherwise nothing is written and the answer is PasswordRefused, with failed_count moved
@@ -117,6 +118,11 @@ func (l *Local) PasswordChange(ctx context.Context, req PasswordChangeRequest) (
 		if fresh, err = a.hashNew(ctx, req.NewPassword); err != nil {
 			return nil, err
 		}
+		// Test seam only, as on the normal path: a reset may land here, between the read under
+		// the gate and the write transaction.
+		if a.afterVerify != nil {
+			a.afterVerify()
+		}
 	} else {
 		plan := changePlan(u, l.now(), req.CurrentPassword)
 		h, err := a.hashPhaseFor(ctx, plan, u, req.NewPassword)
@@ -126,7 +132,7 @@ func (l *Local) PasswordChange(ctx context.Context, req PasswordChangeRequest) (
 		if !plan.real || !h.ok {
 			wctx, cancel := writeContext(ctx)
 			defer cancel()
-			return nil, a.refuseChange(wctx, c, req.RemoteAddr, u.ID, plan.real, changeOutcome(u, l.now()))
+			return nil, a.refuseChange(wctx, c, req.RemoteAddr, u.ID, plan.real)
 		}
 		fresh = h.fresh
 		if a.afterVerify != nil {
@@ -192,7 +198,7 @@ func (l *Local) PasswordChange(ctx context.Context, req PasswordChangeRequest) (
 		if forced {
 			return nil, PasswordRefused()
 		}
-		return nil, a.refuseChange(wctx, c, req.RemoteAddr, u.ID, false, changeOutcome(u, l.now()))
+		return nil, a.refuseChange(wctx, c, req.RemoteAddr, u.ID, false)
 	}
 	if err != nil {
 		return nil, err
@@ -213,38 +219,31 @@ func changePlan(u store.UserInfo, now time.Time, typed string) verification {
 	return plan
 }
 
-// changeOutcome names why a refused change is refused, as a sign-in failure row names it:
-// "held" and "locked" for an account in either state, "wrong" for the rest (a wrong or badly
-// shaped current password, or an account that changed under the change).
-func changeOutcome(u store.UserInfo, now time.Time) string {
-	switch {
-	case held(u):
-		return store.OutcomeHeld
-	case locked(u, now):
-		return store.OutcomeLocked
-	}
-	return store.OutcomeWrong
-}
-
 // refuseChange writes the failure of a refused password change in a transaction of its own and
 // returns PasswordRefused. real is set for a failed check of the account's own hash. The
 // counters move as a sign-in failure moves them (moveCounters), and the lockout events are
 // written as the user.
 //
-// The failure also writes one signin.failure row, as step 6 of DESIGN §5.6.4 does (DESIGN
-// §5.6.8; the operator's decision of 2026-12-19). DESIGN §5.6.9 names no action for a password
-// change, so the row is signin.failure with the outcome (wrong, locked or held) and a "via" of
-// password_change, naming the user as actor and target. It takes the same per-minute budget as
-// a sign-in failure against an existing account (the shared failBudget), so a flood is counted
-// into the minute's signin.failures_suppressed summary instead of written. A failure of the
-// write itself is returned instead.
-func (a *accounts) refuseChange(ctx context.Context, c Caller, addr string, userID int64, real bool, outcome string) error {
+// A wrong current password, checked against the account's own hash (real), also writes one
+// signin.failure row, as step 6 of DESIGN §5.6.4 does (DESIGN §5.6.8; the operator's decision of
+// 2026-12-19). DESIGN §5.6.9 names no action for a password change, so the row is signin.failure
+// with the outcome "wrong" and a "via" of password_change, naming the user as actor and target.
+// It takes the same per-minute budget as a sign-in failure against an existing account (the
+// shared failBudget), so a flood is counted into the minute's signin.failures_suppressed summary
+// instead of written. A failure of the write itself is returned instead.
+//
+// A refusal that is not a real check (the account is locked or held and answered from the dummy
+// hash, the typed value is badly shaped, or the account changed under the change) writes no
+// row and does not touch the budget: those refusals move no counter and are not limited by
+// the per-address throttle, so a signed-in user repeating them could otherwise push other
+// accounts' failure rows out of the audit log.
+func (a *accounts) refuseChange(ctx context.Context, c Caller, addr string, userID int64, real bool) error {
 	who := actorOf(c, addr)
 	err := a.budget.run(ctx, a.l.st, func(q store.Querier, bt *budgetTx) error {
 		a.tr("tx-begin")
 		now := a.l.now()
 		target, err := a.moveCounters(ctx, q, now, userID, real, who)
-		if err != nil || target == 0 {
+		if err != nil || target == 0 || !real {
 			return err
 		}
 		write, err := bt.admit(ctx, q, now, kindAccount, target)
@@ -252,7 +251,7 @@ func (a *accounts) refuseChange(ctx context.Context, c Caller, addr string, user
 			return err
 		}
 		return who.emit(ctx, q, now, "signin.failure", target, 0, map[string]any{
-			"outcome": outcome, "via": "password_change",
+			"outcome": store.OutcomeWrong, "via": "password_change",
 		})
 	})
 	a.tr("tx-end")

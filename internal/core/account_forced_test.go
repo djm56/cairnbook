@@ -152,6 +152,34 @@ func TestResetLandingBeforeTheForcedChangeIsNotOvertaken(t *testing.T) {
 		wantChangeRefusedWhole(t, r, made.ID, in.Token, "the earlier one-time session after a second reset")
 		r.signInOK("newbie", reset.OneTimePassword)
 	})
+	t.Run("a genuine one-time session overtaken by a reset inside the change", func(t *testing.T) {
+		// The race itself: the reset commits after the forced change has read the row under the
+		// gate and hashed, before its write transaction opens (the hook of DESIGN §5.6.4).
+		r := newSiRig(t, 0)
+		made, in := forcedUser(t, r, "newbie", "operator")
+		before := r.user(made.ID)
+		var reset *PasswordResetResult
+		r.a.afterVerify = func() {
+			r.a.afterVerify = nil
+			var err error
+			if reset, err = r.l.ServerPasswordReset(context.Background(), "newbie"); err != nil {
+				t.Error(err)
+			}
+		}
+		_, err := r.l.PasswordChange(passwordCtx(made.ID, RoleOperator), PasswordChangeRequest{NewPassword: newPassphrase, SessionToken: in.Token})
+		wantPasswordRefused(t, err, "a forced change overtaken by a reset")
+		if reset == nil {
+			t.Fatal("the hook did not run on the forced path")
+		}
+		after := r.user(made.ID)
+		if after.PasswordHash == before.PasswordHash || !after.MustChange || after.TempConsumedAt != nil || after.RunFailedCount != 0 {
+			t.Fatalf("user = %+v, want the second reset's one-time password left whole", after)
+		}
+		if n := len(r.acctEvents("password.change")); n != 0 {
+			t.Fatalf("%d password.change events", n)
+		}
+		r.signInOK("newbie", reset.OneTimePassword)
+	})
 	t.Run("a session while the one-time password is unconsumed", func(t *testing.T) {
 		r := newSiRig(t, 0)
 		id := r.addUser("ana", "operator")
@@ -296,8 +324,9 @@ func TestChangeDoesNotReviveAnExpiredSession(t *testing.T) {
 // operator's decision of 2026-12-19): the refusals of a password change take the same per-minute
 // budget of 30 rows for an existing account as sign-in failures do, and the overflow is counted
 // into the minute's signin.failures_suppressed summary, which names the target. Here 25 sign-in
-// failures and 10 refused changes make 35 attempts at one account in one minute (the first 5 are
-// wrong, the rest meet the lock): 30 rows are written, 5 are summarised.
+// failures and 10 wrong-password changes make 35 attempts at one account in one minute: 30 rows
+// are written, 5 are summarised. The lock the sign-ins set is cleared before each change, so
+// every change is a real check of the hash (a locked refusal writes no row, see the next test).
 func TestFailureRowsOfWrongCurrentPasswordsShareTheBudget(t *testing.T) {
 	r := newSiRig(t, 0)
 	id := r.addUser("ana", "operator")
@@ -306,6 +335,7 @@ func TestFailureRowsOfWrongCurrentPasswordsShareTheBudget(t *testing.T) {
 		wantRefused(t, err, "a sign-in")
 	}
 	for i := 0; i < 10; i++ {
+		r.setLock(id, store.UserLockState{})
 		_, err := r.l.PasswordChange(passwordCtx(id, RoleOperator), PasswordChangeRequest{CurrentPassword: "not the password!!", NewPassword: newPassphrase})
 		wantPasswordRefused(t, err, "a wrong current password")
 	}
@@ -339,36 +369,57 @@ func TestFailureRowsOfWrongCurrentPasswordsShareTheBudget(t *testing.T) {
 	if account == nil || account.Suppressed != 5 || len(account.Targets) != 1 || account.Targets[0].UserID != id || account.Targets[0].Count != 5 {
 		t.Fatalf("account summary = %+v, want 5 suppressed, all for the target", account)
 	}
-	if u := r.user(id); u.FailedCount != 5 || u.RunFailedCount != 5 {
-		t.Errorf("counters %d/%d: the refusals past the lock move neither", u.FailedCount, u.RunFailedCount)
+	if u := r.user(id); u.FailedCount != 1 || u.RunFailedCount != 1 {
+		t.Errorf("counters %d/%d, want the one wrong change since the last clear", u.FailedCount, u.RunFailedCount)
 	}
 }
 
-// TestRefusedChangeNamesLockAndHoldOutcomes checks that a refused change during a lock or a hold
-// writes its row with that outcome, as a sign-in failure does, and moves no counter.
-func TestRefusedChangeNamesLockAndHoldOutcomes(t *testing.T) {
+// TestRefusedChangeOfLockedOrHeldAccountWritesNoRow checks the operator's decision of 2026-12-19
+// (answer (a)): a refused change during a lock or a hold is answered from the dummy hash, writes
+// no signin.failure row, moves no counter and does not touch the budget, so a signed-in user
+// cannot push other accounts' failure rows out of the audit log by repeating it.
+func TestRefusedChangeOfLockedOrHeldAccountWritesNoRow(t *testing.T) {
 	now := siT0
 	lockedUntil, heldAt := now.Add(10*time.Minute), now
 	for _, tc := range []struct {
-		name    string
-		state   store.UserLockState
-		outcome string
+		name  string
+		state store.UserLockState
 	}{
-		{"a timed lock", store.UserLockState{FailedCount: 5, LastFailedAt: &now, LockedUntil: &lockedUntil, RunFailedCount: 5}, "locked"},
-		{"a hold", store.UserLockState{FailedCount: 7, LastFailedAt: &now, RunFailedCount: 100, HeldAt: &heldAt}, "held"},
+		{"a timed lock", store.UserLockState{FailedCount: 5, LastFailedAt: &now, LockedUntil: &lockedUntil, RunFailedCount: 5}},
+		{"a hold", store.UserLockState{FailedCount: 7, LastFailedAt: &now, RunFailedCount: 100, HeldAt: &heldAt}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newSiRig(t, 0)
 			id := r.addUser("ana", "operator")
 			r.setLock(id, tc.state)
-			_, err := r.l.PasswordChange(passwordCtx(id, RoleOperator), PasswordChangeRequest{CurrentPassword: siPassword, NewPassword: newPassphrase})
-			wantPasswordRefused(t, err, tc.name)
-			ev := r.oneEvent("signin.failure")
-			if ev.TargetUser.Int64 != id || !strings.Contains(ev.Detail, `"outcome":"`+tc.outcome+`"`) {
-				t.Fatalf("row = %+v, want outcome %s", ev, tc.outcome)
+			for i := 0; i < 40; i++ { // past the budget of 30, to show it is not drawn on
+				_, err := r.l.PasswordChange(passwordCtx(id, RoleOperator), PasswordChangeRequest{CurrentPassword: siPassword, NewPassword: newPassphrase})
+				wantPasswordRefused(t, err, tc.name)
+			}
+			if n := len(r.events("signin.failure")); n != 0 {
+				t.Fatalf("%d signin.failure rows, want none", n)
 			}
 			if u := r.user(id); u.FailedCount != tc.state.FailedCount || u.RunFailedCount != tc.state.RunFailedCount {
 				t.Fatalf("user = %+v: a counter moved", u)
+			}
+			// The budget is untouched: 30 sign-in failures against another account are all
+			// written, and nothing is left to summarise.
+			r.addUser("bob", "operator")
+			for i := 0; i < 30; i++ {
+				_, err := r.signInFresh("bob", "wrong password!!")
+				wantRefused(t, err, "a sign-in")
+			}
+			if n := len(r.events("signin.failure")); n != 30 {
+				t.Fatalf("%d signin.failure rows, want all 30 sign-in failures written", n)
+			}
+			r.after(time.Minute)
+			if _, err := r.signInFresh("ghost", "wrong password!!"); KindOf(err) != KindUnauthenticated {
+				t.Fatal(err)
+			}
+			for _, s := range summaries(t, r) {
+				if s.Kind == "account" {
+					t.Fatalf("account summary = %+v, want none", s)
+				}
 			}
 		})
 	}
