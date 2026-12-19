@@ -286,6 +286,11 @@ func TestAKeyMadeIsShownEvenWhenTheListFails(t *testing.T) {
 	if rec.status() != http.StatusOK || !strings.Contains(rec.body.String(), secretKey) || !strings.Contains(rec.body.String(), "could not be listed") {
 		t.Errorf("status %d, or the page lost the key or the list note", rec.status())
 	}
+	// The answer is a POST result, so a reload would make a second key: the note links to a fresh
+	// GET of the account page instead of telling the user to reload.
+	if !strings.Contains(rec.body.String(), `href="/ui/account"`) || strings.Contains(rec.body.String(), "Reload") {
+		t.Error("the list note must link to /ui/account and must not tell the user to reload")
+	}
 	if !strings.Contains(hr.logs.String(), "on fire") || strings.Contains(hr.logs.String(), secretKey) {
 		t.Error("the list failure is not logged, or the log holds the key")
 	}

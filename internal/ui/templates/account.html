@@ -10,7 +10,7 @@
 {{end}}
 <section aria-labelledby="own-keys">
 <h2 id="own-keys">Your keys</h2>
-{{if .ListFailed}}<p class="muted">Your keys could not be listed just now. Reload the page to see them.</p>
+{{if .ListFailed}}<p class="muted">Your keys could not be listed just now. <a href="/ui/account">Open your account page</a> to see them. Do not refresh this page: that would make another key.</p>
 {{else if .Keys}}<div class="scroll"><table class="stack">
 <thead><tr><th>Name</th><th>Scope</th><th>Made</th><th>Last used</th><th>State</th></tr></thead>
 <tbody>
