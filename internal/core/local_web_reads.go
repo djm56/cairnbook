@@ -35,9 +35,10 @@ func readerFor(ctx context.Context) (Caller, error) {
 	return c, nil
 }
 
-// isReader reports whether role may make the web UI reads: the operator and the viewer.
+// isReader reports whether role may make the web UI reads: the operator, the admin (who holds
+// every operator power, CONTRACT §9 item 80) and the viewer.
 func isReader(role Role) bool {
-	return role == RoleOperator || role == RoleViewer
+	return role == RoleOperator || role == RoleAdmin || role == RoleViewer
 }
 
 // projectFromRow converts a stored project to the core form. Its settings are read by

@@ -69,8 +69,9 @@ func NewStoreLookup(st *store.Store) auth.Lookup {
 	return storeLookup{st: st}
 }
 
-// FindActive returns the active key with hash. A hash with no active key is
-// auth.ErrUnknownKey, so the resolver refuses it the same way as a malformed key.
+// FindActive returns the active key with hash, with its owner and whether the owner is
+// disabled. A hash with no active key is auth.ErrUnknownKey, so the resolver refuses it
+// the same way as a malformed key.
 func (l storeLookup) FindActive(ctx context.Context, hash string) (auth.Key, error) {
 	var row store.APIKeyInfo
 	err := l.st.WithReadTx(ctx, func(q store.Querier) error {
@@ -84,7 +85,13 @@ func (l storeLookup) FindActive(ctx context.Context, hash string) (auth.Key, err
 	if err != nil {
 		return auth.Key{}, err
 	}
-	return auth.Key{ID: row.ID, Name: row.Name, Scope: auth.Scope(row.Scope)}, nil
+	return auth.Key{
+		ID:            row.ID,
+		Name:          row.Name,
+		Scope:         auth.Scope(row.Scope),
+		OwnerID:       row.OwnerID,
+		OwnerDisabled: row.OwnerDisabled,
+	}, nil
 }
 
 // Touch sets last_used_at of the key with id to at.

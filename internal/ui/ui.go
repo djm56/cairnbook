@@ -33,6 +33,13 @@ type Config struct {
 	// HSTS is set when the server serves TLS on a non-loopback address. The server
 	// sends Strict-Transport-Security only then (DESIGN §5.5, DEPLOY.md).
 	HSTS bool
+	// Accounts is the password sign-in call (DESIGN §5.6.4). Nil means the server has no
+	// password sign-in: POST /ui/signin takes the key form only, and the sign-in page sets no
+	// sign-in cookie. The server passes its core when that core implements the call.
+	Accounts core.PasswordSignIn
+	// BehindProxy is set when the server runs with --behind-proxy. The client address is then
+	// the last X-Forwarded-For entry, not the connection's (DESIGN §5.6.6).
+	BehindProxy bool
 	// Logger receives the server's log lines about the UI: refused forms, and failures
 	// the browser sees only as "internal error". Nil discards them.
 	Logger *slog.Logger

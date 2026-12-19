@@ -16,6 +16,9 @@ type fakeKey struct {
 	scope   Scope
 	hash    string
 	revoked bool
+	// ownerDisabled stands for a key with an owner whose user is disabled; the fake keeps
+	// no user table, so the flag is set directly.
+	ownerDisabled bool
 }
 
 // fakeDB is an in-memory key and session table. It is both the Lookup of the resolver
@@ -73,16 +76,26 @@ func (d *fakeDB) CreateSession(_ context.Context, s NewSession) error {
 	return nil
 }
 
-// ReadSession implements SessionStore: the row with its key's current state.
+// ReadSession implements SessionStore: the row with its key's current state, as the
+// store reads it. A user session (UserID set) carries the user id and no key, as the
+// store's read of one does; a key session carries the key's state and whether its
+// owner is disabled.
 func (d *fakeDB) ReadSession(_ context.Context, hash string) (SessionRecord, error) {
 	s, ok := d.sessions[hash]
 	if !ok {
 		return SessionRecord{}, fmt.Errorf("fake: %w", ErrNoSession)
 	}
+	if s.UserID != 0 {
+		return SessionRecord{
+			TokenHash: hash, UserID: s.UserID, Username: "fake-user", UserRole: "operator",
+			CreatedAt: s.CreatedAt, ExpiresAt: s.ExpiresAt, LastSeenAt: s.LastSeenAt,
+		}, nil
+	}
 	k := d.keys[s.KeyID]
 	return SessionRecord{
 		TokenHash: hash, KeyID: k.id, KeyName: k.name, Scope: k.scope, Revoked: k.revoked,
-		CreatedAt: s.CreatedAt, ExpiresAt: s.ExpiresAt, LastSeenAt: s.LastSeenAt,
+		OwnerDisabled: k.ownerDisabled,
+		CreatedAt:     s.CreatedAt, ExpiresAt: s.ExpiresAt, LastSeenAt: s.LastSeenAt,
 	}, nil
 }
 
@@ -108,6 +121,18 @@ func (d *fakeDB) DeleteSession(_ context.Context, hash string) error {
 	}
 	delete(d.sessions, hash)
 	return nil
+}
+
+// DeleteUserSessions implements SessionStore: it deletes the user's rows but the one kept.
+func (d *fakeDB) DeleteUserSessions(_ context.Context, userID int64, except string) (int64, error) {
+	var n int64
+	for hash, s := range d.sessions {
+		if s.UserID == userID && hash != except {
+			delete(d.sessions, hash)
+			n++
+		}
+	}
+	return n, nil
 }
 
 // DeleteExpired implements SessionStore, with the cutoffs of the store's rule.
@@ -365,6 +390,55 @@ func TestRevokedKeyEndsItsSessionAtTheNextRequest(t *testing.T) {
 	}
 	if _, ok := fx.db.sessions[HashToken(token)]; ok {
 		t.Error("the session of a revoked key was not deleted")
+	}
+}
+
+// TestDisabledOwnerEndsItsKeySessionAtTheNextRequest checks DESIGN §5.6.5: a key
+// session ends, its row deleted, at the next request after the key's owner is disabled.
+func TestDisabledOwnerEndsItsKeySessionAtTheNextRequest(t *testing.T) {
+	fx := newSessionFixture(t)
+	token := fx.signIn(t, fx.opKey, "")
+	if _, err := fx.sessions.Check(context.Background(), token); err != nil {
+		t.Fatalf("before the owner is disabled: %v", err)
+	}
+	fx.db.keys[fx.opID].ownerDisabled = true
+	if _, err := fx.sessions.Check(context.Background(), token); !errors.Is(err, ErrNoSession) {
+		t.Errorf("after the owner was disabled = %v, want ErrNoSession", err)
+	}
+	if _, ok := fx.db.sessions[HashToken(token)]; ok {
+		t.Error("the session of a disabled owner's key was not deleted")
+	}
+	// The rule itself, apart from the fake: a record whose owner is disabled is not live.
+	rec := SessionRecord{Scope: ScopeOperator, OwnerDisabled: true,
+		ExpiresAt: fx.clock.t.Add(time.Hour), LastSeenAt: fx.clock.t}
+	if live(rec, fx.clock.t) {
+		t.Error("live accepted a key session whose owner is disabled")
+	}
+	rec.OwnerDisabled = false
+	if !live(rec, fx.clock.t) {
+		t.Error("live refused a key session that has nothing wrong")
+	}
+}
+
+// TestCheckRefusesAUserSessionAndKeepsItsRow checks that Check does not read a user
+// session as a key session: the answer is ErrNoSession and the row is left in place,
+// since no sign-in makes one yet.
+func TestCheckRefusesAUserSessionAndKeepsItsRow(t *testing.T) {
+	fx := newSessionFixture(t)
+	token, err := NewToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := fx.clock.t
+	row := NewSession{TokenHash: HashToken(token), UserID: 7, CreatedAt: now, ExpiresAt: now.Add(time.Hour), LastSeenAt: now}
+	if err := fx.db.CreateSession(context.Background(), row); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fx.sessions.Check(context.Background(), token); !errors.Is(err, ErrNoSession) {
+		t.Errorf("Check of a user session = %v, want ErrNoSession", err)
+	}
+	if _, ok := fx.db.sessions[HashToken(token)]; !ok {
+		t.Error("Check deleted a user session; it must only refuse it")
 	}
 }
 

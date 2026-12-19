@@ -277,22 +277,29 @@ type SearchRow struct {
 // APIKeyNew is an API key to add (DESIGN §3.6, §8). Hash is the SHA-256 hex of
 // the key's plaintext, from auth.HashKey: the plaintext itself never reaches the
 // store. Scope is one of agent, operator or viewer, and the schema refuses any
-// other value.
+// other value. OwnerID is the id of the user who owns the key (DESIGN §5.6.3), or 0
+// for a key with no owner, which is stored as NULL; the schema refuses an id that
+// names no user.
 type APIKeyNew struct {
 	Name      string
 	Hash      string
 	Scope     string
+	OwnerID   int64
 	CreatedAt time.Time
 }
 
 // APIKeyInfo is one row of api_keys as the store returns it. It carries no hash:
 // nothing outside the store reads one back (DESIGN §8). LastUsedAt and RevokedAt
-// are nil for NULL.
+// are nil for NULL. OwnerID is the owning user's id, or 0 for a key with no owner
+// (DESIGN §5.6.3), and OwnerDisabled is true when that owner is disabled, so the
+// resolver can refuse the key (DESIGN §5.6.10, last paragraph).
 type APIKeyInfo struct {
-	ID         int64
-	Name       string
-	Scope      string
-	CreatedAt  time.Time
-	LastUsedAt *time.Time
-	RevokedAt  *time.Time
+	ID            int64
+	Name          string
+	Scope         string
+	OwnerID       int64
+	OwnerDisabled bool
+	CreatedAt     time.Time
+	LastUsedAt    *time.Time
+	RevokedAt     *time.Time
 }

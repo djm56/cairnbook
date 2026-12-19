@@ -163,6 +163,8 @@ A backup from a newer build is refused by `restore` too, because `restore` check
 
 So the old binary is never enough on its own. Put it back together with the backup taken before the upgrade, which has the old schema.
 
+**Migration 0012 (Accounts, M6.6 phase B).** It adds the users, account-events and user-session tables and gives every key an owner column. It is one-way, so take the backup first and try the upgrade on a copy of it. It signs every web session out, because the session table is replaced; each person signs in again with an API key. It changes no key, so every key, an agent key in a `client.env` file included, works as before. Password sign-in is not switched on in the server until phase C, so a user made with `cairnbook user add` cannot yet sign in on the web. [DEPLOY.md, Upgrade](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#upgrade) has the note in full.
+
 ## Upgrading a local install
 
 A local install has no server and no database, so there is no migration to think about.

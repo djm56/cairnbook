@@ -21,13 +21,15 @@ import (
 // a usage error.
 const keyUsage = `Usage: cairnbook key <action> --db <file> [flags]
 
-  cairnbook key add    --db <file> --name <name> --scope agent|operator|viewer
+  cairnbook key add    --db <file> --name <name> --scope agent|operator|viewer [--owner <username>]
   cairnbook key list   --db <file>
   cairnbook key revoke --db <file> --name <name>
 
 The key add prints is shown once, on stdout, and cannot be shown again: store it when it
-appears. The database must be the one cairnbook serve keeps its data in. For the systemd unit
-in docs/deploy, that is /var/lib/cairnbook/cairnbook.db.
+appears. Once any user exists, key add needs --owner, and the scope must be one the owner's
+role allows. A key name and a user name that differ only in case clash. The database must be
+the one cairnbook serve keeps its data in. For the systemd unit in docs/deploy, that is
+/var/lib/cairnbook/cairnbook.db.
 `
 
 // unitDatabase is the database the systemd unit serves (docs/deploy/cairnbook.service). It is the
@@ -60,11 +62,12 @@ func runKey(args []string, stdout, stderr io.Writer) int {
 	return 2
 }
 
-// keyFlag is one flag of a key action: its name, and where its value goes. Every key flag is
-// required, so an empty value is a usage error.
+// keyFlag is one flag of a key action: its name, and where its value goes. A key flag is
+// required, so an empty value is a usage error, unless optional is set (key add's --owner).
 type keyFlag struct {
-	name  string
-	value *string
+	name     string
+	value    *string
+	optional bool
 }
 
 // keyFlags parses the flags of one key action into the named values, and checks that each
@@ -95,7 +98,7 @@ func keyFlags(action string, args []string, stdout, stderr io.Writer, flags []ke
 		return 2
 	}
 	for _, f := range flags {
-		if *f.value == "" {
+		if *f.value == "" && !f.optional {
 			if f.name == "db" {
 				fmt.Fprintf(stderr, "cairnbook key %s: needs --db <file>: the database the server keeps its data in; the systemd unit's is %s\n", action, unitDatabase)
 				return 2
@@ -115,10 +118,11 @@ func keyFlags(action string, args []string, stdout, stderr io.Writer, flags []ke
 // saying so. The name stays taken, since a name is not reused, so a retry needs a new name.
 // If the revoke fails too, the message names the key so the operator can revoke it by hand.
 // A database that add creates is named on stderr, so a mistyped path that makes one is
-// visible.
+// visible: that holds when add is refused after the file was made too (an unknown owner, say),
+// and the line comes before the refusal.
 func runKeyAdd(args []string, stdout, stderr io.Writer) int {
-	db, name, scope := new(string), new(string), new(string)
-	flags := []keyFlag{{"db", db}, {"name", name}, {"scope", scope}}
+	db, name, scope, owner := new(string), new(string), new(string), new(string)
+	flags := []keyFlag{{"db", db, false}, {"name", name, false}, {"scope", scope, false}, {"owner", owner, true}}
 	if code := keyFlags("add", args, stdout, stderr, flags); code >= 0 {
 		return code
 	}
@@ -128,7 +132,14 @@ func runKeyAdd(args []string, stdout, stderr io.Writer) int {
 	}
 	_, statErr := os.Stat(*db)
 	created := errors.Is(statErr, fs.ErrNotExist)
-	key, err := server.AddKey(context.Background(), *db, *name, auth.Scope(*scope))
+	key, err := server.AddKeyFor(context.Background(), *db, *name, auth.Scope(*scope), *owner)
+	// A refusal that only the database can judge (no such owner, a disabled owner, a scope the
+	// role does not allow, a name already taken) comes after the file is made, so a refused add
+	// can leave a new, empty database. Say so whether or not the add worked, so a mistyped path is
+	// visible; a refused name or scope never gets this far and creates nothing.
+	if _, serr := os.Stat(*db); created && serr == nil {
+		fmt.Fprintf(stderr, "cairnbook key add: created %s\n", *db)
+	}
 	if err != nil {
 		fmt.Fprintf(stderr, "cairnbook key add: %v\n", err)
 		return 1
@@ -148,9 +159,6 @@ func runKeyAdd(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "cairnbook key add: the key named %s was made, but it could not be shown (%v), so it was revoked: add again with a new name\n", *name, werr)
 		return 1
 	}
-	if created {
-		fmt.Fprintf(stderr, "cairnbook key add: created %s\n", *db)
-	}
 	fmt.Fprintln(stderr, "cairnbook key add: the key is shown once above: store it now, it cannot be shown again")
 	return 0
 }
@@ -159,7 +167,7 @@ func runKeyAdd(args []string, stdout, stderr io.Writer) int {
 // key is printed, since the list does not hold them.
 func runKeyList(args []string, stdout, stderr io.Writer) int {
 	db := new(string)
-	if code := keyFlags("list", args, stdout, stderr, []keyFlag{{"db", db}}); code >= 0 {
+	if code := keyFlags("list", args, stdout, stderr, []keyFlag{{"db", db, false}}); code >= 0 {
 		return code
 	}
 	keys, err := server.ListKeys(context.Background(), *db)
@@ -168,9 +176,13 @@ func runKeyList(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "NAME\tSCOPE\tCREATED\tLAST USED\tREVOKED")
+	fmt.Fprintln(tw, "NAME\tSCOPE\tOWNER\tCREATED\tLAST USED\tREVOKED")
 	for _, k := range keys {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", k.Name, k.Scope, keyTime(&k.CreatedAt), keyTime(k.LastUsedAt), keyTime(k.RevokedAt))
+		owner := k.Owner
+		if owner == "" {
+			owner = "-"
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", k.Name, k.Scope, owner, keyTime(&k.CreatedAt), keyTime(k.LastUsedAt), keyTime(k.RevokedAt))
 	}
 	if err := tw.Flush(); err != nil {
 		fmt.Fprintf(stderr, "cairnbook key list: write the list: %v\n", err)
@@ -186,7 +198,7 @@ func runKeyList(args []string, stdout, stderr io.Writer) int {
 // of the same name, or a name with no key, is exit 1 with the reason.
 func runKeyRevoke(args []string, stdout, stderr io.Writer) int {
 	db, name := new(string), new(string)
-	flags := []keyFlag{{"db", db}, {"name", name}}
+	flags := []keyFlag{{"db", db, false}, {"name", name, false}}
 	if code := keyFlags("revoke", args, stdout, stderr, flags); code >= 0 {
 		return code
 	}

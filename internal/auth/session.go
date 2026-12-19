@@ -29,35 +29,47 @@ const (
 )
 
 // ErrNoSession is what Check returns for a token with no live session: a token that
-// is missing, malformed, unknown, past either lifetime, or whose key is revoked, gone
-// or no longer a web UI scope. It carries no detail, so a caller cannot tell them apart.
+// is missing, malformed, unknown, past either lifetime, or whose key is revoked, gone,
+// owned by a disabled user, or no longer a web UI scope. It carries no detail, so a caller cannot tell them apart.
 var ErrNoSession = errors.New("no live session")
 
 // ErrAgentKey is what SignIn returns for an agent key. The web UI signs in operator and
 // viewer keys only (DESIGN §5.5), so an agent key is refused by name.
 var ErrAgentKey = errors.New("an agent key does not sign in to the web UI")
 
-// NewSession is a session row to insert: the hash of its token, the key it signs in
-// with, and its three times.
+// NewSession is a session row to insert: the hash of its token, the key or the user it
+// belongs to, and its three times. Exactly one of KeyID and UserID is set, the other
+// being 0 (DESIGN §5.6.5); the table refuses both and neither. Today's sign-in makes key
+// sessions only (UserID 0); user sessions come with the password sign-in.
 type NewSession struct {
 	TokenHash  string
 	KeyID      int64
+	UserID     int64
 	CreatedAt  time.Time
 	ExpiresAt  time.Time
 	LastSeenAt time.Time
 }
 
-// SessionRecord is a session row as the store reads it, with its key's current name,
-// scope and revocation. The role is the scope, read each time, so the row keeps none.
+// SessionRecord is a session row as the store reads it. A key session (UserID 0) carries
+// its key's current name, scope and revocation, and whether the key's owner is disabled;
+// the role is the scope, read each time, so the row keeps none. A user session (KeyID 0)
+// carries its user's current name, role, disabled state and forced-change flag, read
+// each time for the same reason (DESIGN §5.6.5).
 type SessionRecord struct {
-	TokenHash  string
-	KeyID      int64
-	KeyName    string
-	Scope      Scope
-	Revoked    bool // the key's revoked_at is set
-	CreatedAt  time.Time
-	ExpiresAt  time.Time
-	LastSeenAt time.Time
+	TokenHash     string
+	KeyID         int64
+	KeyName       string
+	Scope         Scope
+	Revoked       bool // the key's revoked_at is set
+	OwnerDisabled bool // the key has an owner and the owner is disabled
+	UserID        int64
+	Username      string
+	UserRole      string
+	UserDisabled  bool // the user's disabled_at is set
+	MustChange    bool // the user is in the forced-change state (DESIGN §5.6.7)
+	CreatedAt     time.Time
+	ExpiresAt     time.Time
+	LastSeenAt    time.Time
 }
 
 // SessionStore is what the session rules need from the session table (DESIGN §5.5).
@@ -74,6 +86,10 @@ type SessionStore interface {
 	TouchSession(ctx context.Context, tokenHash string, at time.Time) error
 	// DeleteSession deletes the row with tokenHash. A missing row is not an error.
 	DeleteSession(ctx context.Context, tokenHash string) error
+	// DeleteUserSessions deletes every session of the user userID except the one with
+	// exceptTokenHash, and returns how many it deleted. An empty exceptTokenHash keeps
+	// none. Key sessions are not touched (DESIGN §5.6.5).
+	DeleteUserSessions(ctx context.Context, userID int64, exceptTokenHash string) (int64, error)
 	// DeleteExpired deletes every row whose expires_at is at or before expiredBy, or
 	// whose last_seen_at is at or before idleBefore, and returns how many it deleted.
 	DeleteExpired(ctx context.Context, expiredBy, idleBefore time.Time) (int64, error)
@@ -172,6 +188,11 @@ func (s *Sessions) Check(ctx context.Context, token string) (Session, error) {
 	if err != nil {
 		return Session{}, fmt.Errorf("auth: read session: %w", err)
 	}
+	if rec.UserID != 0 {
+		// A user session needs the password sign-in's rules, which are not built yet, and
+		// no sign-in makes one. Refuse it, without deleting it, rather than read it as a key.
+		return Session{}, ErrNoSession
+	}
 	if !live(rec, now) {
 		s.end(ctx, hash)
 		return Session{}, ErrNoSession
@@ -205,10 +226,11 @@ func (s *Sessions) End(ctx context.Context, token string) error {
 }
 
 // live reports whether rec is a session that may answer a request at now: before its
-// absolute end, before its idle end, with a key that is not revoked and holds a web UI
-// scope. A key whose scope is not operator or viewer is refused here, not by the store.
+// absolute end, before its idle end, with a key that is not revoked, whose owner (if it
+// has one) is not disabled, and that holds a web UI scope. A key whose scope is not
+// operator or viewer is refused here, not by the store.
 func live(rec SessionRecord, now time.Time) bool {
-	if rec.Revoked {
+	if rec.Revoked || rec.OwnerDisabled {
 		return false
 	}
 	if rec.Scope != ScopeOperator && rec.Scope != ScopeViewer {

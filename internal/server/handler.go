@@ -51,13 +51,54 @@ func Handler(st *store.Store, logger *slog.Logger) http.Handler {
 
 // NewHandler is Handler with the transport the server is reached over.
 func NewHandler(st *store.Store, logger *slog.Logger, tr Transport) http.Handler {
-	return handler(api.NewStoreLookup(st), NewSessionStore(st), core.NewLocal(st), logger, tr)
+	h, _ := buildHandler(st, logger, tr, false)
+	return h
+}
+
+// productionHandler is the handler a served server runs, and the stop function Run calls
+// after the listener has drained. Password sign-in is OFF in M6.6 phase B: the core call and
+// the UI's handler for it exist and are tested, but a served server does not wire them, so no
+// unauthenticated, hash-costing endpoint is reachable before the pages and the route split of
+// phase C (DESIGN §5.6.4) and the operator commands that make accounts exist. A POST to
+// /ui/signin goes to the key form as it did before phase B, whatever fields it carries. Phase C
+// turns it on here, with the route split, by passing true.
+func productionHandler(st *store.Store, logger *slog.Logger, tr Transport) (http.Handler, func()) {
+	return buildHandler(st, logger, tr, false)
+}
+
+// buildHandler is NewHandler, and with passwordSignIn set it wires password sign-in: the UI
+// gets core's PasswordSignIn, the sign-in dummy hash is made now (DESIGN §5.6.2: made once, at
+// server start), and the timer that writes each minute's suppressed-failures summary is
+// started. The returned function stops that timer and writes the summary of the minute in
+// progress; it is a no-op without passwordSignIn. Nothing is prepared or started when
+// password sign-in is off, so the key-only server does no start-up hashing. A failure to make
+// the dummy hash is logged and not fatal: the first sign-in makes it itself, and fails if
+// entropy is still unavailable.
+func buildHandler(st *store.Store, logger *slog.Logger, tr Transport, passwordSignIn bool) (http.Handler, func()) {
+	local := core.NewLocal(st)
+	var accounts core.PasswordSignIn
+	stop := func() {}
+	if passwordSignIn {
+		accounts = local
+		if err := local.PrepareSignIn(); err != nil {
+			logger.Error("the sign-in dummy hash was not made at start", "cause", redact(err.Error()))
+		}
+		s, err := local.StartSignIn(func(err error) {
+			logger.Error("the sign-in failure summary was not written", "cause", redact(err.Error()))
+		})
+		if err != nil {
+			logger.Error("the sign-in summary timer did not start", "cause", redact(err.Error()))
+		} else {
+			stop = s
+		}
+	}
+	return handler(api.NewStoreLookup(st), NewSessionStore(st), local, accounts, logger, tr), stop
 }
 
 // handler builds the server's handler over a key lookup, a session store and a Service.
 // NewHandler passes the store's; a test passes its own to reach a failure the store
-// cannot give.
-func handler(lookup auth.Lookup, sessions auth.SessionStore, svc core.Service, logger *slog.Logger, tr Transport) http.Handler {
+// cannot give. accounts is the password sign-in the UI offers, or nil for the key form only.
+func handler(lookup auth.Lookup, sessions auth.SessionStore, svc core.Service, accounts core.PasswordSignIn, logger *slog.Logger, tr Transport) http.Handler {
 	resolver := auth.NewResolver(lookup, func(err error) {
 		// A failed last_used_at write does not refuse the call that used the key, but it
 		// is logged, never dropped (DESIGN §5.3).
@@ -73,12 +114,14 @@ func handler(lookup auth.Lookup, sessions auth.SessionStore, svc core.Service, l
 	// hold every other service on this host to https. Loopback is therefore excluded.
 	hsts := tr.TLS && !tr.Loopback
 	web := ui.New(ui.Config{
-		Sessions: sess,
-		Service:  svc,
-		Secure:   tr.TLS || tr.BehindProxy,
-		HSTS:     hsts,
-		Logger:   logger,
-		Redact:   redact,
+		Sessions:    sess,
+		Service:     svc,
+		Secure:      tr.TLS || tr.BehindProxy,
+		HSTS:        hsts,
+		Accounts:    accounts,
+		BehindProxy: tr.BehindProxy,
+		Logger:      logger,
+		Redact:      redact,
 	})
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", healthz)

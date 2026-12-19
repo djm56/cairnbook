@@ -256,8 +256,21 @@ The web UI at `/ui/` adds these things to check. DESIGN.md §5.5 sets each one.
   a proxy on another host. Open the UI at the proxy's https
   address. Over plain `http` the browser refuses the cookie, and sign-in does not stick.
 - **Rate-limit `POST /ui/signin` at the proxy or the firewall, per client address.**
-  The server has no rate cap of its own. A key has 256 random bits, so guessing one
-  is not the risk, and the limit is there against floods of attempts.
+  The key form has no rate cap of its own. A key has 256 random bits, so guessing one
+  is not the risk, and the limit is there against floods of attempts. The password
+  form has its own per-address throttle in the server (DESIGN.md §5.6.6), which a
+  proxy limit does not replace.
+- **The proxy must set or overwrite `X-Forwarded-For`, and exactly one proxy may sit in
+  front of the server.** With `--behind-proxy` the server counts a password sign-in's
+  failures against the **last** `X-Forwarded-For` entry, the one the proxy adds
+  (DESIGN.md §5.6.6). The proxy must never pass a client's own `X-Forwarded-For`
+  through: it sets the header to the connection's address, or it overwrites what the
+  client sent. A proxy that adds no entry makes every client share the proxy's own
+  address. With two proxies in front the last entry is the first proxy's address, and
+  every client looks like it. Without `--behind-proxy` the server ignores the header and
+  uses the connection's address. The nginx and Apache configs below do this, and Caddy
+  does it by default (it replaces the header with the client's address unless
+  `trusted_proxies` is set; do not set it).
 
 - **The proxy must pass `Host` through unchanged.** The UI refuses a form POST whose
   `Origin` does not match the request's `Host`. A proxy that rewrites `Host` makes
@@ -318,6 +331,8 @@ server {
         proxy_pass http://127.0.0.1:8788;
         proxy_set_header Host $http_host;
         proxy_set_header X-Forwarded-Proto https;
+        # Set, never append: $proxy_add_x_forwarded_for would keep a client's own value.
+        proxy_set_header X-Forwarded-For $remote_addr;
     }
 }
 ```
@@ -335,6 +350,8 @@ Apache, with a certificate from `certbot`. Enable the modules first:
     ProxyPass        / http://127.0.0.1:8788/
     ProxyPassReverse / http://127.0.0.1:8788/
     RequestHeader set X-Forwarded-Proto "https"
+    # Drop a client's own X-Forwarded-For. mod_proxy then adds the connection's address.
+    RequestHeader unset X-Forwarded-For
     # 1 MiB. Apache allows no comment at the end of a directive line.
     LimitRequestBody 1048576
 
@@ -536,6 +553,30 @@ A key looks like `cairnbook_<your-key>`. A key issued before the rename starts w
 `cairn_` instead, and works the same. Never paste a real key into a file that is
 committed, a ticket, or a chat.
 
+Once a user exists, `key add` needs `--owner <username>`, and the scope must be one the
+owner's role allows (an admin or operator may own any scope; a viewer owns `viewer` keys
+only).
+
+## Users
+
+Users are made with commands on the server host, against the same database as the keys
+(`--db`), as the service user. They are not reachable over the network. A password is never
+a flag: `--password-stdin` reads one line piped in on standard input (it refuses a terminal, so
+a password is never shown as it is typed), and `--generate` makes a
+one-time password that is printed once, on stdout, and must be changed at the first sign-in.
+
+```bash
+sudo -u cairnbook /usr/local/bin/cairnbook user add ana --db /var/lib/cairnbook/cairnbook.db --admin --generate
+sudo -u cairnbook /usr/local/bin/cairnbook user list --db /var/lib/cairnbook/cairnbook.db
+sudo -u cairnbook /usr/local/bin/cairnbook user unlock ana --db /var/lib/cairnbook/cairnbook.db
+sudo -u cairnbook /usr/local/bin/cairnbook user reset-password ana --db /var/lib/cairnbook/cairnbook.db
+```
+
+`user add --admin` gives the new admin every key that has no owner, in the same transaction.
+`user unlock` clears the timed lock only; a hold is lifted by `user reset-password`, which
+also ends the user's sessions. Password sign-in is not switched on in the server until phase
+C of M6.6, so these commands make accounts that cannot sign in on the web yet.
+
 ## Backup
 
 `cairnbook backup` makes a consistent copy while the server runs. Schedule it with cron, as
@@ -671,3 +712,26 @@ systemctl start cairnbook
 
 Anything written after the upgrade started is in the database that `restore` moves aside
 (`cairnbook.db.pre-restore-<UTC time>`), not in the restored one. See [Restore](#restore).
+
+**Upgrade note: Accounts (M6.6 phase B, migration 0012).** Migration 0012 adds the users,
+account-events and user-session tables and changes the key table. It is **one-way**: the
+previous binary cannot read the new schema.
+
+- **Take a backup first, and try the upgrade on a copy.** Use the block above, which stops the
+  server and backs up before anything is installed. To rehearse, copy the backup to another
+  path, run the new binary's `cairnbook key list --db <copy>` against the copy (any key command
+  migrates it), and check the keys are all there. Do not point a rehearsal at the live file.
+- **Rollback** is the one above: stop the service, put back the previous binary, run
+  `cairnbook restore` with the pre-upgrade backup, and start it. Anything written after the
+  upgrade started is lost from the live database, as for any migration.
+- **Every web session is signed out by the upgrade**, because the session table is replaced.
+  Each person signs in again with an API key, which is still how the web UI signs in.
+- **Existing keys keep working.** The migration changes no key, and no key has an owner yet.
+  An agent key in a `client.env` file works as before.
+- **Password sign-in is off.** This release adds the users store, the account actions and the
+  server commands (`cairnbook user add|list|unlock|reset-password`, `key add --owner`), but
+  the web UI and the HTTP routes do not accept a password until phase C. A user made now cannot
+  sign in on the web yet. Once any user exists, `key add` needs `--owner`, so make no user on a
+  server that still mints ownerless keys unless you mean to.
+- Key names and user names now compare without regard to case. A new key whose name differs
+  from an existing key's or user's only in case is refused.

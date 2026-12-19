@@ -102,14 +102,22 @@ func TestAddKeyRefusesANameThatIsTaken(t *testing.T) {
 	if _, err := AddKey(ctx, path, "ci", auth.ScopeAgent); err != nil {
 		t.Fatalf("first AddKey: %v", err)
 	}
-	if _, err := AddKey(ctx, path, "ci", auth.ScopeOperator); err == nil || !strings.Contains(err.Error(), "already exists") {
+	if _, err := AddKey(ctx, path, "ci", auth.ScopeOperator); err == nil || !strings.Contains(err.Error(), "already a username or a key name") {
 		t.Errorf("a second key named ci: err = %v, want a name already taken", err)
+	}
+	// Names compare folded on every path (operator decision, 2026-12-19): a key that differs only
+	// in case clashes.
+	if _, err := AddKey(ctx, path, "CI", auth.ScopeOperator); err == nil || !strings.Contains(err.Error(), "already a username or a key name") {
+		t.Errorf("a key named CI beside ci: err = %v, want a folded clash", err)
 	}
 	if err := RevokeKey(ctx, path, "ci"); err != nil {
 		t.Fatalf("RevokeKey: %v", err)
 	}
-	if _, err := AddKey(ctx, path, "ci", auth.ScopeOperator); err == nil || !strings.Contains(err.Error(), "already exists") {
+	if _, err := AddKey(ctx, path, "ci", auth.ScopeOperator); err == nil || !strings.Contains(err.Error(), "already a username or a key name") {
 		t.Errorf("a key named after a revoked one: err = %v, want the name still taken", err)
+	}
+	if _, err := AddKey(ctx, path, "Ci", auth.ScopeOperator); err == nil || !strings.Contains(err.Error(), "already a username or a key name") {
+		t.Errorf("a key named Ci after ci was revoked: err = %v, want the name still taken, folded", err)
 	}
 }
 

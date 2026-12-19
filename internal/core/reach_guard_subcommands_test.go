@@ -29,6 +29,7 @@ import (
 var subcommandFiles = map[string]bool{
 	"cmd/cairnbook/serve.go":   true,
 	"cmd/cairnbook/key.go":     true,
+	"cmd/cairnbook/user.go":    true,
 	"cmd/cairnbook/backup.go":  true,
 	"cmd/cairnbook/restore.go": true,
 }

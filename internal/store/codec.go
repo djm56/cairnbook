@@ -50,6 +50,15 @@ func textOrNil(s string) any {
 	return s
 }
 
+// idOrNil stores a zero row id as SQL NULL, for a nullable foreign key. Row ids start
+// at 1, so 0 is never a real id; a row type reads NULL back as 0.
+func idOrNil(id int64) any {
+	if id == 0 {
+		return nil
+	}
+	return id
+}
+
 // nullString reads a nullable text column. NULL becomes "".
 func nullString(ns sql.NullString) string {
 	return ns.String
