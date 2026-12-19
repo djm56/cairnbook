@@ -46,6 +46,11 @@ func adminFor(ctx context.Context) (Caller, error) {
 // and refuses the call when that user is gone or disabled (session_required: the session has
 // ended) or, for an admin action, is no longer an admin (admin_only). It is the second half of
 // rule 13's third place: the adapter's word about the role is checked against the row.
+//
+// A user whose row still says must_change is in the forced-change state, which reaches only the
+// password change (DESIGN §5.6.5, CONTRACT §9 item 84): every call that goes through here is
+// refused for that user, an admin's included. PasswordChange does not call this, so it is the
+// one call that stays open.
 func requireActor(ctx context.Context, q store.Querier, c Caller, admin bool) (store.UserInfo, error) {
 	u, err := store.GetUserByID(ctx, q, c.UserID)
 	if errors.Is(err, store.ErrNotFound) || (err == nil && u.DisabledAt != nil) {
@@ -53,6 +58,9 @@ func requireActor(ctx context.Context, q store.Querier, c Caller, admin bool) (s
 	}
 	if err != nil {
 		return u, err
+	}
+	if u.MustChange {
+		return u, Refused("this session can only set a new password: change it first")
 	}
 	if admin && u.Role != string(RoleAdmin) {
 		return u, AdminOnly("this action is for an admin")

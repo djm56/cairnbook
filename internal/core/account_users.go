@@ -35,12 +35,15 @@ type UserCreateRequest struct {
 // ServerUserCreateRequest is `cairnbook user add` (DESIGN §5.6.11). Role is admin (the
 // command's --admin: the new admin claims every ownerless key), operator or viewer. Password
 // is the password the person chose, read by the command from the terminal or standard input,
-// and is checked against the policy; empty asks for a one-time password (--generate), which the
-// first sign-in forces a change of. No path makes an account with no password.
+// and is checked against the policy, an empty one included (so an empty read from standard input
+// is refused, never turned into a generated password). Generate asks for a one-time password
+// instead (--generate), which the first sign-in forces a change of; it must come with no
+// Password. No path makes an account with no password.
 type ServerUserCreateRequest struct {
 	Username string
 	Role     string
 	Password string
+	Generate bool
 }
 
 // UserCreated is the user a create made. OneTimePassword is set only when the server made the
@@ -57,9 +60,11 @@ type UserCreated struct {
 }
 
 // userSpec is what createUser makes. caller is the admin of an admin create, nil for a server
-// command. claimKeys is set for a server command that makes an admin.
+// command. claimKeys is set for a server command that makes an admin. generate asks for a
+// one-time password made now; otherwise password is the one supplied and must pass the policy.
 type userSpec struct {
 	username, role, password string
+	generate                 bool
 	claimKeys                bool
 	caller                   *Caller
 }
@@ -74,17 +79,22 @@ func (l *Local) UserCreate(ctx context.Context, req UserCreateRequest) (*UserCre
 	if err != nil {
 		return nil, err
 	}
-	return l.createUser(ctx, actorOf(c, req.RemoteAddr), userSpec{username: req.Username, role: req.Role, caller: &c})
+	return l.createUser(ctx, actorOf(c, req.RemoteAddr), userSpec{username: req.Username, role: req.Role, generate: true, caller: &c})
 }
 
 // ServerUserCreate makes a user for `cairnbook user add`. With role admin it also claims every
 // key with no owner, revoked ones too, in the same transaction, and writes one keys.claim
 // event with the count, so no key without an owner exists afterwards (DESIGN §5.6.11). It
 // writes user.create as the actor `server`. Errors are as UserCreate's, and invalid for a
-// supplied password that breaks the policy (CheckPassword).
+// supplied password that breaks the policy (CheckPassword, an empty one included) and for a
+// request that sets both Generate and Password.
 func (l *Local) ServerUserCreate(ctx context.Context, req ServerUserCreateRequest) (*UserCreated, error) {
+	if req.Generate && req.Password != "" {
+		return nil, Invalid("ask for a generated one-time password or supply a password, not both")
+	}
 	return l.createUser(ctx, serverActor(), userSpec{
-		username: req.Username, role: req.Role, password: req.Password, claimKeys: req.Role == userRoleAdmin,
+		username: req.Username, role: req.Role, password: req.Password, generate: req.Generate,
+		claimKeys: req.Role == userRoleAdmin,
 	})
 }
 
@@ -99,7 +109,7 @@ func (l *Local) createUser(ctx context.Context, who actor, sp userSpec) (*UserCr
 	if !validUserRole(sp.role) {
 		return nil, Invalid("the role must be admin, operator or viewer")
 	}
-	oneTime := sp.password == ""
+	oneTime := sp.generate
 	if !oneTime {
 		if err := CheckPassword(sp.password, sp.username); err != nil {
 			return nil, err

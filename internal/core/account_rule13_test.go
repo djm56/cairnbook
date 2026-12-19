@@ -104,10 +104,11 @@ func TestAPIKeyIsRefusedOnEveryAdminAndOwnAccountAction(t *testing.T) {
 		}
 	}
 	// None of the refusals above wrote an event: the only rows are the own-account actions of
-	// the operator and the viewer sessions, which are allowed to.
+	// the operator and the viewer sessions, which are allowed to (their wrong current password
+	// writes a signin.failure row, and a lockout row when it locks).
 	for _, e := range r.acctEvents("") {
 		switch e.Action {
-		case "key.create", "key.revoke", "lockout.start", "lockout.hold":
+		case "key.create", "key.revoke", "lockout.start", "lockout.hold", "signin.failure":
 		default:
 			t.Errorf("a refused call wrote the event %+v", e)
 		}

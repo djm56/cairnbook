@@ -70,10 +70,15 @@ func keptScopes(role string) []string {
 // DESIGN §5.6.1 (invalid) or the reserved name `usage-collector` (invalid, in any case, since
 // names fold). Whether the name is already a username or a key name is read inside the write
 // transaction (nameFree), so the check and the insert cannot be raced. The messages do not echo
-// the name.
+// the name. A username may not begin with a key prefix (the same test as the key-name rule,
+// hasKeyPrefix, on the folded name): a user's own keys are named <username>-<label>, and a key
+// name that begins with a prefix is refused everywhere else.
 func checkNewUsername(name string) error {
 	if !validUsername(name) {
 		return Invalid("the username must be 3 to 32 letters, digits, dots, hyphens or underscores, starting with a letter or digit")
+	}
+	if hasKeyPrefix(store.FoldUsername(name)) {
+		return Invalid("the username must not begin with cairnbook_ or cairn_")
 	}
 	if store.FoldUsername(name) == CollectorAgent {
 		return Invalid("that username is reserved for the usage collector: choose another")
@@ -131,6 +136,13 @@ func checkKeyLabel(label string) error {
 	return nil
 }
 
+// hasKeyPrefix reports whether name begins with either key prefix (auth.KeyPrefix or
+// auth.LegacyKeyPrefix). It is the one list of prefixes a name may not begin with, shared by the
+// key-name rule and the username rule.
+func hasKeyPrefix(name string) bool {
+	return strings.HasPrefix(name, auth.KeyPrefix) || strings.HasPrefix(name, auth.LegacyKeyPrefix)
+}
+
 // checkServerKeyName refuses a name the server command `key add` may not give: a letter or
 // digit, then up to 63 letters, digits, dots, hyphens or underscores, not beginning with either
 // key prefix (a key pasted into the name position). It is the rule of the command as it stands,
@@ -143,7 +155,7 @@ func checkServerKeyName(name string) error {
 		alnum := ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z') || ('0' <= c && c <= '9')
 		ok = alnum || (i > 0 && (c == '.' || c == '-' || c == '_'))
 	}
-	if !ok || strings.HasPrefix(name, auth.KeyPrefix) || strings.HasPrefix(name, auth.LegacyKeyPrefix) {
+	if !ok || hasKeyPrefix(name) {
 		return Invalid("the key name must be 1 to 64 letters, digits, dots, hyphens or underscores, starting with a letter or digit, and must not begin with cairnbook_ or cairn_")
 	}
 	return nil

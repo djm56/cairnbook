@@ -89,8 +89,9 @@ func TestPasswordChangeWithNoTokenEndsEverySession(t *testing.T) {
 
 // TestWrongCurrentPasswordCountsAndLocks checks DESIGN §5.6.8 and §5.6.6: a wrong current
 // password is the one refused error and adds to failed_count and run_failed_count, the fifth
-// locks the account and writes lockout.start as the user, no signin.failure row is written, the
-// password is unchanged, and the real hash was verified (not the dummy).
+// locks the account and writes lockout.start as the user, each failure writes a signin.failure
+// row naming the user, the password is unchanged, and the real hash was verified (not the
+// dummy).
 func TestWrongCurrentPasswordCountsAndLocks(t *testing.T) {
 	r := newSiRig(t, 0)
 	id := r.addUser("ana", "operator")
@@ -118,8 +119,17 @@ func TestWrongCurrentPasswordCountsAndLocks(t *testing.T) {
 	if ev := r.acctEvents("lockout.start"); len(ev) != 1 || ev[0].ActorKind != "user" || ev[0].ActorUser.Int64 != id || ev[0].TargetUser.Int64 != id {
 		t.Fatalf("lockout.start = %+v, want one, by the user", ev)
 	}
-	if n := len(r.acctEvents("signin.failure")); n != 0 {
-		t.Errorf("%d signin.failure rows: a password change is not a sign-in", n)
+	// Each wrong current password wrote a failure row naming the user (DESIGN §5.6.8, step 6 of
+	// §5.6.4), the first four included, with no password in it.
+	rows := r.acctEvents("signin.failure")
+	if len(rows) != 5 {
+		t.Fatalf("%d signin.failure rows, want one for each of the 5 wrong current passwords", len(rows))
+	}
+	for i, e := range rows {
+		if e.ActorKind != "user" || e.ActorUser.Int64 != id || e.TargetUser.Int64 != id ||
+			e.Detail != `{"outcome":"wrong","via":"password_change"}` {
+			t.Errorf("signin.failure row %d = %+v", i, e)
+		}
 	}
 }
 
@@ -187,7 +197,7 @@ func TestHundredthWrongCurrentPasswordHolds(t *testing.T) {
 // signs in no more.
 func TestForcedChangeAsksForNoCurrentPassword(t *testing.T) {
 	r := newSiRig(t, 0)
-	made, err := r.l.ServerUserCreate(context.Background(), ServerUserCreateRequest{Username: "newbie", Role: "operator"})
+	made, err := r.l.ServerUserCreate(context.Background(), ServerUserCreateRequest{Username: "newbie", Role: "operator", Generate: true})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -49,14 +49,26 @@ var errChangeRefused = errors.New("core: the account changed under the password 
 //     password against an account that is neither locked nor held moves failed_count and
 //     run_failed_count and writes lockout.start or lockout.hold as a sign-in failure does, in a
 //     transaction of its own. A locked or held account's refusal moves neither. A good check does
-//     not clear run_failed_count: only a sign-in does.
+//     not clear run_failed_count: only a sign-in does. Every such refusal also writes a
+//     signin.failure row naming the user, inside the same per-minute budget as a sign-in
+//     failure (see refuseChange).
 //  3. The transaction re-reads the row. The change is written only if the stored hash is still
 //     the verified one, the user is enabled, and (normal change) neither locked nor held;
 //     otherwise nothing is written and the answer is PasswordRefused, with failed_count moved
 //     as a sign-in refusal at the session transaction moves it (run_failed_count never).
-//  4. On success, in that transaction: the new hash, must_change and the one-time columns
+//  4. The forced change asks for no current password, and the right to skip it belongs to the
+//     session that proved the one-time password, not to the account row (DESIGN §5.6.7). So in
+//     that same transaction the presented token must be a live session of this user created at
+//     or after temp_consumed_at: a reset deletes every older session, so any session that
+//     survives it is the one the one-time sign-in made. Anything else is PasswordRefused, with
+//     no counter moved and nothing written.
+//  5. On success, in that transaction: the new hash, must_change and the one-time columns
 //     cleared, the user's other sessions deleted, the presented session's token rotated, and a
 //     password.change event. Lock and hold counters are left alone.
+//
+// A normal change does not require its session to exist: the current password is what it
+// proves, and a token that is not a live session of this user is simply not kept (every session
+// of the user ends and no new token is returned).
 //
 // Errors: session_required; invalid for a new password that breaks the policy (checked before
 // anything is hashed); PasswordRefused; ErrSignInBusy when too many wait.
@@ -114,7 +126,7 @@ func (l *Local) PasswordChange(ctx context.Context, req PasswordChangeRequest) (
 		if !plan.real || !h.ok {
 			wctx, cancel := writeContext(ctx)
 			defer cancel()
-			return nil, a.refuseChange(wctx, c, req.RemoteAddr, u.ID, plan.real)
+			return nil, a.refuseChange(wctx, c, req.RemoteAddr, u.ID, plan.real, changeOutcome(u, l.now()))
 		}
 		fresh = h.fresh
 		if a.afterVerify != nil {
@@ -139,8 +151,19 @@ func (l *Local) PasswordChange(ctx context.Context, req PasswordChangeRequest) (
 		if err != nil {
 			return err
 		}
-		if cur.PasswordHash != u.PasswordHash || cur.DisabledAt != nil || (!forced && (locked(cur, now) || held(cur))) {
+		if cur.PasswordHash != u.PasswordHash || cur.DisabledAt != nil || cur.MustChange != forced ||
+			(!forced && (locked(cur, now) || held(cur))) {
 			return errChangeRefused
+		}
+		if forced {
+			// The session, not the row's flag, unlocks the forced change (see the docblock, 4).
+			proved, err := forcedSessionProved(wctx, q, cur, req.SessionToken, now)
+			if err != nil {
+				return err
+			}
+			if !proved {
+				return errChangeRefused
+			}
 		}
 		ok, err := store.SetUserPassword(wctx, q, u.ID, store.UserPasswordSet{
 			PasswordHash: fresh.PasswordHash, HashMemoryKiB: fresh.HashMemoryKiB, HashIterations: fresh.HashIterations,
@@ -169,7 +192,7 @@ func (l *Local) PasswordChange(ctx context.Context, req PasswordChangeRequest) (
 		if forced {
 			return nil, PasswordRefused()
 		}
-		return nil, a.refuseChange(wctx, c, req.RemoteAddr, u.ID, false)
+		return nil, a.refuseChange(wctx, c, req.RemoteAddr, u.ID, false, changeOutcome(u, l.now()))
 	}
 	if err != nil {
 		return nil, err
@@ -190,16 +213,47 @@ func changePlan(u store.UserInfo, now time.Time, typed string) verification {
 	return plan
 }
 
+// changeOutcome names why a refused change is refused, as a sign-in failure row names it:
+// "held" and "locked" for an account in either state, "wrong" for the rest (a wrong or badly
+// shaped current password, or an account that changed under the change).
+func changeOutcome(u store.UserInfo, now time.Time) string {
+	switch {
+	case held(u):
+		return store.OutcomeHeld
+	case locked(u, now):
+		return store.OutcomeLocked
+	}
+	return store.OutcomeWrong
+}
+
 // refuseChange writes the failure of a refused password change in a transaction of its own and
 // returns PasswordRefused. real is set for a failed check of the account's own hash. The
 // counters move as a sign-in failure moves them (moveCounters), and the lockout events are
-// written as the user; no signin.failure row is written, since this is not a sign-in. A failure
-// of the write itself is returned instead.
-func (a *accounts) refuseChange(ctx context.Context, c Caller, addr string, userID int64, real bool) error {
-	err := a.l.st.WithTx(ctx, func(q store.Querier) error {
+// written as the user.
+//
+// The failure also writes one signin.failure row, as step 6 of DESIGN §5.6.4 does (DESIGN
+// §5.6.8; the operator's decision of 2026-12-19). DESIGN §5.6.9 names no action for a password
+// change, so the row is signin.failure with the outcome (wrong, locked or held) and a "via" of
+// password_change, naming the user as actor and target. It takes the same per-minute budget as
+// a sign-in failure against an existing account (the shared failBudget), so a flood is counted
+// into the minute's signin.failures_suppressed summary instead of written. A failure of the
+// write itself is returned instead.
+func (a *accounts) refuseChange(ctx context.Context, c Caller, addr string, userID int64, real bool, outcome string) error {
+	who := actorOf(c, addr)
+	err := a.budget.run(ctx, a.l.st, func(q store.Querier, bt *budgetTx) error {
 		a.tr("tx-begin")
-		_, err := a.moveCounters(ctx, q, a.l.now(), userID, real, actorOf(c, addr))
-		return err
+		now := a.l.now()
+		target, err := a.moveCounters(ctx, q, now, userID, real, who)
+		if err != nil || target == 0 {
+			return err
+		}
+		write, err := bt.admit(ctx, q, now, kindAccount, target)
+		if err != nil || !write {
+			return err
+		}
+		return who.emit(ctx, q, now, "signin.failure", target, 0, map[string]any{
+			"outcome": outcome, "via": "password_change",
+		})
 	})
 	a.tr("tx-end")
 	if err != nil {
@@ -208,11 +262,40 @@ func (a *accounts) refuseChange(ctx context.Context, c Caller, addr string, user
 	return PasswordRefused()
 }
 
+// userSessionLive reports whether s is a session of the user userID that may still answer a
+// request at now: before its absolute end and before its idle end (DESIGN §5.6.5), the same
+// test the session service makes. A key session never matches, since its UserID is 0.
+func userSessionLive(s store.UISessionInfo, userID int64, now time.Time) bool {
+	return s.UserID == userID && now.Before(s.ExpiresAt) && now.Before(s.LastSeenAt.Add(auth.SessionIdle))
+}
+
+// forcedSessionProved reports whether presented is the session that proved cur's one-time
+// password, inside the write transaction of the forced change (DESIGN §5.6.7). It must be a live
+// session of cur's user, created at or after cur's temp_consumed_at: the sign-in that consumed
+// the password made it. A reset clears temp_consumed_at and deletes every older session in its
+// own transaction, so a session from before the reset is gone, and one from before the
+// consuming sign-in is older than it. An empty or unknown token, a user's other session, or a
+// row whose one-time password is not consumed all answer false.
+func forcedSessionProved(ctx context.Context, q store.Querier, cur store.UserInfo, presented string, now time.Time) (bool, error) {
+	if presented == "" || cur.TempConsumedAt == nil {
+		return false, nil
+	}
+	s, err := store.ReadUISession(ctx, q, auth.HashToken(presented))
+	if errors.Is(err, store.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return userSessionLive(s, cur.ID, now) && !s.CreatedAt.Before(*cur.TempConsumedAt), nil
+}
+
 // rotateSession ends the user's other sessions and gives the session that made the change a new
 // token, in the transaction of the change (DESIGN §5.6.5). The presented token is kept only if
-// it is a session of this user; any other value, or none, keeps no session and every session of
-// the user ends. A rotated session keeps its created and absolute end times. It sets out.Token
-// and out.ExpiresAt, and returns how many sessions it deleted.
+// it is a live session of this user (not past its absolute or idle end, so an expired session
+// the cleanup has not yet deleted is not revived); any other value, or none, keeps no session
+// and every session of the user ends. A rotated session keeps its created and absolute end
+// times. It sets out.Token and out.ExpiresAt, and returns how many sessions it deleted.
 func (l *Local) rotateSession(ctx context.Context, q store.Querier, userID int64, presented, newToken string, now time.Time, out *PasswordChangeResult) (int64, error) {
 	keep := ""
 	var rotate *store.UISessionInfo
@@ -220,7 +303,7 @@ func (l *Local) rotateSession(ctx context.Context, q store.Querier, userID int64
 		hash := auth.HashToken(presented)
 		s, err := store.ReadUISession(ctx, q, hash)
 		switch {
-		case err == nil && s.UserID == userID:
+		case err == nil && userSessionLive(s, userID, now):
 			keep, rotate = hash, &s
 		case err != nil && !errors.Is(err, store.ErrNotFound):
 			return 0, err

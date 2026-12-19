@@ -142,13 +142,15 @@ func TestAdminResetRules(t *testing.T) {
 	if r.user(admin).MustChange {
 		t.Error("the refused self-reset changed the admin")
 	}
-	if _, err := r.l.ServerPasswordReset(context.Background(), "boss"); err != nil {
-		t.Errorf("the server command could not reset an admin: %v", err)
-	}
 	_, err = r.l.UserPasswordReset(adminCtx(admin), UserPasswordResetRequest{UserID: 9999})
 	wantKind(t, err, KindNotFound, "a reset of a missing user")
 	_, err = r.l.ServerPasswordReset(context.Background(), "nobody")
 	wantKind(t, err, KindNotFound, "a server reset of a missing user")
+	// Last, because the reset puts the admin in the forced-change state, in which no admin call
+	// is open (CONTRACT §9 item 84).
+	if _, err := r.l.ServerPasswordReset(context.Background(), "boss"); err != nil {
+		t.Errorf("the server command could not reset an admin: %v", err)
+	}
 }
 
 // TestUnlockClearsOnlyTheTimedLock checks DESIGN §5.6.6 and §5.6.11: unlock clears failed_count,

@@ -53,7 +53,7 @@ func TestEveryCreationPathLeavesNoWeakAccount(t *testing.T) {
 	r.signInOK("rootadmin", "chosen by a person")
 
 	// Path 2: the same command with no password (--generate): a one-time password is made.
-	gen, err := r.l.ServerUserCreate(ctx, ServerUserCreateRequest{Username: "generated", Role: "operator"})
+	gen, err := r.l.ServerUserCreate(ctx, ServerUserCreateRequest{Username: "generated", Role: "operator", Generate: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,14 +86,20 @@ func TestEveryCreationPathLeavesNoWeakAccount(t *testing.T) {
 }
 
 // TestCreateRefusesWeakSuppliedPasswords checks that a supplied password goes through the
-// policy on the creation path too: too short, too long, and the username each refuse the
-// create and leave no user behind.
+// policy on the creation path too: empty (an empty read from standard input is refused, not
+// turned into a generated password), too short, too long, and the username each refuse the
+// create and leave no user behind. Asking for both a generated password and a supplied one is
+// invalid too.
 func TestCreateRefusesWeakSuppliedPasswords(t *testing.T) {
 	r := newSiRig(t, 0)
-	for _, pw := range []string{"short", strings.Repeat("a", 11), strings.Repeat("a", 129), "alexander.smith", "ALEXANDER.SMITH"} {
+	for _, pw := range []string{"", "short", strings.Repeat("a", 11), strings.Repeat("a", 129), "alexander.smith", "ALEXANDER.SMITH"} {
 		_, err := r.l.ServerUserCreate(context.Background(), ServerUserCreateRequest{Username: "alexander.smith", Role: "viewer", Password: pw})
 		wantKind(t, err, KindInvalid, "password "+itoa(len(pw))+" bytes")
 	}
+	_, err := r.l.ServerUserCreate(context.Background(), ServerUserCreateRequest{
+		Username: "alexander.smith", Role: "viewer", Password: siPassword, Generate: true,
+	})
+	wantKind(t, err, KindInvalid, "Generate with a supplied password")
 	if has, _ := store.AnyUserExists(context.Background(), r.st); has {
 		t.Error("a refused create left a user")
 	}
@@ -150,7 +156,15 @@ func TestUsernameRules(t *testing.T) {
 	for _, bad := range []string{"", "ab", strings.Repeat("a", 33), ".ana", "-ana", "_ana", "ana smith", "anä", "ana@x", "ana/b"} {
 		wantKind(t, create(bad), KindInvalid, "username "+bad)
 	}
-	for _, ok := range []string{"abc", strings.Repeat("a", 32), "9lives", "a.b-c_d"} {
+	// A name that begins with a key prefix (in any case, as names fold) is refused, as the key-name
+	// rule refuses it, since a user's own keys are named <username>-<label>.
+	for _, prefixed := range []string{"cairnbook_x", "cairn_x", "Cairnbook_X", "CAIRN_x"} {
+		wantKind(t, create(prefixed), KindInvalid, "username "+prefixed)
+	}
+	for _, prefixed := range []string{"cairnbook_x", "cairn_x"} {
+		wantKind(t, checkServerKeyName(prefixed), KindInvalid, "key name "+prefixed)
+	}
+	for _, ok := range []string{"abc", strings.Repeat("a", 32), "9lives", "a.b-c_d", "cairn-ok", "cairnbookx"} {
 		if err := create(ok); err != nil {
 			t.Errorf("username %q refused: %v", ok, err)
 		}
@@ -275,7 +289,7 @@ func TestUserAddAdminClaimsOwnerlessKeys(t *testing.T) {
 // slot, the one hash, the slot given back, and only then the transaction, with no gate.
 func TestCreateHashesBeforeTheTransaction(t *testing.T) {
 	r := newSiRig(t, 0)
-	if _, err := r.l.ServerUserCreate(context.Background(), ServerUserCreateRequest{Username: "ordered", Role: "viewer"}); err != nil {
+	if _, err := r.l.ServerUserCreate(context.Background(), ServerUserCreateRequest{Username: "ordered", Role: "viewer", Generate: true}); err != nil {
 		t.Fatal(err)
 	}
 	got := strings.Join(r.tr.take(), ",")
