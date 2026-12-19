@@ -161,8 +161,9 @@ func TestUsernameRules(t *testing.T) {
 	for _, prefixed := range []string{"cairnbook_x", "cairn_x", "Cairnbook_X", "CAIRN_x"} {
 		wantKind(t, create(prefixed), KindInvalid, "username "+prefixed)
 	}
-	for _, prefixed := range []string{"cairnbook_x", "cairn_x"} {
-		wantKind(t, checkServerKeyName(prefixed), KindInvalid, "key name "+prefixed)
+	// The key-name rule is the same list of prefixes, on the folded name (operator decision, 2026-12-19).
+	for _, prefixed := range []string{"cairnbook_x", "cairn_x", "Cairnbook_X", "CAIRN_x"} {
+		wantKind(t, CheckKeyName(prefixed), KindInvalid, "key name "+prefixed)
 	}
 	for _, ok := range []string{"abc", strings.Repeat("a", 32), "9lives", "a.b-c_d", "cairn-ok", "cairnbookx"} {
 		if err := create(ok); err != nil {

@@ -144,7 +144,7 @@ type ServerKeyCreateRequest struct {
 // against users and keys (refused); the key is inserted and a key.create event is written as the
 // actor `server`. Errors: invalid for a bad name or scope, not_found, refused.
 func (l *Local) ServerKeyCreate(ctx context.Context, req ServerKeyCreateRequest) (*KeyCreated, error) {
-	if err := checkServerKeyName(req.Name); err != nil {
+	if err := CheckKeyName(req.Name); err != nil {
 		return nil, err
 	}
 	if !auth.ValidScope(auth.Scope(req.Scope)) {

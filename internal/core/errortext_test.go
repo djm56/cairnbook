@@ -19,6 +19,12 @@ import (
 // "confirm". A text is matched in lower case, so "RESET" and "--FORCE" are caught too.
 var unsafeAdvice = []string{"--force", "rm ", "reset"}
 
+// sanctionedCommands are command names that contain a word of unsafeAdvice and are safe to
+// name: `cairnbook user reset-password` makes a new one-time password and deletes nothing
+// (DESIGN §5.6.11). The audit removes each of these, in lower case, from a text before it looks
+// for unsafeAdvice, so the command can be named and "reset" on its own is still a fault.
+var sanctionedCommands = []string{"reset-password"}
+
 // auditRoot is the repository root, as this package sees it. The audit walks it, so a
 // package that carries error text is audited from the day it is added, and no list has to
 // name it (#108).
@@ -258,6 +264,9 @@ func auditFile(fset *token.FileSet, f *ast.File, consts map[string][]*ast.BasicL
 			return 0, nil, err
 		}
 		lower := strings.ToLower(text)
+		for _, ok := range sanctionedCommands {
+			lower = strings.ReplaceAll(lower, ok, "")
+		}
 		for _, bad := range unsafeAdvice {
 			if strings.Contains(lower, bad) {
 				faults = append(faults, fset.Position(lit.Pos()).String()+": error text "+strconv.Quote(text)+" contains "+strconv.Quote(bad)+"; name only a safe next step")
@@ -300,6 +309,8 @@ func TestErrorAuditCanFail(t *testing.T) {
 		{"a write to a writer named for stderr", pkg + "import (\n\"fmt\"\n\"io\"\n)\nfunc f(errOut io.Writer) { fmt.Fprintf(errOut, \"rm x\") }\n", 1, 1},
 		{"os.Stderr.WriteString", pkg + "import \"os\"\nfunc f() { os.Stderr.WriteString(\"reset it\") }\n", 1, 1},
 		{"io.WriteString to a stderr writer", pkg + "import \"io\"\nfunc f(stderr io.Writer) { io.WriteString(stderr, \"reset\") }\n", 1, 1},
+		{"the reset-password command name is allowed", pkg + "import \"fmt\"\nfunc f(stderr io.Writer) { fmt.Fprintln(stderr, \"run cairnbook user reset-password\") }\n", 1, 0},
+		{"the command name does not excuse another reset", pkg + "import \"fmt\"\nfunc f(stderr io.Writer) { fmt.Fprintln(stderr, \"reset-password, then reset it\") }\n", 1, 1},
 		{"stdout is not read", pkg + "import (\n\"fmt\"\n\"os\"\n)\nfunc f() { fmt.Fprintf(os.Stdout, \"rm x\") }\n", 0, 0},
 	}
 	for _, c := range cases {

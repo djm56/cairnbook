@@ -143,19 +143,22 @@ func hasKeyPrefix(name string) bool {
 	return strings.HasPrefix(name, auth.KeyPrefix) || strings.HasPrefix(name, auth.LegacyKeyPrefix)
 }
 
-// checkServerKeyName refuses a name the server command `key add` may not give: a letter or
-// digit, then up to 63 letters, digits, dots, hyphens or underscores, not beginning with either
-// key prefix (a key pasted into the name position). It is the rule of the command as it stands,
-// kept here so the core call that replaces it applies the same one. The message never echoes
-// the name.
-func checkServerKeyName(name string) error {
+// CheckKeyName refuses a name the server command `key add` may not give: a letter or digit,
+// then up to 63 letters, digits, dots, hyphens or underscores, not beginning with either key
+// prefix (a key pasted into the name position). It is the one key-name rule: ServerKeyCreate
+// applies it, and the server package's AddKey calls it before opening a database so a refused
+// name creates nothing. The prefix test is the same hasKeyPrefix list the username rule uses, on
+// the folded name, so `Cairn_x` is refused as `cairn_x` is. The message never echoes the name.
+// Whether the name is taken, by a key or a user and compared folded, is nameFree's check inside
+// the write transaction.
+func CheckKeyName(name string) error {
 	ok := len(name) >= 1 && len(name) <= 64
 	for i := 0; ok && i < len(name); i++ {
 		c := name[i]
 		alnum := ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z') || ('0' <= c && c <= '9')
 		ok = alnum || (i > 0 && (c == '.' || c == '-' || c == '_'))
 	}
-	if !ok || hasKeyPrefix(name) {
+	if !ok || hasKeyPrefix(store.FoldUsername(name)) {
 		return Invalid("the key name must be 1 to 64 letters, digits, dots, hyphens or underscores, starting with a letter or digit, and must not begin with cairnbook_ or cairn_")
 	}
 	return nil

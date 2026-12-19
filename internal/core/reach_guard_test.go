@@ -120,7 +120,7 @@ func contains(list []string, s string) bool {
 var bannedImports = map[string]string{
 	storePath:    "opens a database",
 	httptestPath: "starts an in-process HTTP listener",
-	serverPath:   "opens the server's database and starts its listener: only cairnbook serve, key, backup and restore may import it",
+	serverPath:   "opens the server's database and starts its listener: only cairnbook serve, key, user, backup and restore may import it",
 }
 
 // serverImportAllowed are the only guarded files that may import internal/server, each with
@@ -130,6 +130,7 @@ var bannedImports = map[string]string{
 var serverImportAllowed = map[string]string{
 	"cmd/cairnbook/serve.go":   "cairnbook serve: parses the flags and calls server.Run, which opens the store and listens",
 	"cmd/cairnbook/key.go":     "cairnbook key: parses the flags and calls server.AddKey, ListKeys and RevokeKey, which open the store",
+	"cmd/cairnbook/user.go":    "cairnbook user: parses the flags and calls server.AddUser, ListUsers, UnlockUser and ResetPassword, which open the store",
 	"cmd/cairnbook/backup.go":  "cairnbook backup: parses the flags and calls server.Backup, which opens the store to copy it",
 	"cmd/cairnbook/restore.go": "cairnbook restore: parses the flags and calls server.Restore, which opens the store to check, lock and migrate it",
 }
@@ -332,11 +333,11 @@ func importsPath(f *ast.File, p string) bool {
 // TestServerImportIsOnlyInTheNamedFiles is the exact-set half of the rule in bannedImports,
 // which bans internal/server outside the files serverImportAllowed names. The guarded
 // packages import internal/server in exactly those files, and no others. The set is the
-// four files serve, key, backup and restore; a fifth file that imports the server, or one
-// of the four that stops importing it, fails the test and names it.
+// five files serve, key, user, backup and restore; a sixth file that imports the server, or one
+// of the five that stops importing it, fails the test and names it.
 func TestServerImportIsOnlyInTheNamedFiles(t *testing.T) {
-	if len(serverImportAllowed) != 4 {
-		t.Errorf("serverImportAllowed names %d files, want exactly the four: serve, key, backup and restore (M2 #74)", len(serverImportAllowed))
+	if len(serverImportAllowed) != 5 {
+		t.Errorf("serverImportAllowed names %d files, want exactly the five: serve, key, user, backup and restore (M2 #74, M6.6 B)", len(serverImportAllowed))
 	}
 	importers := map[string]bool{}
 	for _, dir := range guardedDirs(t) {

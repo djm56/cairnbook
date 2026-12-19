@@ -315,6 +315,52 @@ func (l *Local) ServerUserUnlock(ctx context.Context, username string) (*UserUnl
 	return out, nil
 }
 
+// UserSummary is one row of `cairnbook user list` (DESIGN §5.6.11): who a user is and the state of
+// the account. It carries no hash, no one-time password and no counter.
+type UserSummary struct {
+	ID       int64
+	Username string
+	Role     string
+	// Disabled is true for a disabled user.
+	Disabled bool
+	// LockedUntil is the end of the timed lock, set only while the lock is in force now.
+	LockedUntil *time.Time
+	// Held is true while the account is on hold (DESIGN §5.6.6): only a password reset lifts it.
+	Held bool
+	// MustChange is true while the user must set a new password (a one-time password is in force).
+	MustChange bool
+	CreatedAt  time.Time
+}
+
+// ServerUserList is `cairnbook user list`: every user, disabled ones included, in the order they
+// were made. It is a read: it writes no event and takes no gate. A timed lock that has ended is
+// not reported as locked. Errors: none a caller can act on.
+func (l *Local) ServerUserList(ctx context.Context) ([]UserSummary, error) {
+	var rows []store.UserInfo
+	err := l.st.WithReadTx(ctx, func(q store.Querier) error {
+		var err error
+		rows, err = store.ListUsers(ctx, q)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	now := l.now()
+	out := make([]UserSummary, 0, len(rows))
+	for _, u := range rows {
+		s := UserSummary{
+			ID: u.ID, Username: u.Username, Role: u.Role, Disabled: u.DisabledAt != nil,
+			Held: u.HeldAt != nil, MustChange: u.MustChange, CreatedAt: u.CreatedAt,
+		}
+		if u.LockedUntil != nil && u.LockedUntil.After(now) {
+			until := *u.LockedUntil
+			s.LockedUntil = &until
+		}
+		out = append(out, s)
+	}
+	return out, nil
+}
+
 // UserDisableRequest is an admin's disable of the user UserID.
 type UserDisableRequest struct {
 	UserID     int64
