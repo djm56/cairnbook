@@ -1534,11 +1534,14 @@ the stylesheets load the embedded fonts and nothing else.
 
 **Sign-in.**
 
+- The key form, kept for the transition, is on its own route, `POST /ui/signin/key`
+  (§5.6.4). The password form is `POST /ui/signin`. Both are covered by the sign-in
+  CSRF check and the per-address throttle (§5.6.4, §5.6.6).
 - An agent key is refused: "This is an agent key. The web UI signs in operator
   and viewer keys." Any other refusal (malformed, unknown, revoked, or not
   starting with `cairnbook_` or `cairn_`) reads "The key was not accepted." Both are answered
   with the form again at status `401`. DESIGN gives no status for a refused key,
-  so `401` is the choice here.
+  so `401` is the choice here. Every key refusal comes from `core.KeySignIn`, as §5.6.4 sets out.
 - The key field is `type="password"`, so the key is not shown on the screen.
   `autocomplete="off"` asks the browser not to offer to save it. Browsers and
   password managers may ignore that request, so the page does not promise that
@@ -1546,10 +1549,10 @@ the stylesheets load the embedded fonts and nothing else.
 - No error text repeats what was typed. The key is never logged: the redaction
   of §5.3 applies to any cause that carries one.
 - The sign-in body is capped at 4 KiB.
-- There is no rate cap in the server, consistent with §5.3. The proxy or the
-  firewall rate-limits `POST /ui/signin` per client address. The 256 random bits
-  of a key are what make guessing it pointless, and the rate limit is for the
-  noise.
+- The served server throttles both sign-in forms per client address, with one
+  throttle shared by `POST /ui/signin` and `POST /ui/signin/key` (§5.6.6). A proxy
+  or firewall may still rate-limit both routes, as defence in depth. The 256 random
+  bits of a key are what make guessing it pointless.
 - Over a non-loopback address the key crosses the network in the sign-in body.
   That relies on TLS by files or by the proxy, which §5.3 already requires for
   every non-loopback server.
@@ -2358,7 +2361,7 @@ an admin session.
   wrong current password writes its failure in a transaction of its own, as step 6 of §5.6.4 does. An admin's reset
   (page or command) hashes its one-time password before its transaction opens and takes no gate.
   **Operator decision, 2026-12-19: the audit rule for a refused password change.** A refused normal change, other than
-  one on a locked or held account, writes a `signin.failure` row (outcome `wrong`, detail `via` `password_change`, the
+  one on a locked, held or missing account, writes a `signin.failure` row (outcome `wrong`, detail `via` `password_change`, the
   actor and the target both the user) through the same per-minute budget as a sign-in failure (§5.6.9). A refused
   change on a locked, held or missing account writes no row and moves no counter. A refused forced change (the first change after a one-time
   password) is silent: no row and no counter, whether or not the account is locked or held.

@@ -6,13 +6,24 @@ _Status as of 2026-12-08: the M5b design (Carbon 3, D39 and D40) is on `main` an
 
 ## Signing in
 
-Open `/ui/` and paste a key:
+Open `/ui/` and sign in with a username and a password. A server admin makes the first user with `cairnbook user add --admin` on the server ([Operations](Operations)). A user's role sets what they may do:
 
-- An **operator** key sees every page and makes every change: deciding on learnings, ratifying and retiring directives, and project settings.
-- A **viewer** key sees every page and is refused every action. The forms are not shown, with one exception, confirmed by the operator on 2026-12-15: the Settings page's refresh choice, which saves only this browser's cookie ([Settings](#settings)).
-- An **agent** key is refused.
+- An **operator** sees every page and makes every change: deciding on learnings, ratifying and retiring directives, and project settings.
+- A **viewer** sees every page and is refused every action. The forms are not shown, with two exceptions: the Settings page's refresh choice, which saves only this browser's cookie ([Settings](#settings)), confirmed by the operator on 2026-12-15; and the viewer's own password change and own `viewer` keys on the account page ([Account](#account)).
+- An **admin** holds the operator's powers too.
 
-The key is not kept in the browser; a session cookie is. Make a viewer key with `cairnbook key add --name NAME --scope viewer` ([Operations](Operations)).
+**The key form (a transition).** The sign-in page still has a key form, which posts to its own route, `POST /ui/signin/key`. Paste an operator or viewer key there. An agent key is refused. The key form is kept until M8, when it is retired. A key session has the role of its key's scope, and it cannot change a password or make or revoke keys.
+
+Neither the password nor the key is kept in the browser; a session cookie is. Make a viewer key with `cairnbook key add --name NAME --scope viewer --owner USERNAME` ([Operations](Operations)), or make one yourself on the account page.
+
+### Account
+
+A signed-in user's own page is at `/ui/account`. It has:
+
+- **Change password.** Give the current password and the new one twice. A right change ends the user's other sessions. A user whose password was set by an admin's reset, or by `--generate`, must change it at the first sign-in, and is sent to the change form first; that forced change takes no current password.
+- **Own keys.** Give a label and a scope that the user's role allows, and the page shows the new key once, and never again. The list shows only the user's own keys, and each has a revoke button. A revoked key is refused at its next call.
+
+A key session sees a note to sign in with a password instead. Both forms have a CSRF check, and the sign-in forms share a per-address throttle. The design is in [DESIGN.md §5.6](https://github.com/djm56/cairnbook/blob/main/docs/DESIGN.md).
 
 Every page works without JavaScript. With it, these extras are added:
 

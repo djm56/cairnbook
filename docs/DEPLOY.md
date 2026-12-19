@@ -584,8 +584,8 @@ sudo -u cairnbook /usr/local/bin/cairnbook user reset-password ana --db /var/lib
 
 `user add --admin` gives the new admin every key that has no owner, in the same transaction.
 `user unlock` clears the timed lock only; a hold is lifted by `user reset-password`, which
-also ends the user's sessions. Password sign-in is not switched on in the server until phase
-C of M6.6, so these commands make accounts that cannot sign in on the web yet.
+also ends the user's sessions. Password sign-in is on in the server (phase C of M6.6), so
+the accounts these commands make can sign in on the web.
 
 ## Backup
 

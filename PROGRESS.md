@@ -23,7 +23,7 @@ Install and update a test server: [docs/QUICK-INSTALL.md](docs/QUICK-INSTALL.md)
 | M5b Web UI: Carbon 3 | Opened 2026-12-04 | Not passed | Restyle of the M3 web UI in Carbon 3, beside M5 (D39); one progressive script (D40); epic #251 |
 | M6 Learnings review | Built | Not passed | Suggestions, deferral, directive proposals, the at-close review (#307) and auto-track (#299); the import moved to Later (D42) |
 | M6.5 Token usage | Approved 2026-12-15; 8b built (PR #334), 8c built (PR #346; the totals-and-resume part of its live run passed 2026-12-16, the rest of its exit check is open) and 8d built (issue #339); the operator's three-page check of 8d is still to do | Not passed | Token counts and cost for each task, step, model and harness, with prices locked per task; phases 8b store and API, 8c plugin collector, 8d web UI (D43); epic #325 |
-| M6.6 Accounts | Approved 2026-12-15; phase A signed off 2026-12-15; phase B built (#341, draft PR), password sign-in not switched on in the server; phases C to E not built | Not passed | Users with passwords, an admin role, owned keys and self-service keys; phases A to E; API keys never reach admin actions (D44); epic #330 |
+| M6.6 Accounts | Approved 2026-12-15; phase A signed off 2026-12-15; phase B built (#341, merged as #348); phase C built (#342, draft PR), with password sign-in on in the web UI; phases D and E not built | Not passed | Users with passwords, an admin role, owned keys and self-service keys; phases A to E; API keys never reach admin actions (D44); epic #330 |
 | M7 Pilot | Planned | Not passed | Two weeks of real use; operator decisions first |
 | M8 Roll-out | Planned | Not passed | Every project moves; bishop-memory goes read-only |
 | Later | Later | Opens after M8 | Review loop, per-harness plugins, public releases |
@@ -41,7 +41,7 @@ Install and update a test server: [docs/QUICK-INSTALL.md](docs/QUICK-INSTALL.md)
 
 - M5 carry-over fixes. #218 (must be fixed before M7, operator ruling) is fixed by the pull request from branch m5-read-agent: MCP reads carry the `agent` argument, or `CAIRNBOOK_AGENT` when it is left out.
 - M6 Learnings review: the operator's live run on `cairnbook-test` for #307 and #299. The Bishop import (#29, #89, #90) moved to Later on 2026-12-08 (D42).
-- M6.5 Token usage and M6.6 Accounts: the operator signed off D43 and D44 on 2026-12-15 (docs only at the time; 8b and 8c of M6.5 are built since, 8b in PR #334; M6.6 phase B is built in the draft PR for #341, and C to E are not). The order is M6, M6.5, M6.6, M7; Accounts phase A (design) may run alongside M6.5's build. The GitHub milestones and roadmap issues for the two are made by `scripts/github/bootstrap.sh --apply`, which the operator runs; the labels are `m6.5` and `m6.6`.
+- M6.5 Token usage and M6.6 Accounts: the operator signed off D43 and D44 on 2026-12-15 (docs only at the time; 8b and 8c of M6.5 are built since, 8b in PR #334; M6.6 phase B is built (#341, merged as #348) and phase C is built (#342, draft PR), and D and E are not). The order is M6, M6.5, M6.6, M7; Accounts phase A (design) may run alongside M6.5's build. The GitHub milestones and roadmap issues for the two are made by `scripts/github/bootstrap.sh --apply`, which the operator runs; the labels are `m6.5` and `m6.6`.
 - M7 and M8 after that, once their operator decisions are in.
 
 **Waiting on the operator**
