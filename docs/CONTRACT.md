@@ -1403,9 +1403,19 @@ DESIGN §9 holds the operator's answers each item depends on.
     no-guess rule is otherwise unchanged. *Operator-approved (2026-12-15).*
 
 Items 80 to 92 are M6.6 Accounts (D44, issue #330), phase A. The design is DESIGN §5.6 and §8. The operator's
-answers are PLAN §3, Accounts milestone. Every item is *Approved by the operator on 2026-12-15 (M6.6 phase A); not built.*
-None is built, and none is checked by a conformance case yet; phases B to D add the cases. Each item says what
-its case will check.
+answers are PLAN §3, Accounts milestone. Every item is *Approved by the operator on 2026-12-15 (M6.6 phase A).*
+**Status after phase B (#341):** the store, core and server-command parts of items 80 to 91 are built and tested in
+`internal/core`, `internal/store`, `internal/server` and `cmd/cairnbook`; the items' *not built* labels below are kept
+as written and read as: not built for the UI and the HTTP form, which phases C and D add. Password sign-in is not
+switched on in the real server, so items 82 to 85 are checked in core only. None is checked by a conformance case,
+because none of the calls is a `core.Service` call; the server commands of item 90 are checked by CLI tests
+(`cmd/cairnbook/user_test.go`, `key_test.go`). Each item says what its case will check.
+
+Two operator decisions of 2026-12-19, taken in phase B: **key names and usernames compare case-folded on every path**,
+`key add` included, so a key and a user, or two keys, that differ only in case clash (items 80 and 86); and **a refused
+normal password change writes a `signin.failure` row** (outcome `wrong`, `via` `password_change`, the user as actor and
+target) through the shared failure budget, except on a locked or held account, while **a refused forced change is silent**
+(items 85 and 89; DESIGN §5.6.8).
 
 80. **Users and roles.** *Approved by the operator on 2026-12-15 (M6.6 phase A); not built.* A user has a username, one role
     (`admin`, `operator` or `viewer`) and an enabled or disabled state. A username is 3 to 32 ASCII letters, digits,
@@ -1563,6 +1573,9 @@ its case will check.
     only password any prints is a one-time one, once on standard output, with a warning on standard error. No error repeats
     an argument. `key add` without `--owner` is refused once a user exists. Each writes its event with the actor
     `server`, `key add` and `key revoke` as `key.create` and `key.revoke` (item 89). Exit codes follow DESIGN §5.2.2. Checked by CLI tests (DESIGN §5.6.11).
+    *Built in phase B (#341):* the commands and their tests are in `cmd/cairnbook/user.go`, `key.go` and
+    `user_test.go`. `user add` reads one line with `--password-stdin` (an empty line is refused) or makes a one-time
+    password with `--generate`; there is no terminal prompt yet (DESIGN §5.6.11, As built).
 91. **Existing keys at the upgrade.** *Approved by the operator on 2026-12-15 (M6.6 phase A); not built.* The migration changes no
     key and ends every UI session. `cairnbook user add --admin` assigns every key with no owner, revoked ones too, to
     the new admin in the same transaction, and writes one `keys.claim` event with the count; afterwards no key has an

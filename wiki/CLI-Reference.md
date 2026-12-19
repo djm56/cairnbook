@@ -27,6 +27,7 @@ The verbs of the `cairnbook` binary, one line each, as `cairnbook help` lists th
 | `doctor` | Check the project file, the server and the connection; changes nothing |
 | `serve` | Run the Cairnbook server: serve --db <file> [--addr host:port] |
 | `key` | Make, list and revoke API keys: key add\|list\|revoke --db <file> |
+| `user` | Make, list, unlock and reset users: user add\|list\|unlock\|reset-password --db <file> |
 | `backup` | Copy the server's database to a new file: backup --db <file> <out> |
 | `restore` | Replace the server's database from a backup, after a typed confirmation: restore --db <file> <backup> |
 <!-- cairnbook-cli-verbs:end -->
@@ -389,22 +390,46 @@ It has no configuration file: the flags are the settings. It logs one `listening
 ### `key`
 
 ```bash
-cairnbook key add --db <file> --name <name> --scope agent|operator|viewer
+cairnbook key add --db <file> --name <name> --scope agent|operator|viewer [--owner <username>]
 cairnbook key list --db <file>
 cairnbook key revoke --db <file> --name <name>
 ```
 
 | Subcommand | What it does |
 |---|---|
-| `add` | Makes a key and prints it once, on stdout. Creates the database if it does not exist, at mode 0600 |
-| `list` | Lists the keys: name, scope, created, last used and revoked, in UTC. It needs the database to exist |
+| `add` | Makes a key and prints it once, on stdout. Creates the database if it does not exist, at mode 0600. With `--owner` the key belongs to that user, and its scope must be one the owner's role allows. Once any user exists, `--owner` is required |
+| `list` | Lists the keys: name, scope, owner, created, last used and revoked, in UTC. It needs the database to exist |
 | `revoke` | Ends a key at its next call. A revoked name is never reused |
 
 Notes:
 
 - The key is shown once. The database keeps only its SHA-256 hash. If stdout cannot take the key, the key is revoked, and the command exits 1.
+- Key names and user names compare without regard to case, so `Alpha` and `alpha` clash, and a key and a user that differ only in case clash. `key revoke` takes the stored name exactly.
 - `key list` and `key revoke`, like `key add`, open the database with the migrator. On a database from an older build, they upgrade it. See [Upgrade](Upgrade).
 - The key's scope decides the role: `agent` for the MCP tools and the verbs, `operator` for decisions and ratification, and `viewer` for read-only access. [Operations](Operations) has the table.
+
+### `user`
+
+```bash
+cairnbook user add <username> --db <file> (--admin | --role admin|operator|viewer) (--password-stdin | --generate)
+cairnbook user list --db <file>
+cairnbook user unlock <username> --db <file>
+cairnbook user reset-password <username> --db <file>
+```
+
+| Subcommand | What it does |
+|---|---|
+| `add` | Makes a user. Give exactly one of `--password-stdin` (reads one line from standard input) and `--generate` (makes a one-time password, which the first sign-in must change). `--admin` makes an admin, who takes every key that has no owner. Creates the database if it does not exist |
+| `list` | Lists the users: name, role, enabled or disabled, the end of a timed lock, held or not, and whether a password change is forced. It never shows a hash. It needs the database to exist |
+| `unlock` | Clears the timed lock. It does not lift a hold |
+| `reset-password` | Makes a new one-time password, prints it once, ends the user's sessions, and lifts a hold and every lockout counter |
+
+Notes:
+
+- These run on the server host against the server's database and are not reachable over the network. Each writes its audit event with the actor `server`.
+- A password is never a flag or an argument. The only password any of them prints is a one-time one, once, on stdout, with a warning on stderr. An empty line on standard input is refused, and never turned into a generated password.
+- Password sign-in on the server is not switched on yet (M6.6 phase C), so a user made now cannot sign in on the web UI. Key sign-in is unchanged.
+- No error repeats an argument. Exit codes: 0 done, 1 refused, 2 usage.
 
 ### `backup`
 

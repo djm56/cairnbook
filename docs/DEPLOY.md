@@ -553,6 +553,29 @@ A key looks like `cairnbook_<your-key>`. A key issued before the rename starts w
 `cairn_` instead, and works the same. Never paste a real key into a file that is
 committed, a ticket, or a chat.
 
+Once a user exists, `key add` needs `--owner <username>`, and the scope must be one the
+owner's role allows (an admin or operator may own any scope; a viewer owns `viewer` keys
+only).
+
+## Users
+
+Users are made with commands on the server host, against the same database as the keys
+(`--db`), as the service user. They are not reachable over the network. A password is never
+a flag: `--password-stdin` reads one line from standard input, and `--generate` makes a
+one-time password that is printed once, on stdout, and must be changed at the first sign-in.
+
+```bash
+sudo -u cairnbook /usr/local/bin/cairnbook user add ana --db /var/lib/cairnbook/cairnbook.db --admin --generate
+sudo -u cairnbook /usr/local/bin/cairnbook user list --db /var/lib/cairnbook/cairnbook.db
+sudo -u cairnbook /usr/local/bin/cairnbook user unlock ana --db /var/lib/cairnbook/cairnbook.db
+sudo -u cairnbook /usr/local/bin/cairnbook user reset-password ana --db /var/lib/cairnbook/cairnbook.db
+```
+
+`user add --admin` gives the new admin every key that has no owner, in the same transaction.
+`user unlock` clears the timed lock only; a hold is lifted by `user reset-password`, which
+also ends the user's sessions. Password sign-in is not switched on in the server until phase
+C of M6.6, so these commands make accounts that cannot sign in on the web yet.
+
 ## Backup
 
 `cairnbook backup` makes a consistent copy while the server runs. Schedule it with cron, as
@@ -688,3 +711,26 @@ systemctl start cairnbook
 
 Anything written after the upgrade started is in the database that `restore` moves aside
 (`cairnbook.db.pre-restore-<UTC time>`), not in the restored one. See [Restore](#restore).
+
+**Upgrade note: Accounts (M6.6 phase B, migration 0012).** Migration 0012 adds the users,
+account-events and user-session tables and changes the key table. It is **one-way**: the
+previous binary cannot read the new schema.
+
+- **Take a backup first, and try the upgrade on a copy.** Use the block above, which stops the
+  server and backs up before anything is installed. To rehearse, copy the backup to another
+  path, run the new binary's `cairnbook key list --db <copy>` against the copy (any key command
+  migrates it), and check the keys are all there. Do not point a rehearsal at the live file.
+- **Rollback** is the one above: stop the service, put back the previous binary, run
+  `cairnbook restore` with the pre-upgrade backup, and start it. Anything written after the
+  upgrade started is lost from the live database, as for any migration.
+- **Every web session is signed out by the upgrade**, because the session table is replaced.
+  Each person signs in again with an API key, which is still how the web UI signs in.
+- **Existing keys keep working.** The migration changes no key, and no key has an owner yet.
+  An agent key in a `client.env` file works as before.
+- **Password sign-in is off.** This release adds the users store, the account actions and the
+  server commands (`cairnbook user add|list|unlock|reset-password`, `key add --owner`), but
+  the web UI and the HTTP routes do not accept a password until phase C. A user made now cannot
+  sign in on the web yet. Once any user exists, `key add` needs `--owner`, so make no user on a
+  server that still mints ownerless keys unless you mean to.
+- Key names and user names now compare without regard to case. A new key whose name differs
+  from an existing key's or user's only in case is refused.

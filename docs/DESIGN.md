@@ -1907,6 +1907,10 @@ phase C changes §5.5 when it lands. The call rules are in CONTRACT §9 items 80
   and `ana` collide. ASCII only, so no Unicode folding or look-alike letters arise. `usage-collector`
   (CONTRACT §9 item 79) is reserved. A username may not equal any key name, and a key name may not equal any
   username, so the name a call records (`decided_by`, `ratified_by`) always names one thing.
+  **Operator decision, 2026-12-19: key names and usernames compare case-folded on every path, `key add` included.**
+  Two keys, or a key and a user, whose names differ only in case clash, and a revoked key's name stays taken. The
+  prefix test of the key-name rule (a name may not begin with `cairnbook_` or `cairn_`) is made on the folded name,
+  from the same list as the username rule. `key revoke` still takes the stored name exactly.
 - **Roles.** `admin`, `operator`, `viewer`. A user has no `agent` role: agents are keys. `admin` holds every operator
   power and adds the admin actions of §5.6.8; it is a role of a user and never a key scope. Key scopes stay `agent`,
   `operator` and `viewer` (D13), and no key ever carries `admin`. `internal/api.KeyCaller` therefore cannot produce an
@@ -2344,6 +2348,11 @@ an admin session.
   ends the user's other sessions, rotates this one's token, clears `must_change` and writes `password.change`. A
   wrong current password writes its failure in a transaction of its own, as step 6 of §5.6.4 does. An admin's reset
   (page or command) hashes its one-time password before its transaction opens and takes no gate.
+  **Operator decision, 2026-12-19: the audit rule for a refused password change.** A refused normal change, other than
+  one on a locked or held account, writes a `signin.failure` row (outcome `wrong`, detail `via` `password_change`, the
+  actor and the target both the user) through the same per-minute budget as a sign-in failure (§5.6.9). A refused
+  change on a locked or held account writes no row. A refused forced change (the first change after a one-time
+  password) is silent: no row and no counter, whether or not the account is locked or held.
 - **CSRF and origin.** Every new form (the sign-in forms by §5.6.4; every `/ui/admin` and `/ui/account` POST by the
   session order of §5.5: session, origin, role, body, `csrf`) gets the checks, and a missing or wrong token or a
   foreign origin is the `403` of §5.5.
@@ -2369,7 +2378,7 @@ hash or a username typed at sign-in.
 | `user.unlock` | Server command; clears a timed lock only, never a hold | none |
 | `keys.claim` | `user add --admin` assigns ownerless keys | count |
 | `signin.success` | Password sign-in | none |
-| `signin.failure` | Password sign-in refused, a refusal during a lock or a hold included | `outcome` (`wrong`, `expired`, `locked` or `held`); the target user when the name exists; for an unknown name, nothing. Bounded, see below |
+| `signin.failure` | Password sign-in refused, a refusal during a lock or a hold included; also a refused normal password change, other than on a locked or held account (§5.6.8) | `outcome` (`wrong`, `expired`, `locked` or `held`); for a password change `wrong` with `via` `password_change`, the actor and the target the user; the target user when the name exists; for an unknown name, nothing. Bounded, see below |
 | `signin.failures_suppressed` | A minute's failure rows of one kind hit their bound | the minute, the kind (`account` or `unknown`) and the count not written; for `account`, the suppressed count of each target (at most 20 targets, the largest first, and the rest as one count) |
 | `signin.key_success` | Key sign-in | the key |
 | `lockout.start` | An account reaches a lock | the delay |
@@ -2490,6 +2499,14 @@ Exit codes follow §5.2.2.
 | `cairnbook user reset-password <username>` | Makes a one-time password, ends the user's sessions, and lifts a hold and clears every lockout counter (§5.6.6, §5.6.7). |
 | `cairnbook key add --owner <username> ...` | As today, with an owner, checked against the creation matrix. `key list` also shows the owner. Writes `key.create` (`actor_kind` `server`). |
 | `cairnbook key revoke <name>` | As today. Writes `key.revoke` (`actor_kind` `server`). |
+
+**As built in phase B.** The commands are built as above, with these differences. `user add` takes the username first or
+after the flags, and needs exactly one of `--password-stdin` (one line from standard input, an empty line refused by the
+policy) and `--generate`; there is no terminal prompt yet, so a password cannot be typed twice at the terminal. It
+needs `--admin` or `--role admin|operator|viewer` (`--role admin` is `--admin`). `key revoke` keeps its flag,
+`--name <name>`. A server command that makes a user or a key creates the database when it is absent (`user add`,
+`key add`); `user list`, `unlock` and `reset-password` need it to exist. Password sign-in is not switched on in the
+server until phase C, so a user made by these commands cannot yet sign in on the web.
 
 **Existing keys at the upgrade (answer 5).** The migration changes no key. Every key, agent keys in `client.env` files
 included, works as before, with no owner, until the first `cairnbook user add --admin`. That command assigns every key
