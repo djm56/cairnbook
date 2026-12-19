@@ -207,6 +207,77 @@ func TestThrottleThroughUserSignInWithFullTable(t *testing.T) {
 	}
 }
 
+// TestReserveKeySignInRefusesAFullWindowBeforeAnyWork: with 20 key attempts held, the 21st is
+// a ThrottledError, and it counts nothing and runs no hash or gate.
+func TestReserveKeySignInRefusesAFullWindowBeforeAnyWork(t *testing.T) {
+	r := newSiRig(t, 0)
+	const addr = "203.0.113.70"
+	for i := 0; i < 20; i++ {
+		if _, err := r.l.ReserveKeySignIn(addr); err != nil {
+			t.Fatalf("attempt %d: %v", i+1, err)
+		}
+	}
+	r.tr.take()
+	_, err := r.l.ReserveKeySignIn(addr)
+	wantThrottled(t, err, "21st key attempt")
+	if got := r.tr.take(); len(got) != 0 {
+		t.Errorf("a throttled key attempt ran %v, want nothing", got)
+	}
+	// A refused attempt is not added to the window: it has room 15 minutes after the first.
+	r.clk.advance(throttleWindow + time.Second)
+	if _, err := r.l.ReserveKeySignIn(addr); err != nil {
+		t.Errorf("after the window: %v", err)
+	}
+}
+
+// TestReserveKeySignInReleaseFreesTheSlot: a release gives the slot back, so a window of 20 held
+// attempts has room for one more after one release, and not before. A second call to the same
+// release frees nothing more.
+func TestReserveKeySignInReleaseFreesTheSlot(t *testing.T) {
+	r := newSiRig(t, 0)
+	const addr = "203.0.113.71"
+	var first func()
+	for i := 0; i < 20; i++ {
+		rel, err := r.l.ReserveKeySignIn(addr)
+		if err != nil {
+			t.Fatalf("attempt %d: %v", i+1, err)
+		}
+		if i == 0 {
+			first = rel
+		}
+	}
+	_, err := r.l.ReserveKeySignIn(addr)
+	wantThrottled(t, err, "before any release")
+	first()
+	first()
+	if _, err := r.l.ReserveKeySignIn(addr); err != nil {
+		t.Fatalf("after one release: %v", err)
+	}
+	_, err = r.l.ReserveKeySignIn(addr)
+	wantThrottled(t, err, "a second release of one slot must free nothing")
+}
+
+// TestKeyAndPasswordSignInsShareTheWindow: 10 held key attempts and 10 failed password attempts
+// from one address fill the one window, whichever form comes next.
+func TestKeyAndPasswordSignInsShareTheWindow(t *testing.T) {
+	r := newSiRig(t, 0)
+	r.addUser("ana", "operator")
+	const addr = "203.0.113.72"
+	for i := 0; i < 10; i++ {
+		if _, err := r.l.ReserveKeySignIn(addr); err != nil {
+			t.Fatalf("key attempt %d: %v", i+1, err)
+		}
+	}
+	for i := 0; i < 10; i++ {
+		_, err := r.signIn("ghost"+itoa(i), "wrong password!!", addr)
+		wantRefused(t, err, "password attempt "+itoa(i+1))
+	}
+	_, err := r.l.ReserveKeySignIn(addr)
+	wantThrottled(t, err, "a key attempt with the window full")
+	_, err = r.signIn("ana", siPassword, addr)
+	wantThrottled(t, err, "a password attempt with the window full")
+}
+
 // summary is the decoded detail of a signin.failures_suppressed row.
 type summary struct {
 	Minute     string `json:"minute"`

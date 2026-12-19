@@ -26,6 +26,12 @@ func (f *fakeAccounts) UserSignIn(_ context.Context, req core.UserSignInRequest)
 	return f.result, f.err
 }
 
+// ReserveKeySignIn answers with a release that does nothing: these tests do not use the key
+// route's reservation.
+func (f *fakeAccounts) ReserveKeySignIn(string) (func(), error) {
+	return func() {}, nil
+}
+
 // goodResult is a good sign-in's answer, with a token the cookie carries.
 func goodResult() *core.UserSignInResult {
 	return &core.UserSignInResult{

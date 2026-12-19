@@ -30,7 +30,8 @@ const (
 
 // ErrNoSession is what Check returns for a token with no live session: a token that
 // is missing, malformed, unknown, past either lifetime, or whose key is revoked, gone,
-// owned by a disabled user, or no longer a web UI scope. It carries no detail, so a caller cannot tell them apart.
+// owned by a disabled user, or no longer a web UI scope, or whose own user (a password
+// session) is disabled or gone. It carries no detail, so a caller cannot tell them apart.
 var ErrNoSession = errors.New("no live session")
 
 // ErrAgentKey is what SignIn returns for an agent key. The web UI signs in operator and
@@ -39,8 +40,8 @@ var ErrAgentKey = errors.New("an agent key does not sign in to the web UI")
 
 // NewSession is a session row to insert: the hash of its token, the key or the user it
 // belongs to, and its three times. Exactly one of KeyID and UserID is set, the other
-// being 0 (DESIGN §5.6.5); the table refuses both and neither. Today's sign-in makes key
-// sessions only (UserID 0); user sessions come with the password sign-in.
+// being 0 (DESIGN §5.6.5); the table refuses both and neither. SignIn here makes key
+// sessions (UserID 0); core's password sign-in makes user sessions.
 type NewSession struct {
 	TokenHash  string
 	KeyID      int64
@@ -95,11 +96,43 @@ type SessionStore interface {
 	DeleteExpired(ctx context.Context, expiredBy, idleBefore time.Time) (int64, error)
 }
 
-// Session is a live web UI session as Check reports it: the key that signed in, which
-// gives the name and the role, and the absolute end.
+// The roles of a user (DESIGN §5.6.1), as users.role holds them. They are strings, not Scope
+// values: admin is a role of a user and never a key scope.
+const (
+	roleAdmin    = "admin"
+	roleOperator = "operator"
+	roleViewer   = "viewer"
+)
+
+// SessionKind says how a session was made. Code that gates an action on the kind compares
+// against SessionPassword and refuses anything else, so the zero value, and any value not
+// named here, is never taken for a password session.
+type SessionKind string
+
+const (
+	// SessionKey is a session made from a key (the key sign-in). It reaches every page and
+	// operator action of §5.5 and nothing in §5.6.8: an API key of any scope never reaches an
+	// admin action, and account writes need a password session (DESIGN §5.6.4, CONTRACT rule 13).
+	SessionKey SessionKind = "key"
+	// SessionPassword is a session made from a username and password.
+	SessionPassword SessionKind = "password"
+)
+
+// Session is a live web UI session as Check reports it. Kind says how it was made. Key is
+// what the pages read: for a key session the key that signed in, which gives the name and the
+// role; for a password session a stand-in made by userSession (Name the username, Scope the
+// role's powers, ID 0), so the pages work for either kind. UserID, Username, Role and
+// MustChange are set for a password session only (UserID 0 for a key session). MustChange
+// is the forced-change state of DESIGN §5.6.7: the UI sends every path but the password
+// change to it. ExpiresAt is the absolute end.
 type Session struct {
-	Key       Key
-	ExpiresAt time.Time
+	Kind       SessionKind
+	Key        Key
+	UserID     int64
+	Username   string
+	Role       string
+	MustChange bool
+	ExpiresAt  time.Time
 }
 
 // Sessions makes, checks and ends the web UI's sessions. It is safe for concurrent use.
@@ -166,15 +199,19 @@ func (s *Sessions) SignIn(ctx context.Context, key, previous string) (Session, s
 	}
 	s.keys.TouchKey(ctx, k.ID)
 	s.sweep(ctx, now)
-	return Session{Key: k, ExpiresAt: row.ExpiresAt}, token, nil
+	return Session{Kind: SessionKey, Key: k, ExpiresAt: row.ExpiresAt}, token, nil
 }
 
-// Check returns the live session of token. A session past either lifetime, whose key
+// Check returns the live session of token. A key session past either lifetime, whose key
 // is revoked, gone or no longer an operator or viewer key, is ended at once: its row
-// is deleted and the answer is ErrNoSession. A live session has last_seen_at moved to
-// now at most once a minute, and its key's last_used_at moved under the same rule. The
-// role comes from the key's scope now, so a key whose scope changes changes the role at
-// its next request. Any other error is a failure of the store.
+// is deleted and the answer is ErrNoSession. A user session is ended the same way when it
+// is past either lifetime, or its user is disabled or gone (liveUser). A live session has
+// last_seen_at moved to now at most once a minute, and a key session's key has its
+// last_used_at moved under the same rule. The role comes from the key's scope, or the
+// user's role, now, so a change to either shows at the next request. The other endings of
+// DESIGN §5.6.5 (a password change, a reset, a role change, a disable, sign-out) delete
+// the rows in the transaction of their cause, so Check finds no row. Any other error is a
+// failure of the store.
 func (s *Sessions) Check(ctx context.Context, token string) (Session, error) {
 	if !wellFormedToken(token) {
 		return Session{}, ErrNoSession
@@ -188,12 +225,8 @@ func (s *Sessions) Check(ctx context.Context, token string) (Session, error) {
 	if err != nil {
 		return Session{}, fmt.Errorf("auth: read session: %w", err)
 	}
-	if rec.UserID != 0 {
-		// A user session needs the password sign-in's rules, which are not built yet, and
-		// no sign-in makes one. Refuse it, without deleting it, rather than read it as a key.
-		return Session{}, ErrNoSession
-	}
-	if !live(rec, now) {
+	user := rec.UserID != 0
+	if (user && !liveUser(rec, now)) || (!user && !live(rec, now)) {
 		s.end(ctx, hash)
 		return Session{}, ErrNoSession
 	}
@@ -207,12 +240,39 @@ func (s *Sessions) Check(ctx context.Context, token string) (Session, error) {
 			s.onFailure(fmt.Errorf("auth: touch session: %w", err))
 		}
 	}
+	if user {
+		s.maybeSweep(ctx, now)
+		return userSession(rec), nil
+	}
 	s.keys.TouchKey(ctx, rec.KeyID)
 	s.maybeSweep(ctx, now)
 	return Session{
+		Kind:      SessionKey,
 		Key:       Key{ID: rec.KeyID, Name: rec.KeyName, Scope: rec.Scope},
 		ExpiresAt: rec.ExpiresAt,
 	}, nil
+}
+
+// userSession builds the Session of a live user session record (see liveUser). Key carries
+// what the pages read today, filled as DESIGN §5.6.1 gives it: Name is the username ("a
+// password session records the username as the operator name") and Scope is the role's
+// powers ("operator and admin make the operator calls ...; viewer reads"). Key.ID is 0 and
+// Key.OwnerID is the user, so no code mistakes it for a key row. Role is the role itself,
+// admin included, which a key never carries.
+func userSession(rec SessionRecord) Session {
+	scope := ScopeViewer
+	if rec.UserRole == roleAdmin || rec.UserRole == roleOperator {
+		scope = ScopeOperator
+	}
+	return Session{
+		Kind:       SessionPassword,
+		Key:        Key{Name: rec.Username, Scope: scope, OwnerID: rec.UserID},
+		UserID:     rec.UserID,
+		Username:   rec.Username,
+		Role:       rec.UserRole,
+		MustChange: rec.MustChange,
+		ExpiresAt:  rec.ExpiresAt,
+	}
 }
 
 // End deletes the session of token, for sign-out. A token with no session, or a
@@ -234,6 +294,24 @@ func live(rec SessionRecord, now time.Time) bool {
 		return false
 	}
 	if rec.Scope != ScopeOperator && rec.Scope != ScopeViewer {
+		return false
+	}
+	return now.Before(rec.ExpiresAt) && now.Before(rec.LastSeenAt.Add(SessionIdle))
+}
+
+// liveUser reports whether rec is a user session that may answer a request at now (DESIGN
+// §5.6.5): it names no key, its user is not disabled and has a role of the three the table
+// allows (a user that is gone reads as no role), and it is before its absolute end and its
+// idle end. The role is not cached in the row, so a role read here is the user's now. A
+// forced-change state is not a reason to refuse: it limits which paths the session reaches,
+// and the UI enforces that from Session.MustChange.
+func liveUser(rec SessionRecord, now time.Time) bool {
+	if rec.KeyID != 0 || rec.UserDisabled {
+		return false
+	}
+	switch rec.UserRole {
+	case roleAdmin, roleOperator, roleViewer:
+	default:
 		return false
 	}
 	return now.Before(rec.ExpiresAt) && now.Before(rec.LastSeenAt.Add(SessionIdle))

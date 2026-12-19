@@ -41,11 +41,27 @@ type UserSignInResult struct {
 	ExpiresAt time.Time
 }
 
-// PasswordSignIn is the password sign-in call. Local implements it. It is not yet part of
-// Service: the call is one of the signed-in forms of CONTRACT §9 item 82, which joins
+// PasswordSignIn is the sign-in call the UI holds: the password sign-in, and the reservation
+// the key sign-in makes in the same per-address throttle. Local implements it. It is not yet
+// part of Service: the call is one of the signed-in forms of CONTRACT §9 item 82, which joins
 // Service with the UI that uses it (M6.6 phase C), so the adapters that implement Service
 // are not changed by this step.
+//
+// The key route's reservation is on this interface, not a second one, because the UI holds one
+// accounts value for both sign-in forms and the throttle is one table that both share
+// (DESIGN §5.6.6: "of either form"): one field, one nil check, and no way to hold the password
+// call without the throttle that guards it.
 type PasswordSignIn interface {
+	// ReserveKeySignIn counts one key sign-in attempt from addr against the per-address
+	// throttle, before any work on the key (DESIGN §5.6.6: the 20 failures in 15 minutes count
+	// either form). It returns a *ThrottledError, with the Retry-After, when the address has
+	// used its attempts; nothing is counted then. Otherwise the attempt is counted as a failure
+	// and release gives the slot back: the caller calls release only once the key sign-in has
+	// made its session, as a good password sign-in releases its slot, and leaves it uncalled for
+	// every refusal and every error, so a failed attempt stays counted. release may be called
+	// more than once. Any other error is a failure to make the sign-in state.
+	ReserveKeySignIn(addr string) (release func(), err error)
+
 	// UserSignIn signs a user in with a password. It returns the user and a new session, or:
 	//
 	//   - an *Error of KindUnauthenticated, with SignInRefusedMessage, for every refusal alike
@@ -101,6 +117,23 @@ func (l *Local) UserSignIn(ctx context.Context, req UserSignInRequest) (*UserSig
 		a.thr.release(slot)
 	}
 	return out, err
+}
+
+// ReserveKeySignIn reserves a slot in the per-address throttle for a key sign-in from addr, so
+// the UI's key route and UserSignIn share one window of 20 attempts in 15 minutes (DESIGN
+// §5.6.6). The reservation is made before the key is looked up, as UserSignIn's is made before
+// any hashing. It writes nothing but the in-memory table. See PasswordSignIn for the contract
+// of the returned release.
+func (l *Local) ReserveKeySignIn(addr string) (release func(), err error) {
+	a, err := l.accounts()
+	if err != nil {
+		return nil, err
+	}
+	slot, err := a.thr.reserve(addr, l.now())
+	if err != nil {
+		return nil, err
+	}
+	return func() { a.thr.release(slot) }, nil
 }
 
 // verification is what the row read at step 3 allows: whether the typed password is checked
