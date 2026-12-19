@@ -44,7 +44,7 @@ func (c *callerRecorder) ProjectList(ctx context.Context, req core.ProjectListRe
 }
 
 // accountHarness is a harness whose UI has the password sign-in and the password change, over
-// fakes.
+// fakes. It has no own-key calls: keysHarness adds them.
 func accountHarness(t *testing.T) (*harness, *fakeAccounts, *fakePasswords) {
 	t.Helper()
 	hr, fa := passwordHarness(t, false, false)
@@ -146,7 +146,9 @@ func TestCallerForFailsClosed(t *testing.T) {
 // session step included, and reaches the password page, the static files and sign-out. After the
 // change clears the state, the same session reaches the rest (DESIGN §5.6.5).
 func TestForcedChangeSessionReachesOnlyThePasswordPage(t *testing.T) {
-	hr, _, fp := accountHarness(t)
+	// keysHarness, so the walk covers the account page and the key routes too.
+	hr, fk := keysHarness(t)
+	fp := hr.cfg.Passwords.(*fakePasswords)
 	cookie, id := hr.userSession("newbie", "operator", true)
 	fill := strings.NewReplacer("{project}", "alpha", "{task}", "task-20261103-01", "{id}", "1",
 		"{code}", "D-0001", "{$}", "")
@@ -169,8 +171,8 @@ func TestForcedChangeSessionReachesOnlyThePasswordPage(t *testing.T) {
 	if checked < 20 {
 		t.Fatalf("only %d routes were checked", checked)
 	}
-	if len(fp.calls) != 0 {
-		t.Errorf("a gated route reached the password change %d times", len(fp.calls))
+	if len(fp.calls) != 0 || fk.calls() != 0 {
+		t.Errorf("a gated route reached the password change %d times and the own-key calls %d times", len(fp.calls), fk.calls())
 	}
 
 	page := hr.do(http.MethodGet, pathAccountPassword, "", cookie, nil)

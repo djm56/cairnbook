@@ -114,9 +114,9 @@ func TestEveryPageHasANavSection(t *testing.T) {
 	}
 	for name := range pages {
 		sec, ok := sections[name]
-		// The sign-in and error pages have no header. The password change page belongs to the
-		// account, which has no nav item yet.
-		if name == "signin" || name == "error" || name == "account_password" {
+		// The sign-in and error pages have no header. The account and password change pages sit
+		// under the Account item.
+		if name == "signin" || name == "error" {
 			if ok {
 				t.Errorf("page %s marks the nav item %q, want none", name, sec)
 			}

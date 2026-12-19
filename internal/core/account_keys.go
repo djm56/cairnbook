@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/djm56/cairnbook/internal/auth"
 	"github.com/djm56/cairnbook/internal/store"
@@ -11,6 +12,66 @@ import (
 // The key actions of DESIGN §5.6.3: a user's own keys, and the server commands `key add
 // --owner` and `key revoke`. A key is shown once: the plaintext is in the answer that makes
 // it, and only its hash is stored.
+
+// OwnKeys is the own-key calls the UI holds: only what the account page needs, so the UI imports
+// no more of core than this. Local implements it. The caller is read from the context (WithCaller
+// with a password-session caller and its UserID), never from the request.
+type OwnKeys interface {
+	// OwnKeyList lists the signed-in user's own keys. See Local.OwnKeyList.
+	OwnKeyList(ctx context.Context) ([]OwnKeyInfo, error)
+	// OwnKeyCreate makes a key for the signed-in user. See Local.OwnKeyCreate.
+	OwnKeyCreate(ctx context.Context, req OwnKeyCreateRequest) (*KeyCreated, error)
+	// OwnKeyRevoke revokes one of the signed-in user's own keys. See Local.OwnKeyRevoke.
+	OwnKeyRevoke(ctx context.Context, req OwnKeyRevokeRequest) error
+}
+
+var _ OwnKeys = (*Local)(nil)
+
+// AllowedKeyScopes returns the scopes a user of role may make a key of, in the order agent,
+// operator, viewer: the row of the creation matrix of DESIGN §5.6.3. A role the matrix does not
+// know gets none. The account page offers these and no others; OwnKeyCreate applies the same
+// matrix, so a scope posted outside the list is refused there.
+func AllowedKeyScopes(role string) []string {
+	return keptScopes(role)
+}
+
+// OwnKeyInfo is one of a user's own keys as the account page lists it. It holds no key and no
+// hash: the plaintext is shown once, by the call that made it. LastUsedAt and RevokedAt are nil
+// for a key never used and a key not revoked.
+type OwnKeyInfo struct {
+	ID         int64
+	Name       string
+	Scope      string
+	CreatedAt  time.Time
+	LastUsedAt *time.Time
+	RevokedAt  *time.Time
+}
+
+// OwnKeyList returns every key the signed-in user owns, revoked ones included, in id order (own-
+// account action; an API key of any scope is session_required). The user is read first, so a
+// user who is gone or disabled is session_required and one in the forced-change state is
+// refused. It writes nothing.
+func (l *Local) OwnKeyList(ctx context.Context) ([]OwnKeyInfo, error) {
+	c, err := sessionFor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	u, err := requireActor(ctx, l.st, c, false)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := store.ListOwnerKeys(ctx, l.st, u.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]OwnKeyInfo, 0, len(rows))
+	for _, k := range rows {
+		out = append(out, OwnKeyInfo{
+			ID: k.ID, Name: k.Name, Scope: k.Scope, CreatedAt: k.CreatedAt, LastUsedAt: k.LastUsedAt, RevokedAt: k.RevokedAt,
+		})
+	}
+	return out, nil
+}
 
 // OwnKeyCreateRequest is a user's own new key. Label is 1 to 31 letters, digits, dots, hyphens
 // or underscores; the stored name is `<username>-<label>`. Scope is agent, operator or viewer

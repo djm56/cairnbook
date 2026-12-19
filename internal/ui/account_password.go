@@ -73,8 +73,22 @@ func (u *ui) renderPassword(w http.ResponseWriter, r *http.Request, s signedIn, 
 // password session (§5.6.8, rule 13). A viewer's password session passes: the viewer exception
 // of §5.6.8 lets a viewer change their own password.
 func (u *ui) accountForm(h func(http.ResponseWriter, *http.Request, signedIn)) http.HandlerFunc {
+	return u.accountChain(true, h)
+}
+
+// accountChain is accountForm's chain with the forced-change state chosen. With forcedOK a
+// forced-change session is let through the session step (the password change); without it that
+// session is sent to the password page with a 303, as every route but the password page does, so
+// the own-key routes (ownKeyForm) never run for it.
+func (u *ui) accountChain(forcedOK bool, h func(http.ResponseWriter, *http.Request, signedIn)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		s, ok := u.sessionForced(w, r)
+		var s signedIn
+		var ok bool
+		if forcedOK {
+			s, ok = u.sessionForced(w, r)
+		} else {
+			s, ok = u.session(w, r)
+		}
 		if !ok {
 			return
 		}

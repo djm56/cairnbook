@@ -45,6 +45,10 @@ type Config struct {
 	// /ui/account/password unrouted, which is a 404. It is required when Accounts is set, since
 	// a one-time password's sign-in is sent to that page.
 	Passwords core.PasswordChanger
+	// Keys is the own-key calls of the account page (DESIGN §5.6.3, §5.6.8): list, make and revoke
+	// the signed-in user's own keys. Nil leaves /ui/account and its key routes unrouted, which is a
+	// 404. The server passes its core with Passwords.
+	Keys core.OwnKeys
 	// BehindProxy is set when the server runs with --behind-proxy. The client address is then
 	// the last X-Forwarded-For entry, not the connection's (DESIGN §5.6.6).
 	BehindProxy bool
@@ -177,6 +181,13 @@ func (u *ui) routes() []route {
 			route{http.MethodPost, pathAccountPassword, u.accountForm(u.passwordChange)},
 		)
 	}
+	if u.cfg.Keys != nil {
+		table = append(table,
+			route{http.MethodGet, pathAccount, u.page(u.accountPageGet)},
+			route{http.MethodPost, pathAccountKeys, u.ownKeyForm(u.ownKeyCreate)},
+			route{http.MethodPost, pathAccountKeyRevoke, u.ownKeyForm(u.ownKeyRevoke)},
+		)
+	}
 	return table
 }
 
@@ -276,6 +287,9 @@ var sections = map[string]string{
 	"search":     "search",
 	"settings":   "settings",
 	"prices":     "prices",
+	// The account page and the password change page both sit under the Account item.
+	"account":          "account",
+	"account_password": "account",
 }
 
 // pages holds one parsed template set per page. Each set is the layout and one page, so
@@ -297,6 +311,7 @@ var pages = map[string]*template.Template{
 	"prices":           parsePage("prices"),
 	"error":            parsePage("error"),
 	"account_password": parsePage("account_password"),
+	"account":          parsePage("account"),
 }
 
 // parsePage parses the layout and the named page. A template that does not parse is a
