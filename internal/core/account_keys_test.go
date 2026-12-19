@@ -158,6 +158,59 @@ func TestOwnKeyRevoke(t *testing.T) {
 	wantKind(t, r.l.OwnKeyRevoke(ctx, OwnKeyRevokeRequest{KeyID: res.ID}), KindNotFound, "a second revoke")
 }
 
+// TestOwnKeyListIsTheUsersOwnAndHoldsNoSecret checks the list of the account page: it holds the
+// calling user's keys only (another user's, and a key with no owner, are not in it), a revoked key
+// stays in it with its time, and no field of an entry holds the key or its hash. AllowedKeyScopes
+// is the matrix's row for each role.
+func TestOwnKeyListIsTheUsersOwnAndHoldsNoSecret(t *testing.T) {
+	r := newSiRig(t, 0)
+	ana := r.addUser("ana", "operator")
+	bob := r.addUser("bob", "operator")
+	ctx := passwordCtx(ana, RoleOperator)
+	first, err := r.l.OwnKeyCreate(ctx, OwnKeyCreateRequest{Label: "one", Scope: "agent"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := r.l.OwnKeyCreate(ctx, OwnKeyCreateRequest{Label: "two", Scope: "viewer"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.addKey(bob, "bob-ci", "agent")
+	if err := r.l.OwnKeyRevoke(ctx, OwnKeyRevokeRequest{KeyID: first.ID}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := r.l.OwnKeyList(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 2 || list[0].ID != first.ID || list[1].ID != second.ID {
+		t.Fatalf("list = %+v, want the two keys of ana in id order", list)
+	}
+	if list[0].RevokedAt == nil || list[1].RevokedAt != nil || list[0].Name != "ana-one" || list[1].Scope != "viewer" {
+		t.Errorf("list = %+v", list)
+	}
+	for _, k := range list {
+		if text := k.Name + k.Scope; strings.Contains(text, auth.KeyPrefix) || strings.Contains(text, auth.HashKey(first.Key)) {
+			t.Errorf("an entry holds a secret: %+v", k)
+		}
+	}
+	for role, row := range matrix {
+		got := AllowedKeyScopes(role)
+		var want []string
+		for i, s := range scopes {
+			if row[i] {
+				want = append(want, s)
+			}
+		}
+		if strings.Join(got, ",") != strings.Join(want, ",") {
+			t.Errorf("AllowedKeyScopes(%s) = %v, want %v", role, got, want)
+		}
+	}
+	if got := AllowedKeyScopes("root"); len(got) != 0 {
+		t.Errorf("AllowedKeyScopes of an unknown role = %v, want none", got)
+	}
+}
+
 // TestKeyAddNeedsAnOwnerOnceAUserExists checks DESIGN §5.6.3 and §5.6.11 for `key add`: with no
 // user a key is made with no owner (and one key.create event as the server); once any user
 // exists, even a disabled one, no owner is refused; an unknown owner is not_found; a disabled

@@ -106,8 +106,8 @@ func (l *Local) createUser(ctx context.Context, who actor, sp userSpec) (*UserCr
 	if err := checkNewUsername(sp.username); err != nil {
 		return nil, err
 	}
-	if !validUserRole(sp.role) {
-		return nil, Invalid("the role must be admin, operator or viewer")
+	if err := CheckNewUserRole(sp.role); err != nil {
+		return nil, err
 	}
 	oneTime := sp.generate
 	if !oneTime {

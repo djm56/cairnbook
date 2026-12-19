@@ -131,6 +131,53 @@ func TestFullTableRefusalDoesNotScan(t *testing.T) {
 	}
 }
 
+// TestReleaseKeepsNextExpiryALowerBound: a release that takes back an entry's newest slot makes
+// the entry's window end earlier. nextExpiry must follow, or a full table keeps refusing new
+// addresses while it holds an entry that has already expired, until nextExpiry itself passes.
+func TestReleaseKeepsNextExpiryALowerBound(t *testing.T) {
+	th := newThrottle()
+	const addrA = "192.0.2.1"
+
+	// One entry, A, with two slots: the older at T0, the newer ten minutes on. Every other entry
+	// fails at T0+10m, bar one filler at T0, so the table is full.
+	fillTable(t, th, 0, 1, siT0)
+	if _, err := th.reserve(addrA, siT0); err != nil {
+		t.Fatal(err)
+	}
+	later := siT0.Add(10 * time.Minute)
+	newer, err := th.reserve(addrA, later)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fillTable(t, th, 1, throttleMaxEntries-2, later)
+	if th.size() != throttleMaxEntries {
+		t.Fatalf("table holds %d entries, want %d", th.size(), throttleMaxEntries)
+	}
+
+	// At T0+16m the filler has expired and A is live through its newer slot. A new address makes
+	// the one scan, which removes the filler and makes nextExpiry exact: T0+25m, A's newer slot
+	// plus the window. The table is full again.
+	if _, err := th.reserve("198.51.100.1", siT0.Add(16*time.Minute)); err != nil {
+		t.Fatalf("after the filler expired: %v", err)
+	}
+	if th.purges != 1 || th.size() != throttleMaxEntries {
+		t.Fatalf("scans %d, entries %d; want 1 and %d", th.purges, th.size(), throttleMaxEntries)
+	}
+
+	// The sign-in of A's newer slot succeeds and the slot is taken back. A's older slot is already
+	// out of the window, so A holds no live failure, but nextExpiry (T0+25m) is later than A's
+	// window now ends (T0+15m).
+	th.release(newer)
+
+	// At T0+17m, before the recorded nextExpiry, a new address must be let in: the scan removes A.
+	if _, err := th.reserve("203.0.113.1", siT0.Add(17*time.Minute)); err != nil {
+		t.Fatalf("a new address with an expired entry in a full table: %v", err)
+	}
+	if th.purges != 2 {
+		t.Errorf("scans = %d, want 2: the release should have made the next new address scan", th.purges)
+	}
+}
+
 // summaryRig is a rig with the summary timer driven by the test: tick sends a tick and returns
 // once the timer has finished the one before it.
 type summaryRig struct {
@@ -307,16 +354,78 @@ func median(ds []time.Duration) time.Duration {
 	return s[len(s)/2]
 }
 
-// TestRefusalsTakeTheSameTime times each kind of refusal over many runs and compares the
-// medians: wrong password, unknown name, a malformed name, locked, held, disabled, and an
-// expired one-time password must all be within timingLow and timingHigh of the wrong password's
-// median, and a stale hash that fails must be no quicker than an unknown name. It is skipped
-// with -short; CI's `make test` (go test -race ./...) does not use -short, so it runs there.
-func TestRefusalsTakeTheSameTime(t *testing.T) {
-	if testing.Short() {
-		t.Skip("timing test: skipped with -short")
+// timingCaseStale is the name of the stale-hash case, which does more work than the others by
+// design and is checked on its own, not against timingLow and timingHigh.
+const timingCaseStale = "wrong password, stale hash"
+
+// timingResult is the measured median of one refusal case.
+type timingResult struct {
+	name   string
+	median time.Duration
+	ratio  float64 // median as a multiple of the wrong password's
+}
+
+// timingReport is what measureRefusals found: one result per case, the first being the wrong
+// password every other is compared with.
+type timingReport struct {
+	results []timingResult
+}
+
+// outOfBounds returns the results, the stale-hash case excepted, whose ratio is outside
+// timingLow..timingHigh. It is the one comparison both the timing test and its power test make.
+func (rep timingReport) outOfBounds() []timingResult {
+	var out []timingResult
+	for _, res := range rep.results {
+		if res.name == timingCaseStale {
+			continue
+		}
+		if res.ratio < timingLow || res.ratio > timingHigh {
+			out = append(out, res)
+		}
 	}
+	return out
+}
+
+// staleQuickerThanUnknown reports whether the stale-hash case, which checks the old hash and
+// then makes a dummy at the current cost, took under 0.7 of an unknown name's median: it may be
+// slower than an unknown name, never quicker.
+func (rep timingReport) staleQuickerThanUnknown() bool {
+	var unknown, stale time.Duration
+	for _, res := range rep.results {
+		switch res.name {
+		case "unknown name":
+			unknown = res.median
+		case timingCaseStale:
+			stale = res.median
+		}
+	}
+	return float64(stale) < 0.7*float64(unknown)
+}
+
+// measureRefusals times each kind of refusal over timingRounds rounds, interleaved, and returns
+// the medians. skipHash is a test-only seam, empty for the real test: the name of a case whose
+// refusal is made to skip its hash. Only a case verified against the dummy hash can be named
+// ("unknown name", for one). While that case runs, the rig's dummy hash is swapped for text
+// that does not parse, so the verification returns at once without the argon2id work; the real
+// dummy is put back after. The seam is in this _test.go file and uses a field of accounts that
+// production code never sets from outside, so no production path or flag reaches it.
+func measureRefusals(t *testing.T, skipHash string) timingReport {
+	t.Helper()
 	r := newSiRigParams(t, 0, timingParams)
+	realDummy, err := r.a.dummyHash() // made now, so the swap below has one to put back
+	if err != nil {
+		t.Fatal(err)
+	}
+	skipDummy := func() func() {
+		r.a.dummyMu.Lock()
+		r.a.dummy = "not a hash"
+		r.a.dummyMu.Unlock()
+		return func() {
+			r.a.dummyMu.Lock()
+			r.a.dummy = realDummy
+			r.a.dummyMu.Unlock()
+		}
+	}
 	noLock := store.UserLockState{}
 	until := siT0.Add(24 * time.Hour)
 	heldAt := siT0
@@ -345,13 +454,16 @@ func TestRefusalsTakeTheSameTime(t *testing.T) {
 		{"held", "hld", siPassword, nil},
 		{"disabled", "dis", siPassword, reset(disID)},
 		{"expired one-time password", "exp", otpTyped, nil},
-		{"wrong password, stale hash", "old", "wrong password!!", reset(oldID)},
+		{timingCaseStale, "old", "wrong password!!", reset(oldID)},
 	}
 	times := make([][]time.Duration, len(cases))
 	run := func(i int, record bool) {
 		c := cases[i]
 		if c.reset != nil {
 			c.reset()
+		}
+		if c.name == skipHash {
+			defer skipDummy()()
 		}
 		addr := r.freshAddr()
 		start := time.Now()
@@ -374,21 +486,50 @@ func TestRefusalsTakeTheSameTime(t *testing.T) {
 	t.Logf("%d rounds of %d cases took %v", timingRounds, len(cases), time.Since(began).Round(time.Millisecond))
 
 	ref := median(times[0])
+	var rep timingReport
 	for i, c := range cases {
 		m := median(times[i])
-		ratio := float64(m) / float64(ref)
-		t.Logf("%-28s median %v (%.2f of the wrong password's)", c.name, m.Round(time.Microsecond), ratio)
-		if i == len(cases)-1 {
-			continue // the stale hash does more work than the others by design; checked below
-		}
-		if ratio < timingLow || ratio > timingHigh {
-			t.Errorf("%s: median %v is %.2f times the wrong password's %v, want %.1f to %.1f", c.name, m, ratio, ref, timingLow, timingHigh)
+		res := timingResult{name: c.name, median: m, ratio: float64(m) / float64(ref)}
+		t.Logf("%-28s median %v (%.2f of the wrong password's)", c.name, m.Round(time.Microsecond), res.ratio)
+		rep.results = append(rep.results, res)
+	}
+	return rep
+}
+
+// TestRefusalsTakeTheSameTime times each kind of refusal over many runs and compares the
+// medians: wrong password, unknown name, a malformed name, locked, held, disabled, and an
+// expired one-time password must all be within timingLow and timingHigh of the wrong password's
+// median, and a stale hash that fails must be no quicker than an unknown name. It is skipped
+// with -short; CI's `make test` (go test -race ./...) does not use -short, so it runs there.
+func TestRefusalsTakeTheSameTime(t *testing.T) {
+	if testing.Short() {
+		t.Skip("timing test: skipped with -short")
+	}
+	rep := measureRefusals(t, "")
+	for _, res := range rep.outOfBounds() {
+		t.Errorf("%s: median %v is %.2f times the wrong password's, want %.1f to %.1f", res.name, res.median, res.ratio, timingLow, timingHigh)
+	}
+	if rep.staleQuickerThanUnknown() {
+		t.Error("a stale hash that fails was quicker than an unknown name")
+	}
+}
+
+// TestTimingComparisonSeesASkippedHash is the power test of TestRefusalsTakeTheSameTime: it
+// makes the unknown-name refusal skip its hash, runs the same measurement and comparison, and
+// requires that case to be reported out of bounds. Without it a comparison that could not
+// tell, for example under the race detector's slowdown, would pass every time. It is skipped
+// with -short, like the test it checks.
+func TestTimingComparisonSeesASkippedHash(t *testing.T) {
+	if testing.Short() {
+		t.Skip("timing test: skipped with -short")
+	}
+	const skipped = "unknown name"
+	rep := measureRefusals(t, skipped)
+	for _, res := range rep.outOfBounds() {
+		if res.name == skipped {
+			t.Logf("%s, with its hash skipped, measured %.2f of the wrong password's: reported out of bounds (%.1f to %.1f)", skipped, res.ratio, timingLow, timingHigh)
+			return
 		}
 	}
-	// The stale case checks the old hash and then makes a dummy at the current cost: it may be
-	// slower than an unknown name, never quicker.
-	unknown, stale := median(times[1]), median(times[len(cases)-1])
-	if float64(stale) < 0.7*float64(unknown) {
-		t.Errorf("a stale hash that fails took %v, quicker than an unknown name's %v", stale, unknown)
-	}
+	t.Errorf("the comparison did not report %q out of bounds with its hash skipped: %+v", skipped, rep.results)
 }

@@ -93,6 +93,17 @@ func CheckNewUsername(name string) error {
 	return checkNewUsername(name)
 }
 
+// CheckNewUserRole refuses a role that is none of admin, operator and viewer (invalid, with a
+// fixed message). It is the one role rule: the server package's AddUser runs it, with
+// CheckNewUsername and CheckPassword, before it opens a database, so a refused role creates no
+// file, and createUser applies it again inside the call.
+func CheckNewUserRole(role string) error {
+	if !validUserRole(role) {
+		return Invalid("the role must be admin, operator or viewer")
+	}
+	return nil
+}
+
 // nameFree refuses, inside the write transaction that is about to insert it, a name that is
 // already a username or a key name, revoked keys included: a username may not equal a key name
 // and a key name may not equal a username, and a name is never reused (DESIGN §5.6.1). The

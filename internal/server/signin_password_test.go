@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -26,9 +27,9 @@ func signinCSRFValue(cookie string) string {
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
-// signInHandler builds the handler with password sign-in wired, as phase C's served server
-// will have it, and stops its summary timer when the test ends. Handler and NewHandler leave
-// password sign-in off, so every test of the password path goes through here.
+// signInHandler builds the handler with password sign-in wired, as the served server has it, and
+// stops its summary timer when the test ends. Handler and NewHandler leave password sign-in off,
+// so every test of the password path that is not about the served server goes through here.
 func signInHandler(t *testing.T, st *store.Store, logger *slog.Logger, tr Transport) http.Handler {
 	t.Helper()
 	h, stop := buildHandler(st, logger, tr, true)
@@ -36,36 +37,52 @@ func signInHandler(t *testing.T, st *store.Store, logger *slog.Logger, tr Transp
 	return h
 }
 
-// TestProductionHandlerLeavesPasswordSignInOff: the handler Run serves does not dispatch a
-// post with a username field to the password handler. Such a post is the key form's, as it was
-// before phase B: it is refused as a key (401, the key message) and not as a password form
-// (403 for the missing csrf value), no sign-in cookie is set by the page, and no account event
-// is written. Wired explicitly, the same post is the password form's.
-func TestProductionHandlerLeavesPasswordSignInOff(t *testing.T) {
+// TestProductionHandlerHasSignInOn: the handler Run serves has the password sign-in, the key
+// route and the password change wired (M6.6 phase C). The page sets the sign-in CSRF cookie, a
+// password sign-in with the page's value reaches the dashboard and an account event is written,
+// a post with no csrf value is the password form's 403 and not a key refusal, and the key form is
+// POST /ui/signin/key. The test handlers (Handler, NewHandler) still leave it off: their
+// sign-in page sets no cookie.
+func TestProductionHandlerHasSignInOn(t *testing.T) {
 	st := openStore(t)
 	addPasswordUser(t, st, "ana", "operator", "a long enough password")
-	form := url.Values{"username": {"ana"}, "password": {"a long enough password"}}
+	op := addKey(t, st, "ops", auth.ScopeOperator)
 
 	prod, stop := productionHandler(st, testLogger(&syncBuffer{}), Transport{})
 	t.Cleanup(stop)
 	base := startServer(t, prod, nil)
 	c := noRedirect()
-	if page := get(t, c, base+"/ui/signin", nil); uiCookie(page, "cairnbook_signin") != nil {
-		t.Error("the production sign-in page set the password form's CSRF cookie")
+
+	if page := get(t, c, base+"/ui/signin", nil); uiCookie(page, "cairnbook_signin") == nil {
+		t.Fatal("the production sign-in page set no sign-in CSRF cookie")
 	}
-	resp, body := postForm(t, c, base+"/ui/signin", form, map[string]string{"Origin": base})
-	if resp.StatusCode != http.StatusUnauthorized || !strings.Contains(string(body), "The key was not accepted.") {
-		t.Errorf("production post with a username: status %d, want the key form's 401", resp.StatusCode)
-	}
-	var events int
-	if err := st.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM account_events`).Scan(&events); err != nil || events != 0 {
-		t.Errorf("account events after the production post: %d, %v; want none", events, err)
+	noCSRF, _ := postForm(t, c, base+"/ui/signin", url.Values{"username": {"ana"}, "password": {"a long enough password"}},
+		map[string]string{"Origin": base})
+	if noCSRF.StatusCode != http.StatusForbidden {
+		t.Errorf("production post with no csrf value: status %d, want the password form's 403", noCSRF.StatusCode)
 	}
 
-	wired := startServer(t, signInHandler(t, st, testLogger(&syncBuffer{}), Transport{}), nil)
-	resp, _ = postForm(t, c, wired+"/ui/signin", form, map[string]string{"Origin": wired})
-	if resp.StatusCode != http.StatusForbidden {
-		t.Errorf("wired post with no csrf value: status %d, want the password form's 403", resp.StatusCode)
+	resp := passwordSignIn(t, c, base, false, "ana", "a long enough password", "")
+	session := uiCookie(resp, "cairnbook_ui")
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/ui/" || session == nil {
+		t.Fatalf("production password sign-in: status %d, location %q, cookie %v", resp.StatusCode, resp.Header.Get("Location"), session)
+	}
+	if dash := get(t, c, base+"/ui/", session); dash.StatusCode != http.StatusOK {
+		t.Errorf("dashboard after a production sign-in: status %d, want 200", dash.StatusCode)
+	}
+	var events int
+	if err := st.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM account_events WHERE action = 'signin.success'`).Scan(&events); err != nil || events != 1 {
+		t.Errorf("signin.success events = %d, %v; want 1", events, err)
+	}
+
+	keyResp, _ := keySignInBody(t, c, base, op, "")
+	if keyResp.StatusCode != http.StatusSeeOther || uiCookie(keyResp, "cairnbook_ui") == nil {
+		t.Errorf("production key sign-in on its own route: status %d, want 303 with a cookie", keyResp.StatusCode)
+	}
+
+	legacy := startServer(t, Handler(st, testLogger(&syncBuffer{})), nil)
+	if page := get(t, c, legacy+"/ui/signin", nil); uiCookie(page, "cairnbook_signin") != nil {
+		t.Error("the test handler's sign-in page set the password form's CSRF cookie")
 	}
 }
 
@@ -185,17 +202,22 @@ func TestEveryRefusalAnswersWithTheSameBytes(t *testing.T) {
 		{"expired one-time password", "exp", "ABCDE-FGHJK-MNPQR-STUVW"},
 		{"stale hash, wrong password", "old", "the wrong password!"},
 	}
-	var want []byte
+	// The refused page carries the sign-in CSRF value of the cookie the post sent, which differs from
+	// one request to the next by design and says nothing about the account, so it is masked before
+	// the bodies are compared.
+	csrfValue := regexp.MustCompile(`name="csrf" value="[^"]*"`)
+	var want string
 	for i, tc := range cases {
 		resp, body := passwordSignInBody(t, c, base, false, tc.user, tc.pw, "")
 		if resp.StatusCode != http.StatusUnauthorized {
 			t.Errorf("%s: status %d, want 401", tc.name, resp.StatusCode)
 		}
+		masked := csrfValue.ReplaceAllString(string(body), `name="csrf" value="MASKED"`)
 		if i == 0 {
-			want = body
+			want = masked
 			continue
 		}
-		if string(body) != string(want) {
+		if masked != want {
 			t.Errorf("%s: the body differs from the wrong password's", tc.name)
 		}
 	}

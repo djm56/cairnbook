@@ -320,6 +320,9 @@ td.id { color: var(--cb-ink-soft); white-space: nowrap; }
 .gate-foot { margin: auto 0 0; font: 400 var(--cb-size-12) var(--font-mono); color: var(--cb-ink-soft); }
 .gate-side { display: flex; align-items: center; justify-content: center; background: var(--cb-haze); padding: var(--cb-space-12) max(4vw, var(--cb-space-4)); }
 .gate-form { width: 100%; max-width: 26rem; }
+.gate-forms { width: 100%; max-width: 26rem; display: grid; gap: var(--cb-space-12); }
+.gate-forms .gate-form { max-width: none; }
+.gate-form h2 { margin-bottom: var(--cb-space-2); }
 .gate-form h1 { margin-bottom: var(--cb-space-2); }
 .gate-form > p.muted:first-of-type { margin-bottom: var(--cb-space-6); }
 .gate-form label { margin-bottom: 0; }

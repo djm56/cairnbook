@@ -97,16 +97,12 @@ func (u *ui) operatorPage(h func(http.ResponseWriter, *http.Request, signedIn)) 
 	}
 }
 
-// operatorCtx returns the context of an operator call from the signed-in key. The name is the
-// key's name, from api_keys, and never a value the browser sent (DESIGN §5.5). The role follows
-// the key's scope, as readerCtx gives it, so core refuses a viewer's call too, if the form's role
-// check were ever bypassed.
+// operatorCtx returns the context of an operator call from the signed-in session. The name is the
+// key's name or the username, from the table, and never a value the browser sent (DESIGN §5.5).
+// The caller is callerFor's, as readerCtx gives it, so core refuses a viewer's call too, if the
+// form's role check were ever bypassed.
 func operatorCtx(r *http.Request, s signedIn) context.Context {
-	role := core.RoleViewer
-	if s.Key.Scope == auth.ScopeOperator {
-		role = core.RoleOperator
-	}
-	return core.WithCaller(r.Context(), core.Caller{Agent: s.Key.Name, Role: role})
+	return core.WithCaller(r.Context(), callerFor(s, ""))
 }
 
 // failedAction answers a core error of an action. An invalid or refused call goes to again, which

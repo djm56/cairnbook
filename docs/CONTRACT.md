@@ -1406,10 +1406,14 @@ Items 80 to 92 are M6.6 Accounts (D44, issue #330), phase A. The design is DESIG
 answers are PLAN §3, Accounts milestone. Every item is *Approved by the operator on 2026-12-15 (M6.6 phase A).*
 **Status after phase B (#341):** the store, core and server-command parts of items 80 to 91 are built and tested in
 `internal/core`, `internal/store`, `internal/server` and `cmd/cairnbook`; the items' *not built* labels below are kept
-as written and read as: not built for the UI and the HTTP form, which phases C and D add. Password sign-in is not
-switched on in the real server, so items 82 to 85 are checked in core only. None is checked by a conformance case,
-because none of the calls is a `core.Service` call; the server commands of item 90 are checked by CLI tests
-(`cmd/cairnbook/user_test.go`, `key_test.go`). Each item says what its case will check.
+as written and read as: not built for the UI and the HTTP form, which phases C and D add. None is checked by a
+conformance case, because none of the calls is a `core.Service` call; the server commands of item 90 are checked by CLI
+tests (`cmd/cairnbook/user_test.go`, `key_test.go`). Each item says what its case will check.
+**Status after phase C (#342):** password sign-in is on in the real server. The web UI has the sign-in page (the password
+form and the key form, which posts to its own route), `GET /ui/account`, `POST /ui/account/password` (normal and forced),
+and `POST /ui/account/keys` and `POST /ui/account/keys/{id}/revoke` for a user's own keys, so the UI and HTTP parts of
+items 80 to 86 and 89 that concern a person's own account are built and tested in `internal/server`. `KeySignIn` (item 82)
+is built and writes `signin.key_success`. The admin pages of items 80, 81, 87 and 88 are phase D and are not built.
 
 Two operator decisions of 2026-12-19, taken in phase B: **key names and usernames compare case-folded on every path**,
 `key add` included, so a key and a user, or two keys, that differ only in case clash (items 80 and 86); and **a refused

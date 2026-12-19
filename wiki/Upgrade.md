@@ -105,7 +105,7 @@ systemctl start cairnbook
 journalctl -u cairnbook -n 20
 ```
 
-**The schema changes here.** On start, the server opens the database and applies each migration above the database's current version, in order, each in its own transaction. This build has migrations 0001 to 0007: the schema, indexes and guards, the events project guard, API keys, the directive `review_by` date (with its 90-day backfill), and the web UI tables and reads. A database that is already at 7 is opened without a change.
+**The schema changes here.** On start, the server opens the database and applies each migration above the database's current version, in order, each in its own transaction. This build has migrations 0001 to 0012: the schema, indexes and guards, the events project guard, API keys, the directive `review_by` date (with its 90-day backfill), the web UI tables and reads, learning review, directive proposals, learning decisions, token usage, and accounts (migration 0012, which is one-way; see below). A database that is already at 12 is opened without a change.
 
 If a migration fails, the migrations before it stay applied, because each one has its own transaction. The server does not start, and the journal names the error. Do not run the new binary further. Roll back, as step 9 shows.
 
@@ -163,7 +163,7 @@ A backup from a newer build is refused by `restore` too, because `restore` check
 
 So the old binary is never enough on its own. Put it back together with the backup taken before the upgrade, which has the old schema.
 
-**Migration 0012 (Accounts, M6.6 phase B).** It adds the users, account-events and user-session tables and gives every key an owner column. It is one-way, so take the backup first and try the upgrade on a copy of it. It signs every web session out, because the session table is replaced; each person signs in again with an API key. It changes no key, so every key, an agent key in a `client.env` file included, works as before. Password sign-in is not switched on in the server until phase C, so a user made with `cairnbook user add` cannot yet sign in on the web. [DEPLOY.md, Upgrade](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#upgrade) has the note in full.
+**Migration 0012 (Accounts, M6.6 phase B).** It adds the users, account-events and user-session tables and gives every key an owner column. It is one-way, so take the backup first and try the upgrade on a copy of it. It signs every web session out, because the session table is replaced; each person signs in again, with an API key or, once a user exists, with a password. It changes no key, so every key, an agent key in a `client.env` file included, works as before. Password sign-in is on in the web UI from phase C, so a user made with `cairnbook user add` signs in on the web with the password. [DEPLOY.md, Upgrade](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#upgrade) has the note in full.
 
 ## Upgrading a local install
 

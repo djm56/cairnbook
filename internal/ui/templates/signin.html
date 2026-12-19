@@ -5,7 +5,28 @@
 <p class="gate-foot">cairnbook serve · /ui/</p>
 </div>
 <div class="gate-side">
+{{if .Page.Accounts}}<div class="gate-forms">
 <form class="gate-form" method="post" action="/ui/signin">
+<h1>Sign in</h1>
+<input type="hidden" name="csrf" value="{{.Page.CSRF}}">
+{{if eq .Page.Failed "password"}}<p class="error" role="alert">{{.Message}}</p>
+{{end}}<label for="username">Username</label>
+<input type="text" id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false"{{if eq .Page.Failed "password"}} aria-invalid="true"{{end}} required>
+<label for="password">Password</label>
+<input type="password" id="password" name="password" autocomplete="current-password"{{if eq .Page.Failed "password"}} aria-invalid="true"{{end}} required>
+<button class="large" type="submit">Sign in</button>
+</form>
+<form class="gate-form" method="post" action="/ui/signin/key">
+<h2>Sign in with a key</h2>
+<p class="muted">This is the transition path, kept until password accounts replace it. Paste an operator key or a viewer key. An agent key is refused here.</p>
+<input type="hidden" name="csrf" value="{{.Page.CSRF}}">
+{{if eq .Page.Failed "key"}}<p class="error" role="alert">{{.Message}}</p>
+{{end}}<label for="key">API key</label>
+<input class="key" type="password" id="key" name="key" autocomplete="off" spellcheck="false" placeholder="cairnbook_…" aria-describedby="key-hint"{{if eq .Page.Failed "key"}} aria-invalid="true"{{end}} required>
+<p class="hint" id="key-hint">The key is not kept in the browser. A session cookie is.</p>
+<button class="large" type="submit">Sign in with a key</button>
+</form>
+</div>{{else}}<form class="gate-form" method="post" action="/ui/signin">
 <h1>Sign in</h1>
 <p class="muted">Paste an operator key or a viewer key. An agent key is refused here.</p>
 {{if .Message}}<p class="error" role="alert">{{.Message}}</p>
@@ -14,5 +35,5 @@
 <p class="hint" id="key-hint">The key is not kept in the browser. A session cookie is.</p>
 <button class="large" type="submit">Sign in</button>
 <p class="muted small">No key? An operator makes one with <code>cairnbook key add --name NAME --scope viewer</code>.</p>
-</form>
+</form>{{end}}
 </div>{{end}}

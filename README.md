@@ -249,7 +249,8 @@ would go over plain `http` to a host that is not loopback, and it never prints t
 ## Web UI
 
 `cairnbook serve` also serves a web UI at `/ui/`, from the same process and address as the API. Open it in a
-browser and paste an operator key or a viewer key on the sign-in page. An agent key is refused there. A
+browser and sign in with a username and password (made with `cairnbook user add`), or paste an operator key or a
+viewer key on the sign-in page's key form, which is kept for a transition. An agent key is refused there. A
 viewer key reads every page and is refused every action. Operator keys make the changes. The pages are the
 dashboard, tasks, learnings, directives, projects and search; [Web-UI](https://github.com/djm56/cairnbook/wiki/Web-UI)
 shows each one. The design is in

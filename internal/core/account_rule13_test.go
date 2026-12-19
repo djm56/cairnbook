@@ -15,8 +15,8 @@ type accountCall struct {
 }
 
 // accountCalls is every core call of DESIGN §5.6.8's two lists that this phase builds. The
-// lists that join in phase D (UserList, KeyListAll, KeyRevokeAny, KeyReassign, AccountEventList,
-// OwnKeyList) are added to this table when they are built.
+// lists that join in phase D (UserList, KeyListAll, KeyRevokeAny, KeyReassign, AccountEventList)
+// are added to this table when they are built.
 var accountCalls = []accountCall{
 	{"UserCreate", true, func(r *siRig, ctx context.Context, _, _ int64) error {
 		_, err := r.l.UserCreate(ctx, UserCreateRequest{Username: "fresh-user", Role: "viewer"})
@@ -47,6 +47,10 @@ var accountCalls = []accountCall{
 	}},
 	{"OwnKeyRevoke", false, func(r *siRig, ctx context.Context, _, key int64) error {
 		return r.l.OwnKeyRevoke(ctx, OwnKeyRevokeRequest{KeyID: key})
+	}},
+	{"OwnKeyList", false, func(r *siRig, ctx context.Context, _, _ int64) error {
+		_, err := r.l.OwnKeyList(ctx)
+		return err
 	}},
 }
 

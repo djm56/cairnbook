@@ -32,6 +32,17 @@ type PasswordChangeResult struct {
 	ExpiresAt time.Time
 }
 
+// PasswordChanger is the password change call the UI holds: only what the account page needs,
+// so the UI imports no more of core than this. Local implements it. The caller is read from the
+// context (WithCaller with a password-session caller and its UserID), never from the request.
+type PasswordChanger interface {
+	// PasswordChange changes the signed-in user's password. See Local.PasswordChange for its
+	// order, its refusals and its errors.
+	PasswordChange(ctx context.Context, req PasswordChangeRequest) (*PasswordChangeResult, error)
+}
+
+var _ PasswordChanger = (*Local)(nil)
+
 // errChangeRefused is what the write transaction of a password change returns when the row is
 // no longer what the verification read; the change then answers as a wrong password.
 var errChangeRefused = errors.New("core: the account changed under the password change")

@@ -356,7 +356,7 @@ ui_sessions     (schema 6, M3) token_hash PK, key_id, created_at, expires_at,
 Schema 6 (M3, migration 0006) adds `ui_sessions` here and `directive_reaffirmations`
 in §3.4.
 
-*Approved by the operator on 2026-12-15 for M6.6 (D44, phase A sign-off); not built.* Accounts adds
+*Approved by the operator on 2026-12-15 for M6.6 (D44, phase A sign-off); built in phase B (migration 0012).* Accounts adds
 `users` and `account_events`, adds `api_keys.owner_id`, and rebuilds `ui_sessions` so a
 row belongs to a user or to a key. The definitions are in §5.6.10.
 
@@ -1246,12 +1246,17 @@ to the shapes §5.3 and §5.5 first gave.
   taken off. It does not move `last_used_at`, so sign-in can refuse an agent key without
   counting it as used. `TouchKey(ctx, id)` is the once-a-minute `last_used_at` write,
   which a session's request makes. `Resolve` is still the one call that reads a header.
-- `server.NewHandler(st, logger, Transport)` builds the handler a served server uses.
-  `Transport` says how the server is reached: `TLS` (it serves TLS itself), `BehindProxy`
-  (a proxy terminates TLS), and `Loopback` (the listen address is loopback). `Secure`
-  and `HSTS` follow from it. `server.Handler(st, logger)` takes the zero `Transport` and
-  is for tests only. Its cookie is not `Secure` and it sends no HSTS, which is wrong for
-  any server reached over TLS or a proxy. `Run` uses `NewHandler`.
+- `productionHandler(st, logger, Transport)` in `internal/server` builds the handler a
+  served server uses, and `Run` uses it. `Transport` says how the server is reached: `TLS`
+  (it serves TLS itself), `BehindProxy` (a proxy terminates TLS), and `Loopback` (the listen
+  address is loopback). `Secure` and `HSTS` follow from it. It wires the accounts of §5.6:
+  the password sign-in, the key route behind the sign-in CSRF check and the per-address
+  throttle, and the password change page. `Handler(st, logger)` and `NewHandler(st, logger,
+  Transport)` are in a `_test.go` file, so no non-test code can use them. They build a
+  key-only UI with none of those protections: `POST /ui/signin` is the one key form of this
+  section with no sign-in CSRF value and no throttle, and `Handler` takes the zero
+  `Transport`, so its cookie is not `Secure` and it sends no HSTS, which is wrong for any
+  server reached over TLS or a proxy.
 
 **The seam with the store.** `internal/ui` and `internal/auth` are guarded by the
 reach guard, which bars `internal/store`, so neither imports the store. The
@@ -1367,10 +1372,11 @@ mistyped name from creating a row.
 
 **Sessions.**
 
-- **Accounts will change sign-in (D44, M6.6).** Operator-approved 2026-12-15; not built yet. The Accounts
-  milestone adds users with passwords and roles, and the sign-in and session rules in this list are what it will
-  change. API-key sign-in stays for a transition and is retired at M8 (Roll-out). Phase A of M6.6 designs the
-  change in §5.6 (approved by the operator on 2026-12-15, not built); this list is not rewritten until phase C builds it.
+- **Accounts change sign-in (D44, M6.6).** Operator-approved 2026-12-15; phases B and C are built, D and E are
+  not. The Accounts milestone adds users with passwords and roles, and the sign-in and session rules in this list are what it
+  changes. API-key sign-in stays for a transition and is retired at M8 (Roll-out). Phase A of M6.6 designed the
+  change in §5.6 (approved by the operator on 2026-12-15); phase C built the sign-in and the account pages, and §5.6 is the
+  text that governs them.
   One security rule runs through it: API keys never reach admin actions. The user, role, password-reset and
   key-of-others actions need a signed-in password session, for a key of any scope (operator answer 13, issue #330;
   §5.6.8).
@@ -1528,11 +1534,14 @@ the stylesheets load the embedded fonts and nothing else.
 
 **Sign-in.**
 
+- The key form, kept for the transition, is on its own route, `POST /ui/signin/key`
+  (§5.6.4). The password form is `POST /ui/signin`. Both are covered by the sign-in
+  CSRF check and the per-address throttle (§5.6.4, §5.6.6).
 - An agent key is refused: "This is an agent key. The web UI signs in operator
   and viewer keys." Any other refusal (malformed, unknown, revoked, or not
   starting with `cairnbook_` or `cairn_`) reads "The key was not accepted." Both are answered
   with the form again at status `401`. DESIGN gives no status for a refused key,
-  so `401` is the choice here.
+  so `401` is the choice here. Every key refusal comes from `core.KeySignIn`, as §5.6.4 sets out.
 - The key field is `type="password"`, so the key is not shown on the screen.
   `autocomplete="off"` asks the browser not to offer to save it. Browsers and
   password managers may ignore that request, so the page does not promise that
@@ -1540,10 +1549,10 @@ the stylesheets load the embedded fonts and nothing else.
 - No error text repeats what was typed. The key is never logged: the redaction
   of §5.3 applies to any cause that carries one.
 - The sign-in body is capped at 4 KiB.
-- There is no rate cap in the server, consistent with §5.3. The proxy or the
-  firewall rate-limits `POST /ui/signin` per client address. The 256 random bits
-  of a key are what make guessing it pointless, and the rate limit is for the
-  noise.
+- The served server throttles both sign-in forms per client address, with one
+  throttle shared by `POST /ui/signin` and `POST /ui/signin/key` (§5.6.6). A proxy
+  or firewall may still rate-limit both routes, as defence in depth. The 256 random
+  bits of a key are what make guessing it pointless.
 - Over a non-loopback address the key crosses the network in the sign-in body.
   That relies on TLS by files or by the proxy, which §5.3 already requires for
   every non-loopback server.
@@ -1889,11 +1898,11 @@ use: `ui_sessions (last_seen_at)`, for the idle half of the cleanup, and
 
 ### 5.6 Accounts: users, sessions and owned keys (M6.6, D44)
 
-**Approved by the operator on 2026-12-15 (phase A sign-off). Nothing here is built.** The operator
+**Approved by the operator on 2026-12-15 (phase A sign-off). Phases B and C are built; the admin pages of phase D and the upgrade work of phase E are not.** The operator
 answered the twelve questions of PLAN §3, Accounts milestone, on 2026-12-15 (all as recommended) and added rule 13.
 This section is the design those answers call for, so that phases B to E can be built from it. It is a new
-section and not a rewrite of §5.5: §5.5 keeps describing what is built (key sign-in, `ui_sessions` by key), and
-phase C changes §5.5 when it lands. The call rules are in CONTRACT §9 items 80 to 92. The answer numbers are kept;
+section and not a rewrite of §5.5: §5.5 describes the sign-in and the sessions as built, with phase C's changes
+to them. The call rules are in CONTRACT §9 items 80 to 92. The answer numbers are kept;
 §5.6.14 says where each is designed. The nine questions at the end of the section were answered by the operator on
 2026-12-15 (question 7 no, question 8 option B, question 9 (a)); the text is written to those answers.
 
@@ -2008,7 +2017,10 @@ at M8 (Roll-out) (answer 1).
 
 **Sign-in CSRF.** A browser with no session has no session token to derive a CSRF value from (§5.5, CSRF). The
 sign-in page therefore sets a short-lived cookie `cairnbook_signin` (`__Secure-cairnbook_signin` when `Secure` is
-set): 32 random bytes in unpadded base64url, `Path=/ui/signin`, `HttpOnly`, `SameSite=Strict`, `Max-Age=1800`. Both
+set): 32 random bytes in unpadded base64url, `Path=/ui/signin`, `HttpOnly`, `SameSite=Strict`, `Max-Age=1800`. The
+page sets it when the browser holds none, or one that is not of that form; a load that carries a well-formed cookie
+keeps its value and sends it again with a new `Max-Age`, so a second open tab does not break the form of the first.
+Both
 forms carry a hidden `csrf` field, the HMAC-SHA256 of the fixed label `cairnbook-ui-csrf-signin` keyed by that cookie
 value, as §5.5 does for a session. The POST compares it in constant time. No cookie, no field or a mismatch is the
 `403` of §5.5, CSRF. The cookie is cleared on a good sign-in. With the origin check and `SameSite=Strict`, a page
@@ -2339,7 +2351,7 @@ an admin session.
 - **Password change by the user.** `POST /ui/account/password` needs the current password, the new password and its
   confirmation. A wrong current password is a failure on the account's counters (§5.6.6: it adds to both `failed_count` and
   `run_failed_count`) and is `403` with the same
-  generic message "The password was not accepted." The current-password check of a locked or held account is made
+  generic message "The password was not accepted." The current-password check of a locked, held or missing account is made
   against the dummy and refused the same way (**for a held account this is the answer to question 8; for a locked
   account it is a new rule, put as question 9, and the operator chose (a), the dummy, on 2026-12-15**), and a good check does not reset `run_failed_count` (only a sign-in does,
   as NIST words it). A good change follows the lock order of §5.6.2: the user's gate,
@@ -2349,7 +2361,7 @@ an admin session.
   wrong current password writes its failure in a transaction of its own, as step 6 of §5.6.4 does. An admin's reset
   (page or command) hashes its one-time password before its transaction opens and takes no gate.
   **Operator decision, 2026-12-19: the audit rule for a refused password change.** A refused normal change, other than
-  one on a locked or held account, writes a `signin.failure` row (outcome `wrong`, detail `via` `password_change`, the
+  one on a locked, held or missing account, writes a `signin.failure` row (outcome `wrong`, detail `via` `password_change`, the
   actor and the target both the user) through the same per-minute budget as a sign-in failure (§5.6.9). A refused
   change on a locked, held or missing account writes no row and moves no counter. A refused forced change (the first change after a one-time
   password) is silent: no row and no counter, whether or not the account is locked or held.
@@ -2509,8 +2521,8 @@ password creates no database file: both are checked before it is opened. It
 needs `--admin` or `--role admin|operator|viewer`. **Accepted by the operator, 2026-12-19:** `--role admin` is accepted
 as a synonym for `--admin` (the command table keeps its signed-off text), and `key revoke` keeps its flag,
 `--name <name>`, where the table shows a positional `<name>`. A server command that makes a user or a key creates the database when it is absent (`user add`,
-`key add`), and either one says on stderr that it created the file, a refusal included (a refusal only the database can judge, such as an unknown owner, leaves the new empty file, and the line names it); `user list`, `unlock` and `reset-password` need it to exist. Password sign-in is not switched on in the
-server until phase C, so a user made by these commands cannot yet sign in on the web.
+`key add`), and either one says on stderr that it created the file, a refusal included (a refusal only the database can judge, such as an unknown owner, leaves the new empty file, and the line names it); `user list`, `unlock` and `reset-password` need it to exist. Password sign-in is on in the
+server (phase C), so a user made by these commands signs in on the web with the password.
 
 **Existing keys at the upgrade (answer 5).** The migration changes no key. Every key, agent keys in `client.env` files
 included, works as before, with no owner, until the first `cairnbook user add --admin`. That command assigns every key
@@ -2896,7 +2908,7 @@ status; they only recommend.
 - An agent key cannot reach operator routes. The web UI asks for an operator
   or a viewer key (§5.5). A viewer key sees every page and gets 403 on every
   action that touches Cairnbook data (built in M3). The one exception is
-  `POST /ui/settings`, which sets only the browser's refresh cookie (D24). *Approved by the operator on 2026-12-15 (M6.6 phase A; question 5 of §5.6, answered yes); not built:* a
+  `POST /ui/settings`, which sets only the browser's refresh cookie (D24). *Approved by the operator on 2026-12-15 (M6.6 phase A; question 5 of §5.6, answered yes); built in phase C:* a
   viewer's **password session** may also post its own password change and make and revoke its own `viewer` keys; they
   write account rows and no Cairnbook project data, and every other viewer POST stays `403` `read_only`. A viewer
   **key** session gets neither (§5.6.8).
@@ -2907,7 +2919,7 @@ status; they only recommend.
   not bound to a project (above), so a key holder can report usage for a message id under its own project, and
   a message id already held by another project is ignored, never moved. A viewer key may read usage and prices
   and cannot write either (§5.5).
-- Accounts (D44, M6.6; operator-approved 2026-12-15, not built yet) will change who may sign in and what a key
+- Accounts (D44, M6.6; operator-approved 2026-12-15; phases B and C built, the admin pages of D not yet) change who may sign in and what a key
   may do. The design is §5.6, **approved by the operator on 2026-12-15 (phase A sign-off)**; the rule it carries: an API key,
   of any scope, never reaches an admin action (users, roles, password resets, keys of other people). Those need a
   signed-in password session. The threats, and the rule that answers each:
