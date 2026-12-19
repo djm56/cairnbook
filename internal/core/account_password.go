@@ -54,16 +54,24 @@ var errChangeRefused = errors.New("core: the account changed under the password 
 //     (3) each write a signin.failure row naming the user (outcome "wrong", via password_change),
 //     inside the same per-minute budget as a sign-in failure; only a refusal against an account
 //     that is locked or held when the transaction reads it writes no row (see refuseChange).
+//     These are the refusals of a normal change; a refused forced change writes none (4).
 //  3. The transaction re-reads the row. The change is written only if the stored hash is still
 //     the verified one, the user is enabled, and (normal change) neither locked nor held;
-//     otherwise nothing is written and the answer is PasswordRefused, with failed_count moved
-//     as a sign-in refusal at the session transaction moves it (run_failed_count never).
+//     otherwise nothing is written and the answer is PasswordRefused. A normal change that is
+//     refused here moves failed_count as a sign-in refusal at the session transaction moves it
+//     (run_failed_count never) and writes its row (see refuseChange). A forced change refused
+//     here, for any reason below, is silent: see 4.
 //  4. The forced change asks for no current password, and the right to skip it belongs to the
 //     session that proved the one-time password, not to the account row (DESIGN §5.6.7). So in
 //     that same transaction the presented token must be a live session of this user created at
 //     or after temp_consumed_at: a reset deletes every older session, so any session that
-//     survives it is the one the one-time sign-in made. Anything else is PasswordRefused, with
-//     no counter moved and nothing written.
+//     survives it is the one the one-time sign-in made. Anything else is PasswordRefused.
+//     Every refusal of a forced change (a changed row, an unproved session, a lost conditional
+//     update) is silent by the operator's decision of 2026-12-19: it moves no counter and
+//     writes no row, whether or not the account is locked or held. A forced change checks no
+//     password, so a refusal is no guess at one; with no counter moved, repeating it gains
+//     nothing and costs nothing, so rows for it could be repeated freely. The reset that left
+//     the account forced is already on record as an event.
 //  5. On success, in that transaction: the new hash, must_change and the one-time columns
 //     cleared, the user's other sessions deleted, the presented session's token rotated, and a
 //     password.change event. Lock and hold counters are left alone.
@@ -197,6 +205,7 @@ func (l *Local) PasswordChange(ctx context.Context, req PasswordChangeRequest) (
 	a.tr("tx-end")
 	if errors.Is(err, errChangeRefused) {
 		if forced {
+			// Silent by decision (docblock, 4): no counter moved, no row written.
 			return nil, PasswordRefused()
 		}
 		return nil, a.refuseChange(wctx, c, req.RemoteAddr, u.ID, false)
@@ -232,9 +241,10 @@ func changePlan(u store.UserInfo, now time.Time, typed string) verification {
 // transaction, not taken from the caller. That covers a wrong current password checked against
 // the real hash, a badly shaped current password, and an account that changed under the change.
 // DESIGN §5.6.9 names no action for a password change, so the row is signin.failure with the
-// outcome "wrong", the one a sign-in writes for a wrong password, a badly shaped one and a
-// session-transaction refusal of an account that is neither locked nor held, and a "via" of
-// password_change, naming the user as actor and target. It takes the same per-minute budget as a
+// outcome "wrong" (the outcome a sign-in writes for a wrong password) and a "via" of
+// password_change, naming the user as actor and target. A badly shaped current password writes
+// the same row here, although a badly shaped sign-in password is never looked up and writes a
+// different row: the change has a signed-in user, so the target is known. It takes the same per-minute budget as a
 // sign-in failure against an existing account (the shared failBudget), so a flood is counted
 // into the minute's signin.failures_suppressed summary instead of written. A failure of the
 // write itself is returned instead.

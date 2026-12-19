@@ -37,7 +37,8 @@ func forcedUser(t *testing.T, r *siRig, name, role string) (*UserCreated, *UserS
 
 // wantChangeRefusedWhole fails the test unless the forced change by token was refused as
 // PasswordRefused and left the account as it was: the same hash, still in the forced-change
-// state, no counter moved, and no password.change event.
+// state, no counter moved, no password.change event, and no signin.failure row (the operator's
+// decision of 2026-12-19: a refused forced change is silent).
 func wantChangeRefusedWhole(t *testing.T, r *siRig, id int64, token, what string) {
 	t.Helper()
 	before := r.user(id)
@@ -49,6 +50,9 @@ func wantChangeRefusedWhole(t *testing.T, r *siRig, id int64, token, what string
 	}
 	if n := len(r.acctEvents("password.change")); n != 0 {
 		t.Fatalf("%s: %d password.change events", what, n)
+	}
+	if n := len(r.events("signin.failure")); n != 0 {
+		t.Fatalf("%s: %d signin.failure rows, want none for a refused forced change", what, n)
 	}
 }
 

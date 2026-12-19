@@ -171,6 +171,11 @@ func TestChangeDuringLockOrHoldRunsTheDummy(t *testing.T) {
 			if u.PasswordHash != hash || u.FailedCount != tc.state.FailedCount || u.RunFailedCount != tc.state.RunFailedCount {
 				t.Fatalf("user = %+v: the password or a counter moved", u)
 			}
+			// The "no row" half of the rule (also pinned, with the budget, by
+			// TestRefusedChangeOfLockedOrHeldAccountWritesNoRow in account_forced_test.go).
+			if n := len(r.events("signin.failure")); n != 0 {
+				t.Fatalf("%d signin.failure rows, want none for a locked or held account", n)
+			}
 		})
 	}
 }
@@ -289,8 +294,9 @@ func TestChangeIsRefusedWhenAResetLandsAfterTheCheck(t *testing.T) {
 // TestBadlyShapedCurrentPasswordWritesARow checks the operator's decision of 2026-12-19: a
 // current password that is empty or over 128 bytes is refused without a hash check, yet on an
 // account that is neither locked nor held it writes one signin.failure row (outcome wrong, via
-// password_change) and moves failed_count, never run_failed_count, as a badly shaped sign-in
-// password does.
+// password_change) and moves failed_count, never run_failed_count (DESIGN line 2669: only a
+// failed check of the real hash adds to the run). A badly shaped sign-in password is a different
+// case (never looked up, so no counter), and this test does not model it.
 func TestBadlyShapedCurrentPasswordWritesARow(t *testing.T) {
 	for _, typed := range []string{"", strings.Repeat("a", 129)} {
 		r := newSiRig(t, 0)
