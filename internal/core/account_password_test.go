@@ -274,8 +274,35 @@ func TestChangeIsRefusedWhenAResetLandsAfterTheCheck(t *testing.T) {
 	if u := r.user(id); u.RunFailedCount != 0 || u.FailedCount != 1 || !u.MustChange || u.TempConsumedAt != nil {
 		t.Fatalf("user = %+v, want the reset left whole and one failed_count", u)
 	}
+	// The account was neither locked nor held, so the refusal writes its one row, as the
+	// session-transaction refusal of a sign-in does.
+	rows := r.events("signin.failure")
+	if len(rows) != 1 || !strings.Contains(rows[0].Detail, "password_change") || !strings.Contains(rows[0].Detail, `"wrong"`) {
+		t.Fatalf("signin.failure rows = %+v, want one wrong via password_change", rows)
+	}
 	r.signInOK("ana", reset.OneTimePassword)
 	if len(r.acctEvents("password.change")) != 0 {
 		t.Error("a refused change wrote a password.change event")
+	}
+}
+
+// TestBadlyShapedCurrentPasswordWritesARow checks the operator's decision of 2026-12-19: a
+// current password that is empty or over 128 bytes is refused without a hash check, yet on an
+// account that is neither locked nor held it writes one signin.failure row (outcome wrong, via
+// password_change) and moves failed_count, never run_failed_count, as a badly shaped sign-in
+// password does.
+func TestBadlyShapedCurrentPasswordWritesARow(t *testing.T) {
+	for _, typed := range []string{"", strings.Repeat("a", 129)} {
+		r := newSiRig(t, 0)
+		id := r.addUser("ana", "operator")
+		_, err := r.l.PasswordChange(passwordCtx(id, RoleOperator), PasswordChangeRequest{CurrentPassword: typed, NewPassword: newPassphrase})
+		wantPasswordRefused(t, err, "a badly shaped current password of "+itoa(len(typed))+" bytes")
+		rows := r.events("signin.failure")
+		if len(rows) != 1 || !strings.Contains(rows[0].Detail, "password_change") || !strings.Contains(rows[0].Detail, `"wrong"`) {
+			t.Fatalf("signin.failure rows = %+v, want one wrong via password_change", rows)
+		}
+		if u := r.user(id); u.FailedCount != 1 || u.RunFailedCount != 0 {
+			t.Fatalf("user = %+v, want failed_count 1 and run_failed_count 0", u)
+		}
 	}
 }

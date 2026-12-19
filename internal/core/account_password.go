@@ -50,9 +50,10 @@ var errChangeRefused = errors.New("core: the account changed under the password 
 //     run_failed_count and writes lockout.start or lockout.hold as a sign-in failure does, in a
 //     transaction of its own. A locked or held account's refusal moves neither. A good check does
 //     not clear run_failed_count: only a sign-in does. A wrong current password, checked
-//     against the real hash, also writes a signin.failure row naming the user, inside the same
-//     per-minute budget as a sign-in failure; a locked or held refusal writes no row (see
-//     refuseChange).
+//     against the real hash, a badly shaped one, and an account that changed under the change
+//     (3) each write a signin.failure row naming the user (outcome "wrong", via password_change),
+//     inside the same per-minute budget as a sign-in failure; only a refusal against an account
+//     that is locked or held when the transaction reads it writes no row (see refuseChange).
 //  3. The transaction re-reads the row. The change is written only if the stored hash is still
 //     the verified one, the user is enabled, and (normal change) neither locked nor held;
 //     otherwise nothing is written and the answer is PasswordRefused, with failed_count moved
@@ -224,26 +225,36 @@ func changePlan(u store.UserInfo, now time.Time, typed string) verification {
 // counters move as a sign-in failure moves them (moveCounters), and the lockout events are
 // written as the user.
 //
-// A wrong current password, checked against the account's own hash (real), also writes one
-// signin.failure row, as step 6 of DESIGN §5.6.4 does (DESIGN §5.6.8; the operator's decision of
-// 2026-12-19). DESIGN §5.6.9 names no action for a password change, so the row is signin.failure
-// with the outcome "wrong" and a "via" of password_change, naming the user as actor and target.
-// It takes the same per-minute budget as a sign-in failure against an existing account (the
-// shared failBudget), so a flood is counted into the minute's signin.failures_suppressed summary
-// instead of written. A failure of the write itself is returned instead.
-//
-// A refusal that is not a real check (the account is locked or held and answered from the dummy
-// hash, the typed value is badly shaped, or the account changed under the change) writes no
-// row and does not touch the budget: those refusals move no counter and are not limited by
-// the per-address throttle, so a signed-in user repeating them could otherwise push other
-// accounts' failure rows out of the audit log.
+// Every refusal writes one signin.failure row, as step 6 of DESIGN §5.6.4 does (DESIGN §5.6.8;
+// the operator's decision of 2026-12-19), except one against an account that is locked or held
+// when the transaction reads it. A locked or held account's refusal moves no counter (see
+// moveCounters), so it writes no row and draws on no budget; the lock state is read inside this
+// transaction, not taken from the caller. That covers a wrong current password checked against
+// the real hash, a badly shaped current password, and an account that changed under the change.
+// DESIGN §5.6.9 names no action for a password change, so the row is signin.failure with the
+// outcome "wrong", the one a sign-in writes for a wrong password, a badly shaped one and a
+// session-transaction refusal of an account that is neither locked nor held, and a "via" of
+// password_change, naming the user as actor and target. It takes the same per-minute budget as a
+// sign-in failure against an existing account (the shared failBudget), so a flood is counted
+// into the minute's signin.failures_suppressed summary instead of written. A failure of the
+// write itself is returned instead.
 func (a *accounts) refuseChange(ctx context.Context, c Caller, addr string, userID int64, real bool) error {
 	who := actorOf(c, addr)
 	err := a.budget.run(ctx, a.l.st, func(q store.Querier, bt *budgetTx) error {
 		a.tr("tx-begin")
 		now := a.l.now()
+		cur, err := store.GetUserByID(ctx, q, userID)
+		if errors.Is(err, store.ErrNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if locked(cur, now) || held(cur) {
+			return nil
+		}
 		target, err := a.moveCounters(ctx, q, now, userID, real, who)
-		if err != nil || target == 0 || !real {
+		if err != nil || target == 0 {
 			return err
 		}
 		write, err := bt.admit(ctx, q, now, kindAccount, target)
