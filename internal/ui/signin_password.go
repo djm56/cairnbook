@@ -30,7 +30,7 @@ const (
 )
 
 // pathAccountPassword is the forced password change a one-time password's sign-in is sent to
-// (DESIGN §5.6.7, §5.6.12). The page is built in M6.6 phase C.
+// (DESIGN §5.6.7, §5.6.12). The page is account_password.go.
 const pathAccountPassword = "/ui/account/password"
 
 // The messages of the password sign-in that are not the one refusal. They are fixed text and
@@ -59,7 +59,7 @@ func signinCSRF(cookieValue string) string {
 // issueSigninCookie sets a new sign-in CSRF cookie: 32 random bytes in unpadded base64url,
 // Path=/ui/signin, HttpOnly, SameSite=Strict, Max-Age=1800, and Secure when the server is
 // reached over TLS. It returns the value, which the form's csrf field is derived from. The
-// sign-in page (phase C) puts signinCSRF of it in a hidden field.
+// sign-in page puts signinCSRF of it in the hidden field of each form.
 func (u *ui) issueSigninCookie(w http.ResponseWriter) (string, error) {
 	var b [signinCookieBytes]byte
 	if _, err := rand.Read(b[:]); err != nil {
@@ -121,7 +121,7 @@ func (u *ui) clientAddr(r *http.Request) string {
 	return host
 }
 
-// passwordSignin is the password form of POST /ui/signin, after the origin and the body
+// passwordSignin is POST /ui/signin of a server with accounts, after the origin and the body
 // checks (DESIGN §5.6.4, step 1). It checks the sign-in CSRF value, then calls
 // core's UserSignIn with the address, and answers:
 //
@@ -156,13 +156,12 @@ func (u *ui) passwordSignin(w http.ResponseWriter, r *http.Request) {
 		}
 		http.Redirect(w, r, next, http.StatusSeeOther)
 	case errors.As(err, &throttled):
-		w.Header().Set("Retry-After", strconv.Itoa(int(throttled.RetryAfter.Seconds())))
-		u.fail(w, http.StatusTooManyRequests, msgThrottled)
+		u.signinThrottled(w, throttled)
 	case errors.Is(err, core.ErrSignInBusy):
 		w.Header().Set("Retry-After", strconv.Itoa(core.SignInBusyRetryAfter))
 		u.fail(w, http.StatusServiceUnavailable, msgBusy)
 	case core.KindOf(err) == core.KindUnauthenticated:
-		u.signinRefused(w, core.SignInRefusedMessage)
+		u.signinRefused(w, r, formPassword, core.SignInRefusedMessage)
 	default:
 		u.internal(w, r, err)
 	}

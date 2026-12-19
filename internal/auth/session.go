@@ -52,7 +52,7 @@ type NewSession struct {
 }
 
 // SessionRecord is a session row as the store reads it. A key session (UserID 0) carries
-// its key's current name, scope and revocation, and whether the key's owner is disabled;
+// its key's current name, scope, revocation and owner, and whether the owner is disabled;
 // the role is the scope, read each time, so the row keeps none. A user session (KeyID 0)
 // carries its user's current name, role, disabled state and forced-change flag, read
 // each time for the same reason (DESIGN §5.6.5).
@@ -61,8 +61,9 @@ type SessionRecord struct {
 	KeyID         int64
 	KeyName       string
 	Scope         Scope
-	Revoked       bool // the key's revoked_at is set
-	OwnerDisabled bool // the key has an owner and the owner is disabled
+	Revoked       bool  // the key's revoked_at is set
+	KeyOwnerID    int64 // the key's owner, 0 for a key with none
+	OwnerDisabled bool  // the key has an owner and the owner is disabled
 	UserID        int64
 	Username      string
 	UserRole      string
@@ -119,8 +120,9 @@ const (
 )
 
 // Session is a live web UI session as Check reports it. Kind says how it was made. Key is
-// what the pages read: for a key session the key that signed in, which gives the name and the
-// role; for a password session a stand-in made by userSession (Name the username, Scope the
+// what the pages read: for a key session the key that signed in, which gives the name, the
+// role and the owner (Key.OwnerID, 0 for a key with none), as the store reads them on each
+// request; for a password session a stand-in made by userSession (Name the username, Scope the
 // role's powers, ID 0), so the pages work for either kind. UserID, Username, Role and
 // MustChange are set for a password session only (UserID 0 for a key session). MustChange
 // is the forced-change state of DESIGN §5.6.7: the UI sends every path but the password
@@ -248,7 +250,7 @@ func (s *Sessions) Check(ctx context.Context, token string) (Session, error) {
 	s.maybeSweep(ctx, now)
 	return Session{
 		Kind:      SessionKey,
-		Key:       Key{ID: rec.KeyID, Name: rec.KeyName, Scope: rec.Scope},
+		Key:       Key{ID: rec.KeyID, Name: rec.KeyName, Scope: rec.Scope, OwnerID: rec.KeyOwnerID},
 		ExpiresAt: rec.ExpiresAt,
 	}, nil
 }

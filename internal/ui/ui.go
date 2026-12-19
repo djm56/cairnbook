@@ -33,10 +33,16 @@ type Config struct {
 	// HSTS is set when the server serves TLS on a non-loopback address. The server
 	// sends Strict-Transport-Security only then (DESIGN §5.5, DEPLOY.md).
 	HSTS bool
-	// Accounts is the password sign-in call (DESIGN §5.6.4). Nil means the server has no
-	// password sign-in: POST /ui/signin takes the key form only, and the sign-in page sets no
-	// sign-in cookie. The server passes its core when that core implements the call.
+	// Accounts is the password sign-in call, with the key route's throttle reservation (DESIGN
+	// §5.6.4, §5.6.6). With it, POST /ui/signin is the password form, the key form is POST
+	// /ui/signin/key, and the sign-in page holds both with the sign-in CSRF value. Nil means the
+	// server has no password sign-in, which only the tests build: POST /ui/signin takes the key
+	// form, there is no key route, and the sign-in page sets no sign-in cookie and has no throttle.
+	// The server passes its core when that core implements the call.
 	Accounts core.PasswordSignIn
+	// Passwords is the password change call of the account page (DESIGN §5.6.8). Nil leaves
+	// /ui/account/password unrouted, which is a 404.
+	Passwords core.PasswordChanger
 	// BehindProxy is set when the server runs with --behind-proxy. The client address is then
 	// the last X-Forwarded-For entry, not the connection's (DESIGN §5.6.6).
 	BehindProxy bool
@@ -126,7 +132,7 @@ type route struct {
 // routes is the route table of DESIGN §5.5. handler registers exactly these routes and no
 // others, so a test that reads the table knows every route the mux answers.
 func (u *ui) routes() []route {
-	return []route{
+	table := []route{
 		{http.MethodGet, "/ui", redirectToRoot},
 		{http.MethodGet, "/ui/{$}", u.page(u.dashboard)},
 		{http.MethodGet, pathTasks, u.page(u.tasks)},
@@ -155,6 +161,16 @@ func (u *ui) routes() []route {
 		{http.MethodGet, pathSignout, u.signout},
 		{http.MethodGet, pathStatic, serveStatic},
 	}
+	if u.cfg.Accounts != nil {
+		table = append(table, route{http.MethodPost, pathSigninKey, u.keySigninPost})
+	}
+	if u.cfg.Passwords != nil {
+		table = append(table,
+			route{http.MethodGet, pathAccountPassword, u.accountPasswordPage},
+			route{http.MethodPost, pathAccountPassword, u.accountForm(u.passwordChange)},
+		)
+	}
+	return table
 }
 
 // handler builds the mux from the route table, wrapped in the security headers.
@@ -258,21 +274,22 @@ var sections = map[string]string{
 // pages holds one parsed template set per page. Each set is the layout and one page, so
 // the "title" and "body" blocks of one page cannot clash with another's.
 var pages = map[string]*template.Template{
-	"signin":     parsePage("signin"),
-	"dashboard":  parsePage("dashboard"),
-	"tasks":      parsePage("tasks"),
-	"task":       parsePage("task"),
-	"learnings":  parsePage("learnings"),
-	"learning":   parsePage("learning"),
-	"directives": parsePage("directives"),
-	"directive":  parsePage("directive"),
-	"ratify":     parsePage("ratify"),
-	"projects":   parsePage("projects"),
-	"project":    parsePage("project"),
-	"search":     parsePage("search"),
-	"settings":   parsePage("settings"),
-	"prices":     parsePage("prices"),
-	"error":      parsePage("error"),
+	"signin":           parsePage("signin"),
+	"dashboard":        parsePage("dashboard"),
+	"tasks":            parsePage("tasks"),
+	"task":             parsePage("task"),
+	"learnings":        parsePage("learnings"),
+	"learning":         parsePage("learning"),
+	"directives":       parsePage("directives"),
+	"directive":        parsePage("directive"),
+	"ratify":           parsePage("ratify"),
+	"projects":         parsePage("projects"),
+	"project":          parsePage("project"),
+	"search":           parsePage("search"),
+	"settings":         parsePage("settings"),
+	"prices":           parsePage("prices"),
+	"error":            parsePage("error"),
+	"account_password": parsePage("account_password"),
 }
 
 // parsePage parses the layout and the named page. A template that does not parse is a

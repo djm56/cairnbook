@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/djm56/cairnbook/internal/auth"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // cookieBase is the cookie's name without its prefix. Over TLS, or behind a proxy that
@@ -64,9 +65,49 @@ func (u *ui) cookie(value string) *http.Cookie {
 }
 
 // session checks the request's session. A browser with none, or whose session has ended,
-// is redirected to sign-in and ok is false. A failure of the store is answered as
-// internal, and ok is false too.
+// is redirected to sign-in and ok is false. A password session in the forced-change state
+// (DESIGN §5.6.5) is redirected to the password change page, 303, and ok is false: every
+// path that takes its session here is closed to it, and the password page, sign-out and the
+// static files, which do not, stay open. A failure of the store is answered as internal,
+// and ok is false too.
 func (u *ui) session(w http.ResponseWriter, r *http.Request) (signedIn, bool) {
+	return u.checkSession(w, r, false)
+}
+
+// sessionForced is session for the one route that a forced-change session may reach, the
+// password change page (DESIGN §5.6.5, §5.6.7): it does not send that session away.
+func (u *ui) sessionForced(w http.ResponseWriter, r *http.Request) (signedIn, bool) {
+	return u.checkSession(w, r, true)
+}
+
+// callerFor returns the core.Caller of a signed-in session, the one place the UI builds it. The
+// Agent is the operator name DESIGN §5.6.1 gives: the username, or the key's name. A password
+// session is AuthPasswordSession with its UserID and its user's role (admin included), read by
+// Check on this request. A key session is AuthKey with the key's id and its owner as UserID
+// (0 for a key with none), and a role that follows its scope. Any role or kind this does not
+// know is a viewer, so a surprise gives less, not more. project is the project of a read of one
+// project, or "".
+func callerFor(s signedIn, project string) core.Caller {
+	c := core.Caller{Project: project, Agent: s.Key.Name, Role: core.RoleViewer}
+	if s.Kind == auth.SessionPassword {
+		c.Auth, c.UserID = core.AuthPasswordSession, s.UserID
+		switch s.Role {
+		case "admin":
+			c.Role = core.RoleAdmin
+		case "operator":
+			c.Role = core.RoleOperator
+		}
+		return c
+	}
+	c.Auth, c.KeyID, c.UserID = core.AuthKey, s.Key.ID, s.Key.OwnerID
+	if s.Key.Scope == auth.ScopeOperator {
+		c.Role = core.RoleOperator
+	}
+	return c
+}
+
+// checkSession is session and sessionForced: forcedOK lets a forced-change session through.
+func (u *ui) checkSession(w http.ResponseWriter, r *http.Request, forcedOK bool) (signedIn, bool) {
 	token := u.presented(r)
 	if token == "" {
 		redirectToSignin(w, r)
@@ -79,6 +120,10 @@ func (u *ui) session(w http.ResponseWriter, r *http.Request) (signedIn, bool) {
 	}
 	if err != nil {
 		u.internal(w, r, err)
+		return signedIn{}, false
+	}
+	if s.MustChange && !forcedOK {
+		http.Redirect(w, r, pathAccountPassword, http.StatusSeeOther)
 		return signedIn{}, false
 	}
 	return signedIn{Session: s, token: token}, true

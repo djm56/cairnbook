@@ -394,8 +394,8 @@ func TestSessionStoreAdapterPassesOwnerAndUserState(t *testing.T) {
 	}
 
 	rec, err := ss.ReadSession(ctx, "key")
-	if err != nil || rec.OwnerDisabled || rec.KeyID != keyID || rec.UserID != 0 {
-		t.Fatalf("key session of an enabled owner = %+v, %v; want OwnerDisabled false", rec, err)
+	if err != nil || rec.OwnerDisabled || rec.KeyID != keyID || rec.UserID != 0 || rec.KeyOwnerID != userID {
+		t.Fatalf("key session of an enabled owner = %+v, %v; want OwnerDisabled false and owner %d", rec, err, userID)
 	}
 	rec, err = ss.ReadSession(ctx, "user")
 	if err != nil || rec.UserID != userID || rec.Username != "ana" || rec.UserRole != "operator" ||
