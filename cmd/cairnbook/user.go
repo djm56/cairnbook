@@ -28,8 +28,9 @@ const userUsage = `Usage: cairnbook user <action> --db <file> [flags]
   cairnbook user reset-password <username> --db <file>
 
 user add makes a user. A password is never a flag or an argument: --password-stdin reads one
-line from standard input, and --generate makes a one-time password that the first sign-in forces
-a change of. Give exactly one of the two. --admin makes an admin, who takes every key that has no
+line piped in on standard input (a terminal is refused, so a password is never shown as it is
+typed), and --generate makes a one-time password that the first sign-in forces a change of. Give
+exactly one of the two. --admin makes an admin, who takes every key that has no
 owner. The one-time password a command prints is shown once, on stdout, and cannot be shown again.
 user unlock clears the timed lock only; a hold is lifted by user reset-password, which makes a new
 one-time password and ends the user's sessions.
@@ -183,8 +184,13 @@ func runUserAdd(args []string, stdout, stderr io.Writer) int {
 	}
 	req := core.ServerUserCreateRequest{Username: name, Role: r, Generate: *generate}
 	if *fromStdin {
+		// Nothing here can read a line without echoing it, and a typed password would stay in
+		// the terminal's scrollback and in any tmux or screen log. So a terminal is refused, as
+		// restore refuses one that is not (operator decision 2026-12-19). Nothing is read, and no
+		// database is opened.
 		if stdinIsTerminal() {
-			fmt.Fprintln(stderr, "cairnbook user add: reading the password from the terminal: what you type is shown; pipe it in to avoid that")
+			fmt.Fprintln(stderr, "cairnbook user add: --password-stdin needs the password piped in, not typed at a terminal, where it would be shown: pipe it in, or use --generate")
+			return 1
 		}
 		pw, err := readPasswordLine(userInput)
 		if err != nil {

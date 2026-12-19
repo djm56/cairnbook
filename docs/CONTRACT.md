@@ -1414,7 +1414,8 @@ because none of the calls is a `core.Service` call; the server commands of item 
 Two operator decisions of 2026-12-19, taken in phase B: **key names and usernames compare case-folded on every path**,
 `key add` included, so a key and a user, or two keys, that differ only in case clash (items 80 and 86); and **a refused
 normal password change writes a `signin.failure` row** (outcome `wrong`, `via` `password_change`, the user as actor and
-target) through the shared failure budget, except on a locked or held account, while **a refused forced change is silent**
+target) through the shared failure budget, except on a locked, held or missing account (which writes no row and moves no
+counter), while **a refused forced change is silent**
 (items 85 and 89; DESIGN §5.6.8).
 
 80. **Users and roles.** *Approved by the operator on 2026-12-15 (M6.6 phase A); not built.* A user has a username, one role
@@ -1574,8 +1575,9 @@ target) through the shared failure budget, except on a locked or held account, w
     an argument. `key add` without `--owner` is refused once a user exists. Each writes its event with the actor
     `server`, `key add` and `key revoke` as `key.create` and `key.revoke` (item 89). Exit codes follow DESIGN §5.2.2. Checked by CLI tests (DESIGN §5.6.11).
     *Built in phase B (#341):* the commands and their tests are in `cmd/cairnbook/user.go`, `key.go` and
-    `user_test.go`. `user add` reads one line with `--password-stdin` (an empty line is refused) or makes a one-time
-    password with `--generate`; there is no terminal prompt yet (DESIGN §5.6.11, As built).
+    `user_test.go`. `user add` reads one line piped in with `--password-stdin` (an empty line is refused) or makes a
+    one-time password with `--generate`. A terminal is refused for `--password-stdin`, so a password is never typed
+    and shown (operator decision, 2026-12-19; DESIGN §5.6.11, As built). A refused name or password creates no database.
 91. **Existing keys at the upgrade.** *Approved by the operator on 2026-12-15 (M6.6 phase A); not built.* The migration changes no
     key and ends every UI session. `cairnbook user add --admin` assigns every key with no owner, revoked ones too, to
     the new admin in the same transaction, and writes one `keys.claim` event with the count; afterwards no key has an

@@ -561,7 +561,8 @@ only).
 
 Users are made with commands on the server host, against the same database as the keys
 (`--db`), as the service user. They are not reachable over the network. A password is never
-a flag: `--password-stdin` reads one line from standard input, and `--generate` makes a
+a flag: `--password-stdin` reads one line piped in on standard input (it refuses a terminal, so
+a password is never shown as it is typed), and `--generate` makes a
 one-time password that is printed once, on stdout, and must be changed at the first sign-in.
 
 ```bash

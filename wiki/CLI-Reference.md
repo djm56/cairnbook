@@ -419,7 +419,7 @@ cairnbook user reset-password <username> --db <file>
 
 | Subcommand | What it does |
 |---|---|
-| `add` | Makes a user. Give exactly one of `--password-stdin` (reads one line from standard input) and `--generate` (makes a one-time password, which the first sign-in must change). `--admin` makes an admin, who takes every key that has no owner. Creates the database if it does not exist |
+| `add` | Makes a user. Give exactly one of `--password-stdin` (reads one line piped in on standard input; a terminal is refused, so a password is never shown as it is typed) and `--generate` (makes a one-time password, which the first sign-in must change). `--admin` makes an admin, who takes every key that has no owner. Creates the database if it does not exist |
 | `list` | Lists the users: name, role, enabled or disabled, the end of a timed lock, held or not, and whether a password change is forced. It never shows a hash. It needs the database to exist |
 | `unlock` | Clears the timed lock. It does not lift a hold |
 | `reset-password` | Makes a new one-time password, prints it once, ends the user's sessions, and lifts a hold and every lockout counter |

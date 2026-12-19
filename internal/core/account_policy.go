@@ -86,6 +86,13 @@ func checkNewUsername(name string) error {
 	return nil
 }
 
+// CheckNewUsername is checkNewUsername for a caller outside the package: the server package's
+// AddUser runs it, with CheckPassword, before it opens a database, so a refused name creates no
+// file. It is the one username rule; createUser applies it again inside the call.
+func CheckNewUsername(name string) error {
+	return checkNewUsername(name)
+}
+
 // nameFree refuses, inside the write transaction that is about to insert it, a name that is
 // already a username or a key name, revoked keys included: a username may not equal a key name
 // and a key name may not equal a username, and a name is never reused (DESIGN §5.6.1). The

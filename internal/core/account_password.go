@@ -53,7 +53,8 @@ var errChangeRefused = errors.New("core: the account changed under the password 
 //     against the real hash, a badly shaped one, and an account that changed under the change
 //     (3) each write a signin.failure row naming the user (outcome "wrong", via password_change),
 //     inside the same per-minute budget as a sign-in failure; only a refusal against an account
-//     that is locked or held when the transaction reads it writes no row (see refuseChange).
+//     that is locked, held or missing when the transaction reads it writes no row and moves no
+//     counter (see refuseChange).
 //     These are the refusals of a normal change; a refused forced change writes none (4).
 //  3. The transaction re-reads the row. The change is written only if the stored hash is still
 //     the verified one, the user is enabled, and (normal change) neither locked nor held;
@@ -235,9 +236,10 @@ func changePlan(u store.UserInfo, now time.Time, typed string) verification {
 // written as the user.
 //
 // Every refusal writes one signin.failure row, as step 6 of DESIGN §5.6.4 does (DESIGN §5.6.8;
-// the operator's decision of 2026-12-19), except one against an account that is locked or held
-// when the transaction reads it. A locked or held account's refusal moves no counter (see
-// moveCounters), so it writes no row and draws on no budget; the lock state is read inside this
+// the operator's decision of 2026-12-19), except one against an account that is locked, held or
+// missing when the transaction reads it. Such a refusal writes no row and moves no counter (a
+// locked or held account's moves none, see moveCounters, and a missing account has none to
+// move), and it draws on no budget; the account's state is read inside this
 // transaction, not taken from the caller. That covers a wrong current password checked against
 // the real hash, a badly shaped current password, and an account that changed under the change.
 // DESIGN §5.6.9 names no action for a password change, so the row is signin.failure with the

@@ -118,7 +118,8 @@ func keyFlags(action string, args []string, stdout, stderr io.Writer, flags []ke
 // saying so. The name stays taken, since a name is not reused, so a retry needs a new name.
 // If the revoke fails too, the message names the key so the operator can revoke it by hand.
 // A database that add creates is named on stderr, so a mistyped path that makes one is
-// visible.
+// visible: that holds when add is refused after the file was made too (an unknown owner, say),
+// and the line comes before the refusal.
 func runKeyAdd(args []string, stdout, stderr io.Writer) int {
 	db, name, scope, owner := new(string), new(string), new(string), new(string)
 	flags := []keyFlag{{"db", db, false}, {"name", name, false}, {"scope", scope, false}, {"owner", owner, true}}
@@ -132,6 +133,13 @@ func runKeyAdd(args []string, stdout, stderr io.Writer) int {
 	_, statErr := os.Stat(*db)
 	created := errors.Is(statErr, fs.ErrNotExist)
 	key, err := server.AddKeyFor(context.Background(), *db, *name, auth.Scope(*scope), *owner)
+	// A refusal that only the database can judge (no such owner, a disabled owner, a scope the
+	// role does not allow, a name already taken) comes after the file is made, so a refused add
+	// can leave a new, empty database. Say so whether or not the add worked, so a mistyped path is
+	// visible; a refused name or scope never gets this far and creates nothing.
+	if _, serr := os.Stat(*db); created && serr == nil {
+		fmt.Fprintf(stderr, "cairnbook key add: created %s\n", *db)
+	}
 	if err != nil {
 		fmt.Fprintf(stderr, "cairnbook key add: %v\n", err)
 		return 1
@@ -150,9 +158,6 @@ func runKeyAdd(args []string, stdout, stderr io.Writer) int {
 		}
 		fmt.Fprintf(stderr, "cairnbook key add: the key named %s was made, but it could not be shown (%v), so it was revoked: add again with a new name\n", *name, werr)
 		return 1
-	}
-	if created {
-		fmt.Fprintf(stderr, "cairnbook key add: created %s\n", *db)
 	}
 	fmt.Fprintln(stderr, "cairnbook key add: the key is shown once above: store it now, it cannot be shown again")
 	return 0

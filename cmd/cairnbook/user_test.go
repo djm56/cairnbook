@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -24,9 +26,11 @@ var oneTimeLine = regexp.MustCompile(`^[2-9A-HJKMNP-Z]{5}(-[2-9A-HJKMNP-Z]{5}){3
 // withStdin makes the next --password-stdin read s, and restores the real stdin after the test.
 func withStdin(t *testing.T, s string) {
 	t.Helper()
-	prev := userInput
+	prev, prevTerminal := userInput, stdinIsTerminal
 	userInput = strings.NewReader(s)
-	t.Cleanup(func() { userInput = prev })
+	// A pipe, as --password-stdin needs: a test run from a terminal must not make stdin one.
+	stdinIsTerminal = func() bool { return false }
+	t.Cleanup(func() { userInput, stdinIsTerminal = prev, prevTerminal })
 }
 
 // userDB returns the path of a database that does not exist yet, in a fresh folder.
@@ -177,6 +181,76 @@ func TestUserAddRefusesABadPasswordWithoutEchoingIt(t *testing.T) {
 		if strings.Contains(out+errs, c.password) {
 			t.Errorf("%s: the password is on a stream: %q %q", c.what, out, errs)
 		}
+	}
+}
+
+// TestUserAddPasswordStdinRefusesATerminal checks operator decision 2026-12-19: with stdin a
+// terminal, --password-stdin is refused with a message that points to piping or --generate, the
+// line waiting on the reader is not read, no database is made, and nothing typed is echoed. The
+// terminal is faked through the stdinIsTerminal seam, as restore's tests do.
+func TestUserAddPasswordStdinRefusesATerminal(t *testing.T) {
+	db := userDB(t)
+	typed := goodPassword + "\n"
+	rd := strings.NewReader(typed)
+	prev, prevTerminal := userInput, stdinIsTerminal
+	userInput = rd
+	stdinIsTerminal = func() bool { return true }
+	t.Cleanup(func() { userInput, stdinIsTerminal = prev, prevTerminal })
+
+	code, out, errs := runCmd(t, "user", "add", "ana", "--db", db, "--role", "viewer", "--password-stdin")
+	if code != 1 || out != "" || !strings.Contains(errs, "pipe it in, or use --generate") {
+		t.Errorf("exit %d, stdout %q, stderr %q; want 1, no stdout and the pipe-or-generate pointer", code, out, errs)
+	}
+	if strings.Contains(errs, goodPassword) {
+		t.Errorf("stderr echoes the password: %q", errs)
+	}
+	if rd.Len() != len(typed) {
+		t.Errorf("the terminal's input was read: %d of %d bytes left", rd.Len(), len(typed))
+	}
+	if _, err := os.Stat(db); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("a refused add made the database (stat error %v)", err)
+	}
+}
+
+// TestUserAddRefusedNameOrPasswordMakesNoDatabase checks that a username or a password the
+// rules refuse is refused before the database is opened, so a mistyped path stays absent.
+func TestUserAddRefusedNameOrPasswordMakesNoDatabase(t *testing.T) {
+	cases := []struct{ what, name, password, want string }{
+		{"a short name", "ab", goodPassword, "3 to 32 letters"},
+		{"the reserved name", "usage-collector", goodPassword, "reserved"},
+		{"a key-prefix name", "cairn_bob", goodPassword, "must not begin with"},
+		{"a short password", "ana", "short-pw-1", "at least 12 characters"},
+		{"an empty password", "ana", "", "at least 12 characters"},
+	}
+	for _, c := range cases {
+		db := userDB(t)
+		code, _, errs := addUserStdin(t, db, c.name, "viewer", c.password+"\n")
+		if code != 1 || !strings.Contains(errs, c.want) {
+			t.Errorf("%s: exit %d, stderr %q; want 1 and %q", c.what, code, errs, c.want)
+		}
+		if strings.Contains(errs, "created") {
+			t.Errorf("%s: stderr says a database was created: %q", c.what, errs)
+		}
+		if _, err := os.Stat(db); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s: a refused add made the database (stat error %v)", c.what, err)
+		}
+	}
+}
+
+// TestKeyAddRefusedAfterTheFileWasMadeSaysSo checks the key add refusals only the database can
+// judge (an unknown owner here) on a path that does not exist: the file is made, the command
+// exits 1, and stderr names it as created, as the function's docblock promises.
+func TestKeyAddRefusedAfterTheFileWasMadeSaysSo(t *testing.T) {
+	db := userDB(t)
+	code, out, errs := runCmd(t, "key", "add", "--db", db, "--owner", "bob", "--name", "bob-key", "--scope", "agent")
+	if code != 1 || out != "" || !strings.Contains(errs, "no user with that name") {
+		t.Fatalf("exit %d, stdout %q, stderr %q; want 1, no key and the unknown-owner refusal", code, out, errs)
+	}
+	if !strings.Contains(errs, "cairnbook key add: created "+db) {
+		t.Errorf("stderr %q does not name the database the refused add created", errs)
+	}
+	if _, err := os.Stat(db); err != nil {
+		t.Errorf("expected the empty database to exist: %v", err)
 	}
 }
 

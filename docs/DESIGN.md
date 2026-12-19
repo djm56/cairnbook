@@ -2303,8 +2303,8 @@ reset-password`). The layers are:
 - **A new user made by an admin** gets a one-time password in exactly this way: the admin supplies no password, and
   the user's first sign-in forces a change. An admin never knows or chooses anyone's real password. An admin cannot
   reset their own password on the page (they change it with the current one); the server command can reset any user.
-- **Every creation path sets a password the server can name:** the first admin command asks for a password (typed
-  twice at a terminal, or read from standard input with `--password-stdin`, never from a flag) or, with `--generate`,
+- **Every creation path sets a password the server can name:** the first admin command takes a password (piped in on standard input with `--password-stdin`, never from a flag and never typed at a terminal, which is
+  refused; operator decision, 2026-12-19, §5.6.11) or, with `--generate`,
   makes a one-time one; an admin's create and every reset generate one. No path makes an empty password, the username,
   or a default.
 
@@ -2351,7 +2351,7 @@ an admin session.
   **Operator decision, 2026-12-19: the audit rule for a refused password change.** A refused normal change, other than
   one on a locked or held account, writes a `signin.failure` row (outcome `wrong`, detail `via` `password_change`, the
   actor and the target both the user) through the same per-minute budget as a sign-in failure (§5.6.9). A refused
-  change on a locked or held account writes no row. A refused forced change (the first change after a one-time
+  change on a locked, held or missing account writes no row and moves no counter. A refused forced change (the first change after a one-time
   password) is silent: no row and no counter, whether or not the account is locked or held.
 - **CSRF and origin.** Every new form (the sign-in forms by §5.6.4; every `/ui/admin` and `/ui/account` POST by the
   session order of §5.5: session, origin, role, body, `csrf`) gets the checks, and a missing or wrong token or a
@@ -2378,7 +2378,7 @@ hash or a username typed at sign-in.
 | `user.unlock` | Server command; clears a timed lock only, never a hold | none |
 | `keys.claim` | `user add --admin` assigns ownerless keys | count |
 | `signin.success` | Password sign-in | none |
-| `signin.failure` | Password sign-in refused, a refusal during a lock or a hold included; also a refused normal password change, other than on a locked or held account (§5.6.8) | `outcome` (`wrong`, `expired`, `locked` or `held`); for a password change `wrong` with `via` `password_change`, the actor and the target the user; the target user when the name exists; for an unknown name, nothing. Bounded, see below |
+| `signin.failure` | Password sign-in refused, a refusal during a lock or a hold included; also a refused normal password change, other than on a locked, held or missing account, which writes no row (§5.6.8) | `outcome` (`wrong`, `expired`, `locked` or `held`); for a password change `wrong` with `via` `password_change`, the actor and the target the user; the target user when the name exists; for an unknown name, nothing. Bounded, see below |
 | `signin.failures_suppressed` | A minute's failure rows of one kind hit their bound | the minute, the kind (`account` or `unknown`) and the count not written; for `account`, the suppressed count of each target (at most 20 targets, the largest first, and the rest as one count) |
 | `signin.key_success` | Key sign-in | the key |
 | `lockout.start` | An account reaches a lock | the delay |
@@ -2493,7 +2493,7 @@ Exit codes follow §5.2.2.
 
 | Command | Does |
 |---|---|
-| `cairnbook user add [--admin] [--role operator\|viewer] [--generate\|--password-stdin] <username>` | Makes a user. `--admin` makes an admin; without it `--role` is required. A password is read at the terminal twice or from standard input, or `--generate` makes a one-time one (forced change). With `--admin`, every key with no owner is assigned to the new admin in the same transaction. |
+| `cairnbook user add [--admin] [--role operator\|viewer] [--generate\|--password-stdin] <username>` | Makes a user. `--admin` makes an admin; without it `--role` is required. A password is piped in on standard input with `--password-stdin` (a terminal is refused; see the note below), or `--generate` makes a one-time one (forced change). With `--admin`, every key with no owner is assigned to the new admin in the same transaction. |
 | `cairnbook user list` | Username, role, enabled or disabled, locked until, held or not, never a hash. |
 | `cairnbook user unlock <username>` | Clears the timed lock (`failed_count`, `last_failed_at`, `locked_until`; §5.6.6). It does **not** lift a hold and leaves `run_failed_count` alone: only a password reset lifts a hold. |
 | `cairnbook user reset-password <username>` | Makes a one-time password, ends the user's sessions, and lifts a hold and clears every lockout counter (§5.6.6, §5.6.7). |
@@ -2502,10 +2502,14 @@ Exit codes follow §5.2.2.
 
 **As built in phase B.** The commands are built as above, with these differences. `user add` takes the username first or
 after the flags, and needs exactly one of `--password-stdin` (one line from standard input, an empty line refused by the
-policy) and `--generate`; there is no terminal prompt yet, so a password cannot be typed twice at the terminal. It
-needs `--admin` or `--role admin|operator|viewer` (`--role admin` is `--admin`). `key revoke` keeps its flag,
-`--name <name>`. A server command that makes a user or a key creates the database when it is absent (`user add`,
-`key add`); `user list`, `unlock` and `reset-password` need it to exist. Password sign-in is not switched on in the
+policy) and `--generate`. **Operator decision, 2026-12-19:** the password comes only from a pipe or from `--generate`.
+`--password-stdin` refuses a terminal (exit 1, a message that points to piping the password in or to `--generate`),
+so a typed password is never shown, and nothing is read or written. There is no terminal prompt. A refused username or
+password creates no database file: both are checked before it is opened. It
+needs `--admin` or `--role admin|operator|viewer`. **Accepted by the operator, 2026-12-19:** `--role admin` is accepted
+as a synonym for `--admin` (the command table keeps its signed-off text), and `key revoke` keeps its flag,
+`--name <name>`, where the table shows a positional `<name>`. A server command that makes a user or a key creates the database when it is absent (`user add`,
+`key add`), and either one says on stderr that it created the file, a refusal included (a refusal only the database can judge, such as an unknown owner, leaves the new empty file, and the line names it); `user list`, `unlock` and `reset-password` need it to exist. Password sign-in is not switched on in the
 server until phase C, so a user made by these commands cannot yet sign in on the web.
 
 **Existing keys at the upgrade (answer 5).** The migration changes no key. Every key, agent keys in `client.env` files

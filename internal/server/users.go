@@ -42,7 +42,22 @@ func withLocal(db string, create bool, fn func(l *core.Local) error) error {
 // (an empty one included), claims every ownerless key for a new admin, and writes the events. With
 // req.Generate the result holds the one-time password, in its display form, returned this once.
 // The returned error is plain text and never holds the password.
+//
+// The username rule and, for a supplied password, the password policy run before the database is
+// opened, so a refused name or password creates no file (a mistyped path stays untouched). Core
+// applies the same rules again inside the call, and the checks that need the database (the name
+// already taken, the role) stay there, in the transaction.
 func AddUser(ctx context.Context, db string, req core.ServerUserCreateRequest) (*core.UserCreated, error) {
+	if err := core.CheckNewUsername(req.Username); err != nil {
+		return nil, commandError(err)
+	}
+	// A request that sets both Generate and Password is refused by core with its own message, so
+	// the password is judged here only when it is the one in use.
+	if !req.Generate {
+		if err := core.CheckPassword(req.Password, req.Username); err != nil {
+			return nil, commandError(err)
+		}
+	}
 	var out *core.UserCreated
 	err := withLocal(db, true, func(l *core.Local) error {
 		var err error
