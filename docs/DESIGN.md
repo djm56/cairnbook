@@ -1419,7 +1419,8 @@ mistyped name from creating a row.
 - **Each request.** The token's hash selects the row. The row is ended, the
   session deleted and the browser sent to sign-in, when the row is past either
   lifetime, when a key session's key is revoked or gone, when that key's scope is no
-  longer `operator` or `viewer`, or when a password session's user is disabled or gone (§5.6.5).
+  longer `operator` or `viewer`, when a key session's key is owned by a disabled user (a key
+  with no owner is not ended by this), or when a password session's user is disabled or gone (§5.6.5).
   For a key session the role is the key's scope now, read from `api_keys` on each
   request. For a password session it is the user's role now, read from `users` on each
   request (§5.6.1). The row keeps no role. A revoked key's sessions end
@@ -1505,9 +1506,11 @@ Each POST is checked in this order:
    is quoted and cut to 200 bytes before it is logged, since either is text the
    client chose. The page never shows them. It shows the message under **CSRF**.
 3. The role. A viewer's POST is `403` with the kind `read_only`, answered before
-   the body is read, as §5.4 does for the wire form. There are two exceptions, and each skips only this role
-   check: `POST /ui/settings` (D24), and a viewer's password session posting its own password change and making
-   and revoking its own `viewer` keys on `/ui/account` (§5.6.8). A viewer key session has neither.
+   the body is read, as §5.4 does for the wire form. There are two exceptions. `POST /ui/settings` (D24) skips
+   only this role check, for every session, key sessions included. The writes of `/ui/account/` replace the
+   role check with a check of the session kind: any key session, of any scope, is `403` `session_required`
+   (§5.6.4 item 4), and a password session of any role, a viewer included, passes it and may post only its own
+   password change and its own keys within the matrix (§5.6.8).
 4. The body, read up to 64 KiB. A larger body is `413`.
 5. The `csrf` field, then the action.
 
