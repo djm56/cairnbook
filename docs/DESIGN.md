@@ -1509,8 +1509,8 @@ Each POST is checked in this order:
    the body is read, as §5.4 does for the wire form. There are two exceptions. `POST /ui/settings` (D24) skips
    only this role check, for every session, key sessions included. The writes of `/ui/account/` replace the
    role check with a check of the session kind: any key session, of any scope, is `403` `session_required`
-   (§5.6.4 item 4), and a password session of any role, a viewer included, passes it and may post only its own
-   password change and its own keys within the matrix (§5.6.8).
+   (§5.6.8 item 4), and a password session of any role, a viewer included, passes it and may post only its own
+   password change and its own keys within the matrix.
 4. The body, read up to 64 KiB. A larger body is `413`.
 5. The `csrf` field, then the action.
 
