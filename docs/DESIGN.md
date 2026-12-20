@@ -1380,7 +1380,7 @@ mistyped name from creating a row.
   One security rule runs through it: API keys never reach admin actions. The user, role, password-reset and
   key-of-others actions need a signed-in password session, for a key of any scope (operator answer 13, issue #330;
   §5.6.8).
-- **Sign-in.** `POST /ui/signin` trims the white space at each end of `key` and
+- **Sign-in.** `POST /ui/signin/key` (the key form; `POST /ui/signin` is the password form, §5.6.4) trims the white space at each end of `key` and
   takes the result as the key, with no other change. It hashes the key with
   `auth.HashKey` (SHA-256, as DESIGN §8 gives) and looks up the row in
   `api_keys`. It accepts the key only when the row is not revoked and its scope
@@ -1501,8 +1501,10 @@ Each POST is checked in this order:
 
 A failed origin check or a failed CSRF check is `403` with the message "The form
 could not be verified. Load the page again and try again." It does not end the
-session. Sign-in has no session, so it has no CSRF token. Its origin check
-(step 2) applies, and CSP `form-action 'self'` limits where a form can post.
+session. Sign-in has no session, so it has no session CSRF token. Both sign-in
+forms take the sign-in CSRF check instead (§5.6.4: `signinCSRFOK`, called from the
+password and key sign-in handlers). Their origin check (step 2) applies, and CSP
+`form-action 'self'` limits where a form can post.
 
 **Headers.** Every answer under `/ui/` carries these, including the sign-in page,
 error pages, the `404` and `405` answers, the `/ui` redirect and the stylesheet:
@@ -1551,8 +1553,10 @@ the stylesheets load the embedded fonts and nothing else.
 - The sign-in body is capped at 4 KiB.
 - The served server throttles both sign-in forms per client address, with one
   throttle shared by `POST /ui/signin` and `POST /ui/signin/key` (§5.6.6). A proxy
-  or firewall may still rate-limit both routes, as defence in depth. The 256 random
-  bits of a key are what make guessing it pointless.
+  or firewall must also rate-limit `POST /ui/signin` and `POST /ui/signin/key` per
+  client address: this is a requirement of the deployment (DEPLOY.md), not an option,
+  and it is also where an attack across many addresses is blocked (§5.6.6). The 256
+  random bits of a key are what make guessing it pointless.
 - Over a non-loopback address the key crosses the network in the sign-in body.
   That relies on TLS by files or by the proxy, which §5.3 already requires for
   every non-loopback server.
@@ -2238,7 +2242,9 @@ reset-password`). The layers are:
   /48s or 10 000 IPv4 addresses. While the table is full **every address not in it is refused `429`, the owner's
   included**, with no password checked, and an address already in the table is unaffected; the attack is
   not ended by a restart (the table is rebuilt by the next 11 requests a second) but by the attacker stopping
-  or by a block at the proxy or the firewall. The table resets when the server restarts.
+  or by a block at the proxy or the firewall. The table resets when the server restarts. The proxy or firewall is
+  therefore also where an attack across many addresses is blocked, and the per-address rate limit it must put on
+  `POST /ui/signin` and `POST /ui/signin/key` is a requirement, not an option (§5.5; DEPLOY.md).
 - **A locked or held account** answers as a wrong password does (§5.6.4): same status, same message. A correct
   password during a lock, or while held, is refused too, **whatever the client's address**: there is no pass for an
   address with no recent failures, in any form (the operator answered question 7 NO on 2026-12-15). Whether a lock

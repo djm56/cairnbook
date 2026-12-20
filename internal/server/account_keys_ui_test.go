@@ -331,6 +331,51 @@ func TestOwnKeyRoutesRefuseForeignOriginAndBadCSRFOverTheRealServer(t *testing.T
 	}
 }
 
+// TestRevokedOwnKeyIsRefusedAtItsNextAPICallOverTheRealServer: a user makes an own key through the
+// account page, the key is accepted on an agent call, the user revokes it through the page, and the
+// same call is then refused 401 with the kind unauthenticated (CONTRACT §1.2 and decision 43, DESIGN
+// §5.4 and §5.6.3). The resolver keeps no cache of key validity: it reads the key table on every
+// call, and its only memory is the once-a-minute last_used_at stamp, which the first call set and
+// which does not hold a revoked key open. So the refusal is at the very next call, with no wait.
+func TestRevokedOwnKeyIsRefusedAtItsNextAPICallOverTheRealServer(t *testing.T) {
+	st := openStore(t)
+	const pw = "a long enough password"
+	addPasswordUser(t, st, "ana", "operator", pw)
+	base := startServer(t, signInHandler(t, st, testLogger(&syncBuffer{}), Transport{}), nil)
+	c := noRedirect()
+	session := signedIn(t, c, base, "ana", pw)
+
+	_, body := makeOwnKey(t, c, base, session, "ci", "agent")
+	key := shownKey(body)
+	if !strings.HasPrefix(key, auth.KeyPrefix) {
+		t.Fatalf("no key was made: %q", key)
+	}
+	row, ok := keyNamed(t, st, "ana-ci")
+	if !ok {
+		t.Fatal("the made key is not stored")
+	}
+
+	call := func() (*http.Response, []byte) {
+		return send(t, c, http.MethodPost, base+"/v1/agent/task_current", "", callHeaders(key))
+	}
+	if resp, got := call(); resp.StatusCode != http.StatusOK {
+		t.Fatalf("before revoke: status %d: %s", resp.StatusCode, got)
+	}
+
+	resp, _ := postAccount(t, c, base, "/ui/account/keys/"+strconv.FormatInt(row.ID, 10)+"/revoke", session, url.Values{})
+	if resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("revoking through the page: status %d, want 303", resp.StatusCode)
+	}
+
+	resp, got := call()
+	if resp.StatusCode != http.StatusUnauthorized || !strings.Contains(string(got), `"unauthenticated"`) {
+		t.Errorf("after revoke: status %d: %s; want 401 with the kind unauthenticated", resp.StatusCode, got)
+	}
+	if strings.Contains(string(got), key) {
+		t.Error("the refusal echoes the key")
+	}
+}
+
 // TestForcedSessionIsSentFromTheOwnKeyRoutesOverTheRealServer: a session in the forced-change state
 // gets the 303 to the password page from the account page and from both key POSTs, and no key is made
 // or revoked.
