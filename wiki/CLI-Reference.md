@@ -404,6 +404,7 @@ cairnbook key revoke --db <file> --name <name>
 Notes:
 
 - The key is shown once. The database keeps only its SHA-256 hash. If stdout cannot take the key, the key is revoked, and the command exits 1.
+- `key add` creates the database when it is absent and says so on stderr. A refusal only the database can judge, such as an unknown `--owner` or a scope the owner's role does not allow, can leave that new, empty database file behind. The message names the file. It holds no key and no user, and can be removed if the database was not wanted.
 - Key names and user names compare without regard to case, so `Alpha` and `alpha` clash, and a key and a user that differ only in case clash. `key revoke` takes the stored name exactly.
 - `key list` and `key revoke`, like `key add`, open the database with the migrator. On a database from an older build, they upgrade it. See [Upgrade](Upgrade).
 - The key's scope decides the role: `agent` for the MCP tools and the verbs, `operator` for decisions and ratification, and `viewer` for read-only access. [Operations](Operations) has the table.
@@ -428,7 +429,8 @@ Notes:
 
 - These run on the server host against the server's database and are not reachable over the network. Each writes its audit event with the actor `server`.
 - A password is never a flag or an argument. The only password any of them prints is a one-time one, once, on stdout, with a warning on stderr. An empty line on standard input is refused, and never turned into a generated password.
-- Password sign-in on the server is not switched on yet (M6.6 phase C), so a user made now cannot sign in on the web UI. Key sign-in is unchanged.
+- A user made here signs in on the web UI with the username and password (M6.6 phase C). A user made with `--generate` must set a new password at the first sign-in. Key sign-in still works beside it, until M8.
+- `user add` checks the name, the password and the role before it opens the database, so a bad one creates no file.
 - No error repeats an argument. Exit codes: 0 done, 1 refused, 2 usage.
 
 ### `backup`

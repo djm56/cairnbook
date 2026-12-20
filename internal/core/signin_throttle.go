@@ -207,7 +207,9 @@ func (t *throttle) reserve(addr string, now time.Time) (reservation, error) {
 }
 
 // release takes a reserved slot back: the sign-in it was for succeeded and was committed
-// (DESIGN §5.6.4, step 7). A slot already gone from the table is not an error.
+// (DESIGN §5.6.4, step 7). A slot already gone from the table is not an error. When the entry
+// stays, nextExpiry is lowered if the entry's window now ends before it, so nextExpiry stays a
+// lower bound.
 func (t *throttle) release(r reservation) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -222,7 +224,16 @@ func (t *throttle) release(r reservation) {
 		}
 	}
 	if len(e.slots) == 0 {
+		// Gone, so nextExpiry stays a lower bound (it may now be early, which costs one purge).
 		t.remove(r.key, e)
+		return
+	}
+	// The entry stays, and with its newest slot gone its window may now end before nextExpiry.
+	// Lower nextExpiry to it, or a full table would refuse a new address for an entry that has
+	// already expired. This reads this entry's slots only, so purge stays the one full scan. The
+	// time given to newestLive is unused: only the newest slot is wanted, live or not.
+	if newest, _ := e.newestLive(time.Time{}); newest.Add(throttleWindow).Before(t.nextExpiry) {
+		t.nextExpiry = newest.Add(throttleWindow)
 	}
 }
 

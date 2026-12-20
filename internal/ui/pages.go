@@ -41,15 +41,12 @@ const switcherSize = 10
 // that does not match is a missing task, and is not sent to core.
 var taskIDPattern = regexp.MustCompile(`^task-[0-9]{8}-[0-9]{2,}$`)
 
-// readerCtx returns the context of a read the signed-in key makes: the key's name, its role,
-// and the project when the read is of one project. The role follows the key's scope, which the
-// session check read on this request. Core checks the role again on every read.
+// readerCtx returns the context of a read the signed-in session makes: the caller of callerFor
+// (its name, how it signed in, its role), and the project when the read is of one project. The
+// role is the one the session check read on this request. Core checks the role again on every
+// read.
 func readerCtx(r *http.Request, s signedIn, project string) context.Context {
-	role := core.RoleViewer
-	if s.Key.Scope == auth.ScopeOperator {
-		role = core.RoleOperator
-	}
-	return core.WithCaller(r.Context(), core.Caller{Project: project, Agent: s.Key.Name, Role: role})
+	return core.WithCaller(r.Context(), callerFor(s, project))
 }
 
 // navView is the header of a signed-in page: the key's name and role, and the project
@@ -70,7 +67,7 @@ type navView struct {
 // read leaves the list empty and is logged, so the page itself still answers.
 func (u *ui) navFor(ctx context.Context, s signedIn) *navView {
 	nav := &navView{
-		Name: s.Key.Name, Role: string(s.Key.Scope),
+		Name: s.Key.Name, Role: roleLabel(s),
 		Operator: s.Key.Scope == auth.ScopeOperator, CSRF: csrfToken(s.token),
 	}
 	names, more, err := u.switcher(ctx)

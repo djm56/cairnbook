@@ -27,8 +27,9 @@ type UISessionNew struct {
 // Exactly one of KeyID and UserID is non-zero.
 //
 // For a key session the Key fields are set: the key's name, scope and revocation,
-// and KeyOwnerDisabled, true when the key has an owner who is disabled. The role is
-// the key's scope, read here, not stored on the session. For a user session the
+// KeyOwnerID, the key's owner (0 for a key with none), and KeyOwnerDisabled, true when
+// the key has an owner who is disabled. The role is the key's scope, read here, not
+// stored on the session. For a user session the
 // User fields are set: the username, role, disabled time and forced-change flag as
 // they are now, so a role change or a disable shows at the next request.
 type UISessionInfo struct {
@@ -37,6 +38,7 @@ type UISessionInfo struct {
 	KeyName          string
 	KeyScope         string
 	KeyRevokedAt     *time.Time
+	KeyOwnerID       int64
 	KeyOwnerDisabled bool
 	UserID           int64
 	Username         string
@@ -74,7 +76,7 @@ func CreateUISession(ctx context.Context, q Querier, s UISessionNew) error {
 // Read function: call it on s, outside a transaction.
 func ReadUISession(ctx context.Context, q Querier, hash string) (UISessionInfo, error) {
 	row := q.QueryRowContext(ctx, `SELECT s.token_hash, s.key_id, s.user_id,
-			k.name, k.scope, k.revoked_at, ko.disabled_at IS NOT NULL,
+			k.name, k.scope, k.revoked_at, k.owner_id, ko.disabled_at IS NOT NULL,
 			u.username, u.role, u.disabled_at, u.must_change,
 			s.created_at, s.expires_at, s.last_seen_at
 		FROM ui_sessions s
@@ -157,12 +159,12 @@ func DeleteExpiredUISessions(ctx context.Context, q Querier, expiredBy, idleBefo
 // scan error unwrapped, so a caller can test for sql.ErrNoRows.
 func scanUISession(s rowScanner) (UISessionInfo, error) {
 	var u UISessionInfo
-	var keyID, userID sql.NullInt64
+	var keyID, userID, ownerID sql.NullInt64
 	var keyName, keyScope, revoked, username, role, userDisabled sql.NullString
 	var ownerDisabled, mustChange sql.NullBool
 	var created, expires, seen string
 	if err := s.Scan(&u.TokenHash, &keyID, &userID,
-		&keyName, &keyScope, &revoked, &ownerDisabled,
+		&keyName, &keyScope, &revoked, &ownerID, &ownerDisabled,
 		&username, &role, &userDisabled, &mustChange,
 		&created, &expires, &seen); err != nil {
 		return u, err
@@ -170,7 +172,7 @@ func scanUISession(s rowScanner) (UISessionInfo, error) {
 	// A column of the side the session is not on is NULL and reads as its zero value.
 	u.KeyID, u.UserID = keyID.Int64, userID.Int64
 	u.KeyName, u.KeyScope = keyName.String, keyScope.String
-	u.KeyOwnerDisabled = ownerDisabled.Bool
+	u.KeyOwnerID, u.KeyOwnerDisabled = ownerID.Int64, ownerDisabled.Bool
 	u.Username, u.UserRole, u.UserMustChange = username.String, role.String, mustChange.Bool
 	var err error
 	if u.KeyRevokedAt, err = nullTime(revoked); err != nil {

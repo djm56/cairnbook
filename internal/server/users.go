@@ -43,12 +43,15 @@ func withLocal(db string, create bool, fn func(l *core.Local) error) error {
 // req.Generate the result holds the one-time password, in its display form, returned this once.
 // The returned error is plain text and never holds the password.
 //
-// The username rule and, for a supplied password, the password policy run before the database is
-// opened, so a refused name or password creates no file (a mistyped path stays untouched). Core
-// applies the same rules again inside the call, and the checks that need the database (the name
-// already taken, the role) stay there, in the transaction.
+// The username rule, the role rule and, for a supplied password, the password policy run before
+// the database is opened, so a refused name, role or password creates no file (a mistyped path
+// stays untouched). Core applies the same rules again inside the call, and the checks that need
+// the database (the name already taken) stay there, in the transaction.
 func AddUser(ctx context.Context, db string, req core.ServerUserCreateRequest) (*core.UserCreated, error) {
 	if err := core.CheckNewUsername(req.Username); err != nil {
+		return nil, commandError(err)
+	}
+	if err := core.CheckNewUserRole(req.Role); err != nil {
 		return nil, commandError(err)
 	}
 	// A request that sets both Generate and Password is refused by core with its own message, so

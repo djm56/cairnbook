@@ -28,18 +28,28 @@ type fakeKey struct {
 	scope   auth.Scope
 	hash    string
 	revoked bool
+	owner   int64
 }
 
-// fakeStore is the key table and the session table in memory. It is both the auth.Lookup
-// and the auth.SessionStore of a session service.
+// fakeUser is a user row of the fake table, as a password session reads it.
+type fakeUser struct {
+	id         int64
+	name, role string
+	disabled   bool
+	mustChange bool
+}
+
+// fakeStore is the key table, the user table and the session table in memory. It is both the
+// auth.Lookup and the auth.SessionStore of a session service.
 type fakeStore struct {
 	keys     map[int64]*fakeKey
+	users    map[int64]*fakeUser
 	sessions map[string]auth.NewSession
 }
 
 // newFakeStore returns an empty fake store.
 func newFakeStore() *fakeStore {
-	return &fakeStore{keys: map[int64]*fakeKey{}, sessions: map[string]auth.NewSession{}}
+	return &fakeStore{keys: map[int64]*fakeKey{}, users: map[int64]*fakeUser{}, sessions: map[string]auth.NewSession{}}
 }
 
 // addKey adds an active key named name with scope, and returns its plaintext and id.
@@ -58,7 +68,7 @@ func (s *fakeStore) addKey(t *testing.T, name string, scope auth.Scope) (string,
 func (s *fakeStore) FindActive(_ context.Context, hash string) (auth.Key, error) {
 	for _, k := range s.keys {
 		if k.hash == hash && !k.revoked {
-			return auth.Key{ID: k.id, Name: k.name, Scope: k.scope}, nil
+			return auth.Key{ID: k.id, Name: k.name, Scope: k.scope, OwnerID: k.owner}, nil
 		}
 	}
 	return auth.Key{}, fmt.Errorf("fake: %w", auth.ErrUnknownKey)
@@ -79,9 +89,16 @@ func (s *fakeStore) ReadSession(_ context.Context, hash string) (auth.SessionRec
 	if !ok {
 		return auth.SessionRecord{}, fmt.Errorf("fake: %w", auth.ErrNoSession)
 	}
+	if n.UserID != 0 {
+		u := s.users[n.UserID]
+		return auth.SessionRecord{
+			TokenHash: hash, UserID: u.id, Username: u.name, UserRole: u.role, UserDisabled: u.disabled,
+			MustChange: u.mustChange, CreatedAt: n.CreatedAt, ExpiresAt: n.ExpiresAt, LastSeenAt: n.LastSeenAt,
+		}, nil
+	}
 	k := s.keys[n.KeyID]
 	return auth.SessionRecord{
-		TokenHash: hash, KeyID: k.id, KeyName: k.name, Scope: k.scope, Revoked: k.revoked,
+		TokenHash: hash, KeyID: k.id, KeyName: k.name, Scope: k.scope, Revoked: k.revoked, KeyOwnerID: k.owner,
 		CreatedAt: n.CreatedAt, ExpiresAt: n.ExpiresAt, LastSeenAt: n.LastSeenAt,
 	}, nil
 }
@@ -278,6 +295,42 @@ func (hr *harness) signIn(key string, presented *http.Cookie) *http.Cookie {
 	}
 	hr.t.Fatalf("sign-in set no %s cookie", hr.cookieName())
 	return nil
+}
+
+// keySession makes a live key session for the key keyID of the fake table, as a sign-in at the
+// key route would, and returns its cookie. A server with accounts has no key sign-in on
+// POST /ui/signin, so these tests make the session in the table instead.
+func (hr *harness) keySession(keyID int64) *http.Cookie {
+	hr.t.Helper()
+	token, err := auth.NewToken()
+	if err != nil {
+		hr.t.Fatal(err)
+	}
+	now := hr.clock.t
+	hr.store.sessions[auth.HashToken(token)] = auth.NewSession{
+		TokenHash: auth.HashToken(token), KeyID: keyID,
+		CreatedAt: now, ExpiresAt: now.Add(auth.SessionAbsolute), LastSeenAt: now,
+	}
+	return &http.Cookie{Name: hr.cookieName(), Value: token}
+}
+
+// userSession adds a user with the given name and role to the fake table, makes a live password
+// session for it, and returns the session's cookie and the user's id. mustChange puts the user in
+// the forced-change state (DESIGN §5.6.7).
+func (hr *harness) userSession(name, role string, mustChange bool) (*http.Cookie, int64) {
+	hr.t.Helper()
+	id := int64(len(hr.store.users) + 1)
+	hr.store.users[id] = &fakeUser{id: id, name: name, role: role, mustChange: mustChange}
+	token, err := auth.NewToken()
+	if err != nil {
+		hr.t.Fatal(err)
+	}
+	now := hr.clock.t
+	hr.store.sessions[auth.HashToken(token)] = auth.NewSession{
+		TokenHash: auth.HashToken(token), UserID: id,
+		CreatedAt: now, ExpiresAt: now.Add(auth.SessionAbsolute), LastSeenAt: now,
+	}
+	return &http.Cookie{Name: hr.cookieName(), Value: token}, id
 }
 
 // cookieName is the session cookie's name for this harness.

@@ -61,6 +61,31 @@ func ListAPIKeys(ctx context.Context, q Querier) ([]APIKeyInfo, error) {
 	return out, nil
 }
 
+// ListOwnerKeys returns every key the user ownerID owns, revoked ones included, in id order. A
+// key of another owner, or of none, is never in the result. The hash is not in the result.
+//
+// Read function: call it on s, outside a transaction.
+func ListOwnerKeys(ctx context.Context, q Querier, ownerID int64) ([]APIKeyInfo, error) {
+	rows, err := q.QueryContext(ctx, `SELECT `+apiKeyColumns+`
+		FROM api_keys k LEFT JOIN users u ON u.id = k.owner_id WHERE k.owner_id = ? ORDER BY k.id`, ownerID)
+	if err != nil {
+		return nil, fmt.Errorf("store: list owner keys: %w", err)
+	}
+	defer rows.Close()
+	var out []APIKeyInfo
+	for rows.Next() {
+		k, err := scanAPIKey(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, k)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: list owner keys: %w", err)
+	}
+	return out, nil
+}
+
 // RevokeAPIKey sets revoked_at on the active key named name. A key with no such
 // name, or one already revoked, returns ErrNotFound (wrapped): the first
 // revocation stands, and a second one changes nothing. The row is kept, so the

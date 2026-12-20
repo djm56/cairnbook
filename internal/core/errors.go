@@ -112,6 +112,14 @@ func SignInRefused() *Error {
 	return &Error{Kind: KindUnauthenticated, Message: SignInRefusedMessage}
 }
 
+// The two messages of a refused key sign-in (DESIGN §5.5, Sign-in). Neither repeats what was
+// typed or names the key. An agent key is refused by name, since the web UI signs in operator
+// and viewer keys only; every other refusal reads alike.
+const (
+	KeyAgentMessage   = "This is an agent key. The web UI signs in operator and viewer keys."
+	KeyRefusedMessage = "The key was not accepted."
+)
+
 // ErrNoProject is returned for every agent call whose caller has no project.
 // The message names the fix; there is no default project (DESIGN.md §2.1).
 var ErrNoProject = Invalid("no project: run `cairnbook init` in the project, or set CAIRNBOOK_PROJECT")

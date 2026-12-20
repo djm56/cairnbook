@@ -57,6 +57,7 @@ func (s sessionStore) ReadSession(ctx context.Context, tokenHash string) (auth.S
 		KeyName:       row.KeyName,
 		Scope:         auth.Scope(row.KeyScope),
 		Revoked:       row.KeyRevokedAt != nil,
+		KeyOwnerID:    row.KeyOwnerID,
 		OwnerDisabled: row.KeyOwnerDisabled,
 		UserID:        row.UserID,
 		Username:      row.Username,

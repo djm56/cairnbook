@@ -21,6 +21,7 @@
 <a href="/ui/prices"{{if eq $.Section "prices"}} aria-current="page"{{end}}>Prices</a>
 <a href="/ui/search"{{if eq $.Section "search"}} aria-current="page"{{end}}>Search</a>
 <a href="/ui/settings"{{if eq $.Section "settings"}} aria-current="page"{{end}}>Settings</a>
+<a href="/ui/account"{{if eq $.Section "account"}} aria-current="page"{{end}}>Account</a>
 </nav>
 {{if .Projects}}<nav class="projects" aria-label="Projects"><span class="nav-label">Projects</span>{{range .Projects}} <a href="/ui/p/{{.}}/learnings">{{.}}</a>{{end}}{{if .More}} <a href="/ui/projects">more…</a>{{end}}</nav>{{end}}
 <div class="who"><span class="who-name">{{.Name}} ({{.Role}})</span> <a href="/ui/signout">Sign out</a></div>

@@ -26,6 +26,7 @@ type fakeKey struct {
 // DeleteExpired on either cutoff, and a session read joins its key.
 type fakeDB struct {
 	keys      map[int64]*fakeKey
+	users     map[int64]*fakeUser
 	sessions  map[string]NewSession
 	keyTouch  int
 	seenTouch []time.Time // the at of each TouchSession, in order
@@ -36,7 +37,22 @@ type fakeDB struct {
 
 // newFakeDB returns an empty fake database.
 func newFakeDB() *fakeDB {
-	return &fakeDB{keys: map[int64]*fakeKey{}, sessions: map[string]NewSession{}}
+	return &fakeDB{keys: map[int64]*fakeKey{}, users: map[int64]*fakeUser{}, sessions: map[string]NewSession{}}
+}
+
+// fakeUser is a user row of the fake database, with what a session read joins.
+type fakeUser struct {
+	name       string
+	role       string
+	disabled   bool
+	mustChange bool
+}
+
+// addUser adds a user and returns its id.
+func (d *fakeDB) addUser(name, role string) int64 {
+	id := int64(len(d.users) + 1)
+	d.users[id] = &fakeUser{name: name, role: role}
+	return id
 }
 
 // addKey adds an active key named name with scope, and returns its plaintext and id.
@@ -86,8 +102,14 @@ func (d *fakeDB) ReadSession(_ context.Context, hash string) (SessionRecord, err
 		return SessionRecord{}, fmt.Errorf("fake: %w", ErrNoSession)
 	}
 	if s.UserID != 0 {
+		// A user the fake does not hold is read as the store reads a gone one: no name, no role.
+		u := d.users[s.UserID]
+		if u == nil {
+			u = &fakeUser{}
+		}
 		return SessionRecord{
-			TokenHash: hash, UserID: s.UserID, Username: "fake-user", UserRole: "operator",
+			TokenHash: hash, UserID: s.UserID, Username: u.name, UserRole: u.role,
+			UserDisabled: u.disabled, MustChange: u.mustChange,
 			CreatedAt: s.CreatedAt, ExpiresAt: s.ExpiresAt, LastSeenAt: s.LastSeenAt,
 		}, nil
 	}
@@ -420,25 +442,177 @@ func TestDisabledOwnerEndsItsKeySessionAtTheNextRequest(t *testing.T) {
 	}
 }
 
-// TestCheckRefusesAUserSessionAndKeepsItsRow checks that Check does not read a user
-// session as a key session: the answer is ErrNoSession and the row is left in place,
-// since no sign-in makes one yet.
-func TestCheckRefusesAUserSessionAndKeepsItsRow(t *testing.T) {
-	fx := newSessionFixture(t)
+// userSession inserts a user session row for userID, made now and lasting the absolute
+// lifetime, as core's password sign-in makes one, and returns its token.
+func (fx *sessionFixture) userSession(t *testing.T, userID int64) string {
+	t.Helper()
 	token, err := NewToken()
 	if err != nil {
 		t.Fatal(err)
 	}
 	now := fx.clock.t
-	row := NewSession{TokenHash: HashToken(token), UserID: 7, CreatedAt: now, ExpiresAt: now.Add(time.Hour), LastSeenAt: now}
+	row := NewSession{TokenHash: HashToken(token), UserID: userID, CreatedAt: now, ExpiresAt: now.Add(SessionAbsolute), LastSeenAt: now}
 	if err := fx.db.CreateSession(context.Background(), row); err != nil {
 		t.Fatal(err)
 	}
+	return token
+}
+
+// wantEnded fails the test unless Check of token is ErrNoSession and its row is gone.
+func (fx *sessionFixture) wantEnded(t *testing.T, token, what string) {
+	t.Helper()
 	if _, err := fx.sessions.Check(context.Background(), token); !errors.Is(err, ErrNoSession) {
-		t.Errorf("Check of a user session = %v, want ErrNoSession", err)
+		t.Errorf("%s: Check = %v, want ErrNoSession", what, err)
 	}
-	if _, ok := fx.db.sessions[HashToken(token)]; !ok {
-		t.Error("Check deleted a user session; it must only refuse it")
+	if _, ok := fx.db.sessions[HashToken(token)]; ok {
+		t.Errorf("%s: the ended session's row was not deleted", what)
+	}
+}
+
+// TestCheckAcceptsALiveUserSession checks a live user session's fields: the kind, the user,
+// the role, and the Key the pages read, whose Name is the username and whose Scope is the
+// role's powers (DESIGN §5.6.1): admin and operator are operator, viewer is viewer. The
+// role is the user's now, so a changed role shows at the next request. A user session moves
+// no key's last_used_at.
+func TestCheckAcceptsALiveUserSession(t *testing.T) {
+	fx := newSessionFixture(t)
+	cases := []struct {
+		role  string
+		scope Scope
+	}{{"admin", ScopeOperator}, {"operator", ScopeOperator}, {"viewer", ScopeViewer}}
+	for _, c := range cases {
+		id := fx.db.addUser("u-"+c.role, c.role)
+		token := fx.userSession(t, id)
+		got, err := fx.sessions.Check(context.Background(), token)
+		if err != nil {
+			t.Fatalf("%s: Check: %v", c.role, err)
+		}
+		if got.Kind != SessionPassword || got.UserID != id || got.Username != "u-"+c.role || got.Role != c.role || got.MustChange {
+			t.Errorf("%s: session = %+v", c.role, got)
+		}
+		if got.Key.Name != "u-"+c.role || got.Key.Scope != c.scope || got.Key.ID != 0 {
+			t.Errorf("%s: Key = %+v, want the username and scope %s", c.role, got.Key, c.scope)
+		}
+		if !got.ExpiresAt.Equal(fx.clock.t.Add(SessionAbsolute)) {
+			t.Errorf("%s: ExpiresAt = %v", c.role, got.ExpiresAt)
+		}
+	}
+	if fx.db.keyTouch != 0 {
+		t.Errorf("a user session moved a key's last_used_at %d time(s)", fx.db.keyTouch)
+	}
+	// A role change shows at the next request, with no cached role in the row.
+	id := fx.db.addUser("ana", "operator")
+	token := fx.userSession(t, id)
+	fx.db.users[id].role = "viewer"
+	got, err := fx.sessions.Check(context.Background(), token)
+	if err != nil || got.Role != "viewer" || got.Key.Scope != ScopeViewer {
+		t.Errorf("after a role change: %+v, %v", got, err)
+	}
+}
+
+// TestKeySessionIsMarkedAsAKeySession checks that a key session, from SignIn and from Check,
+// carries SessionKey, no user, and the key it had before, so later code can tell it from a
+// password session.
+func TestKeySessionIsMarkedAsAKeySession(t *testing.T) {
+	fx := newSessionFixture(t)
+	sess, token, err := fx.sessions.SignIn(context.Background(), fx.opKey, "")
+	if err != nil || sess.Kind != SessionKey {
+		t.Fatalf("SignIn = %+v, %v", sess, err)
+	}
+	got, err := fx.sessions.Check(context.Background(), token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Kind != SessionKey || got.UserID != 0 || got.Username != "" || got.Role != "" || got.MustChange {
+		t.Errorf("key session = %+v, want a key kind and no user fields", got)
+	}
+	if got.Key.ID != fx.opID || got.Key.Name != "ops" || got.Key.Scope != ScopeOperator {
+		t.Errorf("key session Key = %+v", got.Key)
+	}
+	if (Session{}).Kind == SessionPassword {
+		t.Error("the zero Session reads as a password session")
+	}
+}
+
+// TestCheckEndsADisabledUsersSession checks that a user session whose user is disabled, or
+// is gone (the store reads no role for one), is refused and its row deleted.
+func TestCheckEndsADisabledUsersSession(t *testing.T) {
+	fx := newSessionFixture(t)
+	id := fx.db.addUser("ana", "operator")
+	token := fx.userSession(t, id)
+	if _, err := fx.sessions.Check(context.Background(), token); err != nil {
+		t.Fatalf("before the disable: %v", err)
+	}
+	fx.db.users[id].disabled = true
+	fx.wantEnded(t, token, "disabled user")
+
+	gone := fx.userSession(t, 99) // no such user in the fake
+	fx.wantEnded(t, gone, "gone user")
+
+	// The rule itself: a role the table does not allow is refused, not read as a viewer.
+	rec := SessionRecord{UserID: 1, Username: "x", UserRole: "root", ExpiresAt: fx.clock.t.Add(time.Hour), LastSeenAt: fx.clock.t}
+	if liveUser(rec, fx.clock.t) {
+		t.Error("liveUser accepted a role that is not admin, operator or viewer")
+	}
+	rec.UserRole = "viewer"
+	rec.KeyID = 3 // both a key and a user: the table refuses it, and so does the rule
+	if liveUser(rec, fx.clock.t) {
+		t.Error("liveUser accepted a record that names a key as well as a user")
+	}
+}
+
+// TestCheckEndsAUserSessionAtEitherLifetime checks both lifetimes for a user session: the
+// absolute end (12 hours from creation, kept active) and the idle end (2 hours from
+// last_seen_at), each live a nanosecond before and ended at the instant, with the row deleted.
+func TestCheckEndsAUserSessionAtEitherLifetime(t *testing.T) {
+	t.Run("absolute", func(t *testing.T) {
+		fx := newSessionFixture(t)
+		token := fx.userSession(t, fx.db.addUser("ana", "operator"))
+		start := fx.clock.t
+		for step := 30 * time.Minute; step < SessionAbsolute; step += 30 * time.Minute {
+			fx.clock.t = start.Add(step)
+			if _, err := fx.sessions.Check(context.Background(), token); err != nil {
+				t.Fatalf("at +%v a kept-active session = %v, want live", step, err)
+			}
+		}
+		fx.clock.t = start.Add(SessionAbsolute - time.Nanosecond)
+		if _, err := fx.sessions.Check(context.Background(), token); err != nil {
+			t.Errorf("one nanosecond before the absolute end = %v, want live", err)
+		}
+		fx.clock.t = start.Add(SessionAbsolute)
+		fx.wantEnded(t, token, "absolute end")
+	})
+	t.Run("idle", func(t *testing.T) {
+		fx := newSessionFixture(t)
+		token := fx.userSession(t, fx.db.addUser("ana", "operator"))
+		start := fx.clock.t
+		fx.clock.t = start.Add(SessionIdle - time.Nanosecond)
+		if _, err := fx.sessions.Check(context.Background(), token); err != nil {
+			t.Fatalf("one nanosecond before the idle end = %v, want live", err)
+		}
+		// That check stamped last_seen_at, so the idle end moved with it.
+		idleFrom := fx.clock.t
+		fx.clock.t = idleFrom.Add(SessionIdle)
+		fx.wantEnded(t, token, "idle end")
+	})
+}
+
+// TestCheckCarriesTheForcedChangeFlag checks that a user in the forced-change state has
+// MustChange set on the session, and the session is still live (the UI limits its paths),
+// and that clearing the flag shows at the next request.
+func TestCheckCarriesTheForcedChangeFlag(t *testing.T) {
+	fx := newSessionFixture(t)
+	id := fx.db.addUser("ana", "operator")
+	fx.db.users[id].mustChange = true
+	token := fx.userSession(t, id)
+	got, err := fx.sessions.Check(context.Background(), token)
+	if err != nil || !got.MustChange || got.Kind != SessionPassword {
+		t.Fatalf("forced-change session = %+v, %v", got, err)
+	}
+	fx.db.users[id].mustChange = false
+	got, err = fx.sessions.Check(context.Background(), token)
+	if err != nil || got.MustChange {
+		t.Errorf("after the change = %+v, %v", got, err)
 	}
 }
 

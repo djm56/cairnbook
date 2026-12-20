@@ -23,7 +23,7 @@ Install and update a test server: [docs/QUICK-INSTALL.md](docs/QUICK-INSTALL.md)
 | M5b Web UI: Carbon 3 | Opened 2026-12-04 | Not passed | Restyle of the M3 web UI in Carbon 3, beside M5 (D39); one progressive script (D40); epic #251 |
 | M6 Learnings review | Built | Not passed | Suggestions, deferral, directive proposals, the at-close review (#307) and auto-track (#299); the import moved to Later (D42) |
 | M6.5 Token usage | Approved 2026-12-15; 8b built (PR #334), 8c built (PR #346; the totals-and-resume part of its live run passed 2026-12-16, the rest of its exit check is open) and 8d built (issue #339); the operator's three-page check of 8d is still to do | Not passed | Token counts and cost for each task, step, model and harness, with prices locked per task; phases 8b store and API, 8c plugin collector, 8d web UI (D43); epic #325 |
-| M6.6 Accounts | Approved 2026-12-15; phase A signed off 2026-12-15; phase B built (#341, draft PR), password sign-in not switched on in the server; phases C to E not built | Not passed | Users with passwords, an admin role, owned keys and self-service keys; phases A to E; API keys never reach admin actions (D44); epic #330 |
+| M6.6 Accounts | Approved 2026-12-15; phase A signed off 2026-12-15; phase B built (#341, merged as #348); phase C built (#342, draft PR), with password sign-in on in the web UI; phases D and E not built | Not passed | Users with passwords, an admin role, owned keys and self-service keys; phases A to E; API keys never reach admin actions (D44); epic #330 |
 | M7 Pilot | Planned | Not passed | Two weeks of real use; operator decisions first |
 | M8 Roll-out | Planned | Not passed | Every project moves; bishop-memory goes read-only |
 | Later | Later | Opens after M8 | Review loop, per-harness plugins, public releases |
@@ -41,7 +41,7 @@ Install and update a test server: [docs/QUICK-INSTALL.md](docs/QUICK-INSTALL.md)
 
 - M5 carry-over fixes. #218 (must be fixed before M7, operator ruling) is fixed by the pull request from branch m5-read-agent: MCP reads carry the `agent` argument, or `CAIRNBOOK_AGENT` when it is left out.
 - M6 Learnings review: the operator's live run on `cairnbook-test` for #307 and #299. The Bishop import (#29, #89, #90) moved to Later on 2026-12-08 (D42).
-- M6.5 Token usage and M6.6 Accounts: the operator signed off D43 and D44 on 2026-12-15 (docs only at the time; 8b and 8c of M6.5 are built since, 8b in PR #334; M6.6 phase B is built in the draft PR for #341, and C to E are not). The order is M6, M6.5, M6.6, M7; Accounts phase A (design) may run alongside M6.5's build. The GitHub milestones and roadmap issues for the two are made by `scripts/github/bootstrap.sh --apply`, which the operator runs; the labels are `m6.5` and `m6.6`.
+- M6.5 Token usage and M6.6 Accounts: the operator signed off D43 and D44 on 2026-12-15 (docs only at the time; 8b and 8c of M6.5 are built since, 8b in PR #334; M6.6 phase B is built (#341, merged as #348) and phase C is built (#342, draft PR), and D and E are not). The order is M6, M6.5, M6.6, M7; Accounts phase A (design) may run alongside M6.5's build. The GitHub milestones and roadmap issues for the two are made by `scripts/github/bootstrap.sh --apply`, which the operator runs; the labels are `m6.5` and `m6.6`.
 - M7 and M8 after that, once their operator decisions are in.
 
 **Waiting on the operator**
@@ -113,12 +113,12 @@ The import from bishop-memory (#29 epic, #89 mapping, #90 counts report) moved t
 
 Three phases, in order: 8b store, API and core (migration 0011, `usage_report`, `ModelPriceSet`, `model_price_list`, `usage_summary`; CONTRACT §9 items 64 to 79); 8c the plugin collector (`cairnbook hook usage`, five registrations, the `usage` setting); 8d the web UI (the `tokens` tab, the dashboard card, `/ui/prices`). v1 limits the operator accepted or the design set: two sessions at once, no re-lock of a wrong price, no future-dated price and no backdated row older than a model's latest (the last two operator-approved 2026-12-15). The operator's answers are in DESIGN §9.
 
-### M6.6 Accounts (approved; phase A signed off, phase B built, C to E not built)
+### M6.6 Accounts (approved; phases A to C built, D and E not built)
 
 - **Goal:** Users with passwords, an admin role, keys each owned by a person, and self-service keys, so a pilot with several people knows who did what (D44).
-- **Status:** Approved by the operator on 2026-12-15, in v1. Phase A, the design (DESIGN §5.6, CONTRACT items 80–92), was signed off by the operator on 2026-12-15. Phase B is built (#341, draft PR): migration 0012 (one-way; it ends every web session), the store, core password sign-in (off in the real server until phase C), the account actions and the server commands `user add|list|unlock|reset-password` and `key add --owner`. Phases C to E are not built. Epic #330. API-key sign-in stays for a transition and is retired at M8.
+- **Status:** Approved by the operator on 2026-12-15, in v1. Phase A, the design (DESIGN §5.6, CONTRACT items 80–92), was signed off by the operator on 2026-12-15. Phase B is built (#341, merged as #348): migration 0012 (one-way; it ends every web session), the store, core password sign-in, the account actions and the server commands `user add|list|unlock|reset-password` and `key add --owner`. Phase C is built (#342, draft PR): password sign-in is on in the web UI, with key sign-in on its own route, the account page, password change (normal and forced) and self-service keys. Phases D and E are not built. Epic #330. API-key sign-in stays for a transition and is retired at M8.
 - **Exit check:** "Each phase's exit check passes: the design signed off in writing; users, roles, owned keys and the audit trail in the store; sign-in, session and self-service keys in the UI, with CSRF and origin checks on every form; admin pages; an API key of any scope refused on every admin route; the upgrade run on a copy of a real database and rolled back from the backup; and the operator's own run of the check guide, with JavaScript on and off." (PLAN §3)
-- **Next action:** Merge the phase B pull request, then phase C, the UI sign-in and self-service keys. Before password sign-in is switched on, settle the two items in phase C's exit check: the throttle's `nextExpiry` after `release()` (W-A) and the timing test's power under `-race` (W-B).
+- **Next action:** Merge the phase C pull request, then phase D, the admin pages.
 
 **Detail**
 
