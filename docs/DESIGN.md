@@ -1403,6 +1403,11 @@ mistyped name from creating a row.
   CREATE INDEX ui_sessions_key_id ON ui_sessions(key_id);
   ```
 
+  That is the table as migration 0006 made it. Migration 0012 (M6.6) rebuilt it: `key_id` is nullable and
+  `user_id` (references `users`) is new, with a `CHECK` that exactly one of the two is set, so a row is a key
+  session or a user session (§5.6.5, §5.6.10). The other columns and the indexes are as above, with
+  `ui_sessions_last_seen_at` and `ui_sessions_user_id` added.
+
   Timestamps use the stored form of `store/codec.go`. Migration 0006 also
   creates `directive_reaffirmations` (D26, below): `id`, `directive_id`
   (references `directives`), `previous_review_by`, `review_by`, `reaffirmed_by`
@@ -1413,18 +1418,22 @@ mistyped name from creating a row.
   `last_seen_at`. The absolute lifetime does not slide. The idle lifetime does.
 - **Each request.** The token's hash selects the row. The row is ended, the
   session deleted and the browser sent to sign-in, when the row is past either
-  lifetime, when its key is revoked or gone, or when the key's scope is no
-  longer `operator` or `viewer`. The role is the key's scope now, read from
-  `api_keys` on each request. The row keeps no role. A revoked key's sessions end
+  lifetime, when a key session's key is revoked or gone, when that key's scope is no
+  longer `operator` or `viewer`, or when a password session's user is disabled or gone (§5.6.5).
+  For a key session the role is the key's scope now, read from `api_keys` on each
+  request. For a password session it is the user's role now, read from `users` on each
+  request (§5.6.1). The row keeps no role. A revoked key's sessions end
   at their next request.
-- **Re-sign-in.** A `POST /ui/signin` from a browser that already holds a live
+- **Re-sign-in.** A sign-in on either form (`POST /ui/signin`, the password form, or
+  `POST /ui/signin/key`, the key form) from a browser that already holds a live
   session deletes that session's row when the new one is made. The browser then
-  holds one session, and the old token is dead. A refused key leaves the old
-  session as it was.
+  holds one session, and the old token is dead. A refused sign-in leaves the old
+  session as it was. A browser whose session is in the forced-change state is sent to
+  the password change with a `303` instead (§5.6.5).
 - **Stored activity.** `last_seen_at` is written at most once a minute, so the
   idle lifetime can end a session up to a minute early and never late. Each
-  request also moves the key's `last_used_at` under the same once-a-minute rule
-  as DESIGN §8.
+  request of a key session also moves the key's `last_used_at` under the same
+  once-a-minute rule as DESIGN §8. A password session has no key, so it moves none.
 - **Sign-out.** `GET /ui/signout` deletes the row and sends the cookie again with
   `Max-Age=0`, same name, path and flags. `HEAD /ui/signout` also signs out, since a
   `GET` pattern matches `HEAD`, and the same low risk applies to it. A GET is acceptable here because the
@@ -1481,7 +1490,9 @@ cannot read the token to forge the field, and an HMAC output does not reveal its
 
 Each POST is checked in this order:
 
-1. The session. No session: redirect to sign-in, and nothing is done.
+1. The session. No session: redirect to sign-in, and nothing is done. A password session in the forced-change
+   state is sent to `/ui/account/password` with a `303`, and nothing is done, on every route except the ones
+   §5.6.5 names (the password change page, sign-out and the static files).
 2. The origin. If `Origin` is present, it must equal the request's scheme and
    `Host`. The scheme is `https` when TLS is served or the server runs with
    `--behind-proxy`, and `http` otherwise. The proxy must pass `Host` through
@@ -1494,8 +1505,9 @@ Each POST is checked in this order:
    is quoted and cut to 200 bytes before it is logged, since either is text the
    client chose. The page never shows them. It shows the message under **CSRF**.
 3. The role. A viewer's POST is `403` with the kind `read_only`, answered before
-   the body is read, as §5.4 does for the wire form. The one exception is
-   `POST /ui/settings` (D24), which skips only this role check.
+   the body is read, as §5.4 does for the wire form. There are two exceptions, and each skips only this role
+   check: `POST /ui/settings` (D24), and a viewer's password session posting its own password change and making
+   and revoking its own `viewer` keys on `/ui/account` (§5.6.8). A viewer key session has neither.
 4. The body, read up to 64 KiB. A larger body is `413`.
 5. The `csrf` field, then the action.
 
@@ -1566,8 +1578,11 @@ the stylesheets load the embedded fonts and nothing else.
 learnings included, read-only. No action form is rendered for a viewer: no
 decide, ratify, retire or reaffirm form. A viewer who requests an
 action page (`/ui/directives/new`) gets `403`, kind `read_only`. Every POST from a
-viewer is `403`, `read_only`, and core never sees it, with one exception:
-`POST /ui/settings`. That route sets only the browser's `cb_refresh` cookie, writes
+viewer is `403`, `read_only`, and core never sees it, with two exceptions:
+`POST /ui/settings`, and a viewer's password session posting its own password change and
+making and revoking its own `viewer` keys on `/ui/account` (§5.6.8), which write account rows and no
+Cairnbook project data. A viewer key session gets only the first. The settings route
+sets only the browser's `cb_refresh` cookie, writes
 nothing on the server and calls no core tool. It keeps the session, origin,
 body-size and CSRF checks and skips only the role check, so the viewer can choose
 an auto-refresh interval and the settings form is rendered for a viewer. The viewer
