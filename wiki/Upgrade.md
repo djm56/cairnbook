@@ -1,6 +1,6 @@
 # Upgrade
 
-_Status as of 2026-11-27: M5 (Plugin) is current; the tool is renamed to Cairnbook (D38). M4's exit check passed by operator ruling; sections 4 and 5 of the [hand-check guide](https://github.com/djm56/cairnbook/blob/main/docs/M4-HAND-CHECK.md) are not run. Checked against the code at f43ee09, which has the rename and the old-prefix key fallback (keys that start `cairn_`)._
+_Status as of 2026-12-22: M5 (Plugin) is current; the tool is renamed to Cairnbook (D38). M4's exit check passed by operator ruling; sections 4 and 5 of the [hand-check guide](https://github.com/djm56/cairnbook/blob/main/docs/M4-HAND-CHECK.md) are not run. The sections before "Upgrading to Accounts" were checked against the code at f43ee09, which has the rename and the old-prefix key fallback (keys that start `cairn_`). The section [Upgrading to Accounts](#upgrading-to-accounts-migration-0012) (migration 0012, M6.6 phase E) was checked against the code at 81258eb._
 
 This page upgrades a server that is already running, and a local install. The database schema is the part that needs care. A newer build changes the database when it starts, and an older build refuses to open a database that a newer one has changed. So the rollback path is the pre-upgrade backup, not the old binary alone.
 
@@ -288,4 +288,4 @@ ls -l /var/backups/cairn/pre-upgrade-$STAMP.db
 
 ## Versions of this page
 
-This page describes the code at f43ee09, which has the rename and the old-prefix key fallback (keys that start `cairn_`). The migrations, the commands and the refusals are the ones in that build. The section [Upgrading to Accounts](#upgrading-to-accounts-migration-0012) was checked against the code at 81258eb. When a newer build changes them, this page changes with the code, in the same pull request.
+This page describes two points in the code. Everything except one section was checked at f43ee09, which has the rename and the old-prefix key fallback (keys that start `cairn_`); its migrations, commands and refusals are the ones in that build. The section [Upgrading to Accounts](#upgrading-to-accounts-migration-0012) describes migration 0012 and the first-admin step, and was checked against the code at 81258eb. When a newer build changes them, this page changes with the code, in the same pull request.
