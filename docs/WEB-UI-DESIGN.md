@@ -124,7 +124,7 @@ and the templates on `main` at `60dc436`; "not measured" means the check needs a
   The Admin links are a section nav in a white block, and the current page shows the blaze or an equivalent mark, drawn from
   `aria-current` so it needs no script (see Wayfinding). The template already sets `aria-current` (`layout.html:174-178`); no CSS
   rule styles it for `.admin-nav` (`app.css:417`). Leave room for further pages.
-- **No horizontal scrolling at any width (D45).** *Adopted 2026-12-22 (operator-approved); built in M6.6b item 3. The browser check at 1440, 1024, 768 and 320px is still to do.*
+- **No horizontal scrolling at any width (D45).** *Adopted 2026-12-22 (operator-approved); built in M6.6b item 3. The browser check at 1440, 1024, 768 and 320px is still to do. Two known limits, listed under "Known limits" below, are the exceptions to "no page scrolls sideways".*
   - **Text wraps onto more lines.** `main` and the nav column set `overflow-wrap: anywhere`, so a long unbroken token (a
     120-character step name, a key, a long model name) breaks instead of widening its box. A name or id cell (`td.id`) wraps like
     any text. A status pill (`.pill`) wraps too ("locked until 2026-11-03 10:00 UTC" on two lines), never wider than its box.
@@ -144,8 +144,8 @@ and the templates on `main` at `60dc436`; "not measured" means the check needs a
   - **Never a scroll.** No table sits in an `overflow-x: auto` wrapper (the `.scroll` class is gone), and no rule sets
     `overflow-x: auto` or `scroll` on a table, a table part or a `.fit` box. Browsers without container queries (before
     Safari 16, Chrome 105 or Firefox 110) cannot measure the box, so a `@supports not (container-type: inline-size)` block
-    gives them the behaviour from before D45: every `.stack` table stacks at a viewport of 52rem (832px) or less, and shows as
-    a table above that.
+    gives them a fallback: every `.stack` table stacks at a viewport of 52rem (832px) or less, and shows as
+    a table above that. This is not the behaviour from before D45, because the `.scroll` wrapper is gone (see "Known limits").
   - **A cell with several items.** A stacked cell is a grid of the label and the value, so a cell that holds more than one
     element (a figure and its note, several pills, a form and another) wraps them in one `.cell-items` box; the box stays
     one grid item. Without it the second item falls under the label column.
@@ -153,8 +153,14 @@ and the templates on `main` at `60dc436`; "not measured" means the check needs a
     only; on a phone the card is padded already. The rule is scoped to "not a phone" inside the stacking block, never a
     reset under "a phone": a reset would apply to a table that has not stacked and would outrank the red inset of an expired
     directive row.
+  - **Known limits.** Two cases can still widen the page, and the rule does not claim otherwise:
+    1. In a browser without container queries (before Safari 16, Chrome 105 or Firefox 110), above 52rem, a `.fit.wide` table
+       can be wider than its card and widen the page. The worst case is the ten-column by-model table, whose `td.num` figures
+       need about 64rem. Below 52rem the fallback stacks it.
+    2. With JavaScript off, an open tooltip near the right edge can widen the page while it is open. `.tip` is `left: 0` and
+       `width: max-content`, and only `app.js` sets `tip-left`.
   - Acceptance: at 1440, 1024, 768 and 320px, with long real data (a 120-character step name, a long task title, a long model
-    name and the locked-price text), no page under `/ui` scrolls sideways, on the page or inside a card. Tests in
+    name and the locked-price text), in a browser with container queries and with JavaScript on, no page under `/ui` scrolls sideways, on the page or inside a card. Tests in
     `internal/ui/no_scroll_test.go` fail on `class="scroll"`, on a `<table>` outside a `.fit` box, on `overflow-x: auto` or
     `scroll` on a table rule, and on `white-space: nowrap` anywhere but `td.num`; a browser run is the rest.
 

@@ -540,9 +540,12 @@ tr.dir-expired > td:first-child { box-shadow: inset 4px 0 0 var(--cb-margin); }
    columns that carry figures (tokens, prices) or forms (keys), stacks at 64rem (1024px), the room the
    widest of them (by model, ten columns) needs with its figures held on one line. The two blocks below
    are the same rules at the two widths; change both together. A browser with no container queries
-   (before Safari 16, Chrome 105, Firefox 110) gets the old behaviour from the @supports block after them:
-   every .stack table stacks at a viewport of 52rem or less, and shows as a table above that. It cannot
-   measure the box, so that is the best it can do. */
+   (before Safari 16, Chrome 105, Firefox 110) gets the @supports block after them: every .stack table
+   stacks at a viewport of 52rem or less, and shows as a table above that. It cannot measure the box, so
+   that is the best it can do. Two known limits: (1) in such a browser, above 52rem, a .fit.wide table
+   (the ten-column by-model one needs about 64rem) can be wider than its card and widen the page, because
+   the old .scroll wrapper is gone; (2) with JavaScript off, an open tooltip near the right edge can
+   widen the page while it is open, because only app.js sets .tip-left. */
 .fit { container-type: inline-size; }
 @container (max-width: 36rem) {
   .fit > table.stack, .fit > .stack tbody, .fit > .stack tr, .fit > .stack td { display: block; }

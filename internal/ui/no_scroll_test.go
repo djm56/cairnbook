@@ -105,15 +105,126 @@ func readCSSRulesWithContext(t *testing.T) []ctxRule {
 	return out
 }
 
-// specificity returns the (ids, classes+attributes+pseudo-classes, elements) of a single selector, enough
-// to compare two selectors of this stylesheet (it does not read :is, :where or :not arguments).
+// identRun returns the length of the identifier (letters, digits, - and _) that starts s.
+func identRun(s string) int {
+	n := 0
+	for n < len(s) && (s[n] == '-' || s[n] == '_' || s[n] >= '0' && s[n] <= '9' || s[n] >= 'a' && s[n] <= 'z' || s[n] >= 'A' && s[n] <= 'Z') {
+		n++
+	}
+	return n
+}
+
+// closeParen returns the index of the ) that closes the ( at s[open], or len(s) if there is none.
+func closeParen(s string, open int) int {
+	for depth, i := 0, open; i < len(s); i++ {
+		switch s[i] {
+		case '(':
+			depth++
+		case ')':
+			if depth--; depth == 0 {
+				return i
+			}
+		}
+	}
+	return len(s)
+}
+
+// maxSpecificity returns the highest specificity among the comma-separated selectors of list.
+func maxSpecificity(list string) [3]int {
+	var best [3]int
+	depth, from := 0, 0
+	for i := 0; i <= len(list); i++ {
+		if i < len(list) {
+			switch list[i] {
+			case '(', '[':
+				depth++
+			case ')', ']':
+				depth--
+			}
+			if list[i] != ',' || depth > 0 {
+				continue
+			}
+		}
+		one := specificity(strings.TrimSpace(list[from:i]))
+		if one[0] > best[0] || one[0] == best[0] && (one[1] > best[1] || one[1] == best[1] && one[2] > best[2]) {
+			best = one
+		}
+		from = i + 1
+	}
+	return best
+}
+
+// specificity returns the (ids, classes+attributes+pseudo-classes, elements+pseudo-elements) of a single
+// selector, by the CSS rules: a class, an attribute and a pseudo-class count in the middle place; a type
+// and a pseudo-element in the last; `*` and combinators count for nothing; :not(), :is() and :has() count
+// as their most specific argument; :where() counts as zero. It reads this stylesheet's selectors, not
+// all of CSS (an `of S` argument of :nth-child is not read).
 func specificity(sel string) [3]int {
 	var s [3]int
-	s[0] = strings.Count(sel, "#")
-	s[1] = len(regexp.MustCompile(`\.[\w-]+|\[[^\]]*\]|[^:]:[\w-]+`).FindAllString(sel, -1))
-	// Elements: a bare word that is not part of a class, id, attribute or pseudo name.
-	bare := regexp.MustCompile(`[.#:\[][\w-]+`).ReplaceAllString(sel, " ")
-	s[2] = len(regexp.MustCompile(`(^|[\s>+~])[a-z][a-z0-9]*`).FindAllString(bare, -1))
+	add := func(p [3]int) {
+		for i := range s {
+			s[i] += p[i]
+		}
+	}
+	atStart := true // a type selector can only start a compound selector
+	for i := 0; i < len(sel); {
+		switch c := sel[i]; {
+		case c == '#':
+			s[0]++
+			i += 1 + identRun(sel[i+1:])
+			atStart = false
+		case c == '.':
+			s[1]++
+			i += 1 + identRun(sel[i+1:])
+			atStart = false
+		case c == '[':
+			s[1]++
+			end := strings.IndexByte(sel[i:], ']')
+			if end < 0 {
+				return s
+			}
+			i += end + 1
+			atStart = false
+		case c == ':' && strings.HasPrefix(sel[i:], "::"):
+			s[2]++
+			i += 2 + identRun(sel[i+2:])
+			if i < len(sel) && sel[i] == '(' {
+				i = closeParen(sel, i) + 1
+			}
+			atStart = false
+		case c == ':':
+			name := sel[i+1 : i+1+identRun(sel[i+1:])]
+			i += 1 + len(name)
+			arg := ""
+			if i < len(sel) && sel[i] == '(' {
+				end := closeParen(sel, i)
+				arg = sel[i+1 : min(end, len(sel))]
+				i = end + 1
+			}
+			switch name {
+			case "where":
+			case "not", "is", "matches", "has":
+				add(maxSpecificity(arg))
+			case "before", "after", "first-line", "first-letter": // the one-colon spelling of a pseudo-element
+				s[2]++
+			default:
+				s[1]++
+			}
+			atStart = false
+		case c == '*':
+			i++
+			atStart = false
+		case atStart && identRun(sel[i:]) > 0:
+			s[2]++
+			i += identRun(sel[i:])
+			atStart = false
+		case c == ' ' || c == '>' || c == '+' || c == '~' || c == '\t' || c == '\n':
+			atStart = true
+			i++
+		default:
+			i++
+		}
+	}
 	return s
 }
 
@@ -266,22 +377,54 @@ func TestCostCellKeepsFigureAndNoteInOneBox(t *testing.T) {
 	}
 }
 
-// TestStackedCellPaddingResetsAreScoped fails if a rule that sets the side padding of a stacked cell
-// can apply to a table that has not stacked, or can outrank the red inset of an expired row (C1 of the
-// review of M6.6b item 3). A rule on a `.stack` cell must sit in a stacking `@container` block, in the
-// `@supports not (container-type...)` fallback (which stacks by the viewport), or be the inset itself;
-// and wherever it applies at phone width it must not beat the inset's specificity.
+// TestSpecificity checks specificity against values worked out by hand from the CSS rules, including
+// the selectors the review of M6.6b item 3 found miscounted.
+func TestSpecificity(t *testing.T) {
+	for _, c := range []struct {
+		sel  string
+		want [3]int
+	}{
+		{".term:hover .tip", [3]int{0, 3, 0}},
+		{"td.lead:first-child", [3]int{0, 2, 1}},
+		{".scope-card:has(a.x)", [3]int{0, 2, 1}},
+		{".scope-card:has(.a .b)", [3]int{0, 3, 0}},
+		{"a.pager-num:hover", [3]int{0, 2, 1}},
+		{"td::before", [3]int{0, 0, 2}},
+		{".help:not([open])", [3]int{0, 2, 0}},
+		{".stack tr.dir-expired > td:first-child", [3]int{0, 3, 2}},
+		{".flush .fit > .stack td", [3]int{0, 3, 1}},
+		{"a:is(.x, #y)", [3]int{1, 0, 1}},
+		{".a:where(.b, #c)", [3]int{0, 1, 0}},
+		{"input[type=\"search\"]:focus-visible", [3]int{0, 2, 1}},
+		{"*", [3]int{0, 0, 0}},
+		{"main > section", [3]int{0, 0, 2}},
+		{".a:not(.b, #c) > p::first-line", [3]int{1, 1, 2}},
+	} {
+		if got := specificity(c.sel); got != c.want {
+			t.Errorf("specificity(%q) = %v, want %v", c.sel, got, c.want)
+		}
+	}
+}
+
+// TestStackedCellPaddingResetsAreScoped fails if a rule that sets the side padding of a cell inside a
+// `.fit`, `.stack` or `.flush` box can apply to a table that has not stacked, or can outrank the red
+// inset of an expired row (C1 of the review of M6.6b item 3). A rule that names `.fit` or `.stack` must
+// sit in a stacking `@container` block, in the `@supports not (container-type...)` fallback (which
+// stacks by the viewport), or be the inset itself. A rule that names only `.flush` is the flush card's
+// own cell padding and applies to every table in it, so it may sit anywhere. Wherever a rule applies at
+// phone width it must be strictly weaker than the inset: at a tie, source order decides.
 func TestStackedCellPaddingResetsAreScoped(t *testing.T) {
 	const insetSel = ".stack tr.dir-expired > td:first-child"
 	side := regexp.MustCompile(`padding(-left|-right|-inline[\w-]*)?\s*:`)
-	cell := regexp.MustCompile(`\.stack\b.*\btd\b`)
-	less := func(a, b [3]int) bool { // a is weaker than or equal to b
+	cell := regexp.MustCompile(`\.(fit|stack|flush)\b.*\btd\b`)
+	stackedBox := regexp.MustCompile(`\.(fit|stack)\b`)
+	less := func(a, b [3]int) bool { // a is strictly weaker than b: a tie is not enough
 		for i := range a {
 			if a[i] != b[i] {
 				return a[i] < b[i]
 			}
 		}
-		return true
+		return false
 	}
 	inset := specificity(insetSel)
 	sawInset, sawStacked := false, false
@@ -294,17 +437,20 @@ func TestStackedCellPaddingResetsAreScoped(t *testing.T) {
 			continue
 		}
 		ctx := strings.Join(r.context, " | ")
-		if !strings.Contains(ctx, "@container") && !strings.Contains(ctx, "@supports not (container-type") {
-			t.Errorf("a padding rule on a stack cell can apply to an unstacked table: %s { %s } in [%s]", r.selector, strings.TrimSpace(r.body), ctx)
+		scoped := strings.Contains(ctx, "@container") || strings.Contains(ctx, "@supports not (container-type")
+		if !scoped && stackedBox.MatchString(r.selector) {
+			t.Errorf("a padding rule on a cell in a .fit or .stack box can apply to an unstacked table: %s { %s } in [%s]", r.selector, strings.TrimSpace(r.body), ctx)
 			continue
 		}
-		sawStacked = true
+		if scoped {
+			sawStacked = true
+		}
 		if strings.Contains(ctx, "not all and (max-width: 52rem)") {
 			continue // applies only above the phone width, where the inset does not
 		}
 		for _, one := range strings.Split(r.selector, ",") {
 			if !less(specificity(strings.TrimSpace(one)), inset) {
-				t.Errorf("%q outranks the expired-row inset %q at phone width, so it would remove the inset", strings.TrimSpace(one), insetSel)
+				t.Errorf("%q is not weaker than the expired-row inset %q at phone width, so it could remove the inset", strings.TrimSpace(one), insetSel)
 			}
 		}
 	}
