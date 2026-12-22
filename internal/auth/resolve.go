@@ -41,9 +41,11 @@ type Lookup interface {
 	Touch(ctx context.Context, id int64, at time.Time) error
 }
 
-// touchEvery is the least time between two last_used_at writes for one key. A
-// read must not become a write on every call, so the stamp is kept to the minute.
-const touchEvery = time.Minute
+// TouchEvery is the least time between two last_used_at writes for one key (DESIGN §5.5, §8).
+// A read must not become a write on every call, so the stamp is kept to the minute. The API
+// path (Resolver.touch) and the web UI's key sign-in (core.Local.KeySignIn) both use it, so
+// one rule decides when last_used_at is written; the session's last_seen_at uses it too.
+const TouchEvery = time.Minute
 
 // Resolver checks the Authorization header of a request and returns the key it
 // names. It is safe for concurrent use.
@@ -120,13 +122,13 @@ func (r *Resolver) TouchKey(ctx context.Context, id int64) {
 }
 
 // touch writes last_used_at for the key with id, unless it was written less than
-// touchEvery ago. The time is stamped under the lock before the write, so two
+// TouchEvery ago. The time is stamped under the lock before the write, so two
 // concurrent calls for one key cannot both write. The write uses a context that a
 // client disconnect does not cancel, so a stamp is not lost to it.
 func (r *Resolver) touch(ctx context.Context, id int64) {
 	now := r.now()
 	r.mu.Lock()
-	if last, seen := r.touched[id]; seen && now.Sub(last) < touchEvery {
+	if last, seen := r.touched[id]; seen && now.Sub(last) < TouchEvery {
 		r.mu.Unlock()
 		return
 	}

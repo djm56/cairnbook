@@ -232,7 +232,7 @@ func (s *Sessions) Check(ctx context.Context, token string) (Session, error) {
 		s.end(ctx, hash)
 		return Session{}, ErrNoSession
 	}
-	if now.Sub(rec.LastSeenAt) >= touchEvery {
+	if now.Sub(rec.LastSeenAt) >= TouchEvery {
 		err := s.store.TouchSession(ctx, hash, now)
 		if errors.Is(err, ErrNoSession) {
 			return Session{}, ErrNoSession

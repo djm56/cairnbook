@@ -145,6 +145,9 @@ func TestSessionTransactionDecides(t *testing.T) {
 				if _, err := r.signInFresh("ana", "zyxwv-utsrq pnmkj-hgfed"); err != nil {
 					t.Errorf("the new one-time password after the race: %v", err)
 				}
+				// ... and only once: that sign-in consumed it (CONTRACT §9 item 87).
+				_, err := r.signInFresh("ana", "zyxwv-utsrq pnmkj-hgfed")
+				wantRefused(t, err, "a second sign-in with the new one-time password")
 			}
 		})
 	}

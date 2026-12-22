@@ -145,6 +145,20 @@ func RevokeAPIKeyByID(ctx context.Context, q Querier, id int64, at time.Time) er
 	return requireOneRow(res, "active api key")
 }
 
+// SetAPIKeyOwner makes ownerID the owner of the key with id, whatever the key's state, and
+// returns ErrNotFound (wrapped) when no row has that id. The creation matrix of DESIGN §5.6.3
+// and the new owner's state are the caller's to check in the same transaction: the store holds no
+// policy. ownerID must be the id of a user, which the schema's foreign key checks.
+//
+// Write function: call it through WithTx, in the transaction that read the key and the new owner.
+func SetAPIKeyOwner(ctx context.Context, q Querier, id, ownerID int64) error {
+	res, err := q.ExecContext(ctx, `UPDATE api_keys SET owner_id = ? WHERE id = ?`, ownerID, id)
+	if err != nil {
+		return fmt.Errorf("store: set api key owner: %w", err)
+	}
+	return requireOneRow(res, "api key")
+}
+
 // RevokeOwnerKeys sets revoked_at on every active key of the user ownerID whose scope is not
 // one of keepScopes, and returns how many it revoked (DESIGN §5.6.3: a disable revokes all, with
 // no scope kept; a role change revokes the keys the new role's row of the matrix does not

@@ -32,6 +32,11 @@ type Local struct {
 	// its value instead of the wall clock. It is nil in production.
 	clock func() time.Time
 
+	// afterKeyCheck is a test seam. When it is set, KeySignIn calls it after its read-transaction
+	// check of the key and before its write transaction, so a test can revoke the key or disable
+	// its owner in that gap. It is nil in production.
+	afterKeyCheck func()
+
 	// acct is the in-memory state of password sign-in, made on first use (see accounts).
 	// acctCfg is a test seam read when it is made; it is zero in production.
 	acctMu  sync.Mutex
