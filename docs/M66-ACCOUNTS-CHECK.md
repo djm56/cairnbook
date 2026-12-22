@@ -1,6 +1,6 @@
 # Accounts (M6.6): the operator's check
 
-Status as of 2026-12-22: run, except step 7. The upgrade leg (steps 3.1 to 3.11) was run by the operator and by an agent pre-check on a throwaway database; the rollback leg (step 6) by the agent pre-check on a throwaway database; the page checks with JavaScript on (4.1 to 4.11, 4.13 to 4.29 and 5.3) by an agent QA pass with a browser; and JavaScript off by the operator, in a shortened set. **Step 7 was not run**: the operator decided on 2026-12-22 to skip it, which reverses the "required" in this guide's text below. This is the operator's run for M6.6 Accounts, phase E: the upgrade
+Status as of 2026-12-22: M6.6 was closed by operator decision, and this check was not fully met. **Step 7 was not run**: the operator decided on 2026-12-22 to skip it, which reverses the "required" in this guide's text below. The page checks with JavaScript on (4.1 to 4.11, 4.13 to 4.29 and 5.3 at 320 wide; 4.12 was not run) were run by an agent QA pass with a browser, not by the operator. JavaScript off was a shortened set run by the operator. The operator reported 3.1, 3.2 (the browser sign-in was not reported), 3.4 to 3.9 and the agent-key `200` after the upgrade on a throwaway server, and did not report the `200` at 3.3, 3.10, the browser parts of 3.11 or any of 4.1 to 4.4. An agent pre-check on a throwaway database passed 3.1 to 3.11 and 6.1 to 6.10, but did not run the agent-key `200` calls at 3.3, 3.11 and 6.5, so nobody has a recorded `200` for 3.3. PLAN row E of the Accounts milestone has the full record. This is the operator's run for M6.6 Accounts, phase E: the upgrade
 across migration 0012 (back up, upgrade, `cairnbook user add --admin`, sign in, review the keys), the
 rollback from the backup, and the pages of phases C and D: password sign-in and the forced change,
 the account page, self-service keys, the admin pages for users and keys, and the audit trail. The
@@ -19,7 +19,7 @@ angle brackets.
 **It runs on a throwaway server on your Mac, with a fresh database in a temp folder, and never on
 the real server** (operator decision, 2026-12-22). The server listens on `127.0.0.1` only, on port
 18788. Nothing here touches `cairnbook-test`, the central server or a real database, except in the
-step 7 (required), which says so before it starts.
+step 7 (required until the operator skipped it on 2026-12-22 for M6.6), which says so before it starts.
 
 It checks three things.
 
@@ -452,11 +452,13 @@ binary. It is safe to try, because the backup file is not changed by it. Do it o
   `./cb-old key list --db work.db` now lists the three keys. `./cb-old backup --db pre-upgrade.db check.db`
   succeeds too, which shows the backup file is still at version 11.
 
-## 7. The same on a copy of a real pre-Accounts backup (required)
+## 7. The same on a copy of a real pre-Accounts backup (required until skipped on 2026-12-22)
 
-This step is required to finish M6.6 (operator decision, 2026-12-22). It is what PLAN row E calls "a
+This step was required to finish M6.6 until the operator decided on 2026-12-22 to skip it for M6.6;
+it was not run. The procedure below stays usable. It is what PLAN row E calls "a
 copy of a real database", and it shows what the throwaway database cannot: your real keys, in your
-real number. The check is not complete until the step 7 rows of the results table are filled in.
+real number. While the step was required, the check was not complete until the step 7 rows of the
+results table were filled in.
 
 **The copy holds real data: projects, tasks, journal text and every key's hash. Keep it on this Mac
 only. Do not put it in a synced folder, do not paste any of its content back, and delete it when you
@@ -593,8 +595,8 @@ finish (step 8). Use only `127.0.0.1`, never a public address.**
 ## 9. Results
 
 Fill this in. Result is `pass`, `fail` (say what you saw) or `skipped` (say why). The JS-off column
-is step 5.2, the 320 column is step 5.3. The step 7 row is required: `skipped` there leaves the
-check incomplete.
+is step 5.2, the 320 column is step 5.3. The step 7 row was required until the operator
+skipped it on 2026-12-22 for M6.6; `skipped` there left the check incomplete.
 
 | Step | What | Result | JS off | 320 wide | Note |
 |---|---|---|---|---|---|
@@ -613,8 +615,8 @@ check incomplete.
 | 5.3 | Phone width, every admin page | n/a | n/a | | |
 | 6.1 to 6.7 | Rollback with the old binary | | n/a | n/a | |
 | 6.8 to 6.10 | Wrong order, recovery | | n/a | n/a | |
-| 7.1 | Real pre-Accounts backup found and copied (required) | | n/a | n/a | |
-| 7.2 to 7.3 | Real copy: upgrade, admin, roll back (required) | | n/a | n/a | |
+| 7.1 | Real pre-Accounts backup found and copied (required until skipped 2026-12-22) | | n/a | n/a | |
+| 7.2 to 7.3 | Real copy: upgrade, admin, roll back (required until skipped 2026-12-22) | | n/a | n/a | |
 
 ## 10. What to paste back
 
@@ -629,7 +631,7 @@ Paste these, in this order, in one message:
 5. For every `fail`, the page, what you did, what you saw, and the HTTP status where the browser shows
    it.
 6. How the Move control looked at 320 wide (5.3).
-7. From step 7, the key count before and after (a number, nothing else). If no pre-Accounts backup
+7. From step 7 (required until the operator skipped it on 2026-12-22 for M6.6), the key count before and after (a number, nothing else). If no pre-Accounts backup
    remained, say so instead, and stop.
 
 Never paste a key (the `*.key` files), a session cookie, a CSRF value, a password (the one-time

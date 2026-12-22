@@ -1923,7 +1923,7 @@ use: `ui_sessions (last_seen_at)`, for the idle half of the cleanup, and
 
 ### 5.6 Accounts: users, sessions and owned keys (M6.6, D44)
 
-**Approved by the operator on 2026-12-15 (phase A sign-off). Phases B, C and D are built; the upgrade work of phase E is not.** The operator
+**Approved by the operator on 2026-12-15 (phase A sign-off). Phases B, C, D and E are built and merged (E as #351, 2026-12-22); the check on a copy of a real database was not run, by operator decision.** The operator
 answered the twelve questions of PLAN §3, Accounts milestone, on 2026-12-15 (all as recommended) and added rule 13.
 This section is the design those answers call for, so that phases B to E can be built from it. It is a new
 section and not a rewrite of §5.5: §5.5 describes the sign-in and the sessions as built, with phase C's changes

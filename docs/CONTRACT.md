@@ -1590,7 +1590,7 @@ counter), while **a refused forced change is silent**
     `user_test.go`. `user add` reads one line piped in with `--password-stdin` (an empty line is refused) or makes a
     one-time password with `--generate`. A terminal is refused for `--password-stdin`, so a password is never typed
     and shown (operator decision, 2026-12-19; DESIGN §5.6.11, As built). A refused name or password creates no database.
-91. **Existing keys at the upgrade.** *Approved by the operator on 2026-12-15 (M6.6 phase A); not built.* The migration changes no
+91. **Existing keys at the upgrade.** *Approved by the operator on 2026-12-15 (M6.6 phase A); built and merged (#351, 2026-12-22); the check on a copy of a real database was not run, by operator decision, 2026-12-22.* The migration changes no
     key and ends every UI session. `cairnbook user add --admin` assigns every key with no owner, revoked ones too, to
     the new admin in the same transaction, and writes one `keys.claim` event with the count; afterwards no key has an
     empty owner, and an agent key from a `client.env` made before the upgrade still works. Checked on a copy of a real
