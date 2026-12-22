@@ -1680,10 +1680,10 @@ form is named.
   without JavaScript; `app.js` opens one decision dialog instead. A viewer sees
   none of them and no dialog (D24).
 
-  > *Note, 2026-12-22 (proposal, awaiting the operator; not built): "no sideways scroll at
-  > 320 px" above is built behaviour for a phone only. PLAN D45 proposes to widen it to every
+  > *Note, 2026-12-22 (adopted, operator-approved 2026-12-22; not built): "no sideways scroll at
+  > 320 px" above is built behaviour for a phone only. PLAN D45 widens it to every
   > width (1440, 1024, 768 and 320 px), with text wrapping instead of scrolling. The sentence
-  > stays as written until the operator decides.*
+  > stays as written until M6.6b is built.*
 - **Learning** (`/ui/learnings/{id}`, #320). The learning's title, kind, category,
   status as a word in a pill, project, task link, body, rationale, example and
   target; then **Decisions**, every decision made on it oldest first, each with
@@ -1733,10 +1733,10 @@ form is named.
   and the oldest `review_by`, from the dashboard figures. A button leads to the
   ratify form.
 
-  > *Note, 2026-12-22 (proposal, awaiting the operator; not built): "with no sideways scroll
-  > at 320 px" above is built behaviour for a phone only. PLAN D45 proposes to widen it to
-  > every width, and a table that cannot fit would stack or drop low-value columns instead of
-  > scrolling. The sentence stays as written until the operator decides.*
+  > *Note, 2026-12-22 (adopted, operator-approved 2026-12-22; not built): "with no sideways scroll
+  > at 320 px" above is built behaviour for a phone only. PLAN D45 widens it to
+  > every width, and a table that cannot fit stacks or drops low-value columns instead of
+  > scrolling. The sentence stays as written until M6.6b is built.*
 - **Directive** (`/ui/directives/{code}`, #322). The one directive: its code, title,
   scope and target, state, rule, applies when, rationale, reviewer check, example,
   review by, who ratified it and when, and where it came from (a learning, linked
@@ -1796,11 +1796,11 @@ as it does for the other pages: D40 (no fetch, no inline script, no `style=`), e
 each row stacks under its labels. Counts, ids, times and money are set in Geist Mono (WEB-UI-DESIGN.md, Type).
 There is no chart: WEB-UI-DESIGN.md bars bar charts and donuts, and a table states every figure.
 
-> *Note, 2026-12-22 (proposal, awaiting the operator; not built): "no sideways scroll at 320 px"
+> *Note, 2026-12-22 (adopted, operator-approved 2026-12-22; not built): "no sideways scroll at 320 px"
 > above is built behaviour for a phone only, and today the Tokens tab's tables sit in a
-> scrolling wrapper at wider widths. PLAN D45 proposes no sideways scroll at every width
+> scrolling wrapper at wider widths. PLAN D45 adopts no sideways scroll at every width
 > (1440, 1024, 768 and 320 px): text wraps, and a table that cannot fit stacks or drops
-> low-value columns. The sentence stays as written until the operator decides.*
+> low-value columns. The sentence stays as written until M6.6b is built.*
 
 - **Tokens tab.** The task page's sixth section, id `tokens`, after `close`. The order of the six is `overview`,
   `steps`, `journal`, `learnings`, `close`, `tokens`, and the tab list and the hash rules of #323 cover it as
@@ -2632,9 +2632,9 @@ Every page and form works with JavaScript off, and at 320 px wide, as the rest o
 Errors, with two new rows: `session_required` and `admin_only` are `403`, with the messages "This needs a signed-in password
 session." and "This needs an admin."
 
-> *Note, 2026-12-22 (proposal, awaiting the operator; not built): "at 320 px wide" above is a
-> phone-width rule. PLAN D45 proposes no sideways scroll at every width, and M6.6b would also
-> put each Admin table in a card. The paragraph stays as written until the operator decides.*
+> *Note, 2026-12-22 (D45 adopted, operator-approved 2026-12-22; not built): "at 320 px wide" above is a
+> phone-width rule. PLAN D45 adopts no sideways scroll at every width, and M6.6b would also
+> put each Admin table in a card. The paragraph stays as written until M6.6b is built.*
 
 #### 5.6.13 Limits stated
 
@@ -3196,15 +3196,17 @@ count of lines the reader skips for size, which is not logged yet.
 
 ## 10. Proposed work after M6.6 (2026-12-22, not built)
 
-*Proposed 2026-12-22, awaiting the operator; not built. See PLAN D45 to D53.*
+*D45 and D46 were adopted by the operator on 2026-12-22. The designs in §10 (D47 to D53) remain proposed, awaiting the operator, and none is built. See PLAN D45 to D53.*
 
-Nothing in §10 is adopted or built, and nothing in it changes what the rest of this
+D45 and D46 were adopted on 2026-12-22, and the order of work is PLAN §2. The designs
+in §10 (D47 to D53) remain proposed and unbuilt, and nothing in §10 changes what the rest of this
 document describes. Each subsection is an outline: the shape, the rules and the open
 choices, with the detail in the milestone sections of PLAN §3. Where a proposal would
 change text above, that text stays and carries a dated note (§3.3, §7, §5.5). The facts
-were read from `main` at `60dc436` on 2026-12-22. The proposed order is PLAN §2: M6.6b,
+were read from `main` at `60dc436` on 2026-12-22. The adopted order is PLAN §2: M6.6b,
 M6.7 (§10.1, §10.2), M6.8 (§10.3 to §10.5), then M7, M8, After the pilot (§10.1
-compaction and retention) and M9 (§10.6). The security additions are in §8.1.
+compaction and retention) and M9 (§10.6). The place of After the pilot is still open
+(PLAN §10, question 7). The security additions are in §8.1.
 
 ### 10.1 Database care (M6.7, and After the pilot)
 

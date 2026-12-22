@@ -2,7 +2,7 @@
 
 Offline mirror. GitHub milestones, issues and the Cairnbook Roadmap board are the source of truth; if this file and GitHub disagree, GitHub wins and this file is fixed.
 
-Last synced: 2026-12-22, from origin/main at 60dc436 (which has PR #352, the M6.6 close, merged). On 2026-12-22 the planning change added the proposed milestones M6.6b, M6.7, M6.8, After the pilot and M9, an ordered list of what waits on the operator, and a corrected M6.5 next action (8d is merged as #347 on 2026-12-16, read with one `gh pr view`); the status line and the `cairn-milestone` marker are unchanged. Earlier on 2026-12-22 the M6.6 rows (the Quick read row, the Next list and the M6.6 section) were edited, from the repo, to record phase E as merged and the M6.6 exit check results. The GitHub facts behind them are PR #349 (phase C), PR #350 (phase D) and PR #351 (phase E) merged, read from the git history of main; no other issue, milestone or board item was re-read, so the state of issues #330, #340, #341 and #344 is not checked here. The 2026-12-19 sync recorded M6.6 phase B (the users store, core sign-in with password sign-in off in the server, the account actions and the server commands) as built, with its pull request in draft and the exit check not passed; the M6.5 lines are as the 2026-12-16 sync left them (8d built, the operator's check of its three pages still to do, the totals-and-resume part of the 8c live run passed with the rest of its exit check open); it follows the M6.5 and M6.6 sign-off and the M6.6 phase A sign-off, and the other sections were not re-checked against GitHub. The repository is `djm56/cairnbook` and the board is the Cairnbook Roadmap since 2026-11-30.
+Last synced: 2026-12-22, from origin/main at 0f1379b (which has PR #353, the planning change, merged). On 2026-12-22 the operator adopted D45, D46 and the name M6.6b: M6.6b is approved, the order M6.6b, M6.7, M6.8, M7, M8, After the pilot, M9, Later is adopted, and M6.6b, M6.7, M6.8 and M9 are now in `.github/roadmap.json` and `.github/labels.json`; After the pilot stays proposed (question 7 is open), and the status line and the `cairn-milestone` marker are unchanged. Earlier on 2026-12-22 (read from origin/main at 60dc436, which has PR #352, the M6.6 close, merged) the planning change added the proposed milestones M6.6b, M6.7, M6.8, After the pilot and M9, an ordered list of what waits on the operator, and a corrected M6.5 next action (8d is merged as #347 on 2026-12-16, read with one `gh pr view`); the status line and the `cairn-milestone` marker are unchanged. Earlier on 2026-12-22 the M6.6 rows (the Quick read row, the Next list and the M6.6 section) were edited, from the repo, to record phase E as merged and the M6.6 exit check results. The GitHub facts behind them are PR #349 (phase C), PR #350 (phase D) and PR #351 (phase E) merged, read from the git history of main; no other issue, milestone or board item was re-read, so the state of issues #330, #340, #341 and #344 is not checked here. The 2026-12-19 sync recorded M6.6 phase B (the users store, core sign-in with password sign-in off in the server, the account actions and the server commands) as built, with its pull request in draft and the exit check not passed; the M6.5 lines are as the 2026-12-16 sync left them (8d built, the operator's check of its three pages still to do, the totals-and-resume part of the 8c live run passed with the rest of its exit check open); it follows the M6.5 and M6.6 sign-off and the M6.6 phase A sign-off, and the other sections were not re-checked against GitHub. The repository is `djm56/cairnbook` and the board is the Cairnbook Roadmap since 2026-11-30.
 
 Live progress: [milestones](https://github.com/djm56/cairnbook/milestones) and the [Cairnbook Roadmap board](https://github.com/djm56/cairnbook/projects). Issue counts come from the issue list, not the milestone API, which counts merged pull requests.
 
@@ -24,14 +24,14 @@ Install and update a test server: [docs/QUICK-INSTALL.md](docs/QUICK-INSTALL.md)
 | M6 Learnings review | Built | Not passed | Suggestions, deferral, directive proposals, the at-close review (#307) and auto-track (#299); the import moved to Later (D42) |
 | M6.5 Token usage | Approved 2026-12-15; 8b built (PR #334), 8c built (PR #346; the totals-and-resume part of its live run passed 2026-12-16, the rest of its exit check is open) and 8d built (issue #339); the operator's three-page check of 8d is still to do | Not passed | Token counts and cost for each task, step, model and harness, with prices locked per task; phases 8b store and API, 8c plugin collector, 8d web UI (D43); epic #325 |
 | M6.6 Accounts | Approved 2026-12-15; phase A signed off 2026-12-15; phase B built (#341, merged as #348); phase C built (#342, merged as #349), with password sign-in on in the web UI; phase D built (#343, merged as #350); phase E built (#351, merged 2026-12-22 as 0dce707); closed by operator decision on 2026-12-22; the exit check was not fully met: step 7 was not run, the JavaScript-on page checks were run by an agent QA pass, not the operator, JavaScript off was a shortened set, no `200` was recorded for 3.3 (the agent key against the old server), and 4.12 was not run | Not passed; closed by operator decision 2026-12-22 (see the M6.6 section) | Users with passwords, an admin role, owned keys and self-service keys; phases A to E; API keys never reach admin actions (D44); epic #330 |
-| M6.6b UI fit and finish | Proposed 2026-12-22, awaiting the operator; not built | Not passed | Form spacing, Admin pages in cards with a section nav, the M6.6 QA follow-ups, and no horizontal scrolling on any page (D45, D46) |
-| M6.7 Database care | Proposed 2026-12-22, awaiting the operator; not built | Not passed | Backup rotation, `db status`, redact and archive, a readiness check with dashboard warnings, Admin > System, an off-site backup and restore drill (D46, D50, D51, D53) |
-| M6.8 Add-ons and AI review | Proposed 2026-12-22, awaiting the operator; not built | Not passed | A built-in add-on registry switched on in Admin; the scheduled per-project AI review of learnings and directives, suggestions only (D46 to D49) |
+| M6.6b UI fit and finish | Approved 2026-12-22 (D45, D46); not built | Not passed | Form spacing, Admin pages in cards with a section nav, the M6.6 QA follow-ups, and no horizontal scrolling on any page (D45, D46) |
+| M6.7 Database care | Order adopted 2026-12-22 (D46); not built; D50, D51 and D53 still proposed | Not passed | Backup rotation, `db status`, redact and archive, a readiness check with dashboard warnings, Admin > System, an off-site backup and restore drill (D46, D50, D51, D53) |
+| M6.8 Add-ons and AI review | Order adopted 2026-12-22 (D46); not built; D47 to D49 still proposed | Not passed | A built-in add-on registry switched on in Admin; the scheduled per-project AI review of learnings and directives, suggestions only (D46 to D49) |
 | M7 Pilot | Planned | Not passed | Two weeks of real use; operator decisions first |
 | M8 Roll-out | Planned | Not passed | Every project moves; bishop-memory goes read-only |
 | After the pilot | Proposed 2026-12-22, awaiting the operator; not built | Not passed | Compaction, retention rules, global directives from several projects, optional key expiry (D46, D51) |
-| M9 PostgreSQL | Proposed 2026-12-22, awaiting the operator; not built | Not passed | A second backend, chosen at start, one per server; a dialect layer in one store package, proved by a spike first (D52) |
-| Later | Later | Opens after M8 | Review loop, per-harness plugins, public releases. Proposed 2026-12-22, awaiting the operator: the review loop and Postgres would leave Later for M6.8 and M9 |
+| M9 PostgreSQL | Order adopted 2026-12-22 (D46); not built; D52 still proposed | Not passed | A second backend, chosen at start, one per server; a dialect layer in one store package, proved by a spike first (D46, D52) |
+| Later | Later | Opens after M8 | Review loop, per-harness plugins, public releases. Adopted 2026-12-22 (D46): the review loop and Postgres leave Later for M6.8 and M9 |
 
 **Now**
 
@@ -47,7 +47,7 @@ Install and update a test server: [docs/QUICK-INSTALL.md](docs/QUICK-INSTALL.md)
 - M5 carry-over fixes. #218 (must be fixed before M7, operator ruling) is fixed by the pull request from branch m5-read-agent: MCP reads carry the `agent` argument, or `CAIRNBOOK_AGENT` when it is left out.
 - M6 Learnings review: the operator's live run on `cairnbook-test` for #307 and #299. The Bishop import (#29, #89, #90) moved to Later on 2026-12-08 (D42).
 - M6.5 Token usage and M6.6 Accounts: the operator signed off D43 and D44 on 2026-12-15 (docs only at the time; 8b and 8c of M6.5 are built since, 8b in PR #334; M6.6 phase B is built (#341, merged as #348), phase C is built (#342, merged as #349), phase D is built (#343, merged as #350) and phase E is built (#351, merged 2026-12-22); M6.6 was closed by operator decision on 2026-12-22 with its exit check not fully met: step 7 not run, JavaScript-on checks run by an agent QA pass, JavaScript off a shortened set, no `200` recorded for 3.3 (the agent key against the old server), 4.12 not run). The order is M6, M6.5, M6.6, M7; Accounts phase A (design) may run alongside M6.5's build. The GitHub milestones and roadmap issues for the two are made by `scripts/github/bootstrap.sh --apply`, which the operator runs; the labels are `m6.5` and `m6.6`.
-- Proposed on 2026-12-22, awaiting the operator (D45 to D53; PLAN §2, §3 and §10): M6.6 → M6.6b UI fit and finish → M6.7 Database care → M6.8 Add-ons and AI review → M7 → M8 → After the pilot → M9 PostgreSQL → Later. Nothing is approved or built, the adopted order above stays in force, and the status line and marker do not move. The plan recommends running the outstanding exit checks (M5, M5b, M6, M6.5, M6.6) before M6.7 starts.
+- M6.6b UI fit and finish: start the build (adopted 2026-12-22, D45 and D46; PLAN §2, §3 and §10). The order is now M6.6 → M6.6b UI fit and finish → M6.7 Database care → M6.8 Add-ons and AI review → M7 → M8 → After the pilot → M9 PostgreSQL → Later; it replaces the order above from M6.6 on. After the pilot is still proposed (question 7), none of the new milestones is built, and the status line and marker do not move. The plan recommends running the outstanding exit checks (M5, M5b, M6, M6.5, M6.6) before M6.7 starts; that is question 10, still open.
 - M7 and M8 after that, once their operator decisions are in.
 
 **Waiting on the operator**
@@ -59,28 +59,25 @@ Install and update a test server: [docs/QUICK-INSTALL.md](docs/QUICK-INSTALL.md)
 - docs/CONTRACT.md §9: not every item is settled. Items 1 to 11 are approved and item 12 is deferred; items 13 to 54 are approved, except 31 and 32, which are withdrawn; items 62 to 92 are approved. From 13 on, item 39 was adopted as D32, item 54 approved on 2026-12-05, and the rest on 2026-12-06, item 36 as changed (a move out of `blocked` writes its reason into the `unblocked` event). Items 55 to 61 (#305, #306) are pending the operator, and items 93 to 107 are proposed on 2026-12-22 and await the operator. docs/CONTRACT.md:3-17 says so.
 - #91: choose the pilot project and two developers.
 - #92: choose a second operator.
-- Proposed on 2026-12-22, awaiting the operator: decisions D45 to D53 and the open questions of PLAN §10 (each has a working position the plan is written around; none is answered). Grouped by the first proposed milestone that needs them, in the proposed order (M6.6b, M6.7, M6.8, After the pilot, M9); what a decision blocks is taken from the Next action of each milestone in PLAN §3, and for D46 also from PLAN §9:
-  1. **D46, the order of work after M6.6.** Blocks the order in PLAN §2, the scope of M7, and M6.6b, M6.7, M6.8, After the pilot and M9 (none of the five goes into `.github/roadmap.json` or `.github/labels.json` until the operator adopts D46, PLAN §9).
-  2. **Question 1, what goes before the pilot?** Working position: the outstanding exit checks, the UI fixes, backup rotation, secret removal, alerts and the per-project AI review; the rest after. Blocks the scope of M7 and the order in PLAN §2 (D46).
-  3. **Question 8, the name "M6.6b UI fit and finish".** Working position: M6.6b, following M5b's precedent. Blocks the label `m6.6b`, the roadmap entries and the `check-docs.sh` change that must come before the marker could name it.
-  4. **D45, no horizontal scrolling.** Blocks M6.6b.
-  5. **Question 10, run the outstanding exit checks before M6.7?** Working position: yes (M5, M5b, M6, M6.5 and M6.6, with the M6.5 and M6.6 page checks run after M6.6b). Blocks the start of M6.7 (D46).
-  6. **D50, backup rotation by CLI.** Blocks M6.7.
-  7. **Question 5, what may be deleted automatically?** Working position: expired sessions and old AI run logs only. Blocks After the pilot, retention, and D51.
-  8. **D51, retention: keep everything by default.** Blocks M6.7 and After the pilot.
-  9. **Question 11, how does a project delete meet the append-only tables?** Not decided. M6.7 ships archive and redact only. Blocks any project export and delete (D53).
-  10. **Question 12, how does redact meet `learning_decisions`?** Not decided. Blocks the redact exit check for that table (D53, M6.7 item 3).
-  11. **Question 13, how is the old text removed from the file after a redact?** Not decided. Blocks what the redact exit check may claim about the file (D53, M6.7 item 3).
-  12. **D53, redaction and project archive.** Blocks M6.7.
-  13. **Question 2, may learnings go to an outside AI provider?** Working position: yes, opt-in per project; work projects need the employer's approval first, or a local model. Blocks the first live run of M6.8 and the privacy item (D48).
-  14. **Question 3, where is the key that encrypts the stored provider key?** Working position: a file outside the database, readable only by the service user (or a systemd credential, or supply the provider key by environment or file and store nothing). Blocks M6.8 item 3 (D47).
-  15. **Question 4, what is the default budget?** Working position: about $1 a day and $10 a month, a starting guess to revise after two weeks of real figures. Blocks M6.8 item 10, the limits (D47).
-  16. **D47, D48 and D49, the AI review, the outside provider and add-ons.** Block M6.8.
-  17. **Question 7, where does "After the pilot" sit?** Working position: a small milestone after M8, not part of M8. Blocks the GitHub milestone and its name.
-  18. **Question 9, the session sweep.** Working position: correct the comment at `internal/auth/session.go:24-25` and change no behaviour. Blocks nothing large; it sizes the retention item for sessions (After the pilot).
-  19. **Question 6, what is the Postgres structure?** Working position: one store package with a small dialect layer (Option 1), confirmed by the spike. Blocks M9 after the spike (D52, and the wording of D12).
-  20. **D52, PostgreSQL as an either/or backend.** Blocks M9.
-  21. **CONTRACT §9 items 93 to 107.** Proposed with the decisions above; none is adopted or built, and each awaits the operator.
+- Proposed on 2026-12-22, awaiting the operator: decisions D47 to D53 and the open questions of PLAN §10 (each has a working position the plan is written around; none is answered). D45, D46 and question 8 were decided on 2026-12-22 and are no longer on this list. Grouped by the first milestone that needs them, in the adopted order (M6.6b, M6.7, M6.8, After the pilot, M9); what a decision blocks is taken from the Next action of each milestone in PLAN §3:
+  1. **Question 1, what goes before the pilot?** Working position: the outstanding exit checks, the UI fixes, backup rotation, secret removal, alerts and the per-project AI review; the rest after. Blocks the scope of M7.
+  2. **Question 10, run the outstanding exit checks before M6.7?** Working position: yes (M5, M5b, M6, M6.5 and M6.6, with the M6.5 and M6.6 page checks run after M6.6b). Blocks the start of M6.7 (D46).
+  3. **D50, backup rotation by CLI.** Blocks M6.7.
+  4. **Question 5, what may be deleted automatically?** Working position: expired sessions and old AI run logs only. Blocks After the pilot, retention, and D51.
+  5. **D51, retention: keep everything by default.** Blocks M6.7 and After the pilot.
+  6. **Question 11, how does a project delete meet the append-only tables?** Not decided. M6.7 ships archive and redact only. Blocks any project export and delete (D53).
+  7. **Question 12, how does redact meet `learning_decisions`?** Not decided. Blocks the redact exit check for that table (D53, M6.7 item 3).
+  8. **Question 13, how is the old text removed from the file after a redact?** Not decided. Blocks what the redact exit check may claim about the file (D53, M6.7 item 3).
+  9. **D53, redaction and project archive.** Blocks M6.7.
+  10. **Question 2, may learnings go to an outside AI provider?** Working position: yes, opt-in per project; work projects need the employer's approval first, or a local model. Blocks the first live run of M6.8 and the privacy item (D48).
+  11. **Question 3, where is the key that encrypts the stored provider key?** Working position: a file outside the database, readable only by the service user (or a systemd credential, or supply the provider key by environment or file and store nothing). Blocks M6.8 item 3 (D47).
+  12. **Question 4, what is the default budget?** Working position: about $1 a day and $10 a month, a starting guess to revise after two weeks of real figures. Blocks M6.8 item 10, the limits (D47).
+  13. **D47, D48 and D49, the AI review, the outside provider and add-ons.** Block M6.8.
+  14. **Question 7, where does "After the pilot" sit?** Working position: a small milestone after M8, not part of M8. Blocks the GitHub milestone and its name.
+  15. **Question 9, the session sweep.** Working position: correct the comment at `internal/auth/session.go:24-25` and change no behaviour. Blocks nothing large; it sizes the retention item for sessions (After the pilot).
+  16. **Question 6, what is the Postgres structure?** Working position: one store package with a small dialect layer (Option 1), confirmed by the spike. Blocks M9 after the spike (D52, and the wording of D12).
+  17. **D52, PostgreSQL as an either/or backend.** Blocks M9.
+  18. **CONTRACT §9 items 93 to 107.** Proposed with the decisions above; none is adopted or built, and each awaits the operator.
 
 ## Milestones
 
@@ -153,26 +150,26 @@ Three phases, in order: 8b store, API and core (migration 0011, `usage_report`, 
 
 Five phases, in order: A design and sign-off, B store and core, C UI sign-in and self-service keys, D admin pages, E migration and operator check. The operator's thirteen answers are in PLAN §3, Accounts milestone. Order: M6, M6.5, M6.6, M7.
 
-### M6.6b UI fit and finish (proposed 2026-12-22, awaiting the operator; not built)
+### M6.6b UI fit and finish (approved 2026-12-22; not built)
 
 - **Goal:** Form spacing, Admin pages in cards with a section nav, the M6.6 QA follow-ups, and no horizontal scrolling on any page (D45, D46).
-- **Status:** Proposed. Nothing is approved or built. This milestone, M6.7, M6.8, After the pilot and M9 are kept out of `.github/roadmap.json` and `.github/labels.json` until the operator adopts them, so `scripts/github/bootstrap.sh --apply` creates no milestone or label for them. Each is added to those files in its own pull request once the operator adopts D46 and, for M6.6b, answers question 8 and, for After the pilot, question 7 (PLAN §9).
+- **Status:** Approved by the operator on 2026-12-22 (D45, D46, and the name, question 8); not built. This milestone, M6.7, M6.8 and M9 are in `.github/roadmap.json` and `.github/labels.json` since that adoption; their GitHub milestones and labels exist only after the operator runs `scripts/github/bootstrap.sh --apply`. After the pilot is kept out of both files until the operator answers question 7 (PLAN §9).
 - **Exit check:** "At 1440, 1024, 768 and 320 px, with long real data, no page under `/ui` has a sideways scroll bar; the gap from the last field to its button is at least `--cb-space-4`; every Admin page's content is in a card; the current Admin section is visible." (PLAN §3)
-- **Next action:** The operator decides D45 and D46 and the name, question 8 of PLAN §10 (PLAN §3; see Waiting on the operator).
+- **Next action:** Start the build. The first issue is the shared form-layout rule (PLAN §3, item 1).
 
-### M6.7 Database care (proposed 2026-12-22, awaiting the operator; not built)
+### M6.7 Database care (order adopted 2026-12-22; not built)
 
 - **Goal:** Backup rotation, `db status`, redact and archive, a readiness check with dashboard warnings, Admin > System, and an off-site backup and restore drill (D46, D50, D51, D53).
-- **Status:** Proposed. Nothing is approved or built. The plan recommends that the outstanding exit checks run before it starts (question 10).
+- **Status:** Its place in the order was adopted by the operator on 2026-12-22 (D46); not built. D50, D51 and D53 are still proposed. The plan recommends that the outstanding exit checks run before it starts (question 10).
 - **Exit check:** "Backup prune leaves exactly the expected set in a fixture folder and a restore of the newest copy works; a redacted secret is found by no page, search, export or API call; a stopped backup job, a full disk and an unreadable database each raise a warning." (PLAN §3)
-- **Next action:** The operator decides D46, D50, D51 and D53, and runs the outstanding exit checks first if that is agreed, question 10 of PLAN §10 (PLAN §3). PLAN §10 also ties questions 5 (to D51) and 11, 12 and 13 (to D53) to these decisions.
+- **Next action:** The operator decides D50, D51 and D53, and runs the outstanding exit checks first if that is agreed, question 10 of PLAN §10 (PLAN §3). PLAN §10 also ties questions 5 (to D51) and 11, 12 and 13 (to D53) to these decisions.
 
-### M6.8 Add-ons and AI review (proposed 2026-12-22, awaiting the operator; not built)
+### M6.8 Add-ons and AI review (order adopted 2026-12-22; not built)
 
 - **Goal:** A built-in add-on registry switched on in Admin, and the scheduled per-project AI review of learnings and directives as its first add-on, suggestions only (D46 to D49).
-- **Status:** Proposed. Nothing is approved or built. It would be the first thing that sends text off the host (D48).
+- **Status:** Its place in the order was adopted by the operator on 2026-12-22 (D46); not built. D47 to D49 are still proposed. It would be the first thing that sends text off the host (D48).
 - **Exit check:** "With a fake provider in CI, a run over three projects gives every eligible learning one valid suggestion and changes no status; with the add-on off no outbound call is made; an API key of any scope is refused on every add-on route; a live run on `cairnbook-test` that the operator works through." (PLAN §3)
-- **Next action:** The operator decides D46 to D49 and questions 2, 3 and 4 of PLAN §10, the outside provider, the key location and the budget (PLAN §3).
+- **Next action:** The operator decides D47 to D49 and questions 2, 3 and 4 of PLAN §10, the outside provider, the key location and the budget (PLAN §3).
 
 ### M7 Pilot (planned)
 
@@ -211,18 +208,18 @@ Left before the exit check passes:
 - **Goal:** Compaction, retention rules, global directives drawn from several projects, optional key expiry. Recommended as a small milestone after M8, not part of M8 (D46, D51).
 - **Status:** Proposed. Nothing is approved or built.
 - **Exit check:** "On a copy of the live database, prune reports what it would remove and changes nothing without the apply flag; after an applied run conformance passes, task and cost totals are unchanged, search finds no deleted row and the file is smaller." (PLAN §3)
-- **Next action:** The operator decides where this sits, question 7 of PLAN §10, and D51 (PLAN §3), and adopts D46 (PLAN §9). PLAN §10 also places question 5 (retention and D51) and question 9 (it sizes the retention item for sessions) here.
+- **Next action:** The operator decides where this sits, question 7 of PLAN §10, and D51 (PLAN §3). D46 is adopted, and this row stays out of `.github/roadmap.json` until question 7 is answered (PLAN §9). PLAN §10 also places question 5 (retention and D51) and question 9 (it sizes the retention item for sessions) here.
 
-### M9 PostgreSQL (proposed 2026-12-22, awaiting the operator; not built)
+### M9 PostgreSQL (order adopted 2026-12-22; not built)
 
 - **Goal:** A second backend, chosen at start, one per server; a dialect layer in one store package, proved by a spike first (D52).
-- **Status:** Proposed. Nothing is approved or built.
+- **Status:** Its place in the order was adopted by the operator on 2026-12-22 (D46); not built. D52 is still proposed.
 - **Exit check:** "The conformance suite passes on both backends, including over HTTP; two processes creating tasks at once never share an id; a copy of the live SQLite database moves to Postgres with matching counts and hashes; an existing SQLite user sees no change." (PLAN §3)
-- **Next action:** The operator decides D52 and the structure, question 6 of PLAN §10 (PLAN §3), and adopts D46 (PLAN §9).
+- **Next action:** The operator decides D52 and the structure, question 6 of PLAN §10 (PLAN §3).
 
 ### Later (opens after M8)
 
-- **Goal:** Scheduled review loop, per-harness plugins, public releases, Postgres store, documentation ingestion (PLAN §3). Proposed 2026-12-22, awaiting the operator: the scheduled review and the Postgres store would leave Later for M6.8 and M9 (D46, D47, D52); classify and grade, per-harness plugins, public releases, documentation ingestion, vectors and the bishop-memory import would stay.
+- **Goal:** Scheduled review loop, per-harness plugins, public releases, Postgres store, documentation ingestion (PLAN §3). Adopted 2026-12-22 (D46): the scheduled review and the Postgres store leave Later for M6.8 and M9; classify and grade, per-harness plugins, public releases, documentation ingestion, vectors and the bishop-memory import stay.
 - **Status:** Later. 22 issues open, 0 closed. Not scheduled.
 - **Exit check:** "Opened only after M8." (PLAN §3)
 - **Next action:** None until M8 closes. #98 and #99 are answered by D38 (2026-11-27), and close when the module rename pull request merges.

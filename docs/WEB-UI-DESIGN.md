@@ -99,30 +99,32 @@ The script never fetches, never writes storage, and never sends a request a form
 - **Phone:** the nav becomes a top bar, and tables become stacked rows with their labels (`table.stack`, a `data-label` on each cell). No sideways scroll at 320px.
 - **One primary action per screen.** The viewer sees the same layout with no action forms (D24).
 
-*Note, 2026-12-22 (proposed, awaiting the operator; not built):* PLAN D45 proposes widening "No sideways scroll at 320px" above to every
-width, in the rule "No horizontal scrolling at any width" below. The Phone line stays as written until the operator decides.
+*Note, 2026-12-22 (adopted, operator-approved 2026-12-22; not built):* PLAN D45 widens "No sideways scroll at 320px" above to every
+width, in the rule "No horizontal scrolling at any width" below. The Phone line stays as written until M6.6b is built.
 
 ## Proposed rules for forms, Admin pages and wide data (M6.6b)
 
-*Proposed 2026-12-22, awaiting the operator; not built. See PLAN D45 / M6.6b.* The rules below are not adopted. Nothing in the
-sections above changes until the operator decides. The facts are those of PLAN M6.6b, read from `internal/ui/static/app.css`
+*In the scope of M6.6b, operator-approved 2026-12-22; not built. See PLAN D45 / M6.6b.* The form, Admin-card and section-nav rules
+below are in the scope of M6.6b, and their final wording is written by M6.6b item 5. The rule
+"No horizontal scrolling at any width (D45)" is adopted. Nothing in the
+sections above changes until M6.6b is built. The facts are those of PLAN M6.6b, read from `internal/ui/static/app.css`
 and the templates on `main` at `60dc436`; "not measured" means the check needs a browser.
 
-- **Forms: one spacing rule for label and field siblings.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D45 / M6.6b.*
+- **Forms: one spacing rule for label and field siblings.** *In the scope of M6.6b, operator-approved 2026-12-22; final wording written by M6.6b item 5; not built. See PLAN D45 / M6.6b.*
   A label and its field have one shared gap, and the last field has one gap before the action button. The rule is made once
   in the CSS, not page by page. The cause today: `label` carries the bottom margin (`--cb-space-4`, `app.css:132`), inputs a small
   top margin (`--cb-space-1`, `app.css:133-134`), and `button` has none (`app.css:145-152`). With sibling labels the margin falls
   between a label and its own field, and the last field touches the button (by the CSS; not measured). Acceptance: on every page
   with a form the gap from the last field to its button is at least `--cb-space-4`, at desktop and at 320px, with and without the script.
-- **Admin cards: each table, facts list and form sits in a card.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D45 / M6.6b.*
+- **Admin cards: each table, facts list and form sits in a card.** *In the scope of M6.6b, operator-approved 2026-12-22; final wording written by M6.6b item 5; not built. See PLAN D45 / M6.6b.*
   Every Admin table, facts list and form is inside a card (`main > section, .card`, `app.css:91`), as the "Your keys" section of
   the account page is. Today the Admin tables sit in a bare `div.scroll` under `main`, and the facts list of `admin_user.html` and
   the form of `account_password.html` have no card.
-- **Admin section nav: the current page is marked from `aria-current`.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D45 / M6.6b.*
+- **Admin section nav: the current page is marked from `aria-current`.** *In the scope of M6.6b, operator-approved 2026-12-22; final wording written by M6.6b item 5; not built. See PLAN D45 / M6.6b.*
   The Admin links are a section nav in a white block, and the current page shows the blaze or an equivalent mark, drawn from
   `aria-current` so it needs no script (see Wayfinding). The template already sets `aria-current` (`layout.html:174-178`); no CSS
   rule styles it for `.admin-nav` (`app.css:417`). Leave room for further pages.
-- **No horizontal scrolling at any width (D45).** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D45 / M6.6b.*
+- **No horizontal scrolling at any width (D45).** *Adopted 2026-12-22 (operator-approved); not built. See PLAN D45 / M6.6b.*
   - Text wraps onto more lines.
   - A table that cannot fit at its width stacks, or drops its low-value columns. It does not scroll. No table sits in an
     `overflow-x: auto` wrapper, and a rule never sets `overflow-x: auto` on a table.
