@@ -1923,7 +1923,7 @@ use: `ui_sessions (last_seen_at)`, for the idle half of the cleanup, and
 
 ### 5.6 Accounts: users, sessions and owned keys (M6.6, D44)
 
-**Approved by the operator on 2026-12-15 (phase A sign-off). Phases B and C are built; the admin pages of phase D and the upgrade work of phase E are not.** The operator
+**Approved by the operator on 2026-12-15 (phase A sign-off). Phases B, C and D are built; the upgrade work of phase E is not.** The operator
 answered the twelve questions of PLAN §3, Accounts milestone, on 2026-12-15 (all as recommended) and added rule 13.
 This section is the design those answers call for, so that phases B to E can be built from it. It is a new
 section and not a rewrite of §5.5: §5.5 describes the sign-in and the sessions as built, with phase C's changes
@@ -2601,7 +2601,7 @@ keys) is `409` with core's message; an invalid value is `400`; a user or key tha
 revoked, is `404`. A key session is `403` `session_required` and a password session of another role `403`
 `admin_only`, on every route.
 
-Every page and form works with JavaScript off, and at 320 px wide, as the rest of the UI does. Errors use the table of §5.5,
+Every page and form works with JavaScript off, and at 320 px wide, as the rest of the UI does. For the admin pages of phase D the 320 px layout is checked by tests of the markup and the CSS rules only; it has not yet been checked in a browser. Errors use the table of §5.5,
 Errors, with two new rows: `session_required` and `admin_only` are `403`, with the messages "This needs a signed-in password
 session." and "This needs an admin."
 

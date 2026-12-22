@@ -33,7 +33,7 @@ An admin signed in with a password sees an **Admin** item in the top nav, with t
 - **Keys** (`/ui/admin/keys`). Every key with its owner, its last-used time and whether it is revoked. An admin revokes any key, or moves one to another user's name, as far as that user's role allows. A move does not change the key's value: whoever held it can still use it, and can sign in to the UI with it again, and what they then do is recorded against the new owner. A move ends the key's open web sessions. To cut the previous holder off, revoke the key and make a new one.
 - **Audit trail** (`/ui/admin/events`). Every account event, newest first, 20 to a page.
 
-The pages work without JavaScript and at phone width, and every form has a CSRF check.
+The pages work without JavaScript, and every form has a CSRF check. The phone-width layout of these three pages is checked by tests of the markup and the CSS rules only; it has not yet been checked in a browser.
 
 Every page works without JavaScript. With it, these extras are added:
 
