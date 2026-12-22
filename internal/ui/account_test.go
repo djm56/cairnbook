@@ -288,7 +288,9 @@ func TestAKeyMadeIsShownEvenWhenTheListFails(t *testing.T) {
 	}
 	// The answer is a POST result, so a reload would make a second key: the note links to a fresh
 	// GET of the account page instead of telling the user to reload.
-	if !strings.Contains(rec.body.String(), `href="/ui/account"`) || strings.Contains(rec.body.String(), "Reload") {
+	// The layout nav links /ui/account on every page, so that link alone proves nothing: the check is on the
+	// link inside the note's own wording, which only the note carries.
+	if !strings.Contains(rec.body.String(), `<a href="/ui/account">Open your account page</a> to see them`) || strings.Contains(rec.body.String(), "Reload") {
 		t.Error("the list note must link to /ui/account and must not tell the user to reload")
 	}
 	if !strings.Contains(hr.logs.String(), "on fire") || strings.Contains(hr.logs.String(), secretKey) {

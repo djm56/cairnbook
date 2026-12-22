@@ -65,9 +65,10 @@ func buildHandler(st *store.Store, logger *slog.Logger, tr Transport, passwordSi
 	var accounts core.PasswordSignIn
 	var changer core.PasswordChanger
 	var keys core.OwnKeys
+	var admin core.AdminAccounts
 	stop := func() {}
 	if passwordSignIn {
-		accounts, changer, keys = local, local, local
+		accounts, changer, keys, admin = local, local, local, local
 		if err := local.PrepareSignIn(); err != nil {
 			logger.Error("the sign-in dummy hash was not made at start", "cause", redact(err.Error()))
 		}
@@ -80,15 +81,15 @@ func buildHandler(st *store.Store, logger *slog.Logger, tr Transport, passwordSi
 			stop = s
 		}
 	}
-	return handler(api.NewStoreLookup(st), NewSessionStore(st), local, accounts, changer, keys, logger, tr), stop
+	return handler(api.NewStoreLookup(st), NewSessionStore(st), local, accounts, changer, keys, admin, logger, tr), stop
 }
 
 // handler builds the server's handler over a key lookup, a session store and a Service.
 // buildHandler passes the store's; a test passes its own to reach a failure the store
 // cannot give. accounts is the password sign-in the UI offers, or nil for the key form only;
-// changer is the password change call of the account page, and keys its own-key calls, both nil
-// with it.
-func handler(lookup auth.Lookup, sessions auth.SessionStore, svc core.Service, accounts core.PasswordSignIn, changer core.PasswordChanger, keys core.OwnKeys, logger *slog.Logger, tr Transport) http.Handler {
+// changer is the password change call of the account page, keys its own-key calls, and admin the
+// calls of the /ui/admin pages, all nil with it.
+func handler(lookup auth.Lookup, sessions auth.SessionStore, svc core.Service, accounts core.PasswordSignIn, changer core.PasswordChanger, keys core.OwnKeys, admin core.AdminAccounts, logger *slog.Logger, tr Transport) http.Handler {
 	resolver := auth.NewResolver(lookup, func(err error) {
 		// A failed last_used_at write does not refuse the call that used the key, but it
 		// is logged, never dropped (DESIGN §5.3).
@@ -111,6 +112,7 @@ func handler(lookup auth.Lookup, sessions auth.SessionStore, svc core.Service, a
 		Accounts:    accounts,
 		Passwords:   changer,
 		Keys:        keys,
+		Admin:       admin,
 		BehindProxy: tr.BehindProxy,
 		Logger:      logger,
 		Redact:      redact,

@@ -37,13 +37,20 @@ type Lookup interface {
 	// there is none. A key of a disabled owner is returned, not hidden: the resolver
 	// refuses it.
 	FindActive(ctx context.Context, hash string) (Key, error)
-	// Touch sets last_used_at of the key with id to at.
+	// Touch sets last_used_at of the key with id to at, unless the stored stamp is less than
+	// TouchEvery before at. The test belongs in the write itself: another path (a key sign-in,
+	// another process) may have stamped the key since the resolver last did, and the stored
+	// value is the one decision for all of them.
 	Touch(ctx context.Context, id int64, at time.Time) error
 }
 
-// touchEvery is the least time between two last_used_at writes for one key. A
-// read must not become a write on every call, so the stamp is kept to the minute.
-const touchEvery = time.Minute
+// TouchEvery is the least time between two last_used_at writes for one key (DESIGN §5.5, §8).
+// A read must not become a write on every call, so the stamp is kept to the minute. The API
+// path and a key session's requests (Resolver.touch, through Lookup.Touch) and the web UI's
+// key sign-in (core.Local.KeySignIn) all write through one conditional UPDATE
+// (store.TouchAPIKeyIfStale) with this window, so the stored stamp decides for every path;
+// the session's last_seen_at uses the constant too.
+const TouchEvery = time.Minute
 
 // Resolver checks the Authorization header of a request and returns the key it
 // names. It is safe for concurrent use.
@@ -120,13 +127,16 @@ func (r *Resolver) TouchKey(ctx context.Context, id int64) {
 }
 
 // touch writes last_used_at for the key with id, unless it was written less than
-// touchEvery ago. The time is stamped under the lock before the write, so two
-// concurrent calls for one key cannot both write. The write uses a context that a
+// TouchEvery ago. The in-memory map only saves a database round trip for a key this
+// resolver touched a moment ago; it is not the decision. Lookup.Touch re-tests the stored
+// stamp in its UPDATE, so a stamp written by a key sign-in (which fills no map entry) or
+// by another process is not written over. The time is stamped under the lock before the
+// write, so two concurrent calls for one key make one call. The write uses a context that a
 // client disconnect does not cancel, so a stamp is not lost to it.
 func (r *Resolver) touch(ctx context.Context, id int64) {
 	now := r.now()
 	r.mu.Lock()
-	if last, seen := r.touched[id]; seen && now.Sub(last) < touchEvery {
+	if last, seen := r.touched[id]; seen && now.Sub(last) < TouchEvery {
 		r.mu.Unlock()
 		return
 	}

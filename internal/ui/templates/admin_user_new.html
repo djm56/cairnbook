@@ -1,0 +1,25 @@
+{{define "body"}}<h1>Make a user</h1>
+{{template "admin-nav" "users"}}
+{{with .Page}}{{with .Created}}<section class="card" aria-labelledby="new-user-title" role="status">
+<h2 id="new-user-title">User made</h2>
+<p>User <a class="id" href="{{.Href}}">{{.Username}}</a>, role <span class="id">{{.Role}}</span>. Their one-time password is below. Nothing sends it: pass it on in a way you choose, such as in person. It is shown this once and cannot be shown again. It works for one sign-in, before {{.Expires}}, and at that sign-in they must choose a new password.</p>
+<p><code class="id" id="one-time-password">{{.Password}}</code></p>
+<p class="muted">Do not reload this page: that would try to make the user again. <a href="/ui/admin/users/new">Make another user</a>, or <a href="/ui/admin/users">see all users</a>.</p>
+</section>
+{{else}}<section class="card" aria-labelledby="make-user-title">
+<h2 id="make-user-title">New user</h2>
+<p class="muted">You do not choose the password: the server makes a one-time password and shows it to you once, on the page this form opens.</p>
+<form method="post" action="/ui/admin/users">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<label for="user-name">Username</label>
+<input type="text" id="user-name" name="username" value="{{.Username}}" maxlength="32" autocomplete="off" aria-describedby="user-name-hint" required>
+<p class="hint" id="user-name-hint">3 to 32 letters, digits, dots, hyphens or underscores, starting with a letter or digit.</p>
+<label for="user-role">Role</label>
+<select id="user-role" name="role" required>
+{{range .Roles}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>
+{{end}}</select>
+<button type="submit">Make user</button>
+</form>
+</section>
+{{end}}{{end}}{{end}}
+{{define "help"}}<p>A new user's first sign-in uses the one-time password and forces a new password at once. An admin never knows or chooses anyone's real password.</p>{{end}}

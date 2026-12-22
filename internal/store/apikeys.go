@@ -145,6 +145,20 @@ func RevokeAPIKeyByID(ctx context.Context, q Querier, id int64, at time.Time) er
 	return requireOneRow(res, "active api key")
 }
 
+// SetAPIKeyOwner makes ownerID the owner of the key with id, whatever the key's state, and
+// returns ErrNotFound (wrapped) when no row has that id. The creation matrix of DESIGN §5.6.3
+// and the new owner's state are the caller's to check in the same transaction: the store holds no
+// policy. ownerID must be the id of a user, which the schema's foreign key checks.
+//
+// Write function: call it through WithTx, in the transaction that read the key and the new owner.
+func SetAPIKeyOwner(ctx context.Context, q Querier, id, ownerID int64) error {
+	res, err := q.ExecContext(ctx, `UPDATE api_keys SET owner_id = ? WHERE id = ?`, ownerID, id)
+	if err != nil {
+		return fmt.Errorf("store: set api key owner: %w", err)
+	}
+	return requireOneRow(res, "api key")
+}
+
 // RevokeOwnerKeys sets revoked_at on every active key of the user ownerID whose scope is not
 // one of keepScopes, and returns how many it revoked (DESIGN §5.6.3: a disable revokes all, with
 // no scope kept; a role change revokes the keys the new role's row of the matrix does not
@@ -201,8 +215,9 @@ func FindActiveAPIKey(ctx context.Context, q Querier, hash string) (APIKeyInfo, 
 	return k, err
 }
 
-// TouchAPIKey sets last_used_at on the key with id. It returns ErrNotFound
-// (wrapped) when no row has that id.
+// TouchAPIKey sets last_used_at on the key with id, unconditionally. It is for tests that need a
+// known stamp; production writes go through TouchAPIKeyIfStale, which keeps the once-a-minute rule.
+// It returns ErrNotFound (wrapped) when no row has that id.
 //
 // Write function: call it through WithTx.
 func TouchAPIKey(ctx context.Context, q Querier, id int64, at time.Time) error {
@@ -212,6 +227,46 @@ func TouchAPIKey(ctx context.Context, q Querier, id int64, at time.Time) error {
 		return fmt.Errorf("store: touch api key %d: %w", id, err)
 	}
 	return requireOneRow(res, fmt.Sprintf("api key %d", id))
+}
+
+// TouchAPIKeyIfStale sets last_used_at on the key with id to at, but only when it is empty or at
+// or before staleBefore, and reports whether it wrote. The test and the write are one UPDATE, so
+// every writer of the stamp (the API path, a session's request, a key sign-in) makes the same
+// decision from the stored value: a stamp newer than staleBefore is left alone, whichever
+// process wrote it (DESIGN §5.5, §8: at most once a minute per key). The caller passes
+// at - auth.TouchEvery as staleBefore; the store holds no policy. An id with no row writes
+// nothing and is not an error, as a stamp that is already fresh is not.
+//
+// Write function: call it through WithTx.
+func TouchAPIKeyIfStale(ctx context.Context, q Querier, id int64, at, staleBefore time.Time) (bool, error) {
+	res, err := q.ExecContext(ctx, `UPDATE api_keys SET last_used_at = ?
+		WHERE id = ? AND (last_used_at IS NULL OR last_used_at <= ?)`,
+		formatTime(at), id, formatTime(staleBefore))
+	if err != nil {
+		return false, fmt.Errorf("store: touch api key %d if stale: %w", id, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("store: touch api key %d if stale: rows affected: %w", id, err)
+	}
+	return n > 0, nil
+}
+
+// DeleteKeySessions deletes every UI session of the key with id keyID and returns how many went
+// (DESIGN §5.6.3: a reassigned key's open sessions end with the move). Sessions of other keys
+// and of users are never touched.
+//
+// Write function: call it through WithTx, in the transaction of the cause.
+func DeleteKeySessions(ctx context.Context, q Querier, keyID int64) (int64, error) {
+	res, err := q.ExecContext(ctx, `DELETE FROM ui_sessions WHERE key_id = ?`, keyID)
+	if err != nil {
+		return 0, fmt.Errorf("store: delete key sessions: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("store: delete key sessions: rows affected: %w", err)
+	}
+	return n, nil
 }
 
 // ClaimOwnerlessAPIKeys assigns every key whose owner_id is NULL to the user

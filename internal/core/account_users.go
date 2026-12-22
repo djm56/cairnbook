@@ -330,6 +330,8 @@ type UserSummary struct {
 	// MustChange is true while the user must set a new password (a one-time password is in force).
 	MustChange bool
 	CreatedAt  time.Time
+	// CreatedBy is the id of the admin who made the user, or 0 for a user a server command made.
+	CreatedBy int64
 }
 
 // ServerUserList is `cairnbook user list`: every user, disabled ones included, in the order they
@@ -345,12 +347,17 @@ func (l *Local) ServerUserList(ctx context.Context) ([]UserSummary, error) {
 	if err != nil {
 		return nil, err
 	}
-	now := l.now()
+	return summarizeUsers(rows, l.now()), nil
+}
+
+// summarizeUsers turns store rows into the summaries of the user lists, as of now: a timed lock
+// that has ended is not reported. It drops the hash, the one-time password and every counter.
+func summarizeUsers(rows []store.UserInfo, now time.Time) []UserSummary {
 	out := make([]UserSummary, 0, len(rows))
 	for _, u := range rows {
 		s := UserSummary{
 			ID: u.ID, Username: u.Username, Role: u.Role, Disabled: u.DisabledAt != nil,
-			Held: u.HeldAt != nil, MustChange: u.MustChange, CreatedAt: u.CreatedAt,
+			Held: u.HeldAt != nil, MustChange: u.MustChange, CreatedAt: u.CreatedAt, CreatedBy: u.CreatedBy,
 		}
 		if u.LockedUntil != nil && u.LockedUntil.After(now) {
 			until := *u.LockedUntil
@@ -358,7 +365,30 @@ func (l *Local) ServerUserList(ctx context.Context) ([]UserSummary, error) {
 		}
 		out = append(out, s)
 	}
-	return out, nil
+	return out
+}
+
+// UserList is the admin page's list (admin call, rule 13): every user, disabled ones included,
+// in the order they were made, with the same summary as `user list`. The caller is read again
+// inside the read transaction, so a user who is gone, disabled or no longer an admin is refused.
+// It writes nothing. Errors: session_required, admin_only.
+func (l *Local) UserList(ctx context.Context) ([]UserSummary, error) {
+	c, err := adminFor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var rows []store.UserInfo
+	err = l.st.WithReadTx(ctx, func(q store.Querier) error {
+		if _, err := requireActor(ctx, q, c, true); err != nil {
+			return err
+		}
+		rows, err = store.ListUsers(ctx, q)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return summarizeUsers(rows, l.now()), nil
 }
 
 // UserDisableRequest is an admin's disable of the user UserID.

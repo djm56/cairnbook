@@ -161,6 +161,96 @@ func TestKeySignInLeavesTheThrottleToTheCaller(t *testing.T) {
 	wantThrottledAfter(t, r, addr, "after a good key, whose release is the caller's")
 }
 
+// TestKeySignInWritesLastUsedAtOncePerMinute: DESIGN §5.5 and §8 write a key's last_used_at at
+// most once a minute, the rule the API path keeps. Two sign-ins of one key inside a minute write
+// it once (the second leaves the first stamp), one a full minute after the stamp writes it again,
+// and every sign-in still makes its session and its event. Another key has its own stamp.
+func TestKeySignInWritesLastUsedAtOncePerMinute(t *testing.T) {
+	r := newSiRig(t, 0)
+	owner := r.addUser("ana", "operator")
+	keyID := r.addKey(owner, "ana-ci", "operator")
+	other := r.addKey(owner, "ana-two", "viewer")
+	stamp := func(id int64) time.Time {
+		t.Helper()
+		k := r.key(id)
+		if k.LastUsedAt == nil {
+			t.Fatalf("key %d has no last_used_at", id)
+		}
+		return *k.LastUsedAt
+	}
+	signIn := func(key string) {
+		t.Helper()
+		if _, err := r.keySignIn(key, "203.0.113.5", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	first := r.clk.now()
+	signIn("ana-ci")
+	r.after(59 * time.Second)
+	signIn("ana-ci")
+	if got := stamp(keyID); !got.Equal(first) {
+		t.Errorf("last_used_at = %v after a second sign-in 59s later, want the first stamp %v", got, first)
+	}
+	signIn("ana-two") // its own stamp, not held back by the first key's
+	if got := stamp(other); !got.Equal(first.Add(59 * time.Second)) {
+		t.Errorf("the other key's last_used_at = %v", got)
+	}
+	r.after(time.Second) // a full minute after the stamp
+	signIn("ana-ci")
+	if got := stamp(keyID); !got.Equal(first.Add(time.Minute)) {
+		t.Errorf("last_used_at = %v a minute after the stamp, want %v", got, first.Add(time.Minute))
+	}
+	// Four sign-ins in all, three of them with the first key: a held-back stamp is not a held-back
+	// sign-in.
+	if n := len(r.events("signin.key_success")); n != 4 || r.keySessions(keyID) != 3 {
+		t.Errorf("%d key_success events and %d sessions for the key, want 4 and 3", n, r.keySessions(keyID))
+	}
+}
+
+// TestKeySignInReadsTheKeyAgainInTheWriteTransaction: the check on the read transaction is not
+// the decision. A key revoked, or whose owner is disabled, after that check and before the write
+// transaction gets no session, no signin.key_success event, no last_used_at, and leaves the
+// browser's previous session alone. It fails if the write transaction trusts the earlier read.
+func TestKeySignInReadsTheKeyAgainInTheWriteTransaction(t *testing.T) {
+	for name, change := range map[string]func(r *siRig, owner, key int64){
+		"the key is revoked": func(r *siRig, _, key int64) {
+			r.tx(func(q store.Querier) error {
+				return store.RevokeAPIKeyByID(context.Background(), q, key, r.clk.now())
+			})
+		},
+		"the owner is disabled": func(r *siRig, owner, _ int64) {
+			r.tx(func(q store.Querier) error { return store.DisableUser(context.Background(), q, owner, r.clk.now()) })
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newSiRig(t, 0)
+			owner := r.addUser("ana", "operator")
+			key := r.addKey(owner, "ana-ci", "operator")
+			r.session(owner, "kept-token")
+			called := 0
+			r.l.afterKeyCheck = func() {
+				called++
+				change(r, owner, key)
+			}
+			res, err := r.keySignIn("ana-ci", "203.0.113.9", "kept-token")
+			wantKeyRefused(t, err, KeyRefusedMessage, name+" between the check and the write")
+			if called != 1 || res != nil {
+				t.Fatalf("hook ran %d times, result %v; want once and no result", called, res)
+			}
+			if r.keySessions(0) != 0 || !r.hasSession("kept-token") {
+				t.Errorf("key sessions %d, kept session %v; want none and kept", r.keySessions(0), r.hasSession("kept-token"))
+			}
+			if n := len(r.events("signin.key_success")); n != 0 {
+				t.Errorf("%d signin.key_success events, want none", n)
+			}
+			if r.key(key).LastUsedAt != nil {
+				t.Error("last_used_at was written for a refused sign-in")
+			}
+		})
+	}
+}
+
 // wantThrottledAfter fails the test unless the address's window is full.
 func wantThrottledAfter(t *testing.T, r *siRig, addr, what string) {
 	t.Helper()

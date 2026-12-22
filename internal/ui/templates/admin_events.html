@@ -1,0 +1,14 @@
+{{define "body"}}<h1>Audit trail</h1>
+{{template "admin-nav" "events"}}
+{{with .Page}}<p class="lede">Every account event, newest first: sign-ins, password changes, and the actions of the admin pages. A row is never changed or deleted.</p>
+{{if .Events}}<div class="scroll"><table class="stack">
+<thead><tr><th>When</th><th>Who</th><th>Action</th><th>Target</th><th>Address</th><th>Detail</th></tr></thead>
+<tbody>
+{{range .Events}}<tr><td class="id lead">{{.When}}</td><td class="id" data-label="Who">{{.Actor}}</td><td class="id" data-label="Action">{{.Action}}</td><td class="id" data-label="Target">{{if .Target}}{{.Target}}{{else}}none{{end}}</td><td class="id" data-label="Address">{{if .Addr}}{{.Addr}}{{else}}none{{end}}</td><td class="id" data-label="Detail">{{if .Detail}}{{.Detail}}{{else}}none{{end}}</td></tr>
+{{end}}</tbody>
+</table></div>
+{{template "pager" .Pager}}
+{{else if .PastEnd}}<section class="card notice"><p>There is no page {{.Requested}}. The trail holds {{.Pager.Count}}, on {{.Pager.Pages}} {{if eq .Pager.Pages 1}}page{{else}}pages{{end}}.</p><p><a class="button quiet" href="{{.Pager.First}}">Go to page 1</a></p></section>
+{{else}}<p class="muted">No event is recorded yet.</p>{{end}}
+{{end}}{{end}}
+{{define "help"}}<p>The detail of a row is small text kept as it was stored. It never holds a password, a key or a hash.</p>{{end}}

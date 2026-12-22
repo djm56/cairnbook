@@ -1413,7 +1413,13 @@ tests (`cmd/cairnbook/user_test.go`, `key_test.go`). Each item says what its cas
 form and the key form, which posts to its own route), `GET /ui/account`, `POST /ui/account/password` (normal and forced),
 and `POST /ui/account/keys` and `POST /ui/account/keys/{id}/revoke` for a user's own keys, so the UI and HTTP parts of
 items 80 to 86 and 89 that concern a person's own account are built and tested in `internal/server`. `KeySignIn` (item 82)
-is built and writes `signin.key_success`. The admin pages of items 80, 81, 87 and 88 are phase D and are not built.
+is built and writes `signin.key_success`.
+**Status after phase D:** the admin calls of item 81 are built and tested in `internal/core` (`UserList`, `KeyListAll`,
+`KeyRevokeAny`, `KeyReassign` and `AccountEventList` in this phase; the user calls `UserCreate`, `UserDisable`,
+`UserEnable`, `UserRoleSet` and `UserPasswordReset` in phase B), and the `/ui/admin` pages of items 80, 81, 86, 87, 88
+and 89 are built and tested in `internal/ui` and `internal/server`. None is a `Service` call or has a `/v1/` route: the
+UI reaches them through `core.AdminAccounts`. The *not built* labels of these items now read: built, except where an
+item names a part that belongs to phase E (the upgrade, item 91).
 
 Two operator decisions of 2026-12-19, taken in phase B: **key names and usernames compare case-folded on every path**,
 `key add` included, so a key and a user, or two keys, that differ only in case clash (items 80 and 86); and **a refused
@@ -1528,7 +1534,9 @@ counter), while **a refused forced change is silent**
     `operator`, `agent`, `operator` and `viewer`; `viewer`, `viewer` only; anything else is `refused`. The stored name is
     `<username>-<label>` (a label is 1 to 31 letters, digits, dots, hyphens or underscores), unique for good, and a
     user holds at most 25 active keys. A key is shown once, in the answer that makes it. `KeyReassign` moves a key to
-    another owner and applies the matrix to the new owner's role. A disable revokes all of the owner's keys; a role
+    another owner and applies the matrix to the new owner's role. A move ends the key's open UI sessions in the same
+    transaction (the key's value does not change, so the previous holder can still call with it and can sign in to the
+    UI again with it), and is refused for a revoked key and for a new owner who already holds 25 active keys. A disable revokes all of the owner's keys; a role
     change revokes the keys the new role does not allow; a key whose owner is disabled is refused at its call. Checked by
     each role and scope, the name rules, the cap, a reassign that breaks the matrix, and a call with a key after its
     owner is disabled (DESIGN §5.6.3).

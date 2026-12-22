@@ -1,0 +1,59 @@
+{{define "body"}}{{with .Page}}<h1>User{{with .User.Name}} <span class="id">{{.}}</span>{{end}}</h1>
+{{template "admin-nav" "users"}}
+{{with .Done}}<p class="muted" role="status">{{.}}</p>
+{{end}}{{with .Reset}}<section class="card" aria-labelledby="reset-title" role="status">
+<h2 id="reset-title">New one-time password</h2>
+<p>{{with .Username}}For <span class="id">{{.}}</span>. {{end}}Nothing sends it: pass it on in a way you choose, such as in person. It is shown this once and cannot be shown again. It works for one sign-in, before {{.Expires}}, and at that sign-in they must choose a new password. The old password no longer works, and {{.SessionsEnded}} of their sessions ended.{{if .HoldLifted}} The account was on hold, and the reset lifted the hold.{{end}} Their keys were not revoked.</p>
+<p><code class="id" id="one-time-password">{{.Password}}</code></p>
+<p class="muted">Do not reload this page: that would reset the password again. <a href="{{.Href}}">Open the user's page</a> to come back.</p>
+</section>
+{{end}}{{if .ListFailed}}<p class="muted">The user could not be read just now. <a href="/ui/admin/users">Open the user list</a> to see them.</p>
+{{else}}<dl class="facts">
+<dt>Role</dt><dd class="id">{{.User.Role}}</dd>
+<dt>State</dt><dd>{{if .User.Disabled}}<span class="pill pill-off">disabled</span>{{else}}<span class="pill pill-on">enabled</span>{{end}}{{if .User.Held}} <span class="pill pill-blocked">on hold</span>{{end}}{{with .User.Locked}} <span class="pill pill-blocked">locked until {{.}}</span>{{end}}{{if .User.MustChange}} <span class="pill pill-proposed">must set a new password</span>{{end}}</dd>
+<dt>Made</dt><dd class="id">{{.User.Created}}{{with .CreatedBy}} by {{.}}{{end}}</dd>
+</dl>
+
+<section class="card" aria-labelledby="role-title">
+<h2 id="role-title">Change role</h2>
+<p class="muted">A change ends the user's sessions and revokes every key the new role does not allow. Keys the new role allows keep working. The last enabled admin cannot be demoted.</p>
+<form method="post" action="/ui/admin/users/{{.User.ID}}/role">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<label for="user-role">Role</label>
+<select id="user-role" name="role" required>
+{{range .Roles}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>
+{{end}}</select>
+<button type="submit">Change role</button>
+</form>
+</section>
+
+{{if .User.Disabled}}<section class="card" aria-labelledby="enable-title">
+<h2 id="enable-title">Enable</h2>
+<p class="muted">Enabling restores no key and no session: the user signs in again and makes new keys.</p>
+<form method="post" action="/ui/admin/users/{{.User.ID}}/enable" class="inline-form">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<label class="check"><input type="checkbox" name="confirm" value="yes"> Confirm.</label>
+<button type="submit" class="quiet">Enable user</button>
+</form>
+</section>
+{{else}}<section class="card" aria-labelledby="disable-title">
+<h2 id="disable-title">Disable</h2>
+<p class="muted">Disabling revokes every key the user owns and ends their sessions. Enabling the user again restores no key. The last enabled admin cannot be disabled.</p>
+<form method="post" action="/ui/admin/users/{{.User.ID}}/disable" class="inline-form">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<label class="check"><input type="checkbox" name="confirm" value="yes"> Confirm. Every key of this user is revoked.</label>
+<button type="submit" class="quiet">Disable user</button>
+</form>
+</section>
+{{end}}
+<section class="card" aria-labelledby="reset-form-title">
+<h2 id="reset-form-title">Reset the password</h2>
+{{if .Self}}<p class="muted">This is your own account, and you cannot make a one-time password for yourself here. Change your password on <a href="/ui/account/password">your account page</a>, with the current one.</p>
+{{else}}<p class="muted">Makes a new one-time password and shows it to you once. The old password stops working at once, the user's sessions end, and a hold or a lock on the account is lifted. Their keys are not revoked.</p>
+<form method="post" action="/ui/admin/users/{{.User.ID}}/reset">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<button type="submit">Reset password</button>
+</form>
+{{end}}</section>
+{{end}}{{end}}{{end}}
+{{define "help"}}<p>A role change or a disable ends the user's sessions at once. A reset makes a one-time password that works for one sign-in and forces a new password.</p>{{end}}

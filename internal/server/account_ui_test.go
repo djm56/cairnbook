@@ -338,7 +338,7 @@ func TestKeyRouteIsThrottledBeforeAnyLookup(t *testing.T) {
 	st := openStore(t)
 	op := addKey(t, st, "ops", auth.ScopeOperator)
 	local := core.NewLocal(st)
-	base := startServer(t, handler(api.NewStoreLookup(st), NewSessionStore(st), local, local, local, local, testLogger(&syncBuffer{}), Transport{}), nil)
+	base := startServer(t, handler(api.NewStoreLookup(st), NewSessionStore(st), local, local, local, local, local, testLogger(&syncBuffer{}), Transport{}), nil)
 	c := noRedirect()
 	cookie := uiCookie(get(t, c, base+"/ui/signin", nil), "cairnbook_signin")
 	if cookie == nil {

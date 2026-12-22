@@ -211,8 +211,8 @@ func (s *Sessions) SignIn(ctx context.Context, key, previous string) (Session, s
 // last_seen_at moved to now at most once a minute, and a key session's key has its
 // last_used_at moved under the same rule. The role comes from the key's scope, or the
 // user's role, now, so a change to either shows at the next request. The other endings of
-// DESIGN §5.6.5 (a password change, a reset, a role change, a disable, sign-out) delete
-// the rows in the transaction of their cause, so Check finds no row. Any other error is a
+// DESIGN §5.6.5 (a password change, a reset, a role change, a disable, a key move, sign-out)
+// delete the rows in the transaction of their cause, so Check finds no row. Any other error is a
 // failure of the store.
 func (s *Sessions) Check(ctx context.Context, token string) (Session, error) {
 	if !wellFormedToken(token) {
@@ -232,7 +232,7 @@ func (s *Sessions) Check(ctx context.Context, token string) (Session, error) {
 		s.end(ctx, hash)
 		return Session{}, ErrNoSession
 	}
-	if now.Sub(rec.LastSeenAt) >= touchEvery {
+	if now.Sub(rec.LastSeenAt) >= TouchEvery {
 		err := s.store.TouchSession(ctx, hash, now)
 		if errors.Is(err, ErrNoSession) {
 			return Session{}, ErrNoSession

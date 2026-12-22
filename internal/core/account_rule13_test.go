@@ -14,9 +14,9 @@ type accountCall struct {
 	run   func(r *siRig, ctx context.Context, target, key int64) error
 }
 
-// accountCalls is every core call of DESIGN §5.6.8's two lists that this phase builds. The
-// lists that join in phase D (UserList, KeyListAll, KeyRevokeAny, KeyReassign, AccountEventList)
-// are added to this table when they are built.
+// accountCalls is every core call of DESIGN §5.6.8's two lists: the five admin calls of phase D
+// (UserList, KeyListAll, KeyRevokeAny, KeyReassign, AccountEventList) are at the end of the admin
+// calls, so a new call of either list is added here and the rule-13 test covers it.
 var accountCalls = []accountCall{
 	{"UserCreate", true, func(r *siRig, ctx context.Context, _, _ int64) error {
 		_, err := r.l.UserCreate(ctx, UserCreateRequest{Username: "fresh-user", Role: "viewer"})
@@ -35,6 +35,24 @@ var accountCalls = []accountCall{
 	}},
 	{"UserPasswordReset", true, func(r *siRig, ctx context.Context, target, _ int64) error {
 		_, err := r.l.UserPasswordReset(ctx, UserPasswordResetRequest{UserID: target})
+		return err
+	}},
+	{"UserList", true, func(r *siRig, ctx context.Context, _, _ int64) error {
+		_, err := r.l.UserList(ctx)
+		return err
+	}},
+	{"KeyListAll", true, func(r *siRig, ctx context.Context, _, _ int64) error {
+		_, err := r.l.KeyListAll(ctx)
+		return err
+	}},
+	{"KeyRevokeAny", true, func(r *siRig, ctx context.Context, _, key int64) error {
+		return r.l.KeyRevokeAny(ctx, KeyRevokeAnyRequest{KeyID: key})
+	}},
+	{"KeyReassign", true, func(r *siRig, ctx context.Context, target, key int64) error {
+		return r.l.KeyReassign(ctx, KeyReassignRequest{KeyID: key, NewOwnerID: target})
+	}},
+	{"AccountEventList", true, func(r *siRig, ctx context.Context, _, _ int64) error {
+		_, err := r.l.AccountEventList(ctx, AccountEventListRequest{})
 		return err
 	}},
 	{"PasswordChange", false, func(r *siRig, ctx context.Context, _, _ int64) error {
