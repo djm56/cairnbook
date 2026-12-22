@@ -3298,9 +3298,10 @@ secret therefore stays in its table, in the search index and in every backup.
   table that holds agent-written text, so a secret has no second place to hide:
   `tasks`, `events`, `learnings` (including `decision_note`), `notes`, `directives`,
   `task_lessons`, `task_mistakes` (both search-indexed), and `steps`, `task_criteria`,
-  `learning_recommendations` (migration 0008) and `directive_proposals` (0009), which are
-  not. The search index follows for the indexed tables, because the update triggers of §3.5
-  run. The audit row goes in `account_events` (§5.6.9) and **does not repeat the text**: it
+  `task_files` (its `path` and `note`), `learning_recommendations` (migration 0008) and
+  `directive_proposals` (0009), which are not. What a query returns from the search index
+  follows for the indexed tables, because the update triggers of §3.5 run; what the index
+  holds in the file is a separate matter (the "Old text left in the file" point below). The audit row goes in `account_events` (§5.6.9) and **does not repeat the text**: it
   names the table and the row, who did it and when. The exit check is that a redacted
   secret is found by no page, search, export or API call.
 - **The one table redact cannot reach: `learning_decisions`.** Its note is agent- or
@@ -3309,13 +3310,25 @@ secret therefore stays in its table, in the search index and in every backup.
   holds for every table except this one. The choices (a documented exception to the
   trigger for the admin redact action, or leaving the note out of what redact promises)
   are not made here (PLAN §10, question 12).
-- **Free pages and the write-ahead log.** An UPDATE leaves the old bytes in SQLite's free
-  pages and in the WAL until a `VACUUM`, or until `PRAGMA secure_delete` is on, so the live
-  file still holds the secret after a redact, and the exit check above is about what the
-  application returns, not about the bytes on disk. A backup made with `VACUUM INTO` after
-  the redact is clean. Open: whether to set `secure_delete`, to run a checkpoint and a
-  `VACUUM` after each redact, or to rely on the compaction of §10.1 (PLAN §10,
-  question 13).
+- **Old text left in the file.** The application stops returning the text at once, but
+  the old text stays readable in the file until a cleanup removes it, in two places:
+  the FTS5 index shadow tables, and the core free space. `search_index` is an ordinary
+  FTS5 table, and the §3.5 triggers turn a redact into a delete and an insert on it. By
+  default FTS5 does not remove the old entries on a delete: they stay in the shadow
+  table `search_index_data` until a merge happens to remove them, and SQL can read them
+  back. In the core file, `secure_delete` zeroes only content freed while it is on; in
+  WAL mode the page as it was before the redact stays in the main file until a
+  checkpoint, and older WAL frames stay until the WAL is reset or truncated
+  (`wal_checkpoint(TRUNCATE)`); a shorter replacement usually leaves the old bytes in
+  free space inside the same page. `VACUUM` alone clears neither the index entries nor
+  the WAL, and `VACUUM INTO` copies the shadow tables as they are. So the exit check
+  above is about what the application returns, and **every backup taken before the
+  cleanup holds the text too**. Open, nothing decided: FTS5 `secure-delete` set on
+  `search_index` (it applies to deletes made after it is on); an FTS5 `optimize` or
+  `rebuild` after a redact; the core `PRAGMA secure_delete`; a
+  `wal_checkpoint(TRUNCATE)` then `VACUUM`. The FTS5 documentation, "The 'secure-delete'
+  Configuration Option" (to check at build), states that both the FTS5 option and the
+  core pragma are needed to protect the file (PLAN §10, question 13).
 - **Project archive.** An archived project is hidden from the nav and from lists and is kept
   in the data. Open: whether an archived project still accepts writes from an agent.
 - **Why delete needs its own decision.** Export and delete of a project is not proposed

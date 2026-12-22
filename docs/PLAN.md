@@ -430,8 +430,10 @@ come before the pilot.
     (files that do not match its name pattern, and the hidden `.cairnbook-backup-*`
     staging folders, are left alone), and a restore of the newest copy works.
   - A redacted secret is found by no page, search, export or API call, in any table
-    redact covers (`learning_decisions` and the bytes left in the live file are open,
-    questions 12 and 13 in §10).
+    redact covers (`learning_decisions` is open, question 12 in §10). That is about
+    what the application returns. Whether the text can still be found in the file or in
+    a backup made after the cleanup chosen under question 13 is a separate check, added
+    once question 13 is decided.
   - A stopped backup job, a full disk and an unreadable database each raise a
     warning.
 - **Next action.** The operator decides D46, D50, D51 and D53, and runs the
@@ -471,14 +473,17 @@ come before the pilot.
      index (the sync triggers run on update), keeps the row and its id, and writes
      an `account_events` row that does not repeat the text. It covers every table that
      holds agent-written text: `tasks`, `events`, `learnings`, `notes`, `directives`,
-     `task_lessons`, `task_mistakes`, `steps`, `task_criteria`, `learning_recommendations`
-     and `directive_proposals`. **`learning_decisions` is the exception:** a trigger
+     `task_lessons`, `task_mistakes`, `steps`, `task_criteria`, `task_files` (path and
+     note), `learning_recommendations` and `directive_proposals`.
+     **`learning_decisions` is the exception:** a trigger
      refuses UPDATE (migration 0010), so a secret in a decision note cannot be redacted
      until the operator decides how (question 12 in §10).
-   - **Old bytes in the live file.** An UPDATE leaves the old text in free pages and in
-     the WAL until a `VACUUM` or `PRAGMA secure_delete`. Backups made with `VACUUM INTO`
-     after the redact are clean. Open: set `secure_delete`, run a checkpoint and `VACUUM`
-     after a redact, or rely on the compaction of After the pilot, item 1 (question 13 in §10).
+   - **Old text left in the file.** The application stops returning the text at once, but
+     it stays readable in the file until a cleanup removes it: in the FTS5 index shadow
+     tables (SQL can read them) and in the core free space (WAL frames, the pre-redact
+     page, free blocks in the page). Every backup taken before the cleanup holds it too.
+     Open: FTS5 `secure-delete`, an FTS5 `optimize` or `rebuild`, `PRAGMA secure_delete`,
+     or `wal_checkpoint(TRUNCATE)` then `VACUUM` (question 13 in §10; DESIGN §10.2).
    - **Archive:** a project is hidden from the nav and lists and kept in the data.
    - **Not in this milestone: export and delete of a project.** It would meet
      the tables whose triggers refuse deletion (`learning_decisions`,
@@ -1500,13 +1505,13 @@ Each entry says what it replaces and why. They come from the operator's requests
 - **D53. Redaction and project archive. *Proposed 2026-12-22, awaiting the operator.***
   An admin password session may redact the agent-written text in a row of any table that
   holds it (`tasks`, `events`, `learnings`, `notes`, `directives`, `task_lessons`,
-  `task_mistakes`, `steps`, `task_criteria`, `learning_recommendations`,
-  `directive_proposals`): the text is replaced, the search index follows, the row and its
-  id stay, and the audit row does not repeat the text. `learning_decisions` is not
+  `task_mistakes`, `steps`, `task_criteria`, `task_files`, `learning_recommendations`,
+  `directive_proposals`): the text is replaced, what a query returns from the search
+  index follows, the row and its id stay, and the audit row does not repeat the text. `learning_decisions` is not
   covered, because a trigger refuses UPDATE (migration 0010); how to meet that is open
-  (question 12). The old bytes stay in the live file's free pages and WAL until a
-  `VACUUM` or `secure_delete`; that is open too (question 13), and backups made after
-  the redact with `VACUUM INTO` are clean. A project may be archived (hidden from the nav and lists, kept in the
+  (question 12). The old text stays readable in the file (FTS5 index shadow tables, core
+  free space and WAL) until a cleanup removes it, and every backup taken before that
+  cleanup holds it; the cleanup is open too (question 13). A project may be archived (hidden from the nav and lists, kept in the
   data). Export and delete of a project is not decided here: it meets the four tables
   whose triggers refuse deletion and needs its own decision. *Amends DESIGN §3*
   (`docs/DESIGN.md:249`: "Events are append-only. There is no update or delete tool."):
@@ -1643,12 +1648,18 @@ answered.
   redacted. Options include a narrow exception to the trigger for the admin redact action,
   or stating that redact does not cover decision notes. *Blocks:* the redact exit check
   for that table (D53, M6.7 item 3).
-- [ ] **13. How are the old bytes removed from the live file after a redact?** Not
-  decided. An UPDATE leaves them in free pages and the WAL until `VACUUM`. Options:
-  `PRAGMA secure_delete`, a checkpoint plus `VACUUM` after each redact, or relying on the
-  compaction of After the pilot, item 1. Backups made with `VACUUM INTO` after the redact
-  are clean. *Blocks:* what the redact exit check may claim about the file (D53, M6.7
-  item 3).
+- [ ] **13. How is the old text removed from the file after a redact?** Not decided.
+  The redact turns into a delete and an insert on the FTS5 `search_index`, and FTS5 keeps
+  the old entries in its shadow tables until a merge removes them; the core file also
+  keeps the pre-redact page and WAL frames, and free space inside the page. `VACUUM` and
+  `VACUUM INTO` clear neither the index entries nor the WAL, so backups taken before the
+  cleanup hold the text. Options, none chosen: FTS5 `secure-delete` on `search_index`
+  (covers deletes made after it is on); an FTS5 `optimize` or `rebuild` after a redact;
+  `PRAGMA secure_delete`; `wal_checkpoint(TRUNCATE)` then `VACUUM`; or the compaction of
+  After the pilot, item 1. The SQLite FTS5 documentation, "The 'secure-delete'
+  Configuration Option" (to check at build), states that both the FTS5 option and the
+  core pragma are needed to protect the file. *Blocks:* what the redact exit check may
+  claim about the file (D53, M6.7 item 3).
 
 **Other improvements, assessed 2026-12-22 (proposed, awaiting the operator).** Each is
 placed in a milestone or rejected, with a reason. Not all are worth adding.
