@@ -421,8 +421,9 @@ func (u *ui) adminUserEnable(w http.ResponseWriter, r *http.Request, s signedIn)
 }
 
 // adminUserReset is POST /ui/admin/users/{id}/reset, after adminForm's checks. An admin's own id is
-// refused here, with a clear message and without calling core (core refuses it too). A good reset
-// is a 200 with the new one-time password shown once on this answer: there is no redirect, nothing
+// refused here, with a clear message and without calling core (core refuses it too). The form must
+// carry confirm=yes, else it is 400 and core is not called, since a reset ends the user's password. A
+// good reset is a 200 with the new one-time password shown once on this answer: there is no redirect, nothing
 // is stored to show it again, and the page says that a reload would reset the password again. Any
 // other result is userActionAnswered's, with no redirect since a good one does not reach it.
 func (u *ui) adminUserReset(w http.ResponseWriter, r *http.Request, s signedIn) {
@@ -433,6 +434,10 @@ func (u *ui) adminUserReset(w http.ResponseWriter, r *http.Request, s signedIn) 
 	}
 	if id == s.UserID {
 		u.renderUser(w, r, s, http.StatusConflict, msgSelfReset, id, "", nil)
+		return
+	}
+	if r.PostForm.Get("confirm") != "yes" {
+		u.renderUser(w, r, s, http.StatusBadRequest, msgConfirm, id, "", nil)
 		return
 	}
 	res, err := u.cfg.Admin.UserPasswordReset(readerCtx(r, s, ""), core.UserPasswordResetRequest{UserID: id, RemoteAddr: u.clientAddr(r)})

@@ -50,8 +50,9 @@
 <h2 id="reset-form-title">Reset the password</h2>
 {{if .Self}}<p class="muted">This is your own account, and you cannot make a one-time password for yourself here. Change your password on <a href="/ui/account/password">your account page</a>, with the current one.</p>
 {{else}}<p class="muted">Makes a new one-time password and shows it to you once. The old password stops working at once, the user's sessions end, and a hold or a lock on the account is lifted. Their keys are not revoked.</p>
-<form method="post" action="/ui/admin/users/{{.User.ID}}/reset">
+<form method="post" action="/ui/admin/users/{{.User.ID}}/reset" class="inline-form">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
+<label class="check"><input type="checkbox" name="confirm" value="yes"> Confirm. Their current password stops working, you get a one-time password to pass on, and they must set a new one.</label>
 <button type="submit">Reset password</button>
 </form>
 {{end}}</section>

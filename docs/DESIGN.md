@@ -2585,7 +2585,7 @@ All answers carry the headers of §5.5. A path not here is `404`; the checks run
 | POST | `/ui/account/keys/{id}/revoke` | Revoke an own key. | password session |
 | GET | `/ui/admin/users`, `/ui/admin/users/new`, `/ui/admin/users/{id}` | List, new-user form, one user. | admin |
 | POST | `/ui/admin/users` | Make a user: `username`, `role`. Shows the one-time password once. | admin |
-| POST | `/ui/admin/users/{id}/role`, `/disable`, `/enable`, `/reset` | Role change (`role`); disable and enable (`confirm=yes`); reset (shows the one-time password once). | admin |
+| POST | `/ui/admin/users/{id}/role`, `/disable`, `/enable`, `/reset` | Role change (`role`); disable, enable and reset (each `confirm=yes`); a reset shows the one-time password once. | admin |
 | GET | `/ui/admin/keys` | Every key with its owner. | admin |
 | POST | `/ui/admin/keys/{id}/revoke`, `/reassign` | Revoke any key; move one to another owner (`owner`). | admin |
 | GET | `/ui/admin/events` | The audit trail, paged. | admin |
@@ -2594,9 +2594,9 @@ The admin answers, as built. Signed-in admins see an "Admin" item in the top nav
 each other. A good role change, disable, enable, key revoke or key move is a `303` back to the user's page or the
 keys page with a fixed `?done=` notice, so a reload does not repeat it; only the exact queries the page knows
 (`role`, `disable`, `enable` on a user, `revoked`, `moved` on keys) show a notice. A good make-a-user or reset is a
-`200` with the one-time password in the answer, sent no-store, with no redirect. Disable and enable without
-`confirm=yes` are `400`, and core is not called. An admin's reset of their own account is `409` with its own
-message. A refusal by core (the last enabled admin, a taken name, the matrix, a revoked key, a new owner at 25
+`200` with the one-time password in the answer, sent no-store, with no redirect. Disable, enable and reset without
+`confirm=yes` are `400`, and core is not called; a reset's form carries a ticked box that says what a reset does. An
+admin's reset of their own account is `409` with its own message, checked before the confirm field. A refusal by core (the last enabled admin, a taken name, the matrix, a revoked key, a new owner at 25
 keys) is `409` with core's message; an invalid value is `400`; a user or key that does not exist, or a key already
 revoked, is `404`. A key session is `403` `session_required` and a password session of another role `403`
 `admin_only`, on every route.
