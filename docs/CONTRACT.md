@@ -12,7 +12,11 @@ which follow item 63, with `usage_report` (§4), `ModelPriceSet` (§8),
 The store, core and HTTP side of them is built (M6.5, 8b), and so is the plugin
 collector (8c); the web UI (8d) is built too, with the operator's check of its three pages still to do. Items 78 and 79 were added at the sign-off: the per-task
 price lock, and the collector's reserved agent name. Items 80–92 (M6.6 Accounts, phase A,
-D44) are **approved by the operator on 2026-12-15 (M6.6 phase A)**; nothing in them is built.
+D44) were **approved by the operator on 2026-12-15 (M6.6 phase A)** and are **built** in M6.6
+phases B to E (merged by #351); the tests are named in the phase-E paragraph before item 80.
+Items 93–107 were proposed on 2026-12-22 and await the operator; none is adopted or built.
+*Corrected 2026-12-22: the sentence on items 80–92 read "nothing in them is built"; the rest
+of this header is as of 2026-12-15.*
 `core.Local` passes every case in `internal/conformance` (117 as of
 2026-12-08), and none is deferred. The Go form is `internal/core` (`Service`,
 request and result types, errors). The conformance suite checks the behaviour
@@ -1428,9 +1432,12 @@ UI reaches them through `core.AdminAccounts`. The *not built* labels of these it
 item names a part that belongs to phase E (the upgrade, item 91).
 **Status after phase E (#351) and the correction of 2026-12-22:** every *not built* label of items 80 to 90 and 92, and the
 ones in §1.1 and §1.2, now reads built, as each item's marking says. The check is by the tests named in the phase notes
-above, run in `internal/core` (`signin_flow_test.go`, `signin_race_test.go`, `signin_throttle_test.go`,
-`account_*_test.go`), `internal/auth` (`session_test.go`, `password_test.go`), `internal/store` (`accounts_test.go`),
-`internal/ui`, `internal/server` and `cmd/cairnbook` (`user_test.go`, `upgrade_test.go`). Item 92 states limits, and
+above, which this step named and the step 7 review checked by reading; the tests were not run in this step. They
+are in `internal/core` (`signin_flow_test.go`, `signin_race_test.go`, `signin_throttle_test.go`,
+`account_*_test.go`), `internal/auth` (`session_test.go`, `password_test.go`, `onetime_test.go`:
+`TestOneTimePasswordShape`, `TestOneTimePasswordIsFlat`), `internal/store` (`accounts_test.go`,
+`account_admin_test.go`), `internal/ui`, `internal/server` and `cmd/cairnbook` (`user_test.go`, `key_test.go`,
+`key_add_test.go`, `upgrade_test.go`). Item 92 states limits, and
 the behaviour it describes is built.
 
 Two operator decisions of 2026-12-19, taken in phase B: **key names and usernames compare case-folded on every path**,
@@ -1627,10 +1634,13 @@ counter), while **a refused forced change is silent**
 
 Items 93 to 107 are **proposed 2026-12-22 and not adopted**. They come from PLAN D47 to D53 and the milestones M6.6b to M9,
 and DESIGN §8.1 and §10. Each is the rule a conformance case, or a core, store or CLI test, would check once it is built.
-Every item is *Proposed 2026-12-22, awaiting the operator; not built.* with the PLAN decision it follows. Nothing in them
-changes items 1 to 92. Four things are left open on purpose, so no item states them: whether redact reaches
+Every item is *Proposed 2026-12-22, awaiting the operator; not built.* with the PLAN decision it follows. Until they are
+adopted they change no item. If they are adopted, these would be amended: item 79 (a second named exception, item 96),
+item 80 (a second reserved name, item 96), item 81 (its closed list of admin actions, widened by items 93 and 104),
+and the `project_list` read (its own section, "`project_list` — read"; it would stop returning an archived project, item 107).
+Four things are left open on purpose, so no item states them: whether redact reaches
 `learning_decisions` (PLAN §10, question 12); how the old text is cleared from the file after a redact (question 13);
-whether an archived project still accepts writes; and what PostgreSQL must pass (M9: the same suite, so no new item
+whether an archived project still accepts writes (DESIGN §10.2); and what PostgreSQL must pass (M9: the same suite, so no new item
 yet). The rule of M6.6b that no page scrolls sideways is a rendering rule and is not in this file; CONTRACT states no
 rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
 
@@ -1645,8 +1655,9 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     records every call: a started server with the add-on off, a run triggered by the clock, and a turn-off in the middle
     of a run each leave the record empty from then on.
 95. **The AI review never changes a status.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D47.*
-    A run of the AI review writes suggestions only (`LearningRecommend` and `DirectivePropose` under the reserved name of item
-    96). It never decides a learning and never ratifies a directive: after any run, every learning has the status it had
+    A run of the AI review writes suggestions only (for example `LearningRecommend` and `DirectivePropose`, under the reserved name of item
+    96; the directive review of DESIGN §10.5 would add a directive-suggestion call, not yet defined, and it is also a
+    suggestion path). It never decides a learning and never ratifies a directive: after any run, every learning has the status it had
     before, and no directive's status was changed by it. No code path of the review reaches `LearningDecide`
     or `DirectiveRatify`. Checked by a run with a fake provider over learnings and directives of each status, and by a
     test that fails if the review's package can call either.
@@ -1666,7 +1677,7 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
 98. **A project's AI review is off until enabled, and enabling it records the admin.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D48.*
     A new project, and every project that exists when the add-on is turned on, has the AI review off. The review sends
     nothing from a project that is off, and skips it. Enabling a project is an add-on change (item 93) and records the admin who
-    accepted the notice of what is sent, and the change writes an `account_events` row that holds no secret (item 93; PLAN D49). Checked by a run over three projects of which one is enabled: only that one is read and sent, and the
+    accepted the notice of what is sent, and the change writes an `account_events` row that holds no secret (PLAN D49; DESIGN §10.3). Checked by a run over three projects of which one is enabled: only that one is read and sent, and the
     row names the admin.
 99. **The readiness URL.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D50 and M6.7 item 4.*
     `/healthz` is unchanged: a fixed `{"status":"ok"}` that does not touch the database. A separate readiness URL reads
@@ -1709,5 +1720,5 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
 107. **A project archive hides and keeps.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D53.*
     An archived project is absent from the navigation and from every list of projects, and every row of it stays in the
     data: nothing is deleted, and its tasks, learnings and directives are unchanged. Whether an archived project still accepts
-    writes from an agent is open (PLAN M6.7 item 3) and is not stated here. Checked by archiving a project with data and
+    writes from an agent is open (DESIGN §10.2) and is not stated here. Checked by archiving a project with data and
     reading `project_list`, the navigation and the row counts before and after.

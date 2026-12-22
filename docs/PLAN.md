@@ -1436,8 +1436,8 @@ Each entry says what it replaces and why. They come from the operator's requests
   test. *Also amends DESIGN §7's heading and opening line* ("## 7. Review loop (optional,
   later)", "Written fresh after the core is in use, guided by bishop-memory (PLAN.md,
   Later)"): the review would be built before the pilot, not later. *Amends CONTRACT
-  §1.1* (`docs/CONTRACT.md:70`: "There is one named exception", meaning the reserved
-  name `usage-collector`) and *§9 item 79* (line 1400: "This is the one named exception
+  §1.1* (`docs/CONTRACT.md:74`: "There is one named exception", meaning the reserved
+  name `usage-collector`) and *§9 item 79* (`docs/CONTRACT.md:1406-1407`: "This is the one named exception
   to §1.1"): a reserved `ai-review` name is a second named exception, written under the
   server's own reservation, and item 79's wording would say two. The provider key is stored encrypted with a key held outside the database, or
   supplied by environment or file only, and never logged. Classify and grade stay in
