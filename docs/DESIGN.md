@@ -34,6 +34,11 @@ Cairnbook has four jobs:
    findings and ratifies directives. Optional scheduled agents classify
    findings and grade finished tasks (PLAN.md, Later).
 
+   > *Note, 2026-12-22 (proposal, awaiting the operator; not built): this restates D17
+   > ("No scheduled review agents in v1"), which D47 proposes to amend: a scheduled
+   > review that only suggests, run by the server as an add-on, would be built before the
+   > pilot (§10.4). Classify and grade stay in Later. Amended by D47, pending approval.*
+
 ### 1.1 Principles
 
 - **Any harness.** Cairnbook assumes no agent framework. Plain Claude Code is the
@@ -242,6 +247,12 @@ reviews
 ```
 
 Events are append-only. There is no update or delete tool.
+
+> *Note, 2026-12-22 (proposal, awaiting the operator; not built): PLAN D51 and D53 propose
+> two exceptions to the line above. D53: an admin password session may redact an event's
+> text, which updates an event row (§10.2). D51: an opt-in retention rule may delete the
+> journal `events` of long-closed tasks, after an export (§10.1). Neither is adopted, no tool
+> for an agent changes, and the line above stands as built.*
 
 **Cut from the v1 agent surface.** The `reviews` table is built in the store
 today. M1's tool consolidation removes `review_record` from the MCP surface,
@@ -1668,6 +1679,11 @@ form is named.
   `/ui/learnings/{id}?decide={status}&from={this list}#decide`, so it works
   without JavaScript; `app.js` opens one decision dialog instead. A viewer sees
   none of them and no dialog (D24).
+
+  > *Note, 2026-12-22 (proposal, awaiting the operator; not built): "no sideways scroll at
+  > 320 px" above is built behaviour for a phone only. PLAN D45 proposes to widen it to every
+  > width (1440, 1024, 768 and 320 px), with text wrapping instead of scrolling. The sentence
+  > stays as written until the operator decides.*
 - **Learning** (`/ui/learnings/{id}`, #320). The learning's title, kind, category,
   status as a word in a pill, project, task link, body, rationale, example and
   target; then **Decisions**, every decision made on it oldest first, each with
@@ -1716,6 +1732,11 @@ form is named.
   go to the directive's page. The head shows the active count, the expired count
   and the oldest `review_by`, from the dashboard figures. A button leads to the
   ratify form.
+
+  > *Note, 2026-12-22 (proposal, awaiting the operator; not built): "with no sideways scroll
+  > at 320 px" above is built behaviour for a phone only. PLAN D45 proposes to widen it to
+  > every width, and a table that cannot fit would stack or drop low-value columns instead of
+  > scrolling. The sentence stays as written until the operator decides.*
 - **Directive** (`/ui/directives/{code}`, #322). The one directive: its code, title,
   scope and target, state, rule, applies when, rationale, reviewer check, example,
   review by, who ratified it and when, and where it came from (a learning, linked
@@ -1774,6 +1795,12 @@ as it does for the other pages: D40 (no fetch, no inline script, no `style=`), e
 `app.js` off, and no sideways scroll at 320 px. A table on these pages carries the `stack` class, so on a phone
 each row stacks under its labels. Counts, ids, times and money are set in Geist Mono (WEB-UI-DESIGN.md, Type).
 There is no chart: WEB-UI-DESIGN.md bars bar charts and donuts, and a table states every figure.
+
+> *Note, 2026-12-22 (proposal, awaiting the operator; not built): "no sideways scroll at 320 px"
+> above is built behaviour for a phone only, and today the Tokens tab's tables sit in a
+> scrolling wrapper at wider widths. PLAN D45 proposes no sideways scroll at every width
+> (1440, 1024, 768 and 320 px): text wraps, and a table that cannot fit stacks or drops
+> low-value columns. The sentence stays as written until the operator decides.*
 
 - **Tokens tab.** The task page's sixth section, id `tokens`, after `close`. The order of the six is `overview`,
   `steps`, `journal`, `learnings`, `close`, `tokens`, and the tab list and the hash rules of #323 cover it as
@@ -2605,6 +2632,10 @@ Every page and form works with JavaScript off, and at 320 px wide, as the rest o
 Errors, with two new rows: `session_required` and `admin_only` are `403`, with the messages "This needs a signed-in password
 session." and "This needs an admin."
 
+> *Note, 2026-12-22 (proposal, awaiting the operator; not built): "at 320 px wide" above is a
+> phone-width rule. PLAN D45 proposes no sideways scroll at every width, and M6.6b would also
+> put each Admin table in a card. The paragraph stays as written until the operator decides.*
+
 #### 5.6.13 Limits stated
 
 - **Two-factor sign-in (answer 9).** TOTP, SSO and OIDC are later and are not designed here. Nothing in this design
@@ -2900,6 +2931,11 @@ repository. PLAN.md lists what Cairnbook must provide for it.
 
 Written fresh after the core is in use, guided by bishop-memory (PLAN.md, Later):
 
+> *Note, 2026-12-22 (proposal, awaiting the operator; not built): D47 proposes to amend
+> this heading and the line above. The scheduled review that only suggests (§10.4) would be
+> built before the pilot (M6.8), not later, so "later" would hold only for classify and
+> grade. The heading and line stay as written until the operator decides.*
+
 - **Classify**: a scheduled agent assigns a category and a confidence to each
   new finding.
 - **Process**: a scheduled agent groups a category's findings, recommends
@@ -2913,6 +2949,12 @@ Written fresh after the core is in use, guided by bishop-memory (PLAN.md, Later)
 The runner is engine-neutral: any client that can run an agent with the
 review-loop MCP profile can drive it. The agents never change a finding's
 status; they only recommend.
+
+> *Note, 2026-12-22 (proposal, awaiting the operator; not built): D47 proposes to amend
+> "The runner is engine-neutral" so that the runner may also be the server, driven by a
+> timer, as an add-on (§10.3, §10.4). "The agents never change a finding's status; they
+> only recommend" stays, and gains a test: no code path from the review to `LearningDecide`
+> or `DirectiveRatify`.*
 
 ## 8. Security
 
@@ -3034,6 +3076,68 @@ status; they only recommend.
   - Not covered in v1: a second factor, a breached-password check, email, and a sub-domain that can set cookies
     for the host (§5.6.13).
 
+### 8.1 Proposed security additions: AI provider, secrets and redaction (not built)
+
+*Proposed 2026-12-22, awaiting the operator; not built. See PLAN D47, D48 and D53.*
+
+Nothing in this section is built, and nothing above it is changed by it. It adds the
+rules that the scheduled AI review (§10.4) and the redact action (§10.2) would need.
+The server makes no outbound call today: a search of the non-test Go code on
+`main` at `60dc436` (2026-12-22) found an HTTP client only in `internal/client` and
+`cmd/cairnbook`, which call the server, and none in `internal/server`. The AI review
+would be the first thing that sends text off the host.
+
+- **Provider-key storage.** Backups hold the whole database, so a plain-text provider
+  key would be in every backup. The working position is to encrypt the key with a
+  second key held outside the database (a file readable only by the service user, or a
+  systemd credential), or to supply the provider key by environment or file only, which
+  stores nothing. The key is write-only: afterwards the page shows set or not set, and the
+  last four characters. After a restore without the encryption key, the add-on turns
+  itself off and asks for the key again; it never runs with a key it cannot read. Where the
+  encryption key lives is open (PLAN §10, question 3).
+- **Outbound requests.** An admin-set base URL makes the server a client, so the usual
+  request-forgery rules apply. HTTPS is required, except for loopback or a private address the admin
+  has explicitly allowed (never a public host, so the provider key and the learnings are not
+  sent in clear text over the internet). Redirects are not followed (`internal/client` already refuses them,
+  and is the pattern to copy). Link-local and cloud-metadata addresses are refused after DNS
+  resolution, so the check runs on the address that will be dialled, not on the name. Response
+  size and time are capped. **Changing the base URL clears the stored key**, so a saved key
+  cannot be sent to a host the admin did not enter it for.
+- **Prompt injection and memory poisoning.** Learnings and close records are written by
+  agents and may carry text from untrusted pages, files or tool output. The review treats them
+  as data: they are delimited in the prompt, the model has no tools and cannot browse or act,
+  its output must match a schema that core validates (ids must be in the supplied evidence),
+  and the operator's decision is the gate. A poisoned learning can at most produce a wrong
+  suggestion for a person to read. It cannot change a status. The hard rule in §10.4 (no path
+  to `LearningDecide` or `DirectiveRatify`) is what bounds the damage. An agent writing a
+  deliberately misleading learning is the same threat the operator's review already faces;
+  the AI review adds a reader of that text, not a new authority.
+- **Privacy.** The review sends learnings and close records to a third party. D43's "only
+  counts leave the machine" is about the usage collector and stays true of it (D48). The
+  rules: each project starts off; enabling a project shows a notice of what is sent
+  (learnings and close records, never the provider key) and records the admin who accepted
+  it; the notice and the list of what is sent are documented. A work project needs the
+  employer's approval first, or a local model through an `openai-compatible` URL (PLAN §10,
+  question 2).
+- **Logs.** The log never holds the provider key, the prompt or the response body. The
+  existing `redact` (`internal/server/handler.go`, which removes Cairnbook's own keys and
+  bearer values) does not cover a provider key, so the provider key is never passed to a
+  logger at all; masking is not the control.
+- **Secret pattern check.** Nothing checks learning, event or close-record text for secrets
+  today; only Cairnbook's own keys and bearer values are removed from logs. The proposal is
+  one pattern check for common keys, tokens and private keys. It warns when an agent writes
+  one, and a learning that matches is held back from the AI review. Pattern checks miss
+  things, and the docs say so. It is a net, not the control: the control is that the AI
+  review is opt-in per project.
+- **The admin redact action.** The only way to remove a leaked secret from the data (§10.2).
+  It needs a signed-in admin password session; an API key of any scope is refused (D44, rule
+  13). It replaces text and leaves the row and its id, and its audit row never repeats the
+  text, so the audit trail does not become a second copy of the secret. It covers every
+  table that holds agent-written text (§10.2 lists them), except `learning_decisions`, which
+  the database refuses to update (open, PLAN §10, question 12). It does not reach old
+  backups: those need the written procedure of §10.2. Nor does it clear the old bytes from
+  the live file at once (§10.2, PLAN §10, question 13).
+
 ## 9. Token usage: the operator's decisions (2026-12-15, #325, D43)
 
 **Operator-approved 2026-12-15 (D43). 8b, 8c and 8d are built (M6.5); the operator's check of the three pages of 8d is still to do.** The operator answered the fourteen questions of the
@@ -3089,3 +3193,352 @@ observed; if `SubagentStop` does not fire for every subagent, the sweep of the s
 covers it, and the sweep is on now, pending that check; §4.1 says what it reads), whether `PreToolUse` on `step_update`
 and `task_close` sees `transcript_path`, whether `Stop` and `PreCompact` have a time limit like `SessionEnd`'s, and the
 count of lines the reader skips for size, which is not logged yet.
+
+## 10. Proposed work after M6.6 (2026-12-22, not built)
+
+*Proposed 2026-12-22, awaiting the operator; not built. See PLAN D45 to D53.*
+
+Nothing in §10 is adopted or built, and nothing in it changes what the rest of this
+document describes. Each subsection is an outline: the shape, the rules and the open
+choices, with the detail in the milestone sections of PLAN §3. Where a proposal would
+change text above, that text stays and carries a dated note (§3.3, §7, §5.5). The facts
+were read from `main` at `60dc436` on 2026-12-22. The proposed order is PLAN §2: M6.6b,
+M6.7 (§10.1, §10.2), M6.8 (§10.3 to §10.5), then M7, M8, After the pilot (§10.1
+compaction and retention) and M9 (§10.6). The security additions are in §8.1.
+
+### 10.1 Database care (M6.7, and After the pilot)
+
+*Proposed 2026-12-22, awaiting the operator; not built. See PLAN D50 and D51.*
+
+**Backup prune (M6.7, D50).** `cairnbook backup` writes to any new path and imposes no
+name; the names are a convention in `docs/DEPLOY.md` (`cairnbook-<UTC stamp>.db`, and
+`pre-upgrade-<stamp>.db` before an upgrade). Nothing deletes old copies today
+(`docs/DEPLOY.md`: "Nothing deletes old copies. Prune them yourself"). The proposal is a
+CLI command, `cairnbook backup prune`, run by cron or a systemd timer, never inside
+`serve`: the unit has `ProtectSystem=strict` and `ReadWritePaths=/var/lib/cairnbook`
+(`docs/deploy/cairnbook.service`), and `internal/server/backup.go` says a backup is
+never made from `serve`.
+
+- **Pattern.** The command defines the name it trusts, and touches only files that match
+  it. The working position is `cairnbook-<stamp>.db` with the stamp form the documentation
+  already uses. A file that does not match,
+  and the hidden `.cairnbook-backup-*` staging folders a killed backup can leave, are left
+  alone. Whether `pre-upgrade-*` copies are in the pattern is open.
+- **Keep policy.** A dry run by default; a keep rule such as 7 daily, 4 weekly and 6
+  monthly; an apply flag to delete.
+- **Verify before delete.** The newest copy is opened and passes an integrity check
+  first; if it fails, nothing is deleted. The newest good copy is never removed.
+- **Open:** the exact keep numbers, and the `pre-upgrade-` question above.
+
+**`cairnbook db status` (M6.7).** Read-only: file size, WAL size, free pages, rows per
+table and the oldest row. It never compacts or writes.
+
+**Readiness and warnings (M6.7).** `/healthz` stays the liveness check: a fixed
+`{"status":"ok"}` that does not touch the database. A new readiness URL reads the database
+and fails when something is wrong, so a monitor such as Uptime Kuma can watch it. The
+dashboard shows warnings for: last good backup too old, disk space low, and an unreadable
+database. ("Last review failed or overdue" and "budget reached" come with §10.4.)
+
+- **How the server learns the last backup time.** Backup runs as a separate process, and
+  the service cannot write to the backup folder. The working position is the time in
+  the modification time of the newest matching file in a configured folder, read by
+  the server. `ProtectSystem=strict` makes the file system
+  read-only but does not hide it, so the service user can read the folder if the folder's
+  permissions allow it; the build checks that on a real unit and notes it in DEPLOY.md.
+  Not tested here.
+- **Admin > System** is a read-only page: version, backend (server configuration, never a
+  switch), database size, last backup, readiness. Later milestones add the last review run
+  and the retention summary.
+
+**Off-site copy and restore drill (M6.7).** `cairnbook restore --db <file> <backup>`
+exists. The proposal writes an encrypted off-site copy and a restore drill in DEPLOY.md
+and the wiki. M8's exit check ("backups verified by a restore to a scratch server")
+already needs it and has no written procedure.
+
+**Compaction (After the pilot).** `cairnbook db compact`, a maintenance command run with
+the server stopped or at a quiet time, never a request handler. `VACUUM` rewrites the file,
+needs spare disk and blocks writers; deleting rows does not shrink the file; in WAL mode
+the file shrinks only after a checkpoint; moving an existing database to
+`auto_vacuum=INCREMENTAL` needs one full `VACUUM`, and the recommendation is not to (open).
+It also runs `PRAGMA optimize` and the FTS5 `optimize` command, with the umask and
+exclusive-open care that `backup` takes.
+
+**Retention (After the pilot, D51).** The default is to keep everything; this product is
+a memory, and automatic deletion is the risky part. A rule per table says whether it may
+be pruned, after how long, what is lost and what references it. Starting position:
+
+| Data | Position |
+|---|---|
+| Learnings, directives, decisions, proposals, prices, price locks | Never pruned |
+| `account_events` | Never pruned in this plan; a retention period needs its own decision (§5.6.9 says it is append-only) |
+| Close records, lessons, mistakes | Never pruned (re-closing a task rewrites its lessons and mistakes, so they are not append-only) |
+| Journal `events` of tasks closed long ago | Candidate, opt-in: export first, then prune |
+| `token_usage` | Candidate, opt-in: roll up to daily totals, then prune raw rows; totals must not change and every `price_id` reference must stay valid. These rows have no delete trigger, unlike the four append-only tables |
+| Agent `sessions`, superseded recommendations | Candidates, opt-in |
+| Expired UI sessions, old AI run logs | May be deleted automatically (D51) |
+
+Every rule that deletes is off by default, runs as a dry run first, takes a backup before
+deleting, deletes in batches, writes an audit row, and shows a read-only summary on Admin
+> System. Only an admin password session may change a retention setting. DESIGN §3.5 says
+update and delete find a search row by scanning the index, so a bulk prune is slow;
+the proposal measures it on a copy of the live database and plans a drop and rebuild of the
+index for large runs. Open: which rules to turn on (PLAN §10, question 5).
+
+### 10.2 Redaction and project archive (M6.7)
+
+*Proposed 2026-12-22, awaiting the operator; not built. See PLAN D53.*
+
+Nothing can remove a leaked secret or an unwanted project today. The only deletes in
+non-test code are of `ui_sessions`, pending `steps`, and the rows rewritten when a task is
+re-closed (`task_criteria`, `task_files`, `task_lessons`, `task_mistakes`). An agent's
+secret therefore stays in its table, in the search index and in every backup.
+
+- **Redact.** An admin password session only; an API key of any scope is refused (D44,
+  rule 13). It replaces the text in a row and keeps the row and its id. It covers every
+  table that holds agent-written text, so a secret has no second place to hide:
+  `tasks`, `events`, `learnings` (including `decision_note`), `notes`, `directives`,
+  `task_lessons`, `task_mistakes` (both search-indexed), and `steps`, `task_criteria`,
+  `task_files` (its `path` and `note`), `learning_recommendations` (migration 0008) and
+  `directive_proposals` (0009), which are not. What a query returns from the search index
+  follows for the indexed tables, because the update triggers of §3.5 run; what the index
+  holds in the file is a separate matter (the "Old text left in the file" point below). The audit row goes in `account_events` (§5.6.9) and **does not repeat the text**: it
+  names the table and the row, who did it and when. The exit check is that a redacted
+  secret is found by no page, search, export or API call.
+- **The one table redact cannot reach: `learning_decisions`.** Its note is agent- or
+  operator-written text, and a trigger refuses every UPDATE (migration 0010, line 41), so a
+  secret in a decision note cannot be redacted. Until the operator decides, the exit check
+  holds for every table except this one. The choices (a documented exception to the
+  trigger for the admin redact action, or leaving the note out of what redact promises)
+  are not made here (PLAN §10, question 12).
+- **Old text left in the file.** The application stops returning the text at once, but
+  the old text stays readable in the file until a cleanup removes it, in two places:
+  the FTS5 index shadow tables, and the core free space. `search_index` is an ordinary
+  FTS5 table, and the §3.5 triggers turn a redact into a delete and an insert on it. By
+  default FTS5 does not remove the old entries on a delete: they stay in the shadow
+  table `search_index_data` until a merge happens to remove them, and SQL can read them
+  back. In the core file, `secure_delete` zeroes only content freed while it is on; in
+  WAL mode the page as it was before the redact stays in the main file until a
+  checkpoint, and older WAL frames stay until the WAL is reset or truncated
+  (`wal_checkpoint(TRUNCATE)`); a shorter replacement usually leaves the old bytes in
+  free space inside the same page. `VACUUM` alone clears neither the index entries nor
+  the WAL, and `VACUUM INTO` copies the shadow tables as they are. So the exit check
+  above is about what the application returns, and **every backup taken before the
+  cleanup holds the text too**. Open, nothing decided: FTS5 `secure-delete` set on
+  `search_index` (it applies to deletes made after it is on); an FTS5 `optimize` or
+  `rebuild` after a redact; and, for the core file only (they leave the FTS5 entries),
+  the core `PRAGMA secure_delete`, or `wal_checkpoint(TRUNCATE)`, then `VACUUM`, then
+  `wal_checkpoint(TRUNCATE)` again (in WAL mode the `VACUUM` writes its rebuilt pages to
+  the WAL, so the second checkpoint is what reaches the main file). The FTS5 documentation, "The 'secure-delete'
+  Configuration Option" (to check at build), states that both the FTS5 option and the
+  core pragma are needed to protect the file (PLAN §10, question 13).
+- **Project archive.** An archived project is hidden from the nav and from lists and is kept
+  in the data. Open: whether an archived project still accepts writes from an agent.
+- **Why delete needs its own decision.** Export and delete of a project is not proposed
+  here. A delete would meet the four tables whose triggers refuse deletion:
+  `learning_decisions` (migration 0010), `model_prices` and `task_price_locks` (0011) and
+  `account_events` (0012). Removing a project from them means either dropping a guard that
+  exists to keep the history honest, or leaving rows behind. That choice is the operator's
+  (PLAN §10, question 11).
+- **Old backups.** Redaction does not reach them. A written procedure says which backups
+  hold the secret and how to retire them (the prune of §10.1, then the off-site copy).
+
+### 10.3 Add-ons (M6.8)
+
+*Proposed 2026-12-22, awaiting the operator; not built. See PLAN D49.*
+
+An add-on is a feature with a switch, compiled into the one binary and registered at start.
+It is not code uploaded at run time. Go's `plugin` package is not used (host and plugin must
+be built with the same toolchain, build tags and dependency versions, which does not suit a
+shipped binary), and no RPC plugin system is built now; that stays an option if third parties
+ever write add-ons.
+
+- **Registry.** Each add-on declares a key, a name, a description, a settings schema, whether
+  it makes network calls, its background job if any, and its Admin panel.
+- **`addons` table (migration 0013).** Key, enabled, settings, updated by, updated at. An
+  unknown key is ignored and reported, not fatal.
+- **Off by default.** Turning one off stops its job and keeps its data.
+- **Who.** Only an admin password session may see or change an add-on; an API key of any scope
+  is refused on every add-on route (D44, rule 13).
+- **Audit.** Every change writes an `account_events` row, with secrets left out.
+- **Recovery.** `CAIRNBOOK_ADDONS=off` disables every add-on, for use when an add-on stops
+  the server working.
+- **PostgreSQL is not an add-on.** The switch would be stored in the database it would
+  choose. The backend is server configuration, shown read-only on Admin > System (§10.1).
+
+### 10.4 The scheduled AI review (M6.8)
+
+*Proposed 2026-12-22, awaiting the operator; not built. See PLAN D47 and D48.*
+
+The first add-on (§10.3). It drafts suggestions on proposed learnings, and on the directives
+in force (§10.5), for the operator to decide. It delivers part of epic #30; classify and grade
+stay in Later (§7).
+
+**The hard rule: it only suggests.** It never decides a learning, never ratifies a directive,
+and has no code path to `LearningDecide` or `DirectiveRatify`. A test checks this.
+
+**How a run works.**
+
+1. A background job in `cairnbook serve` wakes, takes a single-run lock and writes a run row.
+   It never runs inside an HTTP request: the server's write timeout is 30 seconds.
+2. For one project at a time, it lists proposed, non-deferred learnings that have no current
+   suggestion from this reviewer, and skips any whose input hash is unchanged since the
+   last suggestion.
+3. **The server gathers the evidence itself:** the active directives, similar accepted or
+   applied learnings through search, and the source task's close record. The model gets it as
+   input and gets no tools.
+4. The model is asked for JSON matching a schema, one entry per learning: verdict, reason,
+   cited ids and a superseded-by id.
+5. **Core validates the output.** It rejects unknown ids, ids not in the supplied evidence and
+   reasons over 2000 runes (`maxReasonRunes`, `internal/core/local_learnings.go`). It does not
+   trust provider-side schema enforcement alone, since support differs between compatible
+   services. Invalid output writes nothing.
+6. Valid entries are written through the existing core calls (`LearningRecommend`, then
+   `DirectivePropose` for lessons repeated in the project, which cites at most 20 items and
+   keeps the 800-character budget) under a reserved agent name such as `ai-review`.
+7. The run row records counts, tokens, cost, duration and errors.
+
+**The reserved name.** The scheduler has no key, and `callerFor` reads the project and agent
+from the request context. Only `usage-collector` is reserved today
+(`internal/core/account_policy.go`). A second named exception, `ai-review`, needs the same
+reservation, so that no human key or username can take the name. It would be a second named
+exception to CONTRACT §1.1, which names one (D47).
+
+**The contract gap, for evidence across projects.** `LearningRecommend` and `DirectivePropose`
+are scoped to the caller's project, and another project's id is `not_found`. So a review
+per project works under today's rules. A **global** directive drafted from lessons in several
+projects does not: it needs a server-internal call that takes evidence as (project, id) pairs,
+without widening what an agent key can do. That is built second, after the per-project review
+(After the pilot, PLAN §3).
+
+**The shared rubric.** The rules in `plugins/claude-code/commands/review-learnings.md`
+must not be copied into Go and left to drift. `go:embed` cannot reach a parent folder and no
+`go:embed` site reads `plugins/` today, so the source lives in a Go package folder (for
+example `internal/review/`), with a test that reads the plugin command file and checks that
+the two agree.
+
+**Scheduling rules.** `next_run_at` is stored in the database, so a restart neither loses nor
+repeats a run. After downtime it runs once and does not catch up. It never overlaps. On errors
+it backs off and honours `Retry-After`, and after repeated failures it pauses with a notice on
+the dashboard. The default is every 24 hours; the schedule may also be a time of day with a
+named time zone. Scope is opt-in per project; a new project starts off.
+
+**Settings (Admin > Add-ons > AI review).** Enabled (off by default); provider type
+(`anthropic` Messages API, or `openai-compatible` Chat Completions, which also covers gateways
+and local servers such as Ollama); base URL; API key (write-only, §8.1); model, with a "Test
+connection" button; schedule; scope; limits (learnings per run, new directive proposals per
+run, tokens per run, cost per day and per month); and "Run now", which starts a background run
+and returns to the run page. A run history page, and a label on each suggestion that shows it
+came from the AI review and which model.
+
+**Cost.** *Working position (proposed, awaiting the operator):* the add-on's usage is priced through the existing `model_prices` table
+where a price exists. A model with no price has no cost cap, so the token cap applies and the
+page says so. Anthropic's Batches API (half the standard price, up to 24 hours, not eligible
+for zero data retention) is a later option, not part of the first version. *Open:* how the
+usage is recorded. `token_usage` requires `project`, `session_id`, `message_id` (unique),
+`model`, `harness` and `recorded_by` to be non-null (migration 0011); `task_id` and `step_id`
+may be null. Two ways: (a) write one `token_usage` row for each provider call, with a
+synthetic session id for the run, the message id from the provider or built from the run and
+call, and a harness and `recorded_by` of the reserved name, which puts the spend on the
+Tokens pages and the dashboard card with no task; (b) record tokens and cost on the run row
+only, which leaves the existing token pages untouched but shows the review's spend in one
+place. A run that spans projects would need one row per project in (a). The build decides,
+with the operator.
+
+**Limits and exit.** The exit check (PLAN §3, M6.8) uses a fake provider in CI: a run over
+three projects gives every eligible learning one valid suggestion, changes no status,
+survives a restart, never overlaps and stops at its budget; with the add-on off no outbound
+call is made.
+
+### 10.5 The directive review (M6.8)
+
+*Proposed 2026-12-22, awaiting the operator; not built. See PLAN D47 and D16.*
+
+`/cairnbook:review-learnings` suggests on learnings and drafts new directives. Nothing
+reviews the directives already in force, apart from their `review_by` date. The proposal is a
+second pass in each run of §10.4, under the same hard rule: it suggests, and the operator
+decides.
+
+- **Flags.** A directive that says the same as another, or contradicts one; is close to or
+  past `review_by`; is contradicted by newer accepted learnings or close records; or is too
+  vague to check, or over the 800-character budget.
+- **Verdicts.** `reaffirm`, `retire`, `merge` or `reword`, each with a reason and citations.
+- **The new suggestion record.** There is none for directives today. The tables are
+  `learning_recommendations`, `directive_proposals`, `directive_reaffirmations` and
+  `learning_decisions`. The proposal adds a table, a core call, a CONTRACT §9 item and a place
+  on the Directives page where the operator agrees or overrides. Its shape is open; it
+  should mirror the learning suggestion record so the same page pattern serves both.
+- **The 12-directive cap is visible.** Calls return at most 12 directives, ranked agent, then
+  project, then global, newest first within each (`DirectiveCap`, D16). The count of those left
+  out already exists (`DirectiveList.Omitted`) but not which ones. The proposal shows on the
+  Directives page which active directives are left out, per project and role; gives the
+  reviewer the count and has it prefer merging or retiring to adding; and limits new proposals
+  per run. **The cap is not raised as the fix.** D16 set it on purpose: instruction-following
+  degrades as rules pile up, and the cap forces retirement.
+- **Learning from the operator's decisions.** The reviewer is given the operator's recent
+  rejections and overrides for the same project, with their notes, so it does not repeat
+  what was refused. Agree or override is recorded for each suggestion from the first run.
+  What `learning_decisions` already records is checked at build time, before a new column
+  is added.
+
+### 10.6 The PostgreSQL backend (M9)
+
+*Proposed 2026-12-22, awaiting the operator; not built. See PLAN D52.*
+
+One server uses SQLite or PostgreSQL, chosen at start, never both at once. SQLite stays the
+default. Moving between them is a one-off copy. Honestly, at the current size SQLite is not
+the bottleneck: Postgres is for teams that already run it, managed backups, and perhaps more
+than one server process later. Writing to both at once would add a second source of truth
+and partial failures for no gain.
+
+**The two structures.** *Option 1, the working position:* one store package with a small
+dialect layer. Shared queries stay single-source; placeholders are rebound in the `Querier`,
+and only search, locking, JSON, backup and migrations have two versions. *Option 2:* a store
+interface with two full packages, cleaner but every query is written, tested and fixed twice.
+A **spike** decides, on three functions: `AllocateTaskID`, `Search` and `ListLearnings`. No ORM
+is adopted. If the spike picks Option 2, D12's wording stands.
+
+**What the code shows** (checked at `60dc436`; the full table is in PLAN §3, M9):
+
+- Core uses the concrete `*store.Store`: 454 lines of non-test `internal/core` mention
+  `store.` (counted by line). The first version needs a large interface or the dialect layer.
+- `LastInsertId` is used at 12 insert sites; Postgres needs `RETURNING id`, which SQLite also
+  supports, so it can land first.
+- `_txlock=immediate` (`internal/store/store.go`) makes every write transaction serial.
+  `AllocateTaskID` and `NextDirectiveCode` read a counter and then insert. Under Read
+  Committed two writers can read the same value, and the one-active-task, last-admin and
+  sign-in guards may break.
+- Search is one FTS5 table with 21 sync triggers; 15 other triggers use `RAISE(ABORT, …)`.
+- `json_each` is used at two query sites and in migration 0010; `IS ?` in `users.go`; ISO
+  timestamps and task-id ranges are compared as text; one `REAL` column, `steps.position`.
+
+**Locking.** `WithTx` takes one transaction-level advisory lock, which keeps the
+single-writer behaviour every existing rule was written against. It is relaxed later, rule
+by rule, with tests. `WithReadTx` needs Repeatable Read, read only.
+
+**Search.** `tsvector` with a GIN index, `ts_rank` and `ts_headline`, with the **`simple`**
+text configuration to stay close to today's matching, which does not stem words. Ranking
+will differ, so the conformance suite checks which rows match, not their order. `ts_headline`
+runs only on the page returned, keeps `[` and `]` as markers, and its output is still
+escaped, since it is not guaranteed safe for HTML. The 15 guard triggers become PL/pgSQL.
+
+**Migrations.** A separate folder for Postgres, starting from one baseline equal to the
+current SQLite schema. Later migrations exist in both with the same number, checked in CI.
+An advisory lock is taken while migrating. Text comparisons use `COLLATE "C"` so results do
+not depend on the server's locale, and every `ORDER BY` is checked for null order (Postgres
+sorts nulls last ascending).
+
+**Configuration.** `pgx` v5 through `database/sql` (pure Go, so the no-C-toolchain rule
+holds). The URL comes from `CAIRNBOOK_DATABASE_URL` or a file, so the password is not in the
+process list; it is never printed; TLS is required for a non-local host unless overridden.
+`key`, `user`, `backup`, `restore` and `serve` take `--db`; each accepts a Postgres target or
+refuses clearly. Backup and restore on Postgres are `pg_dump` or managed backups, documented
+and rehearsed.
+
+**The copy command.** `cairnbook db copy --from … --to …`, offline, into an empty target. It
+keeps ids, resets sequences, rebuilds search, and verifies row counts and content hashes
+per table. The source is never changed.
+
+**Out of scope for the first version:** several server processes. Sign-in throttling and
+gates are held in memory, and the AI review's scheduler needs one leader. The docs say so.
+CI runs the store tests and the whole conformance suite on both backends, on the oldest and
+newest Postgres versions chosen.

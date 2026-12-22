@@ -12,7 +12,11 @@ which follow item 63, with `usage_report` (§4), `ModelPriceSet` (§8),
 The store, core and HTTP side of them is built (M6.5, 8b), and so is the plugin
 collector (8c); the web UI (8d) is built too, with the operator's check of its three pages still to do. Items 78 and 79 were added at the sign-off: the per-task
 price lock, and the collector's reserved agent name. Items 80–92 (M6.6 Accounts, phase A,
-D44) are **approved by the operator on 2026-12-15 (M6.6 phase A)**; nothing in them is built.
+D44) were **approved by the operator on 2026-12-15 (M6.6 phase A)** and are **built** in M6.6
+phases B to E (B merged as #348, C as #349, D as #350, E as #351); the tests are named in the phase-E paragraph before item 80.
+Items 93–107 were proposed on 2026-12-22 and await the operator; none is adopted or built.
+*Corrected 2026-12-22: the sentence on items 80–92 read "nothing in them is built"; the rest
+of this header is as of 2026-12-15.*
 `core.Local` passes every case in `internal/conformance` (117 as of
 2026-12-08), and none is deferred. The Go form is `internal/core` (`Service`,
 request and result types, errors). The conformance suite checks the behaviour
@@ -71,6 +75,9 @@ client, and a role. The adapter sets it; request types do not carry it.
   (operator-approved 2026-12-15; the server accepts the name since 8b, and the collector hook is built in 8c): the plugin's usage collector, which is a hook
   and not an agent, writes as the reserved name `usage-collector` when `CAIRNBOOK_AGENT`
   is unset (`usage_report`, §4; §9 item 79).
+  *Note, 2026-12-22 (proposed, awaiting the operator; not built):* PLAN D47 proposes a
+  second named exception, the reserved name `ai-review` (§9 item 96). The text above
+  stays as written until the operator decides.
 - **Role.** `agent`, `operator` or `viewer`. The MCP adapter always uses
   `agent`. The server derives the role from the API key's scope, never from the
   request: `viewer` reads and does not write (§1.2, `read_only`). Operator calls
@@ -80,7 +87,7 @@ client, and a role. The adapter sets it; request types do not carry it.
   safe only while no listener existed (D19). The key-scope resolver
   (`api.KeyCaller`) replaces it for every served call. The reach guard keeps the
   header caller out of non-test code (DESIGN §5.4).
-  *Approved by the operator on 2026-12-15 (M6.6 phase A); not built:* a user adds the role
+  *Approved by the operator on 2026-12-15 (M6.6 phase A); built (M6.6 phases B to D):* a user adds the role
   `admin`, which holds every operator power. A key never has it: the resolver gives
   a key's caller `agent`, `operator` or `viewer` only, and `admin` comes from a
   signed-in password session alone. A caller also records how it signed in,
@@ -94,18 +101,18 @@ A failure the caller can act on has a kind and a message:
 |---|---|
 | `invalid` | The request is malformed: a required field is empty, a value is unknown, there is no project or agent. Fix the request. |
 | `not_found` | The task, step, learning or directive does not exist. For an agent call, that means **in the caller's project**: another project's rows are not found, not forbidden. An operator call (§8) finds its row by id or code in any project. An operator call that names a project with no row (§8) is also `not_found`. |
-| `refused` | Well formed, but a rule forbids it now: a status transition, a second active task, the close policy. `task_close` adds `missing`. *Approved by the operator on 2026-12-15 (M6.6 phase A, item 82); not built:* `KeySignIn` returns it for every key it refuses, a malformed one included, with the messages of DESIGN §5.5. |
+| `refused` | Well formed, but a rule forbids it now: a status transition, a second active task, the close policy. `task_close` adds `missing`. *Approved by the operator on 2026-12-15 (M6.6 phase A, item 82); built (M6.6 phase C):* `KeySignIn` returns it for every key it refuses, a malformed one included, with the messages of DESIGN §5.5. |
 | `operator_only` | An operator call made without the operator role, or a UI read of §8.1 made with an agent key. |
 | `no_route` | Wire form only (DESIGN §5.4): the path is not a call. The message says to check the server base URL. Answered `404`. Core never returns it. |
 | `unsupported_media_type` | Wire form only (DESIGN §5.4): the body is not `application/json`. Answered `415`. Core never returns it. |
-| `unauthenticated` | Wire form only (DESIGN §5.4): the API key is missing, malformed, unknown or revoked. Answered `401`, and the answer does not echo the header. Core never returns it. *Approved by the operator on 2026-12-15 (M6.6 phase A, item 82); not built; the one exception:* core's `UserSignIn` returns it, with the one fixed message, for every refused sign-in; the UI answers it `401`. This allows core to return `unauthenticated` for that call only, and adds no new kind, since a refused sign-in is an authentication failure and the wire form already answers that kind `401`. |
+| `unauthenticated` | Wire form only (DESIGN §5.4): the API key is missing, malformed, unknown or revoked. Answered `401`, and the answer does not echo the header. Core never returns it. *Approved by the operator on 2026-12-15 (M6.6 phase A, item 82); built (M6.6 phases B to D); the one exception:* core's `UserSignIn` returns it, with the one fixed message, for every refused sign-in; the UI answers it `401`. This allows core to return `unauthenticated` for that call only, and adds no new kind, since a refused sign-in is an authentication failure and the wire form already answers that kind `401`. |
 | `read_only` | Wire form only (DESIGN §5.4): a write made with a viewer key. Answered `403`. Core never sees the write. |
-| `session_required` | *Approved by the operator on 2026-12-15 (M6.6 phase A, item 81); not built.* An admin or own-account action made with an API key, of any scope. Answered `403`. |
-| `admin_only` | *Approved by the operator on 2026-12-15 (M6.6 phase A, item 81); not built.* An admin action made from a password session whose user is not an admin. Answered `403`. |
+| `session_required` | *Approved by the operator on 2026-12-15 (M6.6 phase A, item 81); built (M6.6 phases B to D).* An admin or own-account action made with an API key, of any scope. Answered `403`. |
+| `admin_only` | *Approved by the operator on 2026-12-15 (M6.6 phase A, item 81); built (M6.6 phases B to D).* An admin action made from a password session whose user is not an admin. Answered `403`. |
 
 Checks run in this order, so a request with several faults gets the first
 one: caller → request shape (`invalid`) → existence (`not_found`) → rules
-(`refused`). *Approved by the operator on 2026-12-15 (M6.6 phase A, item 81); not built:* for an admin or own-account call,
+(`refused`). *Approved by the operator on 2026-12-15 (M6.6 phase A, item 81); built (M6.6 phases B to D):* for an admin or own-account call,
 `session_required` and then `admin_only` come before every other check, the caller
 check included. Any other error is an internal failure. On the wire, the key
 comes first (`unauthenticated`), then a viewer's write (`read_only`), then an
@@ -1401,12 +1408,15 @@ DESIGN §9 holds the operator's answers each item depends on.
     collector only. `usage-collector` is reserved: any other write that names it as the
     agent is `invalid`. It is stored in `recorded_by`. The server's
     no-guess rule is otherwise unchanged. *Operator-approved (2026-12-15).*
+    *Note, 2026-12-22 (proposed, awaiting the operator; not built):* PLAN D47 proposes a
+    second named exception, `ai-review` (item 96), so "the one named exception" above would
+    read two. The text of this item stays as written until the operator decides.
 
 Items 80 to 92 are M6.6 Accounts (D44, issue #330), phase A. The design is DESIGN §5.6 and §8. The operator's
 answers are PLAN §3, Accounts milestone. Every item is *Approved by the operator on 2026-12-15 (M6.6 phase A).*
 **Status after phase B (#341):** the store, core and server-command parts of items 80 to 91 are built and tested in
 `internal/core`, `internal/store`, `internal/server` and `cmd/cairnbook`; the items' *not built* labels below are kept
-as written and read as: not built for the UI and the HTTP form, which phases C and D add. None is checked by a
+as written and read as: not built for the UI and the HTTP form, which phases C and D add. (As of 2026-12-22 these labels read built; see the phase-E paragraph.) None is checked by a
 conformance case, because none of the calls is a `core.Service` call; the server commands of item 90 are checked by CLI
 tests (`cmd/cairnbook/user_test.go`, `key_test.go`). Each item says what its case will check.
 **Status after phase C (#342):** password sign-in is on in the real server. The web UI has the sign-in page (the password
@@ -1420,6 +1430,15 @@ is built and writes `signin.key_success`.
 and 89 are built and tested in `internal/ui` and `internal/server`. None is a `Service` call or has a `/v1/` route: the
 UI reaches them through `core.AdminAccounts`. The *not built* labels of these items now read: built, except where an
 item names a part that belongs to phase E (the upgrade, item 91).
+**Status after phase E (#351) and the correction of 2026-12-22:** every *not built* label of items 80 to 90 and 92, and the
+ones in §1.1 and §1.2, now reads built, as each item's marking says. The check is by the tests named in the phase notes
+above; they passed in a full `go test -count=1 ./...` run of the repository on 2026-12-22. They
+are in `internal/core` (`signin_flow_test.go`, `signin_race_test.go`, `signin_throttle_test.go`,
+`account_*_test.go`), `internal/auth` (`session_test.go`, `password_test.go`, `onetime_test.go`:
+`TestOneTimePasswordShape`, `TestOneTimePasswordIsFlat`), `internal/store` (`accounts_test.go`,
+`account_admin_test.go`), `internal/ui`, `internal/server` and `cmd/cairnbook` (`user_test.go`, `key_test.go`,
+`key_add_test.go`, `upgrade_test.go`). Item 92 states limits, and
+the behaviour it describes is built.
 
 Two operator decisions of 2026-12-19, taken in phase B: **key names and usernames compare case-folded on every path**,
 `key add` included, so a key and a user, or two keys, that differ only in case clash (items 80 and 86); and **a refused
@@ -1428,7 +1447,7 @@ target) through the shared failure budget, except on a locked, held or missing a
 counter), while **a refused forced change is silent**
 (items 85 and 89; DESIGN §5.6.8).
 
-80. **Users and roles.** *Approved by the operator on 2026-12-15 (M6.6 phase A); not built.* A user has a username, one role
+80. **Users and roles.** *Approved by the operator on 2026-12-15 (M6.6 phase A); built (M6.6 phases B to D).* A user has a username, one role
     (`admin`, `operator` or `viewer`) and an enabled or disabled state. A username is 3 to 32 ASCII letters, digits,
     dots, hyphens or underscores, starting with a letter or digit, compared case-folded; `Ana` and `ana` collide; it
     may not be `usage-collector` and may not equal a key name, and a key name may not equal a username. `admin` holds
@@ -1436,7 +1455,7 @@ counter), while **a refused forced change is silent**
     scope is still `agent`, `operator` or `viewer`; no key is `admin`. Checked by: names that collide, a name equal to a
     key name, a reserved name, an admin passing an `operator_only` call, a key of each scope never resolving to
     `admin` (DESIGN §5.6.1).
-81. **Admin actions need a password session (rule 13).** *Approved by the operator on 2026-12-15 (M6.6 phase A); not built.*
+81. **Admin actions need a password session (rule 13).** *Approved by the operator on 2026-12-15 (M6.6 phase A); built (M6.6 phases B to D).*
     The admin actions are `UserCreate`, `UserDisable`, `UserEnable`, `UserRoleSet`, `UserPasswordReset`, `UserList`,
     `KeyListAll`, `KeyRevokeAny`, `KeyReassign` and `AccountEventList`. The own-account actions are `PasswordChange`,
     `OwnKeyCreate`, `OwnKeyList` and `OwnKeyRevoke`. All are `core.Service` calls with no `/v1/` route. A call from a
@@ -1445,7 +1464,7 @@ counter), while **a refused forced change is silent**
     check (§1.2). Checked by: a table that runs every call of both lists as a key of each scope, a key session of each
     scope, an operator, a viewer and an admin session; and the same for each `/ui/admin` and `/ui/account` route
     (DESIGN §5.6.8).
-82. **The signed-in forms.** *Approved by the operator on 2026-12-15 (M6.6 phase A); not built.* `UserSignIn(username, password,
+82. **The signed-in forms.** *Approved by the operator on 2026-12-15 (M6.6 phase A); built (M6.6 phases B to D).* `UserSignIn(username, password,
     remote address)` returns the user and a session, or one error: kind `unauthenticated`, message "The username or
     password was not accepted.", for an unknown, malformed, disabled, locked, held or wrong-password sign-in alike, and for an
     expired or used one-time password; it takes the same time to within noise because every outcome runs one argon2id
@@ -1472,7 +1491,7 @@ counter), while **a refused forced change is silent**
     write of `locked_until` or `held_at` that commits in the hook gives that sign-in no session, for a normal password and for a
     one-time one, and leaves a new one-time password unconsumed**, and a refusal there still writes its failure row
     (DESIGN §5.6.4).
-83. **Passwords.** *Approved by the operator on 2026-12-15 (M6.6 phase A); not built.* A password is at least 12 Unicode code
+83. **Passwords.** *Approved by the operator on 2026-12-15 (M6.6 phase A); built (M6.6 phases B to D).* A password is at least 12 Unicode code
     points and at most 128 bytes of UTF-8, is not the username (case-folded), is not trimmed or normalised, and is
     not checked against any list of breached passwords. A break of the rule is `invalid`, with the fixed reason
     ("at least 12 characters", "at most 128 bytes", "not the username"), and nothing is hashed. It is stored as an
@@ -1483,13 +1502,13 @@ counter), while **a refused forced change is silent**
     reset's or a create's one-time password) is computed before the transaction that stores it opens.** Checked by: the length edges, a creation by
     each path (first admin command, admin create, reset) that finds no account with an empty password, the username
     or a short fixed list of common defaults.
-84. **Sessions.** *Approved by the operator on 2026-12-15 (M6.6 phase A); not built.* A user session lives 12 hours absolute and
+84. **Sessions.** *Approved by the operator on 2026-12-15 (M6.6 phase A); built (M6.6 phases B to D).* A user session lives 12 hours absolute and
     2 hours idle, and ends at once, with its row deleted in the same transaction, on a password change (all but the
     rotated one), a reset, a disable and a role change; a key session ends when its key is revoked, its owner disabled,
     or its scope is no longer `operator` or `viewer`. The role of a user session is read from the user each request.
     A session in the forced-change state (item 87) reaches only the password change. Checked by a fake clock for the
     lifetimes and a test for each ending (DESIGN §5.6.5).
-85. **Lockout.** *Approved by the operator on 2026-12-15 (M6.6 phase A); not built.* From the 5th consecutive failure an
+85. **Lockout.** *Approved by the operator on 2026-12-15 (M6.6 phase A); built (M6.6 phases B to D).* From the 5th consecutive failure an
     account is locked for 30 s, 1, 2, 4 and 8 minutes for the 6th to 9th, and 15 minutes for the 10th and after. A
     failure while locked is refused without checking the password and does not move the count or the end. A good
     sign-in, and 24 hours without a failure, set the count to 0. A wrong current password on `PasswordChange` counts. The
@@ -1529,7 +1548,7 @@ counter), while **a refused forced change is silent**
     and `unlock` does not; a held account answers byte for byte and in time as a wrong password; a refusal without
     a verification (a lock, a hold, an unknown name, a refusal at the session transaction) does not move the count; a
     lock's behaviour does not depend on the client's address having no failures.
-86. **Key ownership and the creation matrix.** *Approved by the operator on 2026-12-15 (M6.6 phase A); not built.* Every key has
+86. **Key ownership and the creation matrix.** *Approved by the operator on 2026-12-15 (M6.6 phase A); built (M6.6 phases B to D).* Every key has
     an owner once a user exists. A user makes keys for themselves only. Allowed scopes by owner role: `admin` and
     `operator`, `agent`, `operator` and `viewer`; `viewer`, `viewer` only; anything else is `refused`. The stored name is
     `<username>-<label>` (a label is 1 to 31 letters, digits, dots, hyphens or underscores), unique for good, and a
@@ -1540,7 +1559,7 @@ counter), while **a refused forced change is silent**
     change revokes the keys the new role does not allow; a key whose owner is disabled is refused at its call. Checked by
     each role and scope, the name rules, the cap, a reassign that breaks the matrix, and a call with a key after its
     owner is disabled (DESIGN §5.6.3).
-87. **Reset and the one-time password.** *Approved by the operator on 2026-12-15 (M6.6 phase A); not built.* `UserPasswordReset`
+87. **Reset and the one-time password.** *Approved by the operator on 2026-12-15 (M6.6 phase A); built (M6.6 phases B to D).* `UserPasswordReset`
     (and a user made by an admin) generates a one-time password of 20 characters from the 31 symbols
     `23456789ABCDEFGHJKMNPQRSTUVWXYZ` (about 99 bits, uniform by rejection sampling of `crypto/rand` bytes) and returns it once,
     in that answer, to the admin, in groups of five. It is stored only as an argon2id hash of its canonical form, the
@@ -1560,10 +1579,10 @@ counter), while **a refused forced change is silent**
     commits after a sign-in with the old one-time password has been verified and before its session transaction gives
     that sign-in no session and leaves the new one-time password unconsumed, so the new one signs in once** (DESIGN
     §5.6.7).
-88. **The last admin.** *Approved by the operator on 2026-12-15 (M6.6 phase A); not built.* `UserDisable` and `UserRoleSet` are
+88. **The last admin.** *Approved by the operator on 2026-12-15 (M6.6 phase A); built (M6.6 phases B to D).* `UserDisable` and `UserRoleSet` are
     `refused` when they would leave no enabled admin, counted in the same `BEGIN IMMEDIATE` transaction as the write, so two
     at once cannot both pass. Checked, including a race of two demotions (DESIGN §5.6.8).
-89. **Audit events.** *Approved by the operator on 2026-12-15 (M6.6 phase A); not built.* Every admin action, a password sign-in
+89. **Audit events.** *Approved by the operator on 2026-12-15 (M6.6 phase A); built (M6.6 phases B to D).* Every admin action, a password sign-in
     success and failure (a failure during a lock or a hold included, with outcome `locked` or `held`), a key sign-in, a lockout (`lockout.start`) and a hold (`lockout.hold`), a password
     change, a user's own key create and revoke, and a server command's key create (`key add`) and revoke (`key revoke`,
     actor `server`) writes one
@@ -1578,7 +1597,7 @@ counter), while **a refused forced change is silent**
     largest 20; a target outside them, which can hold 1 to 4 failures and so is not locked, is counted only in the rest).
     Checked by one case for each action, by a flood of unknown names that leaves the budget for existing
     accounts whole, and by a flood of failures that writes no more than the bounds.
-90. **Server commands.** *Approved by the operator on 2026-12-15 (M6.6 phase A); not built.* `cairnbook user add [--admin]
+90. **Server commands.** *Approved by the operator on 2026-12-15 (M6.6 phase A); built (M6.6 phase B).* `cairnbook user add [--admin]
     [--role operator|viewer] [--generate|--password-stdin] <username>`, `user list`, `user unlock <username>`,
     `user reset-password <username>`, and `key add --owner <username>` (with `key list` showing the owner). `user unlock`
     clears the timed lock only, and `user reset-password` also lifts a hold (item 85); `user list` shows a held account. They act on the
@@ -1595,7 +1614,7 @@ counter), while **a refused forced change is silent**
     the new admin in the same transaction, and writes one `keys.claim` event with the count; afterwards no key has an
     empty owner, and an agent key from a `client.env` made before the upgrade still works. Checked on a copy of a real
     database, and rolled back from the backup (DESIGN §5.6.11; PLAN §3, phase E).
-92. **Stated limits of v1.** *Approved by the operator on 2026-12-15 (M6.6 phase A); not built.* No second factor (TOTP, SSO and
+92. **Stated limits of v1.** *Approved by the operator on 2026-12-15 (M6.6 phase A); stands as written; the behaviour it describes is built (items 82, 85 and 89).* No second factor (TOTP, SSO and
     OIDC come later, operator answer 9), no breached-password check, no email, no self-registration, no user deletion, no
     password expiry. A known username can be kept locked for as long as an attacker likes, with one request every 15
     minutes, and the owner's correct password is refused meanwhile, from any address (item 85; DESIGN §5.6.6, question 7,
@@ -1612,3 +1631,94 @@ counter), while **a refused forced change is silent**
     minute against existing accounts, 10 for unknown names) are counted, not written, so an attack over many accounts
     can hide the exact rows of one, which the summary row's per-target counts and `lockout.start` still show. API-key sign-in stays until M8 (answer 1), then its route is removed. The journal and other
     tables keep the name a call claims; only `account_events` names the person (DESIGN §5.6.13, question 2).
+
+Items 93 to 107 are **proposed 2026-12-22 and not adopted**. They come from PLAN D47 to D53 and the milestones M6.6b to M9,
+and DESIGN §8.1 and §10. Each is the rule a conformance case, or a core, store or CLI test, would check once it is built.
+Every item is *Proposed 2026-12-22, awaiting the operator; not built.* with the PLAN decision it follows. Until they are
+adopted they change no item. If they are adopted, these would be amended: §1.1, Agent (its "one named exception", a second one, item 96), item 79 (a second named exception, item 96),
+item 80 (a second reserved name, item 96), item 81 (its closed list of admin actions, widened by items 93 and 104),
+and the `project_list` read (its own section, "`project_list` — read"; it would stop returning an archived project, item 107).
+Four things are left open on purpose, so no item states them: whether redact reaches
+`learning_decisions` (PLAN §10, question 12); how the old text is cleared from the file after a redact (question 13);
+whether an archived project still accepts writes (DESIGN §10.2); and what PostgreSQL must pass (M9: the same suite, so no new item
+yet). The rule of M6.6b that no page scrolls sideways is a rendering rule and is not in this file; CONTRACT states no
+rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
+
+93. **Add-on routes need an admin password session.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D49.*
+    Every add-on call and route, to see or to change an add-on or its settings, is an admin action in the sense of item 81.
+    A call from a caller that signed in with a key, of any scope, an admin's key included, is `session_required`; a
+    password session that is not an admin's is `admin_only`; both checks come before every other check (§1.2). Checked by
+    the table of item 81 run over every add-on call and route.
+94. **An add-on that is off makes no outbound call.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D47 and D49.*
+    An add-on is off until an admin turns it on. While it is off, the server makes no outbound network call for it, its
+    job does not run, and its data is kept. The AI review is one such add-on. Checked with a fake outbound client that
+    records every call: a started server with the add-on off, a run triggered by the clock, and a turn-off in the middle
+    of a run each leave the record empty from then on.
+95. **The AI review never changes a status.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D47.*
+    A run of the AI review writes suggestions only (for example `LearningRecommend` and `DirectivePropose`, under the reserved name of item
+    96; the directive review of DESIGN §10.5 would add a directive-suggestion call, not yet defined, and it is also a
+    suggestion path). It never decides a learning and never ratifies a directive: after any run, every learning has the status it had
+    before, and no directive's status was changed by it. No code path of the review reaches `LearningDecide`
+    or `DirectiveRatify`. Checked by a run with a fake provider over learnings and directives of each status, and by a
+    test that fails if the review's package can call either.
+96. **The reserved name `ai-review`.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D47.* The name
+    `ai-review` is reserved for the AI review, a second named exception to §1.1 beside `usage-collector` (item 79).
+    No key name and no username may equal it, compared case-folded, as for `usage-collector` in item 80; the refusal is
+    `invalid` and does not echo the name. A write by any other caller that names `ai-review` as its agent is `invalid`,
+    as item 79 says for `usage-collector`. (PLAN says only that no human key or username can take the name; the write
+    refusal is the same rule as item 79 and is the operator's to confirm.) Checked by a key add, a key made by a user, a
+    user add and a write naming the agent, each with the name in lower and upper case.
+97. **AI review output is validated before anything is written.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D47.*
+    Core validates the model's output and does not trust the provider's schema enforcement alone. An entry that names an
+    id that does not exist, an id outside the evidence the server supplied for that learning, or a reason over 2000
+    runes (the `LearningRecommend` cap, `maxReasonRunes`) is refused, and nothing from that output is written: no
+    suggestion, no proposal, no status change. Checked with a fake provider that returns each fault in turn, and one
+    that returns valid output for the same input, which writes one suggestion for each eligible learning.
+98. **A project's AI review is off until enabled, and enabling it records the admin.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D48.*
+    A new project, and every project that exists when the add-on is turned on, has the AI review off. The review sends
+    nothing from a project that is off, and skips it. Enabling a project is an add-on change (item 93) and records the admin who
+    accepted the notice of what is sent, and the change writes an `account_events` row that holds no secret (PLAN D49; DESIGN §10.3). Checked by a run over three projects of which one is enabled: only that one is read and sent, and the
+    row names the admin.
+99. **The readiness URL.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D50 and M6.7 item 4.*
+    `/healthz` is unchanged: a fixed `{"status":"ok"}` that does not touch the database. A separate readiness URL reads
+    the database and answers success only when it can; an unreadable database makes it answer a failure
+    status, so a monitor can watch it. Its path, whether it needs a sign-in, and the exact body are not decided here and
+    are for the build to propose. Checked by a server over a readable database (success), over one made unreadable
+    (failure) and by `/healthz` answering the same in both cases.
+100. **`backup prune` never removes the newest good copy.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D50.*
+    Before it deletes any older copy, `cairnbook backup prune` opens the newest matching copy and runs an integrity check.
+    If that fails, it deletes nothing and exits with an error. Whatever the keep policy says, the newest good copy is kept.
+    Checked on a folder whose newest copy is good, and on one whose newest copy is damaged (nothing deleted).
+101. **`backup prune` touches only matching names.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D50.*
+    The command defines the file-name pattern it trusts (the binary sets none today). A file that does not match, and the
+    hidden `.cairnbook-backup-*` staging folders a killed backup leaves, are never deleted, listed as deleted, or
+    counted by the keep policy. Whether `pre-upgrade-*` copies are in the pattern is open (PLAN M6.7 item 1). Checked on a
+    fixture folder holding matching copies, other files and a staging folder: exactly the expected set remains.
+102. **`backup prune` is a dry run by default.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D50.*
+    Without the apply flag it reports what it would delete and changes nothing. It is a command run by cron or a timer and
+    never runs inside `serve`. Checked by a fixture folder and a run without the flag, which leaves every file.
+103. **`db status` is read-only.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN M6.7 item 2.*
+    `cairnbook db status` reports file size, WAL size, free pages, rows per table and the oldest row. It writes
+    nothing: no row, no compaction, and it leaves the database as it found it. Checked by comparing a database before
+    and after a run.
+104. **Redact needs an admin password session.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D53 and D44.*
+    The redact action is an admin action in the sense of item 81: a key of any scope is `session_required`, a password
+    session that is not an admin's is `admin_only`, before any other check. Checked by the table of item 81, run over
+    the redact call and route.
+105. **The audit row of a redact never repeats the text.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D53.*
+    A redact writes one row to `account_events`, in the transaction of the change. It names the table and the row, the
+    admin and the time. It never holds the text that was replaced. Checked by
+    redacting a known string in each table of item 106 and reading every column of the audit row.
+106. **The application never returns redacted text, in every covered table.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D53.*
+    A redact replaces the text in a row and keeps the row and its id. The covered tables are `tasks`, `events`,
+    `learnings`, `notes`, `directives`, `task_lessons`, `task_mistakes`, `steps`, `task_criteria`, `task_files` (path and
+    note), `learning_recommendations` and `directive_proposals`. After a redact, no page, search, export or API call
+    returns the old text, and a search for it finds nothing in the indexed tables. This is about what the application
+    returns, not about the bytes in the file or in a backup (PLAN §10, question 13), and it does not cover
+    `learning_decisions` (question 12). Checked for each covered table by redacting a known string and querying every
+    call and route that can return that table.
+107. **A project archive hides and keeps.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D53.*
+    An archived project is absent from the navigation and from every list of projects, and every row of it stays in the
+    data: nothing is deleted, and its tasks, learnings and directives are unchanged. Whether an archived project still accepts
+    writes from an agent is open (DESIGN §10.2) and is not stated here. Checked by archiving a project with data and
+    reading `project_list`, the navigation and the row counts before and after.
