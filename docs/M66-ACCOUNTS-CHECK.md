@@ -1,6 +1,6 @@
 # Accounts (M6.6): the operator's check
 
-Status as of 2026-12-22: not run. This is the operator's run for M6.6 Accounts, phase E: the upgrade
+Status as of 2026-12-22: run, except step 7. The upgrade leg (steps 3.1 to 3.11) was run by the operator and by an agent pre-check on a throwaway database; the rollback leg (step 6) by the agent pre-check on a throwaway database; the page checks with JavaScript on (4.1 to 4.11, 4.13 to 4.29 and 5.3) by an agent QA pass with a browser; and JavaScript off by the operator, in a shortened set. **Step 7 was not run**: the operator decided on 2026-12-22 to skip it, which reverses the "required" in this guide's text below. This is the operator's run for M6.6 Accounts, phase E: the upgrade
 across migration 0012 (back up, upgrade, `cairnbook user add --admin`, sign in, review the keys), the
 rollback from the backup, and the pages of phases C and D: password sign-in and the forced change,
 the account page, self-service keys, the admin pages for users and keys, and the audit trail. The
