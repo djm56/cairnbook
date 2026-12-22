@@ -1418,8 +1418,10 @@ both on 2026-12-22, with the name M6.6b (question 8 of §10).
   leaves Later.** M6.6 → M6.6b UI fit and finish → M6.7 Database care → M6.8
   Add-ons and AI review → M7 → M8 → After the pilot → M9 PostgreSQL → Later. The
   scheduled review and Postgres leave Later, which says "Opened only after M8". The
-  outstanding exit checks of M5, M5b, M6, M6.5 and M6.6 should be run before M6.7
-  starts. The status line and marker are unchanged (§9). *Replaces* the order in §2 and
+  plan recommends running the outstanding exit checks of M5, M5b, M6, M6.5 and M6.6
+  before M6.7 starts; that is question 10, still open. The place of After the pilot in
+  the order is also open (question 7, 2026-12-22). The status line and marker are
+  unchanged (§9). *Replaces* the order in §2 and
   the "Opened only after M8" condition on those two items in the Later row. *Why: the
   pilot writes data that should already be protected and its backlog reviewed; none of
   M5, M5b, M6, M6.5 and M6.6 has a passed exit check (M6.6 was closed by operator
@@ -1543,7 +1545,10 @@ Each entry says what it replaces and why. The facts were checked against `main` 
   (D46): the rows M6.6b, M6.7, M6.8 and M9 were added to `.github/roadmap.json` on
   adoption, with their labels `m6.6b`, `m6.7`, `m6.8` and `m9` in `.github/labels.json`,
   in the lower-case form of `m5b`. Their GitHub milestones and labels exist only after
-  the operator runs `bootstrap.sh --apply`. The row After the pilot stays out of both
+  the operator runs `bootstrap.sh --apply`, which creates the four milestones and the
+  four labels but never edits a milestone that already exists, so the description of the
+  existing Later milestone on GitHub needs a hand edit to match the new text in
+  `.github/roadmap.json`. The row After the pilot stays out of both
   files, as proposed, until the operator answers question 7 of §10. `bootstrap.sh` takes
   milestone titles from `.github/roadmap.json` with no name pattern, so it needs no
   change; `check-docs.sh` line 90 does, but only before the marker names one of them.*
@@ -1623,7 +1628,8 @@ was answered on 2026-12-22 (D45, D46 adopted the same day); the others are not a
 
 - [ ] **1. What goes before the pilot?** Working position: the outstanding exit
   checks, the UI fixes, backup rotation, secret removal, alerts and the per-project AI
-  review; the rest after. *Blocks:* the scope of M7 and the order in §2 (D46).
+  review; the rest after. *Blocks:* the scope of M7. Still open on 2026-12-22: D46
+adopted the order in §2 but not this scope.
 - [ ] **2. May learnings go to an outside AI provider?** Working position: yes, but
   opt-in per project; work projects need the employer's approval first, or a local
   model. *Blocks:* the first live run of M6.8 and the privacy item (D48).

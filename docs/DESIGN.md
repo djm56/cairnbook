@@ -3196,15 +3196,17 @@ count of lines the reader skips for size, which is not logged yet.
 
 ## 10. Proposed work after M6.6 (2026-12-22, not built)
 
-*Proposed 2026-12-22, awaiting the operator; not built. See PLAN D45 to D53.*
+*D45 and D46 were adopted by the operator on 2026-12-22. The designs in §10 (D47 to D53) remain proposed, awaiting the operator, and none is built. See PLAN D45 to D53.*
 
-Nothing in §10 is adopted or built, and nothing in it changes what the rest of this
+D45 and D46 were adopted on 2026-12-22, and the order of work is PLAN §2. The designs
+in §10 (D47 to D53) remain proposed and unbuilt, and nothing in §10 changes what the rest of this
 document describes. Each subsection is an outline: the shape, the rules and the open
 choices, with the detail in the milestone sections of PLAN §3. Where a proposal would
 change text above, that text stays and carries a dated note (§3.3, §7, §5.5). The facts
-were read from `main` at `60dc436` on 2026-12-22. The proposed order is PLAN §2: M6.6b,
+were read from `main` at `60dc436` on 2026-12-22. The adopted order is PLAN §2: M6.6b,
 M6.7 (§10.1, §10.2), M6.8 (§10.3 to §10.5), then M7, M8, After the pilot (§10.1
-compaction and retention) and M9 (§10.6). The security additions are in §8.1.
+compaction and retention) and M9 (§10.6). The place of After the pilot is still open
+(PLAN §10, question 7). The security additions are in §8.1.
 
 ### 10.1 Database care (M6.7, and After the pilot)
 

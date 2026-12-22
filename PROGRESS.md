@@ -60,7 +60,7 @@ Install and update a test server: [docs/QUICK-INSTALL.md](docs/QUICK-INSTALL.md)
 - #91: choose the pilot project and two developers.
 - #92: choose a second operator.
 - Proposed on 2026-12-22, awaiting the operator: decisions D47 to D53 and the open questions of PLAN §10 (each has a working position the plan is written around; none is answered). D45, D46 and question 8 were decided on 2026-12-22 and are no longer on this list. Grouped by the first milestone that needs them, in the adopted order (M6.6b, M6.7, M6.8, After the pilot, M9); what a decision blocks is taken from the Next action of each milestone in PLAN §3:
-  1. **Question 1, what goes before the pilot?** Working position: the outstanding exit checks, the UI fixes, backup rotation, secret removal, alerts and the per-project AI review; the rest after. Blocks the scope of M7 (and the order in PLAN §2, which D46 has now adopted; the question's text still names it).
+  1. **Question 1, what goes before the pilot?** Working position: the outstanding exit checks, the UI fixes, backup rotation, secret removal, alerts and the per-project AI review; the rest after. Blocks the scope of M7.
   2. **Question 10, run the outstanding exit checks before M6.7?** Working position: yes (M5, M5b, M6, M6.5 and M6.6, with the M6.5 and M6.6 page checks run after M6.6b). Blocks the start of M6.7 (D46).
   3. **D50, backup rotation by CLI.** Blocks M6.7.
   4. **Question 5, what may be deleted automatically?** Working position: expired sessions and old AI run logs only. Blocks After the pilot, retention, and D51.

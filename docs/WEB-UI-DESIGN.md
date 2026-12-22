@@ -104,22 +104,23 @@ width, in the rule "No horizontal scrolling at any width" below. The Phone line 
 
 ## Proposed rules for forms, Admin pages and wide data (M6.6b)
 
-*Proposed 2026-12-22, awaiting the operator; not built. See PLAN D45 / M6.6b.* The rules below are not adopted, except the rule
-"No horizontal scrolling at any width (D45)", which the operator adopted on 2026-12-22. Nothing in the
+*In the scope of M6.6b, operator-approved 2026-12-22; not built. See PLAN D45 / M6.6b.* The form, Admin-card and section-nav rules
+below are in the scope of M6.6b, and their final wording is written by M6.6b item 5. The rule
+"No horizontal scrolling at any width (D45)" is adopted. Nothing in the
 sections above changes until M6.6b is built. The facts are those of PLAN M6.6b, read from `internal/ui/static/app.css`
 and the templates on `main` at `60dc436`; "not measured" means the check needs a browser.
 
-- **Forms: one spacing rule for label and field siblings.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D45 / M6.6b.*
+- **Forms: one spacing rule for label and field siblings.** *In the scope of M6.6b, operator-approved 2026-12-22; final wording written by M6.6b item 5; not built. See PLAN D45 / M6.6b.*
   A label and its field have one shared gap, and the last field has one gap before the action button. The rule is made once
   in the CSS, not page by page. The cause today: `label` carries the bottom margin (`--cb-space-4`, `app.css:132`), inputs a small
   top margin (`--cb-space-1`, `app.css:133-134`), and `button` has none (`app.css:145-152`). With sibling labels the margin falls
   between a label and its own field, and the last field touches the button (by the CSS; not measured). Acceptance: on every page
   with a form the gap from the last field to its button is at least `--cb-space-4`, at desktop and at 320px, with and without the script.
-- **Admin cards: each table, facts list and form sits in a card.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D45 / M6.6b.*
+- **Admin cards: each table, facts list and form sits in a card.** *In the scope of M6.6b, operator-approved 2026-12-22; final wording written by M6.6b item 5; not built. See PLAN D45 / M6.6b.*
   Every Admin table, facts list and form is inside a card (`main > section, .card`, `app.css:91`), as the "Your keys" section of
   the account page is. Today the Admin tables sit in a bare `div.scroll` under `main`, and the facts list of `admin_user.html` and
   the form of `account_password.html` have no card.
-- **Admin section nav: the current page is marked from `aria-current`.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D45 / M6.6b.*
+- **Admin section nav: the current page is marked from `aria-current`.** *In the scope of M6.6b, operator-approved 2026-12-22; final wording written by M6.6b item 5; not built. See PLAN D45 / M6.6b.*
   The Admin links are a section nav in a white block, and the current page shows the blaze or an equivalent mark, drawn from
   `aria-current` so it needs no script (see Wayfinding). The template already sets `aria-current` (`layout.html:174-178`); no CSS
   rule styles it for `.admin-nav` (`app.css:417`). Leave room for further pages.
