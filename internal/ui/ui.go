@@ -49,6 +49,10 @@ type Config struct {
 	// the signed-in user's own keys. Nil leaves /ui/account and its key routes unrouted, which is a
 	// 404. The server passes its core with Passwords.
 	Keys core.OwnKeys
+	// Admin is the admin calls of the /ui/admin pages (DESIGN §5.6.8, §5.6.12): users, every key,
+	// and the audit trail. Nil leaves /ui/admin unrouted, which is a 404, and shows no Admin item
+	// in the header. The server passes its core with Passwords.
+	Admin core.AdminAccounts
 	// BehindProxy is set when the server runs with --behind-proxy. The client address is then
 	// the last X-Forwarded-For entry, not the connection's (DESIGN §5.6.6).
 	BehindProxy bool
@@ -188,6 +192,22 @@ func (u *ui) routes() []route {
 			route{http.MethodPost, pathAccountKeyRevoke, u.ownKeyForm(u.ownKeyRevoke)},
 		)
 	}
+	if u.cfg.Admin != nil {
+		table = append(table,
+			route{http.MethodGet, pathAdminUsers, u.adminPage(u.adminUsers)},
+			route{http.MethodGet, pathAdminUserNew, u.adminPage(u.adminUserNewGet)},
+			route{http.MethodGet, pathAdminUser, u.adminPage(u.adminUserGet)},
+			route{http.MethodPost, pathAdminUsers, u.adminForm(u.adminUserCreate)},
+			route{http.MethodPost, pathAdminUserRole, u.adminForm(u.adminUserRole)},
+			route{http.MethodPost, pathAdminUserDisable, u.adminForm(u.adminUserDisable)},
+			route{http.MethodPost, pathAdminUserEnable, u.adminForm(u.adminUserEnable)},
+			route{http.MethodPost, pathAdminUserReset, u.adminForm(u.adminUserReset)},
+			route{http.MethodGet, pathAdminKeys, u.adminPage(u.adminKeysGet)},
+			route{http.MethodPost, pathAdminKeyRevoke, u.adminForm(u.adminKeyRevoke)},
+			route{http.MethodPost, pathAdminKeyReassign, u.adminForm(u.adminKeyReassign)},
+			route{http.MethodGet, pathAdminEvents, u.adminPage(u.adminEvents)},
+		)
+	}
 	return table
 }
 
@@ -290,6 +310,12 @@ var sections = map[string]string{
 	// The account page and the password change page both sit under the Account item.
 	"account":          "account",
 	"account_password": "account",
+	// The admin pages all sit under the Admin item.
+	"admin_users":    "admin",
+	"admin_user_new": "admin",
+	"admin_user":     "admin",
+	"admin_keys":     "admin",
+	"admin_events":   "admin",
 }
 
 // pages holds one parsed template set per page. Each set is the layout and one page, so
@@ -312,6 +338,11 @@ var pages = map[string]*template.Template{
 	"error":            parsePage("error"),
 	"account_password": parsePage("account_password"),
 	"account":          parsePage("account"),
+	"admin_users":      parsePage("admin_users"),
+	"admin_user_new":   parsePage("admin_user_new"),
+	"admin_user":       parsePage("admin_user"),
+	"admin_keys":       parsePage("admin_keys"),
+	"admin_events":     parsePage("admin_events"),
 }
 
 // parsePage parses the layout and the named page. A template that does not parse is a

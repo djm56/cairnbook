@@ -61,6 +61,9 @@ type navView struct {
 	Operator bool
 	// CSRF is the value each action form carries in its hidden csrf field (DESIGN §5.5).
 	CSRF string
+	// Admin is set for an admin's password session on a server that has the admin pages. Only then
+	// does the header show the Admin item.
+	Admin bool
 }
 
 // navFor returns the header of a signed-in page. The switcher is read best effort: a failed
@@ -69,6 +72,7 @@ func (u *ui) navFor(ctx context.Context, s signedIn) *navView {
 	nav := &navView{
 		Name: s.Key.Name, Role: roleLabel(s),
 		Operator: s.Key.Scope == auth.ScopeOperator, CSRF: csrfToken(s.token),
+		Admin: u.cfg.Admin != nil && s.Kind == auth.SessionPassword && s.Role == roleAdmin,
 	}
 	names, more, err := u.switcher(ctx)
 	if err != nil {
