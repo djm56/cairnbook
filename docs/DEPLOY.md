@@ -730,8 +730,10 @@ upgrades it again. If you swap the order, restoring first and putting the old bi
 afterwards, the database is at the new version and the old server refuses to start with
 `database is at schema version N, newer than this build (M)` (the log line starts
 `cairnbook serve: open the database: store: migrate <path>: `). It is recoverable, and the backup
-file is not changed: put the old binary back, if it is not back already, and run the `restore`
-line again with it. Wait a few seconds between the two restores: the moved-aside file's name
+file is not changed. On a real server the old binary has been started and has failed, and
+`Restart=on-failure` makes systemd start it again and again, so run `systemctl stop cairnbook`
+first. Then put the old binary back, if it is not back already, and run the `restore` line again
+with it. Then `systemctl start cairnbook`, and check with `journalctl -u cairnbook -n 20`. Wait a few seconds between the two restores: the moved-aside file's name
 carries the time to the second, and a second restore in the same second stops with `the name ...
 is taken` and changes nothing.
 
@@ -758,9 +760,11 @@ keys.** The wiki's [Upgrade page](https://github.com/djm56/cairnbook/wiki/Upgrad
 
    It prints a one-time password on standard output, once, and on standard error
    `cairnbook user add: the admin now owns N key(s) that had no owner`. `--password-stdin` takes
-   a password piped in instead; a terminal is refused.
-4. **Sign in** at `/ui/signin` with the name and the one-time password. The page asks for a new
-   password at once (12 characters or more, not the username).
+   a password piped in instead; a terminal is refused. That password is not one-time, and the
+   admin has no forced change.
+4. **Sign in** at `/ui/signin` with the name and the password. For the one-time password of
+   `--generate`, the page asks for a new password at once (12 characters or more, not the
+   username). A `--password-stdin` admin goes straight to the dashboard.
 5. **Review the keys** at `/ui/admin/keys`: revoke those no longer used, and move the rest to
    the people who use them (make the users at `/ui/admin/users` first).
 

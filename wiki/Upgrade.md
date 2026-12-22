@@ -155,11 +155,11 @@ journalctl -u cairnbook -n 20
 
 **Run the restore with the old binary, after you put it back.** The order of the lines above is the point. `restore` opens the copy it has placed with the binary that runs it, and that opening migrates the copy up to that binary's schema. So the new binary's `restore` of a pre-upgrade backup places the old database and then upgrades it again. If you swap the order, restoring first and putting the old binary back afterwards, you get an upgraded database, and the old server refuses to start with `database is at schema version N, newer than this build (M)` (the journal line starts `cairnbook serve: open the database: store: migrate <path>: `).
 
-That is recoverable, and the backup file is not changed by it. Put the old binary back, if it is not back already, and run the `restore` line again with it. The upgraded database is moved aside as the first restore moved the one before it, the backup is placed again, and the old binary opens it. Wait a few seconds between the two restores: the moved-aside file's name carries the time to the second, and a second restore in the same second stops with `the name ... is taken`, changing nothing.
+That is recoverable, and the backup file is not changed by it. On a real server the old binary has been started and has failed, and `Restart=on-failure` in the service file makes systemd start it again and again. So stop it first: `systemctl stop cairnbook`. Put the old binary back, if it is not back already, and run the `restore` line again with it. Then `systemctl start cairnbook`, and check with `journalctl -u cairnbook -n 20`. The upgraded database is moved aside as the first restore moved the one before it, the backup is placed again, and the old binary opens it. Wait a few seconds between the two restores: the moved-aside file's name carries the time to the second, and a second restore in the same second stops with `the name ... is taken`, changing nothing.
 
 ## Upgrading to Accounts (migration 0012)
 
-_Checked against the code at 81258eb. The steps were run on 2026-12-22 in a throwaway folder, with a build of 951ec73 (the last commit before migration 0012) as the old binary, and the build at 81258eb as the new one._
+_Checked against the code at 81258eb. The command-line and `curl` steps were run on 2026-12-22 in a throwaway folder, with a build of 951ec73 (the last commit before migration 0012) as the old binary, and the build at 81258eb as the new one. The browser steps (4 and 5) were not run in a browser for this page._
 
 This section is for a server that runs a build from before migration 0012 (M6.6, Accounts): users with passwords, an admin role, and keys that each have an owner. The steps above do the upgrade itself. This section adds what is particular to this one, and the order to do it in:
 
@@ -172,7 +172,7 @@ This section is for a server that runs a build from before migration 0012 (M6.6,
    ```
 
    `<name>` is 3 to 32 letters, digits, dots, hyphens or underscores. The command prints a one-time password on standard output, once, and says on standard error `cairnbook user add: the admin now owns N key(s) that had no owner`. Keep that password until step 4. `--password-stdin` takes a password piped in instead (at least 12 characters, not the username); a terminal is refused.
-4. **Sign in.** Open `/ui/signin` on the server (`https://<host>:8788/ui/signin`, or the proxy's address), and sign in with the name and the one-time password. The page then asks for a new password before anything else: at least 12 characters, and not your username.
+4. **Sign in.** Open `/ui/signin` on the server (`https://<host>:8788/ui/signin`, or the proxy's address), and sign in with the name and the one-time password. If you used `--generate`, the password is a one-time one, and the page asks for a new password before anything else: at least 12 characters, and not your username. A password given with `--password-stdin` is not one-time: that admin has no forced change and goes straight to the dashboard.
 5. **Review the keys.** Open Admin, then Keys (`/ui/admin/keys`). Every key is listed with its owner, and after step 3 each belongs to the admin you made. Revoke those that are no longer used. To give a key to someone else, make them a user (Admin, Users), then use Move on the key. A move does not change the key's value, and the page says so: revoke the key and make a new one to cut the old holder off.
 
 **What happens at the upgrade**

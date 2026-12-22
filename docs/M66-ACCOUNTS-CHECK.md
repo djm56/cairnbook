@@ -19,7 +19,7 @@ angle brackets.
 **It runs on a throwaway server on your Mac, with a fresh database in a temp folder, and never on
 the real server** (operator decision, 2026-12-22). The server listens on `127.0.0.1` only, on port
 18788. Nothing here touches `cairnbook-test`, the central server or a real database, except in the
-optional step 7, which says so before it starts.
+step 7 (required), which says so before it starts.
 
 It checks three things.
 
@@ -256,8 +256,8 @@ off and at 320 wide. The server is the one from 3.9.
   right one and a new password: expect "Your password was changed. Your other sessions were ended."
   Sign out and sign in with the new one.
 - [ ] **4.7 Make your own key.** Label `laptop`, scope `agent`, "Make key". Expect "Your new key",
-  named `root-laptop`, scope `agent`, with the key shown once. Reload the account page: the key is
-  gone, and `root-laptop` is listed with "never" under Last used. Do not copy the key.
+  named `root-laptop`, scope `agent`, with the key shown once. Do not reload that page, which would
+  make another key. Open Account again from the nav: the key is gone, and `root-laptop` is listed with "never" under Last used. Do not copy the key.
 - [ ] **4.8 A label is checked.** Try the label `bad label` (a space): refused with a message that says
   the label is 1 to 31 letters, digits, dots, hyphens or underscores.
 - [ ] **4.9 Revoke it.** Press Revoke on `root-laptop`. Expect the row to read "revoked" with a time.
@@ -452,25 +452,39 @@ binary. It is safe to try, because the backup file is not changed by it. Do it o
   `./cb-old key list --db work.db` now lists the three keys. `./cb-old backup --db pre-upgrade.db check.db`
   succeeds too, which shows the backup file is still at version 11.
 
-## 7. Optional: the same on a copy of a real pre-Accounts backup
+## 7. The same on a copy of a real pre-Accounts backup (required)
 
-Do this only if you decide to. It is what PLAN row E calls "a copy of a real database", and it shows
-what the throwaway database cannot: your real keys, in your real number.
+This step is required to finish M6.6 (operator decision, 2026-12-22). It is what PLAN row E calls "a
+copy of a real database", and it shows what the throwaway database cannot: your real keys, in your
+real number. The check is not complete until the step 7 rows of the results table are filled in.
 
 **The copy holds real data: projects, tasks, journal text and every key's hash. Keep it on this Mac
 only. Do not put it in a synced folder, do not paste any of its content back, and delete it when you
 finish (step 8). Use only `127.0.0.1`, never a public address.**
 
-- [ ] **7.1 Choose the backup.** A backup made by `cairnbook backup` before the server was upgraded past
-  migration 0011, such as a `pre-upgrade-<UTC time>.db` of an earlier upgrade. A backup of a database
-  already at version 12 is not a pre-Accounts backup and does not do. Copy it into the work folder,
-  mode 600:
+- [ ] **7.1 Choose the backup.** Use the backup that the Accounts upgrade took on the server, before
+  the new binary was installed: `/var/backups/cairnbook/pre-upgrade-<UTC time>.db`, made by the
+  [DEPLOY.md, Upgrade](DEPLOY.md#upgrade) block. Find it on the server:
 
   ```bash
-  cp <path to the backup> /tmp/cairnbook-m66-check/real-copy.db
+  ls -l /var/backups/cairnbook/pre-upgrade-*
+  ```
+
+  Take the one made just before the upgrade past migration 0011. A backup of a database already at
+  version 12 is not a pre-Accounts backup and does not do. If you cannot tell which it is, stop and
+  ask the maintainer. If no pre-Accounts backup remains, stop and tell the maintainer: do not make
+  one up, and do not back up the upgraded database and call it pre-Accounts.
+
+  Copy it to the work folder on this Mac, mode 600. The backup folder on the server is mode 0700 and
+  owned by `cairnbook`, so read it with `sudo` (fill in `<user>`, `<host>` and the name):
+
+  ```bash
+  (umask 077; ssh <user>@<host> 'sudo cat /var/backups/cairnbook/pre-upgrade-<UTC time>.db' > /tmp/cairnbook-m66-check/real-copy.db)
   chmod 600 /tmp/cairnbook-m66-check/real-copy.db
   ./cb-old key list --db real-copy.db
   ```
+
+  If your SSH user can read the file, `scp` into the same path works too; run `chmod 600` on it after.
 
   Write down how many keys there are. (If the copy is older than migration 0011, the old binary
   migrates it up to 0011: that is the copy only, and is fine.)
@@ -505,12 +519,13 @@ finish (step 8). Use only `127.0.0.1`, never a public address.**
   rm -r /tmp/cairnbook-m66-check
   ```
 
-  Your checkout is unchanged. If you ran step 7, this is the step that removes the real data.
+  Your checkout is unchanged. Step 7 put real data in the work folder, and this is the step that removes it.
 
 ## 9. Results
 
 Fill this in. Result is `pass`, `fail` (say what you saw) or `skipped` (say why). The JS-off column
-is step 5.2, the 320 column is step 5.3.
+is step 5.2, the 320 column is step 5.3. The step 7 row is required: `skipped` there leaves the
+check incomplete.
 
 | Step | What | Result | JS off | 320 wide | Note |
 |---|---|---|---|---|---|
@@ -529,7 +544,8 @@ is step 5.2, the 320 column is step 5.3.
 | 5.3 | Phone width, every admin page | n/a | n/a | | |
 | 6.1 to 6.7 | Rollback with the old binary | | n/a | n/a | |
 | 6.8 to 6.10 | Wrong order, recovery | | n/a | n/a | |
-| 7 | Copy of a real backup (optional) | | n/a | n/a | |
+| 7.1 | Real pre-Accounts backup found and copied (required) | | n/a | n/a | |
+| 7.2 to 7.3 | Real copy: upgrade, admin, roll back (required) | | n/a | n/a | |
 
 ## 10. What to paste back
 
@@ -544,7 +560,8 @@ Paste these, in this order, in one message:
 5. For every `fail`, the page, what you did, what you saw, and the HTTP status where the browser shows
    it.
 6. How the Move control looked at 320 wide (5.3).
-7. Whether you ran step 7, and the key count before and after (a number, nothing else).
+7. From step 7, the key count before and after (a number, nothing else). If no pre-Accounts backup
+   remained, say so instead, and stop.
 
 Never paste a key (the `*.key` files), a session cookie, a CSRF value, a password (the one-time
 passwords included), or anything from the copy of a real database.
