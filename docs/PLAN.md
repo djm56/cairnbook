@@ -1427,6 +1427,7 @@ both on 2026-12-22, with the name M6.6b (question 8 of §10).
   M5, M5b, M6, M6.5 and M6.6 has a passed exit check (M6.6 was closed by operator
   decision with its check not fully met, §3), and more code on top raises the cost of
   finding a fault.*
+
 **Proposed 2026-12-22, awaiting the operator: D47 to D53.** Nothing here is adopted.
 Each entry says what it replaces and why. The facts were checked against `main` at
 `60dc436`. Each is short; the milestone sections in §3 hold the detail.
@@ -1536,7 +1537,7 @@ Each entry says what it replaces and why. The facts were checked against `main` 
 ## 9. Project management
 
 - **Milestones** are the rows of the milestone table in §3: M1 to M8, M5b, M6.5,
-  M6.6, M6.6b, M6.7, M6.8, M9, After the pilot, and Later. Each has a GitHub milestone of the same name. M5b runs beside M5
+  M6.6, M6.6b, M6.7, M6.8, M9, After the pilot, and Later. Each has a GitHub milestone of the same name, with two exceptions. After the pilot has no GitHub milestone: question 7 stays open, which the operator confirmed on 2026-12-22. M6.6b, M6.7, M6.8 and M9 get theirs when the operator runs `bootstrap.sh --apply` after the merge. M5b runs beside M5
   and is outside the build order for the status line (D39). M6.5 and M6.6 are in
   the build order, between M6 and M7 (D43, D44); the GitHub milestones and
   roadmap issues for them are created by `scripts/github/bootstrap.sh --apply`,
