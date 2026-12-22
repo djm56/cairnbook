@@ -2,7 +2,7 @@
 
 Offline mirror. GitHub milestones, issues and the Cairnbook Roadmap board are the source of truth; if this file and GitHub disagree, GitHub wins and this file is fixed.
 
-Last synced: 2026-12-22, from origin/main at 0dce707 (which has phase E merged as PR #351). On 2026-12-22 only the M6.6 rows (the Quick read row, the Next list and the M6.6 section) were edited, from the repo, to record phase E as merged and the M6.6 exit check results. The GitHub facts behind them are PR #349 (phase C), PR #350 (phase D) and PR #351 (phase E) merged, read from the git history of main; no other issue, milestone or board item was re-read, so the state of issues #330, #340, #341 and #344 is not checked here. The 2026-12-19 sync recorded M6.6 phase B (the users store, core sign-in with password sign-in off in the server, the account actions and the server commands) as built, with its pull request in draft and the exit check not passed; the M6.5 lines are as the 2026-12-16 sync left them (8d built, the operator's check of its three pages still to do, the totals-and-resume part of the 8c live run passed with the rest of its exit check open); it follows the M6.5 and M6.6 sign-off and the M6.6 phase A sign-off, and the other sections were not re-checked against GitHub. The repository is `djm56/cairnbook` and the board is the Cairnbook Roadmap since 2026-11-30.
+Last synced: 2026-12-22, from origin/main at 60dc436 (which has PR #352, the M6.6 close, merged). On 2026-12-22 the planning change added the proposed milestones M6.6b, M6.7, M6.8, After the pilot and M9, an ordered list of what waits on the operator, and a corrected M6.5 next action (8d is merged as #347 on 2026-12-16, read with one `gh pr view`); the status line and the `cairn-milestone` marker are unchanged. Earlier on 2026-12-22 the M6.6 rows (the Quick read row, the Next list and the M6.6 section) were edited, from the repo, to record phase E as merged and the M6.6 exit check results. The GitHub facts behind them are PR #349 (phase C), PR #350 (phase D) and PR #351 (phase E) merged, read from the git history of main; no other issue, milestone or board item was re-read, so the state of issues #330, #340, #341 and #344 is not checked here. The 2026-12-19 sync recorded M6.6 phase B (the users store, core sign-in with password sign-in off in the server, the account actions and the server commands) as built, with its pull request in draft and the exit check not passed; the M6.5 lines are as the 2026-12-16 sync left them (8d built, the operator's check of its three pages still to do, the totals-and-resume part of the 8c live run passed with the rest of its exit check open); it follows the M6.5 and M6.6 sign-off and the M6.6 phase A sign-off, and the other sections were not re-checked against GitHub. The repository is `djm56/cairnbook` and the board is the Cairnbook Roadmap since 2026-11-30.
 
 Live progress: [milestones](https://github.com/djm56/cairnbook/milestones) and the [Cairnbook Roadmap board](https://github.com/djm56/cairnbook/projects). Issue counts come from the issue list, not the milestone API, which counts merged pull requests.
 
@@ -24,9 +24,14 @@ Install and update a test server: [docs/QUICK-INSTALL.md](docs/QUICK-INSTALL.md)
 | M6 Learnings review | Built | Not passed | Suggestions, deferral, directive proposals, the at-close review (#307) and auto-track (#299); the import moved to Later (D42) |
 | M6.5 Token usage | Approved 2026-12-15; 8b built (PR #334), 8c built (PR #346; the totals-and-resume part of its live run passed 2026-12-16, the rest of its exit check is open) and 8d built (issue #339); the operator's three-page check of 8d is still to do | Not passed | Token counts and cost for each task, step, model and harness, with prices locked per task; phases 8b store and API, 8c plugin collector, 8d web UI (D43); epic #325 |
 | M6.6 Accounts | Approved 2026-12-15; phase A signed off 2026-12-15; phase B built (#341, merged as #348); phase C built (#342, merged as #349), with password sign-in on in the web UI; phase D built (#343, merged as #350); phase E built (#351, merged 2026-12-22 as 0dce707); closed by operator decision on 2026-12-22; the exit check was not fully met: step 7 was not run, the JavaScript-on page checks were run by an agent QA pass, not the operator, JavaScript off was a shortened set, no `200` was recorded for 3.3 (the agent key against the old server), and 4.12 was not run | Not passed; closed by operator decision 2026-12-22 (see the M6.6 section) | Users with passwords, an admin role, owned keys and self-service keys; phases A to E; API keys never reach admin actions (D44); epic #330 |
+| M6.6b UI fit and finish | Proposed 2026-12-22, awaiting the operator; not built | Not passed | Form spacing, Admin pages in cards with a section nav, the M6.6 QA follow-ups, and no horizontal scrolling on any page (D45, D46) |
+| M6.7 Database care | Proposed 2026-12-22, awaiting the operator; not built | Not passed | Backup rotation, `db status`, redact and archive, a readiness check with dashboard warnings, Admin > System, an off-site backup and restore drill (D46, D50, D51, D53) |
+| M6.8 Add-ons and AI review | Proposed 2026-12-22, awaiting the operator; not built | Not passed | A built-in add-on registry switched on in Admin; the scheduled per-project AI review of learnings and directives, suggestions only (D46 to D49) |
 | M7 Pilot | Planned | Not passed | Two weeks of real use; operator decisions first |
 | M8 Roll-out | Planned | Not passed | Every project moves; bishop-memory goes read-only |
-| Later | Later | Opens after M8 | Review loop, per-harness plugins, public releases |
+| After the pilot | Proposed 2026-12-22, awaiting the operator; not built | Not passed | Compaction, retention rules, global directives from several projects, optional key expiry (D46, D51) |
+| M9 PostgreSQL | Proposed 2026-12-22, awaiting the operator; not built | Not passed | A second backend, chosen at start, one per server; a dialect layer in one store package, proved by a spike first (D52) |
+| Later | Later | Opens after M8 | Per-harness plugins, public releases, classify and grade, documentation ingestion; the scheduled review and Postgres would leave it for M6.8 and M9 (proposed) |
 
 **Now**
 
@@ -42,6 +47,7 @@ Install and update a test server: [docs/QUICK-INSTALL.md](docs/QUICK-INSTALL.md)
 - M5 carry-over fixes. #218 (must be fixed before M7, operator ruling) is fixed by the pull request from branch m5-read-agent: MCP reads carry the `agent` argument, or `CAIRNBOOK_AGENT` when it is left out.
 - M6 Learnings review: the operator's live run on `cairnbook-test` for #307 and #299. The Bishop import (#29, #89, #90) moved to Later on 2026-12-08 (D42).
 - M6.5 Token usage and M6.6 Accounts: the operator signed off D43 and D44 on 2026-12-15 (docs only at the time; 8b and 8c of M6.5 are built since, 8b in PR #334; M6.6 phase B is built (#341, merged as #348), phase C is built (#342, merged as #349), phase D is built (#343, merged as #350) and phase E is built (#351, merged 2026-12-22); M6.6 was closed by operator decision on 2026-12-22 with its exit check not fully met: step 7 not run, JavaScript-on checks run by an agent QA pass, JavaScript off a shortened set, no `200` recorded for 3.3 (the agent key against the old server), 4.12 not run). The order is M6, M6.5, M6.6, M7; Accounts phase A (design) may run alongside M6.5's build. The GitHub milestones and roadmap issues for the two are made by `scripts/github/bootstrap.sh --apply`, which the operator runs; the labels are `m6.5` and `m6.6`.
+- Proposed on 2026-12-22, awaiting the operator (D45 to D53; PLAN §2, §3 and §10): M6.6 → M6.6b UI fit and finish → M6.7 Database care → M6.8 Add-ons and AI review → M7 → M8 → After the pilot → M9 PostgreSQL → Later. Nothing is approved or built, the adopted order above stays in force, and the status line and marker do not move. The plan recommends running the outstanding exit checks (M5, M5b, M6, M6.5, M6.6) before M6.7 starts.
 - M7 and M8 after that, once their operator decisions are in.
 
 **Waiting on the operator**
@@ -50,9 +56,30 @@ Install and update a test server: [docs/QUICK-INSTALL.md](docs/QUICK-INSTALL.md)
   - D27: an operator write to an unknown project is refused.
   - D28: the shipped unit stays without `--behind-proxy`.
   - D29: restore refuses a stray `-wal` or `-shm` instead of moving it aside. The code already does this (`internal/server/restore.go:128-133`), so the approval records shipped behaviour.
-- docs/CONTRACT.md §9: every item is settled. From 13 on, item 39 was adopted as D32, item 54 approved on 2026-12-05, and the rest on 2026-12-06, item 36 as changed (a move out of `blocked` writes its reason into the `unblocked` event). Items 31 and 32 are withdrawn. CONTRACT.md:3-8 says so.
+- docs/CONTRACT.md §9: not every item is settled. Items 1 to 11 are approved and item 12 is deferred; items 13 to 54 are approved, except 31 and 32, which are withdrawn; items 62 to 92 are approved. From 13 on, item 39 was adopted as D32, item 54 approved on 2026-12-05, and the rest on 2026-12-06, item 36 as changed (a move out of `blocked` writes its reason into the `unblocked` event). Items 55 to 61 (#305, #306) are pending the operator, and items 93 to 107 are proposed on 2026-12-22 and await the operator. CONTRACT.md:3-8 says so.
 - #91: choose the pilot project and two developers.
 - #92: choose a second operator.
+- Proposed on 2026-12-22, awaiting the operator: decisions D45 to D53 and the open questions of PLAN §10 (each has a working position the plan is written around; none is answered). In the order the work would need them:
+  1. **Question 10, run the outstanding exit checks before M6.7?** Working position: yes (M5, M5b, M6, M6.5 and M6.6, with the M6.5 and M6.6 page checks run after M6.6b). Blocks the start of M6.7 (D46).
+  2. **Question 1, what goes before the pilot?** Working position: the outstanding exit checks, the UI fixes, backup rotation, secret removal, alerts and the per-project AI review; the rest after. Blocks the scope of M7 and the order in PLAN §2 (D46).
+  3. **Question 8, the name "M6.6b UI fit and finish".** Working position: M6.6b, following M5b's precedent. Blocks the label `m6.6b`, the roadmap entries and the `check-docs.sh` change that must come before the marker could name it.
+  4. **D45, no horizontal scrolling.** Blocks M6.6b.
+  5. **Question 5, what may be deleted automatically?** Working position: expired sessions and old AI run logs only. Blocks After the pilot, retention, and D51.
+  6. **Question 9, the session sweep.** Working position: correct the comment at `internal/auth/session.go:24-25` and change no behaviour. Blocks nothing large; it sizes the retention item for sessions.
+  7. **D50, backup rotation by CLI.** Blocks M6.7.
+  8. **Question 11, how does a project delete meet the append-only tables?** Not decided. M6.7 ships archive and redact only. Blocks any project export and delete (D53).
+  9. **Question 12, how does redact meet `learning_decisions`?** Not decided. Blocks the redact exit check for that table (D53, M6.7 item 3).
+  10. **Question 13, how is the old text removed from the file after a redact?** Not decided. Blocks what the redact exit check may claim about the file (D53, M6.7 item 3).
+  11. **D53, redaction and project archive.** Blocks M6.7.
+  12. **Question 2, may learnings go to an outside AI provider?** Working position: yes, opt-in per project; work projects need the employer's approval first, or a local model. Blocks the first live run of M6.8 and the privacy item (D48).
+  13. **Question 3, where is the key that encrypts the stored provider key?** Working position: a file outside the database, readable only by the service user (or a systemd credential, or supply the provider key by environment or file and store nothing). Blocks M6.8 item 3 (D47).
+  14. **Question 4, what is the default budget?** Working position: about $1 a day and $10 a month, a starting guess to revise after two weeks of real figures. Blocks M6.8 item 10, the limits (D47).
+  15. **D47, D48 and D49, the AI review, the outside provider and add-ons.** Block M6.8.
+  16. **Question 7, where does "After the pilot" sit?** Working position: a small milestone after M8, not part of M8. Blocks the GitHub milestone and its name.
+  17. **D46 and D51, the order and retention.** D46 blocks the order in PLAN §2 and the scope of M7; D51 blocks After the pilot.
+  18. **Question 6, what is the Postgres structure?** Working position: one store package with a small dialect layer (Option 1), confirmed by the spike. Blocks M9 after the spike (D52, and the wording of D12).
+  19. **D52, PostgreSQL as an either/or backend.** Blocks M9.
+  20. **CONTRACT §9 items 93 to 107.** Proposed with the decisions above; none is adopted or built, and each awaits the operator.
 
 ## Milestones
 
@@ -107,7 +134,7 @@ The import from bishop-memory (#29 epic, #89 mapping, #90 counts report) moved t
 - **Goal:** Token counts and cost for each task, step, model and harness, with the price locked per task so a later price change never changes a cost already shown. Only counts leave the machine (D43).
 - **Status:** Approved by the operator on 2026-12-15. 8b, 8c and 8d are built. 8b is PR #334; 8c is the plugin collector, `cairnbook hook usage`, in plugin 0.7.0 (PR #346), and its live run on `cairnbook-test` on 2026-12-16 passed the totals-and-resume part of the exit check: the server's totals equal `tokenscan`'s to the token over all three sessions of a check project, and on the subagent's own `agent_type` row, and a resumed session (which appends to the same transcript) was not counted twice (29 to 30 messages). Open findings: the first session was not sent by the hooks on its own (its counts matched once a `Stop` event was fed to `cairnbook hook usage` by hand; the cause is not known), and these DESIGN §9 checks are not recorded yet: whether `SubagentStop` fires for every subagent, whether `PreToolUse` on `step_update` and `task_close` sees `transcript_path`, whether `Stop` and `PreCompact` have a time limit, and the skipped-line count. The 8c exit check is not recorded as passed as a whole. 8d is the web UI (issue #339): the `tokens` tab on the task page, the dashboard card, `/ui/prices` with its form, and a "Prices" item in the top nav shown to operators and viewers (operator decision, 2026-12-16). Its UI choices: cost to four decimals, rounded half up, with `<0.0001` for a cost that is not zero but rounds to zero (rows rounded one by one can differ from the rounded total); "+ N with no price" on a partly priced row; a failed token-card read shows one line and the dashboard still renders; the total row is the summary's totals; a refused price POST whose re-render cannot read the list answers with the error page and the typed values are lost. The operator's three-page check of 8d (`docs/M65-UI-CHECK.md`) is still to do, after the merge, so 8d's exit check is not fully met. Epic #325; the spike (8a) is merged. The GitHub milestone and roadmap issues are made by `scripts/github/bootstrap.sh --apply`, which the operator runs.
 - **Exit check:** "The conformance suite passes in process and over HTTP with the cases of 8b, including the price lock; the hook tests of 8c pass, and a live run on `cairnbook-test` gives server totals for one session equal to `tokenscan`'s for the same transcript and its subagents, to the token, with a real resumed session checked for repeated message ids; the UI tests of 8d pass and the operator checks the three pages at desktop and 320 wide, with JavaScript on and off. The price-lock test: a price added after a task's lock leaves that task's cost unchanged, and a task that locks after it uses it; a future `effective_from` is refused (a v1 limit, operator-approved 2026-12-15); a backdated row older than the model's latest is refused; a first price for an unpriced model with a past date is accepted and locks. Migration 0011 is tried on a copy of the live database, after a backup, with the server stopped; `go test -race` is clean" (PLAN §3)
-- **Next action:** Merge the 8d pull request, then the operator runs the three-page check of [docs/M65-UI-CHECK.md](docs/M65-UI-CHECK.md) on a server that holds 8c usage, which is what meets 8d's exit check. The operator started 8b on 2026-12-15, alongside M6, so M6.5 is not waiting for M6's exit check; the operator runs `bootstrap.sh --apply` for the milestone and issues.
+- **Next action:** The 8d pull request is merged (#347, 2026-12-16). The operator runs the three-page check of [docs/M65-UI-CHECK.md](docs/M65-UI-CHECK.md) on a server that holds 8c usage, which is what meets 8d's exit check. The operator started 8b on 2026-12-15, alongside M6, so M6.5 is not waiting for M6's exit check; the operator runs `bootstrap.sh --apply` for the milestone and issues.
 
 **Detail**
 
@@ -124,6 +151,27 @@ Three phases, in order: 8b store, API and core (migration 0011, `usage_report`, 
 **Detail**
 
 Five phases, in order: A design and sign-off, B store and core, C UI sign-in and self-service keys, D admin pages, E migration and operator check. The operator's thirteen answers are in PLAN §3, Accounts milestone. Order: M6, M6.5, M6.6, M7.
+
+### M6.6b UI fit and finish (proposed 2026-12-22, awaiting the operator; not built)
+
+- **Goal:** Form spacing, Admin pages in cards with a section nav, the M6.6 QA follow-ups, and no horizontal scrolling on any page (D45, D46).
+- **Status:** Proposed. Nothing is approved or built. No GitHub milestone, label or issue exists yet; the operator creates them with `scripts/github/bootstrap.sh --apply` after the plan merges.
+- **Exit check:** "At 1440, 1024, 768 and 320 px, with long real data, no page under `/ui` has a sideways scroll bar; the gap from the last field to its button is at least `--cb-space-4`; every Admin page's content is in a card; the current Admin section is visible." (PLAN §3)
+- **Next action:** The operator answers D45, D46 and questions 1, 8 and 10 of PLAN §10 (see Waiting on the operator).
+
+### M6.7 Database care (proposed 2026-12-22, awaiting the operator; not built)
+
+- **Goal:** Backup rotation, `db status`, redact and archive, a readiness check with dashboard warnings, Admin > System, and an off-site backup and restore drill (D46, D50, D51, D53).
+- **Status:** Proposed. Nothing is approved or built. The plan recommends that the outstanding exit checks run before it starts (question 10).
+- **Exit check:** "Backup prune leaves exactly the expected set in a fixture folder and a restore of the newest copy works; a redacted secret is found by no page, search, export or API call; a stopped backup job, a full disk and an unreadable database each raise a warning." (PLAN §3)
+- **Next action:** The operator answers D50, D51, D53 and questions 5, 9, 11, 12 and 13 of PLAN §10.
+
+### M6.8 Add-ons and AI review (proposed 2026-12-22, awaiting the operator; not built)
+
+- **Goal:** A built-in add-on registry switched on in Admin, and the scheduled per-project AI review of learnings and directives as its first add-on, suggestions only (D46 to D49).
+- **Status:** Proposed. Nothing is approved or built. It would be the first thing that sends text off the host (D48).
+- **Exit check:** "With a fake provider in CI, a run over three projects gives every eligible learning one valid suggestion and changes no status; with the add-on off no outbound call is made; an API key of any scope is refused on every add-on route; a live run on `cairnbook-test` that the operator works through." (PLAN §3)
+- **Next action:** The operator answers D47 to D49 and questions 2, 3 and 4 of PLAN §10.
 
 ### M7 Pilot (planned)
 
@@ -157,9 +205,23 @@ Left before the exit check passes:
 
 1. No issue exists for the scratch-server restore drill. wiki/Operations.md:87 says to restore a copy to a scratch path on another host, but no procedure is written down. The rollback text in wiki/Upgrade.md:138-154 is not a scratch drill.
 
+### After the pilot (proposed 2026-12-22, awaiting the operator; not built)
+
+- **Goal:** Compaction, retention rules, global directives drawn from several projects, optional key expiry. Recommended as a small milestone after M8, not part of M8 (D46, D51).
+- **Status:** Proposed. Nothing is approved or built.
+- **Exit check:** "On a copy of the live database, prune reports what it would remove and changes nothing without the apply flag; after an applied run conformance passes, task and cost totals are unchanged, search finds no deleted row and the file is smaller." (PLAN §3)
+- **Next action:** The operator answers D51 and questions 5 and 7 of PLAN §10.
+
+### M9 PostgreSQL (proposed 2026-12-22, awaiting the operator; not built)
+
+- **Goal:** A second backend, chosen at start, one per server; a dialect layer in one store package, proved by a spike first (D52).
+- **Status:** Proposed. Nothing is approved or built.
+- **Exit check:** "The conformance suite passes on both backends, including over HTTP; two processes creating tasks at once never share an id; a copy of the live SQLite database moves to Postgres with matching counts and hashes; an existing SQLite user sees no change." (PLAN §3)
+- **Next action:** The operator answers D52 and question 6 of PLAN §10.
+
 ### Later (opens after M8)
 
-- **Goal:** Scheduled review loop, per-harness plugins, public releases, Postgres store, documentation ingestion (PLAN §3).
+- **Goal:** Per-harness plugins, public releases, classify and grade, documentation ingestion, vectors and the optional bishop-memory import (PLAN §3). Proposed 2026-12-22, awaiting the operator: the scheduled review and the Postgres store would leave Later for M6.8 and M9 (D46, D47, D52).
 - **Status:** Later. 22 issues open, 0 closed. Not scheduled.
 - **Exit check:** "Opened only after M8." (PLAN §3)
 - **Next action:** None until M8 closes. #98 and #99 are answered by D38 (2026-11-27), and close when the module rename pull request merges.

@@ -17,8 +17,12 @@
   {"name": "m6", "color": "d4c5f9", "description": "Milestone M6, Import (docs/PLAN.md §3)."},
   {"name": "m6.5", "color": "e99695", "description": "Milestone M6.5, Token usage (docs/PLAN.md §3)."},
   {"name": "m6.6", "color": "bfe5bf", "description": "Milestone M6.6, Accounts (docs/PLAN.md §3)."},
+  {"name": "m6.6b", "color": "fef2c0", "description": "Milestone M6.6b, UI fit and finish (docs/PLAN.md §3). Proposed, awaiting the operator."},
+  {"name": "m6.7", "color": "c2e0c6", "description": "Milestone M6.7, Database care (docs/PLAN.md §3). Proposed, awaiting the operator."},
+  {"name": "m6.8", "color": "d1bcf9", "description": "Milestone M6.8, Add-ons and AI review (docs/PLAN.md §3). Proposed, awaiting the operator."},
   {"name": "m7", "color": "f9d0c4", "description": "Milestone M7, Pilot (docs/PLAN.md §3)."},
   {"name": "m8", "color": "c5def5", "description": "Milestone M8, Roll-out (docs/PLAN.md §3)."},
+  {"name": "m9", "color": "0e8a16", "description": "Milestone M9, PostgreSQL (docs/PLAN.md §3). Proposed, awaiting the operator."},
   {"name": "later", "color": "bfdadc", "description": "Later: work after the M8 roll-out (docs/PLAN.md §3)."},
 
   {"name": "phase:0", "color": "bfdadc", "description": "Historical: roadmap phase 0, Skeleton, before Plan v1 (docs/PLAN.md §3)."},

@@ -11,7 +11,7 @@ A cairn is a pile of stones left on a trail for whoever comes next: each stone r
 - **Task state.** The current task, its brief, its steps and a journal. A new session continues where the last one stopped.
 - **Learning.** Agents propose findings, patterns and notes about agents. Agents suggest a decision on each, at close or on request; the operator accepts, rejects or defers it. Where two or more say one thing, an agent drafts a directive and the operator ratifies it: a rule agents read before they work. See [Learnings-Review](Learnings-Review).
 - **Recall.** Before a task starts, Cairnbook returns the directives, lessons and similar past tasks that apply.
-- **Review.** A web UI to follow tasks, decide on learnings and ratify directives. See [Web-UI](Web-UI). Scheduled review agents are optional and come later.
+- **Review.** A web UI to follow tasks, decide on learnings and ratify directives. See [Web-UI](Web-UI). Scheduled review agents are optional. A per-project AI review that only suggests is proposed for M6.8, awaiting the operator; nothing is built yet (see the [Roadmap](Roadmap)).
 
 ![The dashboard](https://raw.githubusercontent.com/djm56/cairnbook/main/docs/images/ui/dashboard.png)
 
@@ -59,6 +59,7 @@ The design and the contract are in the repository. This wiki summarises them, an
 - **M5, Plugin:** current. The Claude Code plugin (0.7.0) is on `main` and is the recommended route for Claude Code. [Connecting-Agents](Connecting-Agents) describes the route without it.
 - **M5b, Web UI: Carbon 3:** built, and running on the central server. The operator's check ([M5B-UI-CHECK.md](https://github.com/djm56/cairnbook/blob/main/docs/M5B-UI-CHECK.md)) is next.
 - **M6, Learnings review (#307, #299):** built and on `main`. The operator's live run is next. See [Learnings-Review](Learnings-Review).
+- **M6.6b, M6.7, M6.8, After the pilot and M9:** proposed on 2026-12-22 and awaiting the operator; nothing is built. See the [Roadmap](Roadmap).
 - **M7, M8 and Later:** planned. The import from bishop-memory is in Later (D42): Cairnbook starts clean. See the [Roadmap](Roadmap).
 
 ## Pages
@@ -78,7 +79,7 @@ The design and the contract are in the repository. This wiki summarises them, an
 - [Checks](Checks): the checks an operator can run, what each means, and the CI workflows.
 - [Troubleshooting](Troubleshooting): symptoms, their causes and their fixes.
 - [Architecture](Architecture): the shape of the design, with links into DESIGN.md.
-- [Roadmap](Roadmap): the milestones M1 to M8 (with M6.5 and M6.6) and Later, with their exit checks and status.
+- [Roadmap](Roadmap): the milestones M1 to M8 (with M6.5 and M6.6), the proposed M6.6b, M6.7, M6.8, After the pilot and M9, and Later, with their exit checks and status.
 - [Decisions](Decisions): the adopted decisions, and the ones still waiting for the operator.
 - [How-We-Work](How-We-Work): issues, branches, pull requests, CI, labels and the board.
 - [Glossary](Glossary): the terms Cairnbook uses.
