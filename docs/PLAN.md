@@ -394,7 +394,7 @@ with the operator's answers of 2026-12-15, are at the end of DESIGN §5.6.
      in `app.css:533-535` and `.scroll` (`app.css:220`), in the assertion at
      `tokens_tab_test.go:109`, and in the scope of WEB-UI-DESIGN's "No sideways
      scroll at 320px" (line 99), which D45 widens to every width.
-     `docs/DESIGN.md` (lines 1665, 1709 and 1774–1775) repeats the 320 px wording.
+     `docs/DESIGN.md` (lines 1677, 1725, 1795 and 2631) repeats the 320 px wording.
 4. **The M6.6 QA follow-ups and a correction to the M6.6 close note.** These are on the same pages.
    - A key session is not clearly labelled: the nav foot shows the key's name.
    - The Keys page's "Move to…" menu offers owners the server refuses (`409`).
@@ -429,7 +429,9 @@ come before the pilot.
   - `cairnbook backup prune` leaves exactly the expected set in a fixture folder
     (files that do not match its name pattern, and the hidden `.cairnbook-backup-*`
     staging folders, are left alone), and a restore of the newest copy works.
-  - A redacted secret is found by no page, search, export or API call.
+  - A redacted secret is found by no page, search, export or API call, in any table
+    redact covers (`learning_decisions` and the bytes left in the live file are open,
+    questions 12 and 13 in §10).
   - A stopped backup job, a full disk and an unreadable database each raise a
     warning.
 - **Next action.** The operator decides D46, D50, D51 and D53, and runs the
@@ -467,7 +469,16 @@ come before the pilot.
    agent's secret therefore stays in its table, the search index and every backup.
    - **Redact:** admin password session only; replaces the text, updates the search
      index (the sync triggers run on update), keeps the row and its id, and writes
-     an `account_events` row that does not repeat the text.
+     an `account_events` row that does not repeat the text. It covers every table that
+     holds agent-written text: `tasks`, `events`, `learnings`, `notes`, `directives`,
+     `task_lessons`, `task_mistakes`, `steps`, `task_criteria`, `learning_recommendations`
+     and `directive_proposals`. **`learning_decisions` is the exception:** a trigger
+     refuses UPDATE (migration 0010), so a secret in a decision note cannot be redacted
+     until the operator decides how (question 12 in §10).
+   - **Old bytes in the live file.** An UPDATE leaves the old text in free pages and in
+     the WAL until a `VACUUM` or `PRAGMA secure_delete`. Backups made with `VACUUM INTO`
+     after the redact are clean. Open: set `secure_delete`, run a checkpoint and `VACUUM`
+     after a redact, or rely on the compaction of After the pilot, item 1 (question 13 in §10).
    - **Archive:** a project is hidden from the nav and lists and kept in the data.
    - **Not in this milestone: export and delete of a project.** It would meet
      the tables whose triggers refuse deletion (`learning_decisions`,
@@ -714,7 +725,7 @@ cleaning, so these wait for the pilot.
      does not, so the comment at `session.go:24-25` ("A sign-in always cleans up") is
      true for key sign-in only. Open question 9 in §10.
 3. **Search index and bulk deletes.** DESIGN §3.5 says update and delete find a
-   search row by scanning the index (`docs/DESIGN.md:332-334`), so a bulk prune will be
+   search row by scanning the index (`docs/DESIGN.md:343-345`), so a bulk prune will be
    slow. Measure it on a copy of the live database, and plan a drop-and-rebuild of the
    index for large runs.
 4. **Global directives from several projects.** A server-internal call that accepts
@@ -1468,7 +1479,7 @@ Each entry says what it replaces and why. They come from the operator's requests
   run first, a backup before deletion, batched deletes, an audit row and a read-only
   summary on Admin > System, and only an admin password session may change it. Learnings,
   directives, decisions, proposals, prices, price locks, close records and
-  `account_events` are never pruned in this plan. *Amends DESIGN §3* (`docs/DESIGN.md:244`:
+  `account_events` are never pruned in this plan. *Amends DESIGN §3* (`docs/DESIGN.md:249`:
   "Events are append-only. There is no update or delete tool."): an opt-in rule may
   delete journal `events` of long-closed tasks, after an export, so the line would no
   longer hold without exception. No retention rule is adopted by this proposal; the
@@ -1487,12 +1498,18 @@ Each entry says what it replaces and why. They come from the operator's requests
   stands. *Why: the code is coupled to the concrete store (454 lines in core), and
   writing every query twice costs more than rebinding placeholders.*
 - **D53. Redaction and project archive. *Proposed 2026-12-22, awaiting the operator.***
-  An admin password session may redact a learning, event or task text: the text is
-  replaced, the search index follows, the row and its id stay, and the audit row does not
-  repeat the text. A project may be archived (hidden from the nav and lists, kept in the
+  An admin password session may redact the agent-written text in a row of any table that
+  holds it (`tasks`, `events`, `learnings`, `notes`, `directives`, `task_lessons`,
+  `task_mistakes`, `steps`, `task_criteria`, `learning_recommendations`,
+  `directive_proposals`): the text is replaced, the search index follows, the row and its
+  id stay, and the audit row does not repeat the text. `learning_decisions` is not
+  covered, because a trigger refuses UPDATE (migration 0010); how to meet that is open
+  (question 12). The old bytes stay in the live file's free pages and WAL until a
+  `VACUUM` or `secure_delete`; that is open too (question 13), and backups made after
+  the redact with `VACUUM INTO` are clean. A project may be archived (hidden from the nav and lists, kept in the
   data). Export and delete of a project is not decided here: it meets the four tables
   whose triggers refuse deletion and needs its own decision. *Amends DESIGN §3*
-  (`docs/DESIGN.md:244`: "Events are append-only. There is no update or delete tool."):
+  (`docs/DESIGN.md:249`: "Events are append-only. There is no update or delete tool."):
   redacting event text is an update of an event row, so the line would need an
   exception for the admin redact action. *Replaces nothing else: no
   code deletes or redacts a learning, event, task or project today. Why: an agent that
@@ -1621,6 +1638,17 @@ answered.
   `learning_decisions`, `model_prices`, `task_price_locks` and `account_events` refuse
   deletion by trigger. M6.7 ships archive and redact only. *Blocks:* any project export
   and delete (D53).
+- [ ] **12. How does redact meet `learning_decisions`?** Not decided. A trigger refuses
+  every UPDATE of the table (migration 0010), so a secret in a decision note cannot be
+  redacted. Options include a narrow exception to the trigger for the admin redact action,
+  or stating that redact does not cover decision notes. *Blocks:* the redact exit check
+  for that table (D53, M6.7 item 3).
+- [ ] **13. How are the old bytes removed from the live file after a redact?** Not
+  decided. An UPDATE leaves them in free pages and the WAL until `VACUUM`. Options:
+  `PRAGMA secure_delete`, a checkpoint plus `VACUUM` after each redact, or relying on the
+  compaction of After the pilot, item 1. Backups made with `VACUUM INTO` after the redact
+  are clean. *Blocks:* what the redact exit check may claim about the file (D53, M6.7
+  item 3).
 
 **Other improvements, assessed 2026-12-22 (proposed, awaiting the operator).** Each is
 placed in a milestone or rejected, with a reason. Not all are worth adding.

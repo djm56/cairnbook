@@ -3096,8 +3096,9 @@ would be the first thing that sends text off the host.
   itself off and asks for the key again; it never runs with a key it cannot read. Where the
   encryption key lives is open (PLAN §10, question 3).
 - **Outbound requests.** An admin-set base URL makes the server a client, so the usual
-  request-forgery rules apply. HTTPS is required, except for loopback or an address the admin
-  has explicitly allowed. Redirects are not followed (`internal/client` already refuses them,
+  request-forgery rules apply. HTTPS is required, except for loopback or a private address the admin
+  has explicitly allowed (never a public host, so the provider key and the learnings are not
+  sent in clear text over the internet). Redirects are not followed (`internal/client` already refuses them,
   and is the pattern to copy). Link-local and cloud-metadata addresses are refused after DNS
   resolution, so the check runs on the address that will be dialled, not on the name. Response
   size and time are capped. **Changing the base URL clears the stored key**, so a saved key
@@ -3131,8 +3132,11 @@ would be the first thing that sends text off the host.
 - **The admin redact action.** The only way to remove a leaked secret from the data (§10.2).
   It needs a signed-in admin password session; an API key of any scope is refused (D44, rule
   13). It replaces text and leaves the row and its id, and its audit row never repeats the
-  text, so the audit trail does not become a second copy of the secret. It does not reach old
-  backups: those need the written procedure of §10.2.
+  text, so the audit trail does not become a second copy of the secret. It covers every
+  table that holds agent-written text (§10.2 lists them), except `learning_decisions`, which
+  the database refuses to update (open, PLAN §10, question 12). It does not reach old
+  backups: those need the written procedure of §10.2. Nor does it clear the old bytes from
+  the live file at once (§10.2, PLAN §10, question 13).
 
 ## 9. Token usage: the operator's decisions (2026-12-15, #325, D43)
 
@@ -3290,11 +3294,28 @@ re-closed (`task_criteria`, `task_files`, `task_lessons`, `task_mistakes`). An a
 secret therefore stays in its table, in the search index and in every backup.
 
 - **Redact.** An admin password session only; an API key of any scope is refused (D44,
-  rule 13). It replaces the text of a learning, an event or a task, and keeps the row and its
-  id. The search index follows, because the update triggers of §3.5 run. The audit row goes
-  in `account_events` (§5.6.9) and **does not repeat the text**: it names the table and the
-  row, who did it and when. The exit check is that a redacted secret is found by no page,
-  search, export or API call.
+  rule 13). It replaces the text in a row and keeps the row and its id. It covers every
+  table that holds agent-written text, so a secret has no second place to hide:
+  `tasks`, `events`, `learnings` (including `decision_note`), `notes`, `directives`,
+  `task_lessons`, `task_mistakes` (both search-indexed), and `steps`, `task_criteria`,
+  `learning_recommendations` (migration 0008) and `directive_proposals` (0009), which are
+  not. The search index follows for the indexed tables, because the update triggers of §3.5
+  run. The audit row goes in `account_events` (§5.6.9) and **does not repeat the text**: it
+  names the table and the row, who did it and when. The exit check is that a redacted
+  secret is found by no page, search, export or API call.
+- **The one table redact cannot reach: `learning_decisions`.** Its note is agent- or
+  operator-written text, and a trigger refuses every UPDATE (migration 0010, line 41), so a
+  secret in a decision note cannot be redacted. Until the operator decides, the exit check
+  holds for every table except this one. The choices (a documented exception to the
+  trigger for the admin redact action, or leaving the note out of what redact promises)
+  are not made here (PLAN §10, question 12).
+- **Free pages and the write-ahead log.** An UPDATE leaves the old bytes in SQLite's free
+  pages and in the WAL until a `VACUUM`, or until `PRAGMA secure_delete` is on, so the live
+  file still holds the secret after a redact, and the exit check above is about what the
+  application returns, not about the bytes on disk. A backup made with `VACUUM INTO` after
+  the redact is clean. Open: whether to set `secure_delete`, to run a checkpoint and a
+  `VACUUM` after each redact, or to rely on the compaction of §10.1 (PLAN §10,
+  question 13).
 - **Project archive.** An archived project is hidden from the nav and from lists and is kept
   in the data. Open: whether an archived project still accepts writes from an agent.
 - **Why delete needs its own decision.** Export and delete of a project is not proposed
@@ -3394,7 +3415,7 @@ run, tokens per run, cost per day and per month); and "Run now", which starts a 
 and returns to the run page. A run history page, and a label on each suggestion that shows it
 came from the AI review and which model.
 
-**Cost.** *Decided:* the add-on's usage is priced through the existing `model_prices` table
+**Cost.** *Working position (proposed, awaiting the operator):* the add-on's usage is priced through the existing `model_prices` table
 where a price exists. A model with no price has no cost cap, so the token cap applies and the
 page says so. Anthropic's Batches API (half the standard price, up to 24 hours, not eligible
 for zero data retention) is a later option, not part of the first version. *Open:* how the
