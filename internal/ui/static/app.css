@@ -412,6 +412,10 @@ dl.figures { margin: 0; }
 /* ---- Projects: a card each, and the settings as on/off switches ---- */
 .pill-on { background: var(--cb-carbon-wash); color: var(--cb-carbon-deep); }
 .pill-off { background: var(--cb-paper-sunk); color: var(--cb-graphite); }
+/* Admin pages: the link row wraps on a narrow screen, and a table cell with several items (pills,
+   forms) holds them in one .cell-items box, so a stacked cell stays two grid columns wide. */
+.admin-nav { display: flex; flex-wrap: wrap; gap: var(--cb-space-2); margin: 0 0 var(--cb-space-4); }
+.cell-items { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cb-space-2); min-width: 0; }
 code { font-family: var(--font-mono); font-size: .9em; }
 .project-grid { list-style: none; margin: 0 0 var(--cb-space-6); padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: var(--cb-space-4); }
 .project-grid > .card { margin: 0; }

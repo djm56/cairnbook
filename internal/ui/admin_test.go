@@ -6,7 +6,9 @@ import (
 	"html"
 	"net/http"
 	"net/url"
+	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -756,6 +758,98 @@ func TestKeyActionAnswers(t *testing.T) {
 	fa.keysErr = errors.New("keys are on fire")
 	if rec := hr.do(http.MethodGet, pathAdminKeys, "", admin, nil); rec.status() != http.StatusInternalServerError || strings.Contains(rec.body.String(), "on fire") {
 		t.Errorf("a failed key list: status %d", rec.status())
+	}
+}
+
+// topLevelElements counts the elements that sit directly in markup: tags opened at depth 0. A void
+// element (input, br, img, hr) opens nothing to close, so it counts as one element and leaves the depth
+// alone. Text between elements is not counted.
+func topLevelElements(markup string) int {
+	void := map[string]bool{"input": true, "br": true, "img": true, "hr": true, "meta": true, "link": true}
+	depth, n := 0, 0
+	for _, m := range regexp.MustCompile(`<(/?)([a-zA-Z][a-zA-Z0-9]*)[^>]*>`).FindAllStringSubmatch(markup, -1) {
+		name := strings.ToLower(m[2])
+		switch {
+		case m[1] == "/":
+			depth--
+		case void[name]:
+			if depth == 0 {
+				n++
+			}
+		default:
+			if depth == 0 {
+				n++
+			}
+			depth++
+		}
+	}
+	return n
+}
+
+// TestStackedCellsOfTheAdminPagesAreOneGridItem: below 640 px the CSS makes each .stack td a two-column
+// grid (a label, then the content), so a cell holding several siblings (two forms, a row of pills) would
+// put the second one in the label column (DESIGN §5.6.12, 320 px). Every td of every table on the admin
+// pages has at most one element directly in it; the cells that hold several items wrap them in one
+// .cell-items box. The stylesheet has a rule for that box and for the .admin-nav row. No browser was
+// driven: this checks the structure the CSS relies on, not a render at 320 px.
+func TestStackedCellsOfTheAdminPagesAreOneGridItem(t *testing.T) {
+	hr, _ := adminHarness(t)
+	admin := adminSession(hr)
+	cell := regexp.MustCompile(`(?s)<td[^>]*>(.*?)</td>`)
+	cells, wrapped := 0, 0
+	for _, path := range []string{pathAdminUsers, pathAdminKeys, pathAdminEvents} {
+		body := hr.do(http.MethodGet, path, "", admin, nil).body.String()
+		if !strings.Contains(body, `<table class="stack">`) {
+			t.Errorf("%s has no stacked table", path)
+		}
+		for _, m := range cell.FindAllStringSubmatch(body, -1) {
+			cells++
+			if n := topLevelElements(m[1]); n > 1 {
+				t.Errorf("%s: a stacked cell holds %d sibling elements, want at most 1: %s", path, n, m[1])
+			}
+			if strings.Contains(m[1], `class="cell-items"`) {
+				wrapped++
+			}
+		}
+	}
+	if cells == 0 || wrapped == 0 {
+		t.Errorf("read %d cells, %d wrapped in .cell-items: the test is not looking at the State cells", cells, wrapped)
+	}
+	css, err := os.ReadFile("static/app.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rule := range []string{".admin-nav {", ".cell-items {"} {
+		if !strings.Contains(string(css), rule) {
+			t.Errorf("app.css has no %q rule", rule)
+		}
+	}
+}
+
+// TestKeyButtonsNameTheirKey: the Revoke and Move buttons of each live key on the keys page carry the key's
+// name in their accessible text (a visually hidden span), so a screen reader listing the buttons can tell
+// which key each acts on; no button on the page is a bare "Revoke" or "Move".
+func TestKeyButtonsNameTheirKey(t *testing.T) {
+	hr, _ := adminHarness(t)
+	admin := adminSession(hr)
+	body := hr.do(http.MethodGet, pathAdminKeys, "", admin, nil).body.String()
+	tags := regexp.MustCompile(`<[^>]*>`)
+	var names []string
+	for _, m := range regexp.MustCompile(`(?s)<button[^>]*>(.*?)</button>`).FindAllStringSubmatch(body, -1) {
+		names = append(names, strings.TrimSpace(tags.ReplaceAllString(m[1], "")))
+	}
+	for _, key := range []string{"ana-laptop", "gone-key"} { // the live keys of the fake
+		for _, verb := range []string{"Revoke", "Move"} {
+			want := verb + " key " + key
+			if !slices.Contains(names, want) {
+				t.Errorf("no button named %q among %q", want, names)
+			}
+		}
+	}
+	for _, n := range names {
+		if n == "Revoke" || n == "Move" {
+			t.Errorf("a button is named just %q", n)
+		}
 	}
 }
 

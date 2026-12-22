@@ -8,9 +8,9 @@
 {{if .Keys}}<div class="scroll"><table class="stack">
 <thead><tr><th>Name</th><th>Owner</th><th>Scope</th><th>Made</th><th>Last used</th><th>State</th></tr></thead>
 <tbody>
-{{range $k := .Keys}}<tr><td class="id lead">{{$k.Name}}</td><td class="id" data-label="Owner">{{if $k.Owner}}{{$k.Owner}}{{if $k.OwnerDisabled}} (disabled){{end}}{{else}}no owner{{end}}</td><td class="id" data-label="Scope">{{$k.Scope}}</td><td class="id" data-label="Made">{{$k.Created}}</td><td class="id" data-label="Last used">{{if $k.LastUsed}}{{$k.LastUsed}}{{else}}never{{end}}</td><td data-label="State">{{if $k.Live}}<form method="post" action="{{$k.RevokeAction}}" class="inline-form">
+{{range $k := .Keys}}<tr><td class="id lead">{{$k.Name}}</td><td class="id" data-label="Owner">{{if $k.Owner}}{{$k.Owner}}{{if $k.OwnerDisabled}} (disabled){{end}}{{else}}no owner{{end}}</td><td class="id" data-label="Scope">{{$k.Scope}}</td><td class="id" data-label="Made">{{$k.Created}}</td><td class="id" data-label="Last used">{{if $k.LastUsed}}{{$k.LastUsed}}{{else}}never{{end}}</td><td data-label="State">{{if $k.Live}}<div class="cell-items"><form method="post" action="{{$k.RevokeAction}}" class="inline-form">
 <input type="hidden" name="csrf" value="{{$.Page.CSRF}}">
-<button type="submit" class="quiet">Revoke</button>
+<button type="submit" class="quiet">Revoke<span class="visually-hidden"> key {{$k.Name}}</span></button>
 </form>
 <form method="post" action="{{$k.MoveAction}}" class="inline-form">
 <input type="hidden" name="csrf" value="{{$.Page.CSRF}}">
@@ -19,8 +19,8 @@
 <option value="" selected disabled>Move to…</option>
 {{range $.Page.Owners}}{{if ne .ID $k.OwnerID}}<option value="{{.ID}}">{{.Label}}</option>
 {{end}}{{end}}</select>
-<button type="submit" class="quiet">Move</button>
-</form>{{else}}<span class="id">revoked {{$k.Revoked}}</span>{{end}}</td></tr>
+<button type="submit" class="quiet">Move<span class="visually-hidden"> key {{$k.Name}}</span></button>
+</form></div>{{else}}<span class="id">revoked {{$k.Revoked}}</span>{{end}}</td></tr>
 {{end}}</tbody>
 </table></div>
 {{else}}<p class="muted">There are no keys.</p>{{end}}

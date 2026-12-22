@@ -4,8 +4,12 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -170,6 +174,43 @@ func idPath(pattern string, id int64) string {
 	return strings.Replace(pattern, "{id}", strconv.FormatInt(id, 10), 1)
 }
 
+// adminRoute is one /ui/admin entry of the UI's route table.
+type adminRoute struct{ method, pattern string }
+
+// uiAdminRoutes returns every /ui/admin route of the UI's real route table, method and path pattern.
+// The table (routes in internal/ui/ui.go) is unexported and no production seam exposes it to this
+// package, so the test reads its source: each `route{http.MethodX, pathAdminY, ...}` line, with the
+// pathAdminY constant resolved from internal/ui/admin.go. It fails when it finds none or when a
+// route names a constant it cannot resolve, so a change in the table's shape cannot make the walk
+// quietly empty. The UI's own TestEveryAdminRouteIsForAnAdminSessionOnly pins the count at 12.
+func uiAdminRoutes(t *testing.T) []adminRoute {
+	t.Helper()
+	consts := map[string]string{}
+	src, err := os.ReadFile(filepath.Join("..", "ui", "admin.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range regexp.MustCompile(`(?m)^\s*(pathAdmin\w+)\s*=\s*"([^"]+)"`).FindAllStringSubmatch(string(src), -1) {
+		consts[m[1]] = m[2]
+	}
+	table, err := os.ReadFile(filepath.Join("..", "ui", "ui.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []adminRoute
+	for _, m := range regexp.MustCompile(`route\{http\.Method(Get|Post), (pathAdmin\w+),`).FindAllStringSubmatch(string(table), -1) {
+		pattern, ok := consts[m[2]]
+		if !ok {
+			t.Fatalf("the route table names %s, which internal/ui/admin.go does not define", m[2])
+		}
+		out = append(out, adminRoute{strings.ToUpper(m[1]), pattern})
+	}
+	if len(out) != 12 {
+		t.Fatalf("read %d /ui/admin routes from the UI's route table, want 12: a route was added or removed, or the table changed shape", len(out))
+	}
+	return out
+}
+
 // TestAdminRoutesAreForAnAdminSessionOverTheRealServer: over the real core and store, every /ui/admin
 // route is the 303 to sign-in with no session and with an Authorization header, 403 session_required for
 // a key session (an admin owner's key included, with a valid csrf value), 403 admin_only for an operator's
@@ -189,17 +230,16 @@ func TestAdminRoutesAreForAnAdminSessionOverTheRealServer(t *testing.T) {
 	}
 	passwords := map[string]*http.Cookie{"operator": signedIn(t, e.c, e.base, "ana", adminPW), "viewer": signedIn(t, e.c, e.base, "vera", adminPW)}
 
+	// The targets come from the UI's real route table (read from its source, see uiAdminRoutes), so a
+	// new /ui/admin route is walked here without anyone adding it by hand.
 	type target struct{ method, path string }
 	var all []target
-	for _, p := range []string{"/ui/admin/users", "/ui/admin/users/new", idPath("/ui/admin/users/{id}", ana), "/ui/admin/keys", "/ui/admin/events"} {
-		all = append(all, target{http.MethodGet, p})
-	}
-	for _, p := range []string{
-		"/ui/admin/users", idPath("/ui/admin/users/{id}/role", ana), idPath("/ui/admin/users/{id}/disable", ana),
-		idPath("/ui/admin/users/{id}/enable", ana), idPath("/ui/admin/users/{id}/reset", ana),
-		idPath("/ui/admin/keys/{id}/revoke", anaKeyID), idPath("/ui/admin/keys/{id}/reassign", anaKeyID),
-	} {
-		all = append(all, target{http.MethodPost, p})
+	for _, r := range uiAdminRoutes(t) {
+		id := ana
+		if strings.Contains(r.pattern, "/keys/") {
+			id = anaKeyID
+		}
+		all = append(all, target{r.method, idPath(r.pattern, id)})
 	}
 	form := url.Values{"username": {"mallory"}, "role": {"admin"}, "confirm": {"yes"}, "owner": {strconv.FormatInt(boss, 10)}}
 	users, events := e.userCount(), e.adminEvents()
@@ -724,5 +764,118 @@ func TestAuditTrailPagesOverTheRealServer(t *testing.T) {
 	}
 	if resp, _ := e.get(nil, "/ui/admin/events?page=0"); resp.StatusCode != http.StatusBadRequest {
 		t.Errorf("page 0: status %d, want 400", resp.StatusCode)
+	}
+}
+
+// TestExpiredResetPasswordIsRefusedOverTheRealServer: the one-time password an admin's reset page shows is
+// refused at sign-in once its 24 hours are over, and nothing is consumed by the refusal. The served server
+// reads the real clock and holds no fake one, so the test moves the expiry into the past in the store, as the
+// hold is set in SQL by TestResetPasswordOverTheRealServer; the check on the expiry is the one the real sign-in
+// makes. A second reset then gives a password that works, so the refusal is the expiry and nothing else.
+func TestExpiredResetPasswordIsRefusedOverTheRealServer(t *testing.T) {
+	e := newAdminEnv(t)
+	ana := e.user("ana", "operator")
+	path := idPath("/ui/admin/users/{id}/reset", ana)
+
+	_, body := e.post(nil, path, url.Values{})
+	otp := shownPassword(body)
+	if otp == "" {
+		t.Fatal("the reset page shows no password")
+	}
+	past := time.Now().UTC().Add(-time.Minute).Format(storeTime)
+	if _, err := e.st.ExecContext(context.Background(), `UPDATE users SET temp_expires_at = ? WHERE id = ?`, past, ana); err != nil {
+		t.Fatal(err)
+	}
+	resp := passwordSignIn(t, e.c, e.base, false, "ana", otp, "")
+	if uiCookie(resp, "cairnbook_ui") != nil || resp.StatusCode == http.StatusSeeOther {
+		t.Errorf("an expired one-time password signed in: status %d", resp.StatusCode)
+	}
+	if u := e.stored("ana"); u.TempConsumedAt != nil {
+		t.Error("a refused sign-in consumed the one-time password")
+	}
+
+	_, body = e.post(nil, path, url.Values{})
+	fresh := shownPassword(body)
+	if fresh == "" || fresh == otp {
+		t.Fatalf("the second reset shows password %q", fresh)
+	}
+	if uiCookie(passwordSignIn(t, e.c, e.base, false, "ana", fresh, ""), "cairnbook_ui") == nil {
+		t.Error("the new one-time password does not sign in")
+	}
+}
+
+// TestTwoSignInsWithOneOneTimePasswordGiveOneSessionOverTheRealServer: two sign-in forms posted at the same
+// moment with the same one-time password (DESIGN §5.6.4 step 7, CONTRACT item 87) give exactly one
+// session: one answer is the 303 with a session cookie, the other is refused, the store holds one session for
+// the user, and the password is consumed. The race between a reset and a sign-in's verification is not
+// reachable from here (the hook that holds a sign-in between its verification and its session transaction is a
+// private field of core's account type, and no production seam is added for a test); it stays at core level
+// in TestSessionTransactionDecides, case "reset, one-time password".
+func TestTwoSignInsWithOneOneTimePasswordGiveOneSessionOverTheRealServer(t *testing.T) {
+	e := newAdminEnv(t)
+	ana := e.user("ana", "operator")
+	_, body := e.post(nil, idPath("/ui/admin/users/{id}/reset", ana), url.Values{})
+	otp := shownPassword(body)
+	if otp == "" {
+		t.Fatal("the reset page shows no password")
+	}
+
+	// The sign-in page is loaded here, on the test's goroutine; the posts then go out together.
+	cookie := uiCookie(get(t, e.c, e.base+"/ui/signin", nil), "cairnbook_signin")
+	if cookie == nil {
+		t.Fatal("the sign-in page set no CSRF cookie")
+	}
+	form := url.Values{"username": {"ana"}, "password": {otp}, "csrf": {signinCSRFValue(cookie.Value)}}
+	type answer struct {
+		session bool
+		err     error
+	}
+	const posts = 2
+	answers := make([]answer, posts)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := 0; i < posts; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			req, err := http.NewRequest(http.MethodPost, e.base+"/ui/signin", strings.NewReader(form.Encode()))
+			if err != nil {
+				answers[i].err = err
+				return
+			}
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req.Header.Set("Origin", e.base)
+			req.Header.Set("Cookie", "cairnbook_signin="+cookie.Value)
+			<-start
+			resp, err := e.c.Do(req)
+			if err != nil {
+				answers[i].err = err
+				return
+			}
+			resp.Body.Close()
+			answers[i].session = resp.StatusCode == http.StatusSeeOther && uiCookie(resp, "cairnbook_ui") != nil
+		}()
+	}
+	close(start)
+	wg.Wait()
+
+	sessions := 0
+	for i, a := range answers {
+		if a.err != nil {
+			t.Fatalf("post %d: %v", i, a.err)
+		}
+		if a.session {
+			sessions++
+		}
+	}
+	if sessions != 1 {
+		t.Errorf("%d of %d sign-ins with one one-time password got a session, want exactly 1", sessions, posts)
+	}
+	var stored int
+	if err := e.st.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM ui_sessions WHERE user_id = ?`, ana).Scan(&stored); err != nil || stored != 1 {
+		t.Errorf("the store holds %d sessions for the user, want 1 (%v)", stored, err)
+	}
+	if e.stored("ana").TempConsumedAt == nil {
+		t.Error("the one-time password was not consumed")
 	}
 }
