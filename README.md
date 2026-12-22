@@ -287,6 +287,10 @@ is in [docs/M3-UI-CHECK.md](docs/M3-UI-CHECK.md).
 - [Projects](https://github.com/djm56/cairnbook/projects): the board that tracks each issue.
 - [CHANGELOG.md](CHANGELOG.md): what each pull request changed.
 
+## Written up
+
+Why Cairnbook exists and how it's being built: [the Building Cairn series](https://maidens.co.za/cairnbook/?mtm_campaign=github-readme&mtm_kwd=cairnbook#series).
+
 ## Licence
 
 MIT, as bishop-memory. See [LICENSE](LICENSE).
