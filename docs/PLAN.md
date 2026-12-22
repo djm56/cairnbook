@@ -201,7 +201,7 @@ the only thing that moves the status line (§9).
 | M6.8 Add-ons and AI review | New (D46 to D49; *Proposed 2026-12-22, awaiting the operator; not built*) | A built-in add-on registry switched on in Admin; the scheduled per-project AI review of learnings and directives as its first add-on, suggestions only. Detail: M6.8 section below | With a fake provider in CI, a run over three projects gives every eligible learning one valid suggestion and changes no status; with the add-on off no outbound call is made; an API key of any scope is refused on every add-on route; a live run on `cairnbook-test` that the operator works through |
 | M7 Pilot | New | One pilot project, two developers, one operator; daily review of findings; weekly look at the dashboard with a teammate | Two weeks of real tasks; every finding decided within 48 hours; five directives ratified; a teammate can answer 'what is running' from the dashboard alone |
 | M8 Roll-out | Cut-over (§5.3) | `.cairnbook.toml` in every active project; operator keys to the people who rule on findings, viewer keys to the people who only read; harnesses move between tasks; bishop-memory read-only, then archived, with its history left there (D42) | No harness writes to bishop-memory; backups verified by a restore to a scratch server |
-| After the pilot | New (D46, D51; *Proposed 2026-12-22, awaiting the operator; not built*) | Compaction, retention rules, global directives drawn from several projects, optional key expiry (E8). Recommended as a small milestone after M8, not part of M8. Detail: After the pilot section below | On a copy of the live database, prune reports what it would remove and changes nothing without the apply flag; after an applied run conformance passes, task and cost totals are unchanged, search finds no deleted row and the file is smaller |
+| After the pilot | New (D46, D51; *Proposed 2026-12-22, awaiting the operator; not built*) | Compaction, retention rules, global directives drawn from several projects, optional key expiry. Recommended as a small milestone after M8, not part of M8. Detail: After the pilot section below | On a copy of the live database, prune reports what it would remove and changes nothing without the apply flag; after an applied run conformance passes, task and cost totals are unchanged, search finds no deleted row and the file is smaller |
 | M9 PostgreSQL | New (D52; *Proposed 2026-12-22, awaiting the operator; not built*) | A second backend, chosen at start, one per server; a dialect layer in one store package, proved by a spike first. Detail: M9 section below | The conformance suite passes on both backends, including over HTTP; two processes creating tasks at once never share an id; a copy of the live SQLite database moves to Postgres with matching counts and hashes; an existing SQLite user sees no change |
 | Later | Phases 8–10, Postgres | Scheduled review loop; per-harness plugins; public releases; Postgres store; documentation ingestion; the optional import from bishop-memory (§5, D42). *Proposed 2026-12-22, awaiting the operator: the scheduled review (as M6.8) and Postgres (as M9) leave this row. Classify and grade, per-harness plugins, public releases, documentation ingestion, vectors and the bishop-memory import stay.* | Opened only after M8 |
 
@@ -335,7 +335,7 @@ with the operator's answers of 2026-12-15, are at the end of DESIGN §5.6.
 
 **Items, each about one pull request.**
 
-1. **Form spacing (A1).** One shared rule for forms whose labels and fields are
+1. **Form spacing.** One shared rule for forms whose labels and fields are
    siblings, with one gap before the action button. Fix the cause, not each page.
    In `internal/ui/static/app.css`, `label` carries the bottom margin
    (`--cb-space-4`, line 132) and inputs a small top margin (`--cb-space-1`, lines
@@ -348,7 +348,7 @@ with the operator's answers of 2026-12-15, are at the end of DESIGN §5.6.
    role), `account_password.html` (Change password, where "New password" also
    touches the input above) and `signin.html` (`.gate-form label` sets the margin
    to 0, `app.css:328`; read from the CSS, not measured).
-2. **Admin cards and section nav (A2, A3, A4).**
+2. **Admin cards and section nav.**
    - Put each Admin table, the facts list in `admin_user.html` and the form in
      `account_password.html` in a card, as the "Your keys" section of
      `account.html` does. Today `admin_users.html:4`, `admin_keys.html:8` and
@@ -358,13 +358,13 @@ with the operator's answers of 2026-12-15, are at the end of DESIGN §5.6.
      state drawn from `aria-current`. The template already sets it
      (`layout.html:174-178`); no CSS rule styles it for `.admin-nav` (`app.css:417`).
      Leave room for the later Add-ons and System pages.
-   - A4: the Move select and button on Admin > Keys wrap onto separate lines
+   - Layout details: the Move select and button on Admin > Keys wrap onto separate lines
      (`admin_keys.html:15-22`; plausible from the CSS, not measured); "Make a user"
      sits inline in the introduction (`admin_users.html:3`); "Save settings" sits
      outside its card (`settings.html:12`); the audit trail prints the stored detail
      as raw JSON (`admin_events.html:7`), and whether `{}` is stored, so that "none"
      never shows, is not yet checked against the writers.
-3. **No horizontal scrolling (adjustments 2a and 2b).** The operator asked on
+3. **No horizontal scrolling.** The operator asked on
    2026-12-22: "on many of the tasks I dont ever want horizontal scrole it must use
    more than one line of text I just need it to fit in better". The rule: text
    wraps onto more lines; a table that cannot fit at its width stacks or drops
@@ -395,7 +395,7 @@ with the operator's answers of 2026-12-15, are at the end of DESIGN §5.6.
      `tokens_tab_test.go:109`, and in the scope of WEB-UI-DESIGN's "No sideways
      scroll at 320px" (line 99), which D45 widens to every width.
      `docs/DESIGN.md` (lines 1665, 1709 and 1774–1775) repeats the 320 px wording.
-4. **The M6.6 QA follow-ups and W-1.** These are on the same pages.
+4. **The M6.6 QA follow-ups and a correction to the M6.6 close note.** These are on the same pages.
    - A key session is not clearly labelled: the nav foot shows the key's name.
    - The Keys page's "Move to…" menu offers owners the server refuses (`409`).
    - A moved key keeps its old owner's name.
@@ -403,7 +403,7 @@ with the operator's answers of 2026-12-15, are at the end of DESIGN §5.6.
      does not have.
    - The guide needs a cue before 4.5 to check that the nav foot reads
      `root (admin)`.
-   - W-1: the short headline forms of the M6.6 close name the missing `200` at
+   - Close note: the short headline forms of the M6.6 close name the missing `200` at
      guide 3.3 but omit that none was recorded at guide 6.5 either (§3, row E:
      the agent pre-check did not run the call, and the operator's report does not
      list it).
@@ -438,7 +438,7 @@ come before the pilot.
 
 **Items, each about one pull request.**
 
-1. **Backup rotation (B1).** `cairnbook backup prune`: a dry run by default; a
+1. **Backup rotation.** `cairnbook backup prune`: a dry run by default; a
    keep policy such as 7 daily, 4 weekly and 6 monthly; verify the newest copy
    opens and passes an integrity check before any older copy is deleted; never
    remove the newest good copy. **It must define its own file-name pattern.** The
@@ -451,11 +451,15 @@ come before the pilot.
    unit has `ProtectSystem=strict` and `ReadWritePaths=/var/lib/cairnbook`
    (`docs/deploy/cairnbook.service:33,37`), so the server cannot write to
    `/var/backups/cairnbook`, and `internal/server/backup.go` says a backup is never
-   made from `serve`. Nothing prunes today (`cmd/cairnbook/enable.go:232`: "nothing
-   prunes it").
-2. **`cairnbook db status` (B2, first half).** Read-only: file size, WAL size, free
+   made from `serve`. Nothing prunes database backups today: a search of the
+   non-test Go code in `cmd/cairnbook` and `internal/` for `prune` and `os.Remove`
+   found no code that removes a backup copy (the one `prune` hit about the sign-in
+   failure table, `internal/core/signin_budget.go:14`, is unrelated; the `os.Remove`
+   calls clean temporary and staging files), and DEPLOY.md says "Nothing deletes old
+   copies. Prune them yourself" (`docs/DEPLOY.md:627-628`).
+2. **`cairnbook db status`.** Read-only: file size, WAL size, free
    pages, rows per table, oldest row. No compaction here.
-3. **Redact and archive (E2).** Nothing can remove a leaked secret or an unwanted
+3. **Redact and archive.** Nothing can remove a leaked secret or an unwanted
    project today. The only deletes in non-test code are `ui_sessions`, pending
    `steps`, and the replace-on-write rows `task_criteria`, `task_files`,
    `task_lessons` and `task_mistakes` (re-closing a task rewrites its lessons and
@@ -470,7 +474,7 @@ come before the pilot.
      `model_prices`, `task_price_locks`, `account_events`; migrations 0010 to
      0012), so it needs its own decision first (open question in §10).
    - A written procedure for old backups that still hold the secret.
-4. **Readiness and warnings (E4).** `/healthz` stays the liveness check: a fixed
+4. **Readiness and warnings.** `/healthz` stays the liveness check: a fixed
    `{"status":"ok"}` that does not touch the database (`internal/server/handler.go:143-153`).
    Add a readiness check that reads the database, and dashboard warnings for: last
    good backup too old and disk space low. ("Last review failed or overdue" and
@@ -479,13 +483,17 @@ come before the pilot.
    learns when a backup last succeeded needs a design: cron runs the backup as a
    separate process, and the unit cannot write to the backup folder. The working
    position is the modification time of the newest matching file in a configured
-   folder, which needs `ReadOnlyPaths=` in `docs/deploy/cairnbook.service` and a
-   note in DEPLOY.md (the unit also sets `ProtectHome=yes`, line 34).
+   folder. Under the unit as written no unit change should be needed: `ProtectSystem=strict`
+   (`docs/deploy/cairnbook.service:33`) makes the file system read-only but does not
+   hide it, so the service user can read a folder such as `/var/backups/cairnbook`
+   if the folder's permissions allow it. `ProtectHome=yes` (line 34) matters only if
+   the folder is under `/home`. The build checks this on a real unit and adds a note
+   to DEPLOY.md about the folder's permissions (not tested here).
 5. **Admin > System.** A read-only page: version, backend, database size, last
    backup, readiness. Later items add the last review run and the retention
    summary. The backend is server configuration shown here, never a switch (D49,
    D52).
-6. **Off-site copy and restore drill (E7).** `cairnbook restore --db <file>
+6. **Off-site copy and restore drill.** `cairnbook restore --db <file>
    <backup>` exists (`cmd/cairnbook/restore.go:28`). Write an encrypted off-site
    copy and a restore drill procedure in DEPLOY.md and the wiki. M8's exit check
    ("backups verified by a restore to a scratch server") already needs it and has
@@ -499,7 +507,7 @@ it only reads.
 ### M6.8 Add-ons and AI review (proposed 2026-12-22, awaiting the operator; not built)
 
 *Proposed 2026-12-22, awaiting the operator.* D46 to D49. The review would
-deliver part of epic #30 (named in the operator's notes; not checked here). Classify
+deliver part of epic #30 (the operator named it on 2026-12-22 as the issue this work belongs to; not checked here). Classify
 and grade stay in Later.
 
 - **Goal.** An admin can switch features on from the web UI, and the first one,
@@ -524,9 +532,9 @@ and grade stay in Later.
 **The hard rule: it only suggests.** The review never decides a learning, never
 ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRatify`.
 
-**Items, each about one pull request.**
+**Items, each about one pull request unless the item says it is cut into more.**
 
-1. **Add-on registry (C1).** A feature with a switch, compiled in and registered at
+1. **Add-on registry.** A feature with a switch, compiled in and registered at
    start (D49). Each add-on declares a key, a name, a description, a settings
    schema, whether it makes network calls, its background job if any, and its
    Admin panel. An `addons` table (migration 0013): key, enabled, settings, updated
@@ -549,6 +557,10 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    already refuses them, `client.go:86`), blocks link-local and cloud-metadata
    addresses after DNS resolution, and caps response size and time. Changing the
    base URL clears the stored key, so a saved key cannot be sent to a new host.
+   *This item is larger than one pull request. Cut: (a) the outbound client, with
+   the HTTPS, redirect, address and size rules and tests against a local test
+   server; (b) the job scheduler, with the single-run lock, the run row, restart and
+   back-off behaviour; (c) the dashboard notice and the cleared key on a changed URL.*
 3. **Provider key storage.** Backups contain the database, so a plain-text key
    would be in every backup. Encrypt it with a key held outside the database (a
    0600 file or a systemd credential), or support supplying the key by environment
@@ -561,7 +573,7 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    folder, and no `go:embed` site reads `plugins/` today, so the source lives in a
    Go package folder (for example `internal/review/`), with a test that reads the
    plugin command file and checks the two agree.
-5. **Secret pattern check (E3), before the first live run.** The server redacts
+5. **Secret pattern check, before the first live run.** The server redacts
    Cairnbook's own keys from logs (`handler.go:165-170`) but nothing checks
    learnings or close records for other secrets. Add one pattern check for common
    keys, tokens and private keys: warn when an agent writes one, and hold back any
@@ -595,7 +607,13 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    - record counts, tokens, cost, duration and errors on the run row.
    A run history page, and a label on each suggestion that shows it came from the AI
    review and which model.
-7. **Directive review (E1).** A second pass in each run that flags directives that
+   *This item is larger than one pull request. Cut: (a) the reserved `ai-review`
+   name in core, with its tests; (b) evidence gathering and the input hash; (c) the
+   output schema and its validation in core, with a fake provider; (d) writing
+   suggestions through the core calls and the run rows; (e) directive proposals from
+   repeated lessons; (f) the run history page and the label. Each cut is its own
+   review.*
+7. **Directive review.** A second pass in each run that flags directives that
    say the same as another or contradict one, are close to or past `review_by`, are
    contradicted by newer accepted learnings or close records, or are too vague to
    check or over the 800-character budget. It suggests reaffirm, retire, merge or
@@ -604,14 +622,14 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    `directive_proposals`, `directive_reaffirmations` and `learning_decisions`), so
    this needs a new table, a core call, a CONTRACT item and a place on the
    Directives page.
-8. **The 12-directive cap (E5).** Calls return at most 12 directives, ranked agent,
+8. **The 12-directive cap.** Calls return at most 12 directives, ranked agent,
    then project, then global, newest first (`internal/core/local_directives.go:78-95,
    137-140`; D16). The count of omitted directives already exists
    (`DirectiveList.Omitted`, `:163`) but not which ones. Show on the Directives page
    which active directives are left out, per project and role; give the reviewer the
    count and have it prefer merging or retiring to adding; limit new proposals per
    run. Do not raise the cap as the fix: D16 set it on purpose.
-9. **Learn from the operator's decisions (E6).** Give the reviewer the operator's
+9. **Learn from the operator's decisions.** Give the reviewer the operator's
    recent rejections and overrides for the same project, with their notes, so it does
    not repeat refused suggestions. Record agree or override for each suggestion from
    the first run; the build checks what `learning_decisions` already records.
@@ -665,7 +683,7 @@ cleaning, so these wait for the pilot.
 
 **Items, each about one pull request.**
 
-1. **Compaction (B2).** `cairnbook db compact`, a maintenance command run with the
+1. **Compaction.** `cairnbook db compact`, a maintenance command run with the
    server stopped or at a quiet time. SQLite facts: deleting rows does not shrink the
    file, `VACUUM` does; `VACUUM` rewrites the file, needs spare disk space and blocks
    writers; in WAL mode the file shrinks only after a checkpoint; moving an existing
@@ -673,7 +691,7 @@ cleaning, so these wait for the pilot.
    recommendation is not to (open to decision). Include `PRAGMA optimize` and the FTS5
    `optimize` command. The same umask and exclusive-open concerns as `backup` apply
    (`internal/store/backup.go:152,183`).
-2. **Retention (B3).** The default is keep everything: this product is a memory, and
+2. **Retention.** The default is keep everything: this product is a memory, and
    automatic deletion is the risky part (D51). A rule per table says whether it may
    be pruned, after how long, what is lost and what references it. Starting position:
    - Never pruned: learnings, directives, decisions, proposals, prices, price locks,
@@ -695,17 +713,17 @@ cleaning, so these wait for the pilot.
      (`internal/core/signin.go`, `sessionPhase`, then `internal/store/user_sessions.go`)
      does not, so the comment at `session.go:24-25` ("A sign-in always cleans up") is
      true for key sign-in only. Open question 9 in §10.
-3. **Search index and bulk deletes (E9).** DESIGN §3.5 says update and delete find a
+3. **Search index and bulk deletes.** DESIGN §3.5 says update and delete find a
    search row by scanning the index (`docs/DESIGN.md:332-334`), so a bulk prune will be
    slow. Measure it on a copy of the live database, and plan a drop-and-rebuild of the
    index for large runs.
 4. **Global directives from several projects.** A server-internal call that accepts
    evidence as (project, id) pairs, without widening what agent keys can do; the
    AI review's second stage.
-5. **Key expiry (E8).** Keys can be revoked but have no expiry date (`0004_api_keys.sql`
+5. **Key expiry.** Keys can be revoked but have no expiry date (`0004_api_keys.sql`
    columns: id, name, hash, scope, created_at, last_used_at, revoked_at; `owner_id` from
    0012). Plan an optional expiry and a notice for keys unused for 90 days.
-6. **Notifications.** Send the E4 warnings by webhook or email, as a second add-on.
+6. **Notifications.** Send the M6.7 item 4 warnings by webhook or email, as a second add-on.
 
 ### M9 PostgreSQL (proposed 2026-12-22, awaiting the operator; not built)
 
@@ -730,7 +748,7 @@ looked into thoroughly.
   Never write to both at once: that adds a second source of truth and a class of
   partial failures for no gain. Moving between them is a one-off copy.
 
-**Items, each about one pull request.**
+**Items, each about one pull request unless the item says it is cut into more.**
 
 1. **Spike.** Settle the structure on three functions: `AllocateTaskID`, `Search` and
    `ListLearnings`. Do not adopt an ORM.
@@ -739,6 +757,10 @@ looked into thoroughly.
    schema in its own folder (later migrations exist in both with the same number, checked
    in CI), an advisory lock while migrating. Driver: `pgx` v5 through `database/sql`; it is
    pure Go, so the no-C-toolchain rule holds.
+   *This item is larger than one pull request. Cut: (a) placeholder rebinding in the
+   `Querier`; (b) `RETURNING id` at the 12 `LastInsertId` sites, which SQLite also
+   supports, so it can land first; (c) the Postgres baseline migration and the CI
+   check that later migrations match; (d) the advisory lock while migrating.*
 3. **Locking.** `WithTx` takes one transaction-level advisory lock, which keeps the
    single-writer behaviour every existing rule was written against. Relax it later, rule by
    rule, with tests. `WithReadTx` needs Repeatable Read, read only.
@@ -746,6 +768,9 @@ looked into thoroughly.
    `simple` configuration; conformance checks which rows match, not their order;
    `ts_headline` runs only on the page returned, keeps `[` and `]` as markers, and its
    output is still escaped. The 15 guard triggers become PL/pgSQL.
+   *This item is larger than one pull request. Cut: (a) search, with the `tsvector`
+   index, ranking, headlines and the conformance cases; (b) the 15 guard triggers,
+   in as many pull requests as the review needs, grouped by table.*
 5. **Configuration and CLI.** `CAIRNBOOK_DATABASE_URL` or a file, so the password is not
    in the process list; never print the URL; require TLS for a non-local host unless
    overridden. `key`, `user`, `backup` and `restore` (and `serve`) take `--db`; each accepts
@@ -1004,7 +1029,7 @@ From what went well and badly in bishop-memory:
 - **The 12-directive cap squeezes directives out (proposed 2026-12-22).** If the review
   leads to many new directives, older and global ones drop out of what agents see
   (D16). *Proposed mitigation: show what is left out, have the reviewer prefer merging
-  and retiring, limit proposals per run, and do not raise the cap (M6.8, E5).*
+  and retiring, limit proposals per run, and do not raise the cap (M6.8 item 8).*
 - **Automatic deletion in a memory product (proposed 2026-12-22).** The product is a
   memory, so deletion is the risky part. *Proposed mitigation: keep everything by
   default; only expired sessions and old AI run logs are deleted automatically, and every
@@ -1374,8 +1399,9 @@ Each entry says what it replaces and why. They come from the operator's requests
   starts. The status line and marker are unchanged (§9). *Replaces* the order in §2 and
   the "Opened only after M8" condition on those two items in the Later row. *Why: the
   pilot writes data that should already be protected and its backlog reviewed; none of
-  the earlier milestones has a passed exit check, and more code on top raises the cost
-  of finding a fault.*
+  M5, M5b, M6, M6.5 and M6.6 has a passed exit check (M6.6 was closed by operator
+  decision with its check not fully met, §3), and more code on top raises the cost of
+  finding a fault.*
 - **D47. A scheduled AI review that only suggests. *Proposed 2026-12-22, awaiting the
   operator.*** An add-on (D49) runs a background job in `cairnbook serve` that reviews
   proposed learnings and the directives in force, per project, and writes suggestions
@@ -1390,7 +1416,13 @@ Each entry says what it replaces and why. They come from the operator's requests
   DESIGN §7* ("The runner is engine-neutral: any client that can run an agent with the
   review-loop MCP profile can drive it") so that the runner may also be the server,
   driven by a timer; "the agents never change a finding's status" stays and gains the
-  test. The provider key is stored encrypted with a key held outside the database, or
+  test. *Also amends DESIGN §7's heading and opening line* ("## 7. Review loop (optional,
+  later)", "Written fresh after the core is in use, guided by bishop-memory (PLAN.md,
+  Later)"): the review would be built before the pilot, not later. *Amends CONTRACT
+  §1.1* (`docs/CONTRACT.md:70`: "There is one named exception", meaning the reserved
+  name `usage-collector`) and *§9 item 79* (line 1400: "This is the one named exception
+  to §1.1"): a reserved `ai-review` name is a second named exception, written under the
+  server's own reservation, and item 79's wording would say two. The provider key is stored encrypted with a key held outside the database, or
   supplied by environment or file only, and never logged. Classify and grade stay in
   Later. *Why: the operator wants the backlog reviewed across all projects without
   starting a session; the pieces (`learning_recommend`, `directive_propose`, the pages
@@ -1400,7 +1432,7 @@ Each entry says what it replaces and why. They come from the operator's requests
   shows a notice of what is sent (learnings and close records, never the provider key),
   records the admin who accepted it, and is documented. Work projects need the
   employer's approval first, or a local model through an `openai-compatible` URL.
-  Learnings that match a secret pattern are held back (M6.8, E3). *Amends the reach of
+  Learnings that match a secret pattern are held back (M6.8 item 5). *Amends the reach of
   D43's* "Only counts leave the machine": D43 is about the usage collector and stays
   true of it; the server has made no outbound call at all until now, and this is the
   first thing that sends text off the host. *Why: sending text to a third party is a
@@ -1423,7 +1455,9 @@ Each entry says what it replaces and why. They come from the operator's requests
   by default, a keep policy such as 7 daily, 4 weekly and 6 monthly, its own file-name
   pattern (the binary sets none), and it never removes the newest good copy and verifies
   one before deleting older ones. It does not run inside `serve`. *Replaces: nothing
-  (today "nothing prunes it", `cmd/cairnbook/enable.go:232`). Why: the systemd unit has
+  (a search of non-test Go code in `cmd/cairnbook` and `internal/` for `prune` and
+  `os.Remove` found no code that removes a database backup, and `docs/DEPLOY.md:627-628` says
+  "Nothing deletes old copies"). Why: the systemd unit has
   `ProtectSystem=strict` and `ReadWritePaths=/var/lib/cairnbook`, so the server cannot
   write to the backup folder, and `internal/server/backup.go` says a backup is never
   made from `serve`.*
@@ -1434,7 +1468,11 @@ Each entry says what it replaces and why. They come from the operator's requests
   run first, a backup before deletion, batched deletes, an audit row and a read-only
   summary on Admin > System, and only an admin password session may change it. Learnings,
   directives, decisions, proposals, prices, price locks, close records and
-  `account_events` are never pruned in this plan. *Replaces: nothing; DESIGN §3.8 already
+  `account_events` are never pruned in this plan. *Amends DESIGN §3* (`docs/DESIGN.md:244`:
+  "Events are append-only. There is no update or delete tool."): an opt-in rule may
+  delete journal `events` of long-closed tasks, after an export, so the line would no
+  longer hold without exception. No retention rule is adopted by this proposal; the
+  default stays keep everything. *Replaces nothing else; DESIGN §3.8 already
   keeps every `token_usage` row in v1 and revisits at about a million rows. Why: this
   product is a memory, so automatic deletion is the risky part.*
 - **D52. PostgreSQL is an either/or backend with a dialect layer. *Proposed
@@ -1453,7 +1491,10 @@ Each entry says what it replaces and why. They come from the operator's requests
   replaced, the search index follows, the row and its id stay, and the audit row does not
   repeat the text. A project may be archived (hidden from the nav and lists, kept in the
   data). Export and delete of a project is not decided here: it meets the four tables
-  whose triggers refuse deletion and needs its own decision. *Replaces: nothing; no
+  whose triggers refuse deletion and needs its own decision. *Amends DESIGN §3*
+  (`docs/DESIGN.md:244`: "Events are append-only. There is no update or delete tool."):
+  redacting event text is an update of an event row, so the line would need an
+  exception for the admin redact action. *Replaces nothing else: no
   code deletes or redacts a learning, event, task or project today. Why: an agent that
   records a password or key leaves it in its table, the search index and every backup.*
 
@@ -1594,7 +1635,7 @@ placed in a milestone or rejected, with a reason. Not all are worth adding.
   learnings so the agent can cite one instead of adding another. It uses the search that
   exists and reduces the backlog at the source. It is read-only and small. Defer it if
   M6.8 grows.
-- **Notifications (webhook or email): After the pilot.** The E4 warnings by webhook or
+- **Notifications (webhook or email): After the pilot.** The M6.7 item 4 warnings by webhook or
   email, as a second add-on. It needs the outbound client and the SSRF rules M6.8 builds,
   and the operator already runs Uptime Kuma on the readiness URL (M6.7), which is enough
   for a first version.
