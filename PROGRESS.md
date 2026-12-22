@@ -59,8 +59,8 @@ Install and update a test server: [docs/QUICK-INSTALL.md](docs/QUICK-INSTALL.md)
 - docs/CONTRACT.md §9: not every item is settled. Items 1 to 11 are approved and item 12 is deferred; items 13 to 54 are approved, except 31 and 32, which are withdrawn; items 62 to 92 are approved. From 13 on, item 39 was adopted as D32, item 54 approved on 2026-12-05, and the rest on 2026-12-06, item 36 as changed (a move out of `blocked` writes its reason into the `unblocked` event). Items 55 to 61 (#305, #306) are pending the operator, and items 93 to 107 are proposed on 2026-12-22 and await the operator. docs/CONTRACT.md:3-17 says so.
 - #91: choose the pilot project and two developers.
 - #92: choose a second operator.
-- Proposed on 2026-12-22, awaiting the operator: decisions D45 to D53 and the open questions of PLAN §10 (each has a working position the plan is written around; none is answered). Grouped by the first proposed milestone that needs them, in the proposed order (M6.6b, M6.7, M6.8, After the pilot, M9); what a decision blocks is taken from the Next action of each milestone in PLAN §3:
-  1. **D46, the order of work after M6.6.** Blocks the order in PLAN §2, the scope of M7, and M6.6b, M6.7 and M6.8.
+- Proposed on 2026-12-22, awaiting the operator: decisions D45 to D53 and the open questions of PLAN §10 (each has a working position the plan is written around; none is answered). Grouped by the first proposed milestone that needs them, in the proposed order (M6.6b, M6.7, M6.8, After the pilot, M9); what a decision blocks is taken from the Next action of each milestone in PLAN §3, and for D46 also from PLAN §9:
+  1. **D46, the order of work after M6.6.** Blocks the order in PLAN §2, the scope of M7, and M6.6b, M6.7, M6.8, After the pilot and M9 (none of the five goes into `.github/roadmap.json` or `.github/labels.json` until the operator adopts D46, PLAN §9).
   2. **Question 1, what goes before the pilot?** Working position: the outstanding exit checks, the UI fixes, backup rotation, secret removal, alerts and the per-project AI review; the rest after. Blocks the scope of M7 and the order in PLAN §2 (D46).
   3. **Question 8, the name "M6.6b UI fit and finish".** Working position: M6.6b, following M5b's precedent. Blocks the label `m6.6b`, the roadmap entries and the `check-docs.sh` change that must come before the marker could name it.
   4. **D45, no horizontal scrolling.** Blocks M6.6b.
@@ -158,21 +158,21 @@ Five phases, in order: A design and sign-off, B store and core, C UI sign-in and
 - **Goal:** Form spacing, Admin pages in cards with a section nav, the M6.6 QA follow-ups, and no horizontal scrolling on any page (D45, D46).
 - **Status:** Proposed. Nothing is approved or built. This milestone, M6.7, M6.8, After the pilot and M9 are kept out of `.github/roadmap.json` and `.github/labels.json` until the operator adopts them, so `scripts/github/bootstrap.sh --apply` creates no milestone or label for them. Each is added to those files in its own pull request once the operator adopts D46 and, for M6.6b, answers question 8 and, for After the pilot, question 7 (PLAN §9).
 - **Exit check:** "At 1440, 1024, 768 and 320 px, with long real data, no page under `/ui` has a sideways scroll bar; the gap from the last field to its button is at least `--cb-space-4`; every Admin page's content is in a card; the current Admin section is visible." (PLAN §3)
-- **Next action:** The operator answers D45, D46 and questions 1, 8 and 10 of PLAN §10 (see Waiting on the operator).
+- **Next action:** The operator decides D45 and D46 and the name, question 8 of PLAN §10 (PLAN §3; see Waiting on the operator).
 
 ### M6.7 Database care (proposed 2026-12-22, awaiting the operator; not built)
 
 - **Goal:** Backup rotation, `db status`, redact and archive, a readiness check with dashboard warnings, Admin > System, and an off-site backup and restore drill (D46, D50, D51, D53).
 - **Status:** Proposed. Nothing is approved or built. The plan recommends that the outstanding exit checks run before it starts (question 10).
 - **Exit check:** "Backup prune leaves exactly the expected set in a fixture folder and a restore of the newest copy works; a redacted secret is found by no page, search, export or API call; a stopped backup job, a full disk and an unreadable database each raise a warning." (PLAN §3)
-- **Next action:** The operator answers D50, D51, D53 and questions 5, 9, 11, 12 and 13 of PLAN §10.
+- **Next action:** The operator decides D46, D50, D51 and D53, and runs the outstanding exit checks first if that is agreed, question 10 of PLAN §10 (PLAN §3). PLAN §10 also ties questions 5 (to D51) and 11, 12 and 13 (to D53) to these decisions.
 
 ### M6.8 Add-ons and AI review (proposed 2026-12-22, awaiting the operator; not built)
 
 - **Goal:** A built-in add-on registry switched on in Admin, and the scheduled per-project AI review of learnings and directives as its first add-on, suggestions only (D46 to D49).
 - **Status:** Proposed. Nothing is approved or built. It would be the first thing that sends text off the host (D48).
 - **Exit check:** "With a fake provider in CI, a run over three projects gives every eligible learning one valid suggestion and changes no status; with the add-on off no outbound call is made; an API key of any scope is refused on every add-on route; a live run on `cairnbook-test` that the operator works through." (PLAN §3)
-- **Next action:** The operator answers D47 to D49 and questions 2, 3 and 4 of PLAN §10.
+- **Next action:** The operator decides D46 to D49 and questions 2, 3 and 4 of PLAN §10, the outside provider, the key location and the budget (PLAN §3).
 
 ### M7 Pilot (planned)
 
@@ -211,14 +211,14 @@ Left before the exit check passes:
 - **Goal:** Compaction, retention rules, global directives drawn from several projects, optional key expiry. Recommended as a small milestone after M8, not part of M8 (D46, D51).
 - **Status:** Proposed. Nothing is approved or built.
 - **Exit check:** "On a copy of the live database, prune reports what it would remove and changes nothing without the apply flag; after an applied run conformance passes, task and cost totals are unchanged, search finds no deleted row and the file is smaller." (PLAN §3)
-- **Next action:** The operator answers D51 and questions 5 and 7 of PLAN §10.
+- **Next action:** The operator decides where this sits, question 7 of PLAN §10, and D51 (PLAN §3), and adopts D46 (PLAN §9). PLAN §10 also places question 5 (retention and D51) and question 9 (it sizes the retention item for sessions) here.
 
 ### M9 PostgreSQL (proposed 2026-12-22, awaiting the operator; not built)
 
 - **Goal:** A second backend, chosen at start, one per server; a dialect layer in one store package, proved by a spike first (D52).
 - **Status:** Proposed. Nothing is approved or built.
 - **Exit check:** "The conformance suite passes on both backends, including over HTTP; two processes creating tasks at once never share an id; a copy of the live SQLite database moves to Postgres with matching counts and hashes; an existing SQLite user sees no change." (PLAN §3)
-- **Next action:** The operator answers D52 and question 6 of PLAN §10.
+- **Next action:** The operator decides D52 and the structure, question 6 of PLAN §10 (PLAN §3), and adopts D46 (PLAN §9).
 
 ### Later (opens after M8)
 
