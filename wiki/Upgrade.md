@@ -1,6 +1,6 @@
 # Upgrade
 
-_Status as of 2026-11-27: M5 (Plugin) is current; the tool is renamed to Cairnbook (D38). M4's exit check passed by operator ruling; sections 4 and 5 of the [hand-check guide](https://github.com/djm56/cairnbook/blob/main/docs/M4-HAND-CHECK.md) are not run. Checked against the code at f43ee09, which has the rename and the old-prefix key fallback (keys that start `cairn_`)._
+_Status as of 2026-11-27: M5 (Plugin) is current; the tool is renamed to Cairnbook (D38). M4's exit check passed by operator ruling; sections 4 and 5 of the [hand-check guide](https://github.com/djm56/cairnbook/blob/main/docs/M4-HAND-CHECK.md) are not run. The status above is unchanged, as the plan requires until a milestone's exit check passes. On 2026-12-22 this page was checked against the code at two commits. Everything that describes migration 0012 or Accounts was checked at 81258eb: the section [Upgrading to Accounts](#upgrading-to-accounts-migration-0012) (migration 0012, M6.6 phase E), the migration list in step 6, the paragraph on the commands that migrate under step 6, and the paragraph on migration 0012 in "Can a newer schema run on an older binary?". The rest, including the sections after "Upgrading to Accounts", was checked at f43ee09, which has the rename and the old-prefix key fallback (keys that start `cairn_`) but not migration 0012._
 
 This page upgrades a server that is already running, and a local install. The database schema is the part that needs care. A newer build changes the database when it starts, and an older build refuses to open a database that a newer one has changed. So the rollback path is the pre-upgrade backup, not the old binary alone.
 
@@ -105,11 +105,11 @@ systemctl start cairnbook
 journalctl -u cairnbook -n 20
 ```
 
-**The schema changes here.** On start, the server opens the database and applies each migration above the database's current version, in order, each in its own transaction. This build has migrations 0001 to 0012: the schema, indexes and guards, the events project guard, API keys, the directive `review_by` date (with its 90-day backfill), the web UI tables and reads, learning review, directive proposals, learning decisions, token usage, and accounts (migration 0012, which is one-way; see below). A database that is already at 12 is opened without a change.
+**The schema changes here.** On start, the server opens the database and applies each migration above the database's current version, in order, each in its own transaction. This build has migrations 0001 to 0012: the schema, indexes and guards, the events project guard, API keys, the directive `review_by` date (with its 90-day backfill), the web UI tables and reads, learning review, directive proposals, learning decisions, token usage, and accounts (migration 0012, which is one-way; see [Upgrading to Accounts](#upgrading-to-accounts-migration-0012)). A database that is already at 12 is opened without a change.
 
 If a migration fails, the migrations before it stay applied, because each one has its own transaction. The server does not start, and the journal names the error. Do not run the new binary further. Roll back, as step 9 shows.
 
-**Key commands also migrate.** `cairnbook key add`, `cairnbook key list` and `cairnbook key revoke` open the database with the same migrator. Running `cairnbook key list` with a new build against an old database upgrades that database, even though the command only reads. Run key commands with the new binary only when you are ready to upgrade.
+**Key and user commands also migrate.** These commands open the database with the same migrator as `cairnbook serve`: `cairnbook key add`, `key list` and `key revoke`, and `cairnbook user add`, `user list`, `user unlock` and `user reset-password`. Running any of them with a new build against an old database applies the migrations above its version, migration 0012 included, even when the command only reads (`key list`, `user list`). Only `cairnbook backup` opens a database without migrating it, and it refuses a database that a newer build changed. `cairnbook restore` checks the backup it restores without migrating it, but then migrates the copy it places up to the schema of the binary that runs it, so run a rollback restore with the old binary (step 9). Run the commands that migrate with the new binary only when you are ready to upgrade.
 
 ### 7. Verify
 
@@ -153,6 +153,41 @@ journalctl -u cairnbook -n 20
 
 [DEPLOY.md, Restore](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#restore) gives the full rules, including what to do when a restore stops partway.
 
+**Run the restore with the old binary, after you put it back.** The order of the lines above is the point. `restore` opens the copy it has placed with the binary that runs it, and that opening migrates the copy up to that binary's schema. So the new binary's `restore` of a pre-upgrade backup places the old database and then upgrades it again. If you swap the order, restoring first and putting the old binary back afterwards, you get an upgraded database, and the old server refuses to start with `database is at schema version N, newer than this build (M)` (the journal line starts `cairnbook serve: open the database: store: migrate <path>: `).
+
+That is recoverable, and the backup file is not changed by it. On a real server the old binary has been started and has failed, and `Restart=on-failure` in the service file makes systemd start it again and again. So stop it first: `systemctl stop cairnbook`. Put the old binary back, if it is not back already, and run the `restore` line again with it. Then `systemctl start cairnbook`, and check with `journalctl -u cairnbook -n 20`. The upgraded database is moved aside as the first restore moved the one before it, the backup is placed again, and the old binary opens it. Wait a few seconds between the two restores: the moved-aside file's name carries the time to the second, and a second restore in the same second stops with `the name ... is taken`, changing nothing.
+
+## Upgrading to Accounts (migration 0012)
+
+_Checked against the code at 81258eb. Run by hand on 2026-12-22 in a throwaway folder on a Mac, with a build of 951ec73 (the last commit before migration 0012) as the old binary, and the build at 81258eb as the new one: `key add` and `key list`, `serve` on 127.0.0.1, a key sign-in by `curl`, `backup`, the upgrade by the new binary, `user add --admin` (with `--password-stdin` and with `--generate`), `key add` with and without `--owner`, `curl` checks of the upgraded server, the old binary's refusal of the upgraded file, its `restore` of the backup and the old server serving it, and the wrong-order restore and its recovery. **Not run:** anything as root or under `sudo` on a server (so the `sudo -u cairnbook` lines, with the real paths under `/var/lib` and `/usr/local/bin`, are checked against the code, not run as written), `systemctl` and `journalctl`, `ssh` and `scp`, any browser step (steps 4 and 5), and step 7 of the check guide, the run on a copy of a real pre-Accounts backup._
+
+This section is for a server that runs a build from before migration 0012 (M6.6, Accounts): users with passwords, an admin role, and keys that each have an owner. The steps above do the upgrade itself. This section adds what is particular to this one, and the order to do it in:
+
+1. **Back up.** Steps 1 to 4 above stop the server, keep the old binary and take the backup. The stamp from step 1 names both files. Write it down somewhere that is not the shell: a shell variable is lost when the shell is. If you lose it, `ls /var/backups/cairnbook/pre-upgrade-*` lists the backups (the stamp is the part of the name between `pre-upgrade-` and `.db`), and `ls /usr/local/bin/cairnbook.prev-*` lists the kept binaries by the same stamp.
+2. **Upgrade.** Steps 5 and 6 above install the new binary and start the server. Migration 0012 runs at that first start. It is one-way, so the backup is the way back.
+3. **Make the first admin.** Run this on the server, as the service user. The server can keep running:
+
+   ```bash
+   sudo -u cairnbook /usr/local/bin/cairnbook user add <name> --db /var/lib/cairnbook/cairnbook.db --admin --generate
+   ```
+
+   `<name>` is 3 to 32 letters, digits, dots, hyphens or underscores. The command prints a one-time password on standard output, once, and says on standard error `cairnbook user add: the admin now owns N key(s) that had no owner`. Keep that password until step 4. `--password-stdin` takes a password piped in instead (at least 12 characters, not the username); a terminal is refused.
+4. **Sign in.** Open `/ui/signin` on the server (`https://<host>:8788/ui/signin`, or the proxy's address), and sign in with the name and the one-time password. If you used `--generate`, the password is a one-time one, and the page asks for a new password before anything else: at least 12 characters, and not your username. A password given with `--password-stdin` is not one-time: that admin has no forced change and goes straight to the dashboard.
+5. **Review the keys.** Open Admin, then Keys (`/ui/admin/keys`). Every key is listed with its owner, and after step 3 each belongs to the admin you made. Revoke those that are no longer used. To give a key to someone else, make them a user (Admin, Users), then use Move on the key. A move does not change the key's value, and the page says so: revoke the key and make a new one to cut the old holder off.
+
+**What happens at the upgrade**
+
+- **Every web session ends.** The session table is replaced. Each person signs in again, with a key (the key form stays on the sign-in page until M8) or, once a user exists, with a password.
+- **Every key keeps working.** The migration changes no key, so an agent key in a `client.env` file works before and after, and so do operator and viewer keys. No key has an owner at first.
+- **The first `user add --admin` takes every key with no owner**, revoked keys included, in the same transaction that makes the admin. The line it prints names the count. A later `user add --admin` finds none to take.
+- **`key add` and owners.** Until a user exists, `cairnbook key add` works with no `--owner`. Once any user exists it is refused without one: `cairnbook key add: a key needs an owner once a user exists: name the owner`. Give `--owner <username>`; the scope must be one the owner's role allows (an admin or an operator: agent, operator or viewer; a viewer: viewer only). So make no user on a server that still mints ownerless keys unless you mean to.
+- **`cairnbook key list` shows an Owner column**, with `-` for a key that has none.
+- **An agent key cannot sign in to the web.** The sign-in page's key form refuses it, as before.
+
+**Try it first.** Copy the backup to another path, and run the new binary's `cairnbook key list --db <copy>` on the copy. Any key or user command migrates the database it opens, so the copy is upgraded and the live file is not touched. Check every key is there. Do not point this at the live file. [M66-ACCOUNTS-CHECK.md](https://github.com/djm56/cairnbook/blob/main/docs/M66-ACCOUNTS-CHECK.md) is the operator's check of the whole upgrade, the rollback and the Accounts pages, on a throwaway server on a Mac.
+
+**Roll back** with step 9, and read the paragraph there that says the old binary runs the restore. [DEPLOY.md, Upgrade](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#upgrade) has the same steps in its Accounts upgrade note; the two change together.
+
 ## Can a newer schema run on an older binary?
 
 **No.** The older build refuses. Its migrator reads the schema version, and when the database is newer than the build it stops with `database is at schema version N, newer than this build (M)`. That check runs on every command that opens the database. It was tested on a copy of a database at version 8, with a build at 7: `cairnbook key list` and `cairnbook key add` both refused, with exit code 1.
@@ -163,7 +198,7 @@ A backup from a newer build is refused by `restore` too, because `restore` check
 
 So the old binary is never enough on its own. Put it back together with the backup taken before the upgrade, which has the old schema.
 
-**Migration 0012 (Accounts, M6.6 phase B).** It adds the users, account-events and user-session tables and gives every key an owner column. It is one-way, so take the backup first and try the upgrade on a copy of it. It signs every web session out, because the session table is replaced; each person signs in again, with an API key or, once a user exists, with a password. It changes no key, so every key, an agent key in a `client.env` file included, works as before. Password sign-in is on in the web UI from phase C, so a user made with `cairnbook user add` signs in on the web with the password. [DEPLOY.md, Upgrade](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#upgrade) has the note in full.
+**Migration 0012 (Accounts, M6.6 phase B).** It adds the users, account-events and user-session tables and gives every key an owner column. It is one-way, so take the backup first. The steps, in order, and what the upgrade does to sessions and keys, are in [Upgrading to Accounts](#upgrading-to-accounts-migration-0012). [DEPLOY.md, Upgrade](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#upgrade) has the note too.
 
 ## Upgrading a local install
 
@@ -253,4 +288,4 @@ ls -l /var/backups/cairn/pre-upgrade-$STAMP.db
 
 ## Versions of this page
 
-This page describes the code at f43ee09, which has the rename and the old-prefix key fallback (keys that start `cairn_`). The migrations, the commands and the refusals are the ones in that build. When a newer build changes them, this page changes with the code, in the same pull request.
+This page describes two points in the code. Everything that describes migration 0012 or Accounts was checked at 81258eb: the section [Upgrading to Accounts](#upgrading-to-accounts-migration-0012), the migration list in step 6, the paragraph on the commands that migrate under step 6, and the paragraph on migration 0012 under "Can a newer schema run on an older binary?". The rest of the page was checked at f43ee09, which has the rename and the old-prefix key fallback (keys that start `cairn_`) but not migration 0012; its other migrations, commands and refusals are the ones in that build. The two status lines say the same thing. When a newer build changes them, this page changes with the code, in the same pull request.

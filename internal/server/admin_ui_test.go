@@ -342,7 +342,7 @@ func TestAdminActionsWriteTheirEventsOverTheRealServer(t *testing.T) {
 		{"user.role_set", idPath("/ui/admin/users/{id}/role", newbie.ID), url.Values{"role": {"operator"}}, http.StatusSeeOther, newbie.ID, 0},
 		{"user.disable", idPath("/ui/admin/users/{id}/disable", newbie.ID), url.Values{"confirm": {"yes"}}, http.StatusSeeOther, newbie.ID, 0},
 		{"user.enable", idPath("/ui/admin/users/{id}/enable", newbie.ID), url.Values{"confirm": {"yes"}}, http.StatusSeeOther, newbie.ID, 0},
-		{"user.password_reset", idPath("/ui/admin/users/{id}/reset", ana), url.Values{}, http.StatusOK, ana, 0},
+		{"user.password_reset", idPath("/ui/admin/users/{id}/reset", ana), url.Values{"confirm": {"yes"}}, http.StatusOK, ana, 0},
 		{"key.revoke_other", idPath("/ui/admin/keys/{id}/revoke", k1), url.Values{}, http.StatusSeeOther, ana, k1},
 		{"key.reassign", idPath("/ui/admin/keys/{id}/reassign", k2), url.Values{"owner": {strconv.FormatInt(otto, 10)}}, http.StatusSeeOther, otto, k2},
 	}
@@ -398,7 +398,7 @@ func TestOneTimePasswordIsShownOnceOverTheRealServer(t *testing.T) {
 	e := newAdminEnv(t)
 	ana := e.user("ana", "operator")
 	_, made := e.post(nil, "/ui/admin/users", url.Values{"username": {"newbie"}, "role": {"viewer"}})
-	_, reset := e.post(nil, idPath("/ui/admin/users/{id}/reset", ana), url.Values{})
+	_, reset := e.post(nil, idPath("/ui/admin/users/{id}/reset", ana), url.Values{"confirm": {"yes"}})
 	for name, body := range map[string]string{"make": made, "reset": reset} {
 		otp := shownPassword(body)
 		if otp == "" || !strings.Contains(body, "shown this once") {
@@ -528,7 +528,7 @@ func TestResetPasswordOverTheRealServer(t *testing.T) {
 		t.Fatal("the hold was not set")
 	}
 
-	resp, body := e.post(nil, idPath("/ui/admin/users/{id}/reset", ana), url.Values{})
+	resp, body := e.post(nil, idPath("/ui/admin/users/{id}/reset", ana), url.Values{"confirm": {"yes"}})
 	otp := shownPassword(body)
 	if resp.StatusCode != http.StatusOK || otp == "" || !strings.Contains(body, "lifted the hold") {
 		t.Fatalf("reset: status %d, password %q, or the page does not say the hold was lifted", resp.StatusCode, otp)
@@ -583,6 +583,31 @@ func TestAdminCannotResetOwnPasswordOverTheRealServer(t *testing.T) {
 	}
 	if _, own := e.get(nil, idPath("/ui/admin/users/{id}", boss.ID)); strings.Contains(own, "/reset") {
 		t.Error("the admin's own page offers a reset form")
+	}
+}
+
+// TestResetWithoutConfirmIsRefusedOverTheRealServer: a reset posted without confirm=yes (no field, or
+// confirm=no) is 400 with the confirm message, shows no password, writes no event and leaves the stored
+// password and the user's session as they were. With the box it works (TestResetPasswordOverTheRealServer).
+func TestResetWithoutConfirmIsRefusedOverTheRealServer(t *testing.T) {
+	e := newAdminEnv(t)
+	ana := e.user("ana", "operator")
+	session := signedIn(t, e.c, e.base, "ana", adminPW)
+	before := e.stored("ana")
+	for _, form := range []url.Values{{}, {"confirm": {"no"}}} {
+		resp, body := e.post(nil, idPath("/ui/admin/users/{id}/reset", ana), form)
+		if resp.StatusCode != http.StatusBadRequest || !strings.Contains(body, "Tick the box to confirm") || shownPassword(body) != "" {
+			t.Errorf("a reset with %v: status %d, or no confirm message, or a password is shown", form, resp.StatusCode)
+		}
+	}
+	if eventRows(t, e.st, "user.password_reset") != 0 {
+		t.Error("an unconfirmed reset wrote an event")
+	}
+	if after := e.stored("ana"); after.PasswordHash != before.PasswordHash || after.MustChange != before.MustChange {
+		t.Error("an unconfirmed reset changed the user's password")
+	}
+	if e.signedOut(session) {
+		t.Error("an unconfirmed reset ended the user's session")
 	}
 }
 
@@ -693,7 +718,7 @@ func TestAdminFormsRefuseForeignOriginAndBadCSRFOverTheRealServer(t *testing.T) 
 		idPath("/ui/admin/users/{id}/role", ana):    {"role": {"viewer"}},
 		idPath("/ui/admin/users/{id}/disable", ana): {"confirm": {"yes"}},
 		idPath("/ui/admin/users/{id}/enable", ana):  {"confirm": {"yes"}},
-		idPath("/ui/admin/users/{id}/reset", ana):   {},
+		idPath("/ui/admin/users/{id}/reset", ana):   {"confirm": {"yes"}},
 		idPath("/ui/admin/keys/{id}/revoke", kid):   {},
 		idPath("/ui/admin/keys/{id}/reassign", kid): {"owner": {strconv.FormatInt(otto, 10)}},
 	}
@@ -777,7 +802,7 @@ func TestExpiredResetPasswordIsRefusedOverTheRealServer(t *testing.T) {
 	ana := e.user("ana", "operator")
 	path := idPath("/ui/admin/users/{id}/reset", ana)
 
-	_, body := e.post(nil, path, url.Values{})
+	_, body := e.post(nil, path, url.Values{"confirm": {"yes"}})
 	otp := shownPassword(body)
 	if otp == "" {
 		t.Fatal("the reset page shows no password")
@@ -794,7 +819,7 @@ func TestExpiredResetPasswordIsRefusedOverTheRealServer(t *testing.T) {
 		t.Error("a refused sign-in consumed the one-time password")
 	}
 
-	_, body = e.post(nil, path, url.Values{})
+	_, body = e.post(nil, path, url.Values{"confirm": {"yes"}})
 	fresh := shownPassword(body)
 	if fresh == "" || fresh == otp {
 		t.Fatalf("the second reset shows password %q", fresh)
@@ -816,7 +841,7 @@ func TestExpiredResetPasswordIsRefusedOverTheRealServer(t *testing.T) {
 func TestTwoSignInsWithOneOneTimePasswordGiveOneSessionOverTheRealServer(t *testing.T) {
 	e := newAdminEnv(t)
 	ana := e.user("ana", "operator")
-	_, body := e.post(nil, idPath("/ui/admin/users/{id}/reset", ana), url.Values{})
+	_, body := e.post(nil, idPath("/ui/admin/users/{id}/reset", ana), url.Values{"confirm": {"yes"}})
 	otp := shownPassword(body)
 	if otp == "" {
 		t.Fatal("the reset page shows no password")

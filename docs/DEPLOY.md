@@ -535,10 +535,14 @@ sudo -u cairnbook /usr/local/bin/cairnbook key add --db /var/lib/cairnbook/cairn
 sudo -u cairnbook /usr/local/bin/cairnbook key list --db /var/lib/cairnbook/cairnbook.db
 ```
 
-`key add`, `key list` and `key revoke` open the database with the same migrator as
-`serve`. A newer binary therefore upgrades an older database when you run any of them,
-even `key list`, which only reads. Run key commands with the new binary only once you
-are ready to upgrade, and take the backup first ([Upgrade](#upgrade)).
+`key add`, `key list`, `key revoke`, `user add`, `user list`, `user unlock` and
+`user reset-password` open the database with the same migrator as `serve`. A newer
+binary therefore upgrades an older database when you run any of them, even `key list`
+and `user list`, which only read. Only `backup` opens a database without migrating it.
+`restore` checks the backup without migrating it, then migrates the copy it places to the
+schema of the binary that runs it, so run a rollback restore with the old binary (see
+"The old binary runs the restore" below). Run the other commands with the new binary only once you are ready to
+upgrade, and take the backup first ([Upgrade](#upgrade)).
 
 `--scope` is `operator` for decisions and ratification, `agent` for the MCP tools, or
 `viewer` for read-only access. `key add` prints the key once, on stdout. Copy it then,
@@ -723,26 +727,76 @@ systemctl start cairnbook
 Anything written after the upgrade started is in the database that `restore` moves aside
 (`cairnbook.db.pre-restore-<UTC time>`), not in the restored one. See [Restore](#restore).
 
+**The old binary runs the restore, after you put it back.** `restore` opens the copy it has
+placed with the binary that runs it, and that opening migrates the copy up to that binary's
+schema. So the new binary's `restore` of a pre-upgrade backup places the old database and then
+upgrades it again. If you swap the order, restoring first and putting the old binary back
+afterwards, the database is at the new version and the old server refuses to start with
+`database is at schema version N, newer than this build (M)` (the log line starts
+`cairnbook serve: open the database: store: migrate <path>: `). It is recoverable, and the backup
+file is not changed. On a real server the old binary has been started and has failed, and
+`Restart=on-failure` makes systemd start it again and again, so run `systemctl stop cairnbook`
+first. Then put the old binary back, if it is not back already, and run the `restore` line again
+with it. Then `systemctl start cairnbook`, and check with `journalctl -u cairnbook -n 20`. Wait a few seconds between the two restores: the moved-aside file's name
+carries the time to the second, and a second restore in the same second stops with `the name ...
+is taken` and changes nothing.
+
 **Upgrade note: Accounts (M6.6 phase B, migration 0012).** Migration 0012 adds the users,
 account-events and user-session tables and changes the key table. It is **one-way**: the
 previous binary cannot read the new schema.
 
-- **Take a backup first, and try the upgrade on a copy.** Use the block above, which stops the
-  server and backs up before anything is installed. To rehearse, copy the backup to another
+The order is: **back up, upgrade, run `cairnbook user add <name> --admin`, sign in, review the
+keys.** The wiki's [Upgrade page](https://github.com/djm56/cairnbook/wiki/Upgrade), section
+"Upgrading to Accounts", has the same steps; change both together.
+
+1. **Back up.** Use the block above, which stops the server, keeps the old binary and backs up
+   before anything is installed. Keep the stamp it sets (`STAMP`) as a value you have written
+   down, not only as a shell variable. If it is lost, `ls /var/backups/cairnbook/pre-upgrade-*`
+   lists the backups and `ls /usr/local/bin/cairnbook.prev-*` the kept binaries, and the stamp is
+   the part of the name after `pre-upgrade-` or `prev-`.
+2. **Upgrade.** The block above installs the new binary and starts the server; migration 0012
+   runs at that start.
+3. **The first admin.** On the server, as the service user, with the server running or not:
+
+   ```bash
+   sudo -u cairnbook /usr/local/bin/cairnbook user add <name> --db /var/lib/cairnbook/cairnbook.db --admin --generate
+   ```
+
+   It prints a one-time password on standard output, once, and on standard error
+   `cairnbook user add: the admin now owns N key(s) that had no owner`. `--password-stdin` takes
+   a password piped in instead; a terminal is refused. That password is not one-time, and the
+   admin has no forced change.
+4. **Sign in** at `/ui/signin` with the name and the password. For the one-time password of
+   `--generate`, the page asks for a new password at once (12 characters or more, not the
+   username). A `--password-stdin` admin goes straight to the dashboard.
+5. **Review the keys** at `/ui/admin/keys`: revoke those no longer used, and move the rest to
+   the people who use them (make the users at `/ui/admin/users` first).
+
+- **Take a backup first, and try the upgrade on a copy.** To rehearse, copy the backup to another
   path, run the new binary's `cairnbook key list --db <copy>` against the copy (any key command
   migrates it), and check the keys are all there. Do not point a rehearsal at the live file.
+  [M66-ACCOUNTS-CHECK.md](M66-ACCOUNTS-CHECK.md) is the operator's check of the upgrade and the
+  rollback on a throwaway server.
 - **Rollback** is the one above: stop the service, put back the previous binary, run
-  `cairnbook restore` with the pre-upgrade backup, and start it. Anything written after the
-  upgrade started is lost from the live database, as for any migration.
+  `cairnbook restore` with the pre-upgrade backup, and start it. **The restore is run by the
+  previous binary, after it is put back:** the new binary's `restore` migrates the restored copy
+  to the new schema again, and the previous binary then refuses it with `database is at schema
+  version 12, newer than this build (11)`. The recovery is in the paragraph above: put the
+  previous binary back and restore again. Anything written after the upgrade started is lost from
+  the live database, as for any migration.
 - **Every web session is signed out by the upgrade**, because the session table is replaced.
   Each person signs in again, with an API key or, once a user exists, with a password.
 - **Existing keys keep working.** The migration changes no key, and no key has an owner yet.
-  An agent key in a `client.env` file works as before.
+  An agent key in a `client.env` file works as before. The first `user add --admin` makes that
+  admin the owner of every key without one, revoked keys included, in the same transaction;
+  the command prints how many. A later `user add --admin` finds none to take.
 - **Password sign-in is on (phase C).** The users store, the account actions and the
   server commands (`cairnbook user add|list|unlock|reset-password`, `key add --owner`) came
   with migration 0012, and the web UI now accepts a password: a user made with `user add`
   signs in on the sign-in page, and changes their password and makes their own keys at
-  `/ui/account`. Key sign-in stays beside it until M8. Once any user exists, `key add` needs `--owner`, so make no user on a
+  `/ui/account`. Key sign-in stays beside it until M8. Until a user exists, `key add` works with
+  no `--owner`. Once any user exists it is refused without one (`a key needs an owner once a user
+  exists: name the owner`), and the scope must be one the owner's role allows. So make no user on a
   server that still mints ownerless keys unless you mean to.
 - Key names and user names now compare without regard to case. A new key whose name differs
   from an existing key's or user's only in case is refused.

@@ -515,7 +515,7 @@ func TestAUserIsMadeAndItsPasswordShownOnce(t *testing.T) {
 func TestAResetShowsItsPasswordOnceAndRefusesSelf(t *testing.T) {
 	hr, fa := adminHarness(t)
 	admin := adminSession(hr)
-	rec := postAdmin(hr, "/ui/admin/users/2/reset", admin, csrfForm(admin), nil)
+	rec := postAdmin(hr, "/ui/admin/users/2/reset", admin, csrfForm(admin, "confirm", "yes"), nil)
 	body := rec.body.String()
 	if rec.status() != http.StatusOK || !strings.Contains(body, secretOTP) || !strings.Contains(body, "shown this once") ||
 		!strings.Contains(body, "reset lifted the hold") || !strings.Contains(body, "2 of their sessions ended") || !strings.Contains(body, "keys were not revoked") ||
@@ -534,7 +534,7 @@ func TestAResetShowsItsPasswordOnceAndRefusesSelf(t *testing.T) {
 
 	fa.usersErr = errors.New("list is on fire")
 	// The first read in the handler fails after the reset, so the page still carries the password.
-	rec = postAdmin(hr, "/ui/admin/users/2/reset", admin, csrfForm(admin), nil)
+	rec = postAdmin(hr, "/ui/admin/users/2/reset", admin, csrfForm(admin, "confirm", "yes"), nil)
 	if rec.status() != http.StatusOK || !strings.Contains(rec.body.String(), secretOTP) || !strings.Contains(rec.body.String(), "could not be read") ||
 		!strings.Contains(rec.body.String(), `href="/ui/admin/users/2"`) {
 		t.Errorf("a failed list after the reset: status %d, or the page lost the password or the note", rec.status())
@@ -551,6 +551,32 @@ func TestAResetShowsItsPasswordOnceAndRefusesSelf(t *testing.T) {
 	}
 	if len(fa.resets) != before {
 		t.Error("a self reset reached core")
+	}
+}
+
+// TestAResetNeedsItsConfirmBox: a reset without confirm=yes (no field, or confirm=no) is 400 with the
+// confirm message, shows no one-time password and does not reach core; the user's page offers the box.
+func TestAResetNeedsItsConfirmBox(t *testing.T) {
+	hr, fa := adminHarness(t)
+	admin := adminSession(hr)
+	page := hr.do(http.MethodGet, "/ui/admin/users/2", "", admin, nil).body.String()
+	if !strings.Contains(page, `action="/ui/admin/users/2/reset"`) || !strings.Contains(page, "you get a one-time password to pass on") {
+		t.Error("the reset form does not carry its confirm label")
+	}
+	// The disable form on the same page also holds name="confirm" value="yes", so the box is looked for inside
+	// the reset <form> alone: without its name or its value ("on") every real reset would be a 400.
+	resetForm := regexp.MustCompile(`(?s)<form[^>]*action="/ui/admin/users/2/reset".*?</form>`).FindString(page)
+	if !strings.Contains(resetForm, `<input type="checkbox" name="confirm" value="yes">`) {
+		t.Errorf("the reset form has no confirm checkbox named confirm with value yes: %s", resetForm)
+	}
+	for _, form := range []url.Values{csrfForm(admin), csrfForm(admin, "confirm", "no")} {
+		rec := postAdmin(hr, "/ui/admin/users/2/reset", admin, form, nil)
+		if rec.status() != http.StatusBadRequest || !strings.Contains(rec.body.String(), msgConfirm) || strings.Contains(rec.body.String(), secretOTP) {
+			t.Errorf("a reset with %v: status %d, want 400 with the confirm message and no password", form, rec.status())
+		}
+	}
+	if len(fa.resets) != 0 {
+		t.Error("an unconfirmed reset reached core")
 	}
 }
 

@@ -195,10 +195,13 @@ again. The database keeps only its hash. `key add` creates the database when it 
 owner-only, and says so on stderr. `key revoke` ends the key at its next call, and a revoked name
 is not reused. `key list` and `key revoke` need a database that exists.
 
-`key add`, `key list` and `key revoke` open the database with the same migrator as `serve`. A
-newer binary therefore upgrades an older database when you run any of them, even `key list`,
-which only reads. Run key commands with the new binary once you are ready to upgrade, and take the
-backup first ([Upgrade](https://github.com/djm56/cairnbook/wiki/Upgrade)).
+`key add`, `key list`, `key revoke`, `user add`, `user list`, `user unlock` and `user reset-password`
+open the database with the same migrator as `serve`. A newer binary therefore upgrades an older
+database when you run any of them, even `key list` and `user list`, which only read. Only `backup`
+opens a database without migrating it. `restore` checks the backup without migrating it, then
+migrates the copy it places to the schema of the binary that runs it, so run a rollback restore
+with the old binary. Run the other commands with the new binary once
+you are ready to upgrade, and take the backup first ([Upgrade](https://github.com/djm56/cairnbook/wiki/Upgrade)).
 
 ### Backup and restore
 
@@ -267,6 +270,10 @@ is in [docs/M3-UI-CHECK.md](docs/M3-UI-CHECK.md).
 | [docs/DEPLOY.md](docs/DEPLOY.md) | Running `cairnbook serve` for other machines: TLS, a proxy, the systemd unit, keys, backup, upgrade |
 | [docs/M2-LIVE-RUN.md](docs/M2-LIVE-RUN.md) | The M2 live run on a second machine: the checklist and what to report back |
 | [docs/M4-HAND-CHECK.md](docs/M4-HAND-CHECK.md) | The M4 hand check: the `/compact` check on Claude Code, and the OpenCode and pi checks |
+| [docs/M5B-UI-CHECK.md](docs/M5B-UI-CHECK.md) | The M5b web UI exit check, run on the central server |
+| [docs/M6R1-UI-CHECK.md](docs/M6R1-UI-CHECK.md) | The operator's check of the web UI changes #319 to #324 (M6 review 1) |
+| [docs/M65-UI-CHECK.md](docs/M65-UI-CHECK.md) | The operator's check of the three token usage pages (M6.5 phase 8d) |
+| [docs/M66-ACCOUNTS-CHECK.md](docs/M66-ACCOUNTS-CHECK.md) | The operator's check of M6.6 Accounts: sign-in, the account and admin pages, the upgrade and its rollback, on a throwaway server on your own machine |
 | [docs/CONTRACT.md](docs/CONTRACT.md) | Every tool's inputs, outputs, errors and rules; the operator calls |
 | [docs/PLAN.md](docs/PLAN.md) | Build order: milestones M1 to M8 (with M6.5 and M6.6) and Later with exit checks, what is guided by bishop-memory, migration, decisions |
 | [CHANGELOG.md](CHANGELOG.md) | What changed, by pull request, under Unreleased |
