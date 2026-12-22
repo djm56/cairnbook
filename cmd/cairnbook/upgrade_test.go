@@ -237,6 +237,16 @@ func TestUpgradeAcrossAccountsKeepsKeysEndsSessionsAndRollsBack(t *testing.T) {
 		if n := countOf(t, up, `SELECT COUNT(*) FROM api_keys WHERE owner_id IS NULL`); n != len(keys) {
 			t.Errorf("keys with no owner after the upgrade and before the admin = %d, want %d", n, len(keys))
 		}
+		// Checked here, straight after the open, so it pins the session purge to 0012 and not to
+		// anything the admin step might do later.
+		if n := countOf(t, up, `SELECT COUNT(*) FROM ui_sessions`); n != 0 {
+			t.Errorf("UI sessions after the upgrade = %d, want 0: every session ends at the upgrade", n)
+		}
+		for _, h := range sessions {
+			if n := countOf(t, up, `SELECT COUNT(*) FROM ui_sessions WHERE token_hash = ?`, h); n != 0 {
+				t.Errorf("a session from before the upgrade is still there")
+			}
+		}
 	}
 
 	// 5. The first admin, by the command the guide names. PLAN and the guide say --admin, and the
@@ -251,7 +261,7 @@ func TestUpgradeAcrossAccountsKeepsKeysEndsSessionsAndRollsBack(t *testing.T) {
 		t.Fatalf("the first user's role = %q, want admin", admin.Role)
 	}
 
-	// 6. No key has an empty owner; each belongs to the admin; every session is gone.
+	// 6. No key has an empty owner; each belongs to the admin. (Sessions are checked at step 4.)
 	{
 		up := readOnlyDB(t, db)
 		if n := countOf(t, up, `SELECT COUNT(*) FROM api_keys WHERE owner_id IS NULL`); n != 0 {
@@ -259,14 +269,6 @@ func TestUpgradeAcrossAccountsKeepsKeysEndsSessionsAndRollsBack(t *testing.T) {
 		}
 		if n := countOf(t, up, `SELECT COUNT(*) FROM api_keys WHERE owner_id = ?`, admin.ID); n != len(keys) {
 			t.Errorf("keys owned by the admin = %d, want all %d (the revoked one included)", n, len(keys))
-		}
-		if n := countOf(t, up, `SELECT COUNT(*) FROM ui_sessions`); n != 0 {
-			t.Errorf("UI sessions after the upgrade = %d, want 0: every session ends at the upgrade", n)
-		}
-		for _, h := range sessions {
-			if n := countOf(t, up, `SELECT COUNT(*) FROM ui_sessions WHERE token_hash = ?`, h); n != 0 {
-				t.Errorf("a session from before the upgrade is still there")
-			}
 		}
 	}
 
