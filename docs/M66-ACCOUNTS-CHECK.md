@@ -464,11 +464,17 @@ finish (step 8). Use only `127.0.0.1`, never a public address.**
 
 - [ ] **7.1 Choose the backup.** Use the backup that the Accounts upgrade took on the server, before
   the new binary was installed: `/var/backups/cairnbook/pre-upgrade-<UTC time>.db`, made by the
-  [DEPLOY.md, Upgrade](DEPLOY.md#upgrade) block. Find it on the server:
+  [DEPLOY.md, Upgrade](DEPLOY.md#upgrade) block. Find it on the server. The backup folder is mode
+  0700 and owned by `cairnbook`, so the listing needs `sudo`. `sudo -n` never prompts: if it needs a
+  password it fails at once. The command has no `*`, because your own shell would expand that before
+  `sudo` runs:
 
   ```bash
-  ls -l /var/backups/cairnbook/pre-upgrade-*
+  ssh <user>@<host> 'sudo -n ls -l /var/backups/cairnbook/'
   ```
+
+  If it prints `sudo: a password is required`, run the same listing inside a terminal session,
+  where `sudo` can ask: `ssh -t <user>@<host>`, then `sudo ls -l /var/backups/cairnbook/`, then `exit`.
 
   Take the one made just before the upgrade past migration 0011. The server went through more than
   one upgrade, and each left a `pre-upgrade-*` file: only the one from the Accounts upgrade is
@@ -495,15 +501,17 @@ finish (step 8). Use only `127.0.0.1`, never a public address.**
   Then copy it and take the checksum on this Mac. The backup folder on the server is mode 0700 and
   owned by `cairnbook`, so the copy reads it with `sudo -n`:
 
+  This is one chained command, and it must stay in one piece. Everything after the `cd` is inside
+  `&&`, so if the `cd` fails nothing else runs and no real data is written outside the work folder:
+
   ```bash
-  cd /tmp/cairnbook-m66-check
-  rm -f real-copy.db
-  (umask 077; ssh <user>@<host> 'sudo -n cat /var/backups/cairnbook/pre-upgrade-<UTC time>.db' > real-copy.db) && [ -s real-copy.db ] || { rm -f real-copy.db; echo "COPY FAILED: stop here"; }
-  ls -l real-copy.db && shasum -a 256 real-copy.db
+  cd /tmp/cairnbook-m66-check && { rm -f real-copy.db; (umask 077; ssh <user>@<host> 'sudo -n cat /var/backups/cairnbook/pre-upgrade-<UTC time>.db' > real-copy.db) && [ -s real-copy.db ] && ls -l real-copy.db && shasum -a 256 real-copy.db || { rm -f real-copy.db; echo "COPY FAILED: stop here"; }; } || echo "CD FAILED: stop here, nothing was copied"
   ```
 
-  If it prints `COPY FAILED`, or `ls` says there is no such file, the copy failed: stop, and do not
-  run any later step on it. If it printed `sudo: a password is required`, use the fallback below.
+  If it prints `COPY FAILED` or `CD FAILED`, or prints no size and checksum, the copy failed: stop,
+  and do not run any later step on it. **Any refusal or failure anywhere in 7.1 also means delete
+  `real-copy.db`**: in the work folder, and in your server home folder if you used the fallback below
+  (step 8.4 checks both). If it printed `sudo: a password is required`, use the fallback below.
   Otherwise the two hex strings must be identical, and the size from `ls -l` must match the one
   from the server's `ls -l`. **Any difference means delete `real-copy.db` and stop.** Only then:
 
@@ -523,24 +531,26 @@ finish (step 8). Use only `127.0.0.1`, never a public address.**
 
   ```bash
   ssh -t <user>@<host>
-  sudo install -m 600 -o "$(id -un)" /var/backups/cairnbook/pre-upgrade-<UTC time>.db ~/real-copy.db
-  sha256sum ~/real-copy.db
+  sudo install -m 600 -o "$(id -un)" /var/backups/cairnbook/pre-upgrade-<UTC time>.db ~/real-copy.db || { rm -f ~/real-copy.db; echo "INSTALL FAILED: stop here"; }
+  sudo sha256sum /var/backups/cairnbook/pre-upgrade-<UTC time>.db ~/real-copy.db
+  ls -l /var/backups/cairnbook/pre-upgrade-<UTC time>.db ~/real-copy.db
   exit
   ```
 
   `install` only reads the backup and writes `~/real-copy.db`; the live database and the backup folder
-  are not touched. The `sha256sum` here is the server's checksum for the comparison above. Then fetch
-  it, check it as above (size, checksum, `COPY FAILED` on any error), and delete the server copy:
+  are not touched. The `sha256sum` prints two lines, one for the backup and one for the server copy.
+  **The two lines must show the same hex string, and `ls -l` the same size.** Any error from
+  `install`, or any difference, means stop: delete `~/real-copy.db` on the server
+  (`ssh <user>@<host> 'rm -f ~/real-copy.db'`) and do not fetch it. The backup's hex string is the
+  server's checksum for the comparison below. Then fetch the copy, check it as above (size,
+  checksum, `COPY FAILED` on any error), and delete the server copy. Again one chained command:
 
   ```bash
-  cd /tmp/cairnbook-m66-check
-  rm -f real-copy.db
-  (umask 077; scp <user>@<host>:real-copy.db real-copy.db) && [ -s real-copy.db ] || { rm -f real-copy.db; echo "COPY FAILED: stop here"; }
-  ls -l real-copy.db && shasum -a 256 real-copy.db
+  cd /tmp/cairnbook-m66-check && { rm -f real-copy.db; (umask 077; scp <user>@<host>:real-copy.db real-copy.db) && [ -s real-copy.db ] && ls -l real-copy.db && shasum -a 256 real-copy.db || { rm -f real-copy.db; echo "COPY FAILED: stop here"; }; } || echo "CD FAILED: stop here, nothing was copied"
   ssh <user>@<host> 'rm -f ~/real-copy.db'
   ```
 
-  Delete the server copy whether or not the checksums match. If your SSH user can read the backup
+  Delete the server copy whether or not the checksums match, and also after `CD FAILED`. If your SSH user can read the backup
   without `sudo`, `scp` straight from `/var/backups/cairnbook/` and check it the same way.
 
 - [ ] **7.2 Back up the copy, upgrade it and make the admin:**
@@ -574,6 +584,8 @@ finish (step 8). Use only `127.0.0.1`, never a public address.**
   ```
 
   Your checkout is unchanged. Step 7 put real data in the work folder, and this is the step that removes it.
+  If 7.1 ever printed `CD FAILED`, or you ran its copy outside the work folder, also check that no stray
+  copy is left in the folder you were in: `ls -l real-copy.db ~/real-copy.db`. Delete any that exists.
 - [ ] **8.4 Check the server copy is gone**, if you used the `sudo` fallback in 7.1:
   `ssh <user>@<host> 'ls ~/real-copy.db'` must say there is no such file. If it is still there,
   `ssh <user>@<host> 'rm -f ~/real-copy.db'`.
