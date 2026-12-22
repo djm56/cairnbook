@@ -94,9 +94,12 @@ func (l storeLookup) FindActive(ctx context.Context, hash string) (auth.Key, err
 	}, nil
 }
 
-// Touch sets last_used_at of the key with id to at.
+// Touch sets last_used_at of the key with id to at, unless the stored stamp is less than
+// auth.TouchEvery old. The test is in the UPDATE itself, so a stamp a key sign-in or another
+// process just wrote is not written over (DESIGN §5.5, §8).
 func (l storeLookup) Touch(ctx context.Context, id int64, at time.Time) error {
 	return l.st.WithTx(ctx, func(q store.Querier) error {
-		return store.TouchAPIKey(ctx, q, id, at)
+		_, err := store.TouchAPIKeyIfStale(ctx, q, id, at, at.Add(-auth.TouchEvery))
+		return err
 	})
 }

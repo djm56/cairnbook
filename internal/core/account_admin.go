@@ -123,7 +123,8 @@ type KeyReassignRequest struct {
 // disabled or when already the owner); the creation matrix of DESIGN §5.6.3 is applied to the new
 // owner's role as it is now (refused when it does not allow the key's scope, so a viewer cannot
 // be handed an operator key, and no key is changed to fit); the new owner's cap of 25 active keys
-// is checked (refused); the owner is set; and a key.reassign event is written with the admin as
+// is checked (refused); the owner is set; the key's open UI sessions are deleted (the key value is
+// unchanged, so the previous holder can still use it until it is revoked); and a key.reassign event is written with the admin as
 // the actor, the new owner as the target user, the key as the target key, and the key's name and
 // scope and the old and new owner ids as detail. The name and the key itself do not change. Errors:
 // session_required, admin_only, not_found, refused.
@@ -170,6 +171,12 @@ func (l *Local) KeyReassign(ctx context.Context, req KeyReassignRequest) error {
 			return Refused("the new owner already holds 25 active keys")
 		}
 		if err := store.SetAPIKeyOwner(ctx, q, k.ID, owner.ID); err != nil {
+			return err
+		}
+		// The key's open UI sessions end with the move: the previous holder still has the key value,
+		// and their browser must not stay signed in as a key that is now someone else's. The key
+		// itself keeps working; revoking it is how the previous holder is cut off.
+		if _, err := store.DeleteKeySessions(ctx, q, k.ID); err != nil {
 			return err
 		}
 		return actorOf(c, req.RemoteAddr).emit(ctx, q, now, "key.reassign", owner.ID, k.ID, map[string]any{

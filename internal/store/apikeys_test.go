@@ -188,6 +188,89 @@ func TestTouchAPIKey(t *testing.T) {
 	}
 }
 
+// TestTouchAPIKeyIfStale checks the conditional stamp: an empty stamp is written, a stamp newer
+// than the cutoff is left alone, one at or before it is written, and an id with no row is
+// neither written nor an error.
+func TestTouchAPIKeyIfStale(t *testing.T) {
+	s := openTemp(t)
+	ctx := context.Background()
+	t0 := time.Date(2026, 10, 31, 9, 0, 0, 0, time.UTC)
+	id := addKey(t, s, keyAt("ci", "h-ci", "agent", t0))
+	touch := func(id int64, at time.Time) bool {
+		t.Helper()
+		var wrote bool
+		if err := s.WithTx(ctx, func(q Querier) error {
+			var err error
+			wrote, err = TouchAPIKeyIfStale(ctx, q, id, at, at.Add(-time.Minute))
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return wrote
+	}
+	stamp := func() time.Time {
+		t.Helper()
+		var k APIKeyInfo
+		if err := s.WithReadTx(ctx, func(q Querier) error {
+			var err error
+			k, err = GetAPIKeyByID(ctx, q, id)
+			return err
+		}); err != nil || k.LastUsedAt == nil {
+			t.Fatalf("read stamp: %v, %+v", err, k)
+		}
+		return *k.LastUsedAt
+	}
+
+	if !touch(id, t0) || !stamp().Equal(t0) {
+		t.Fatalf("an empty stamp was not written")
+	}
+	if touch(id, t0.Add(59*time.Second)) || !stamp().Equal(t0) {
+		t.Errorf("a stamp 59s old was written over")
+	}
+	if !touch(id, t0.Add(time.Minute)) || !stamp().Equal(t0.Add(time.Minute)) {
+		t.Errorf("a stamp a full minute old was not written")
+	}
+	if touch(id+99, t0) {
+		t.Errorf("an id with no row reported a write")
+	}
+}
+
+// TestDeleteKeySessions checks that only the sessions of the named key go.
+func TestDeleteKeySessions(t *testing.T) {
+	s := openTemp(t)
+	ctx := context.Background()
+	t0 := time.Date(2026, 10, 31, 9, 0, 0, 0, time.UTC)
+	a := addKey(t, s, keyAt("a", "h-a", "operator", t0))
+	b := addKey(t, s, keyAt("b", "h-b", "operator", t0))
+	if err := s.WithTx(ctx, func(q Querier) error {
+		for _, n := range []struct {
+			hash string
+			key  int64
+		}{{"s1", a}, {"s2", a}, {"s3", b}} {
+			if err := CreateUISession(ctx, q, UISessionNew{
+				TokenHash: n.hash, KeyID: n.key, CreatedAt: t0, ExpiresAt: t0.Add(time.Hour), LastSeenAt: t0,
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var n int64
+	if err := s.WithTx(ctx, func(q Querier) error {
+		var err error
+		n, err = DeleteKeySessions(ctx, q, a)
+		return err
+	}); err != nil || n != 2 {
+		t.Fatalf("DeleteKeySessions = %d, %v; want 2", n, err)
+	}
+	var left int
+	if err := s.QueryRowContext(ctx, `SELECT COUNT(*) FROM ui_sessions WHERE key_id = ?`, b).Scan(&left); err != nil || left != 1 {
+		t.Errorf("the other key has %d sessions (%v), want 1", left, err)
+	}
+}
+
 // TestAPIKeyMigrationRefusesARow checks the assert in migration 0004. A v1 database
 // that holds an api_keys row is not migrated: the migration fails, and the row is
 // still there. Replacing the table must never drop a key unseen.

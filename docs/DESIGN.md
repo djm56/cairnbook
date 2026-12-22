@@ -2023,6 +2023,10 @@ to them. The call rules are in CONTRACT §9 items 80 to 92. The answer numbers a
   the browser to repost the form and makes a second key. A user may hold at most 25 active keys.
 - **Revoking.** A user lists and revokes their own keys. An admin lists and revokes any key. Revoking sets `revoked_at`
   and ends the key at its next call, as today (§8).
+- **Moving a key.** An admin's move changes the owner and, in the same transaction, ends the key's open UI sessions.
+  The key value does not change and the key stays active, so the previous holder can still call with it; their calls are
+  then recorded against the new owner (§5.6.9). The move is refused for a revoked key and for a new owner who already
+  holds 25 active keys. To cut off the previous holder, revoke the key and make a new one.
 - **A role change or a disable (Phase D, answer 4).** In one transaction with the change: on a disable, every key the
   user owns is revoked; on a role change, every key whose scope the new role's matrix row does not allow is revoked.
   Keys the new role allows keep working. The user's sessions end (§5.6.5). Enabling a user again does not restore

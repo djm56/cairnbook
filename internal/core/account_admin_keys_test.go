@@ -249,6 +249,53 @@ func TestKeyReassignAppliesTheMatrixToTheNewOwner(t *testing.T) {
 	}
 }
 
+// TestKeyReassignEndsTheKeysOpenSessions checks that a move ends the UI sessions of the key moved,
+// in the transaction of the move (DESIGN §5.6.3): the previous holder's browser is signed out, the
+// sessions of another key and of a user stay, and the key itself is still active (its value is
+// unchanged, so revoking is how the previous holder is cut off). A refused move ends nothing.
+func TestKeyReassignEndsTheKeysOpenSessions(t *testing.T) {
+	r := newSiRig(t, 0)
+	admin := r.addUser("boss", "admin")
+	ana := r.addUser("ana", "operator")
+	bob := r.addUser("bob", "operator")
+	moved := r.addKey(ana, "ana-op", "operator")
+	r.addKey(ana, "ana-other", "operator")
+	r.session(ana, "user-token")
+	first, err := r.keySignIn("ana-op", "203.0.113.5", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := r.keySignIn("ana-op", "203.0.113.6", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := r.keySignIn("ana-other", "203.0.113.7", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reassign := func(to int64) error {
+		return r.l.KeyReassign(adminCtx(admin), KeyReassignRequest{KeyID: moved, NewOwnerID: to, RemoteAddr: "192.0.2.4"})
+	}
+
+	wantKind(t, reassign(ana), KindRefused, "a move to the present owner")
+	if r.keySessions(moved) != 2 {
+		t.Fatalf("a refused move left %d sessions of the key, want 2", r.keySessions(moved))
+	}
+
+	if err := reassign(bob); err != nil {
+		t.Fatal(err)
+	}
+	if r.keySessions(moved) != 0 || r.hasSession(first.Token) || r.hasSession(second.Token) {
+		t.Errorf("after the move the key has %d sessions; want none", r.keySessions(moved))
+	}
+	if !r.hasSession(other.Token) || !r.hasSession("user-token") {
+		t.Errorf("another key's session %v, a user's session %v; want both kept", r.hasSession(other.Token), r.hasSession("user-token"))
+	}
+	if k := r.key(moved); k.OwnerID != bob || k.RevokedAt != nil {
+		t.Errorf("moved key = %+v, want owned by bob and still active", k)
+	}
+}
+
 // TestAccountEventListPagesByNumber checks the audit trail read: 20 to a page, newest first, page
 // 0 the same as page 1, a page past the end empty with the total still given, a negative page
 // invalid, and the page number never an offset that overflows.

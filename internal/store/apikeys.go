@@ -228,6 +228,46 @@ func TouchAPIKey(ctx context.Context, q Querier, id int64, at time.Time) error {
 	return requireOneRow(res, fmt.Sprintf("api key %d", id))
 }
 
+// TouchAPIKeyIfStale sets last_used_at on the key with id to at, but only when it is empty or at
+// or before staleBefore, and reports whether it wrote. The test and the write are one UPDATE, so
+// every writer of the stamp (the API path, a session's request, a key sign-in) makes the same
+// decision from the stored value: a stamp newer than staleBefore is left alone, whichever
+// process wrote it (DESIGN §5.5, §8: at most once a minute per key). The caller passes
+// at - auth.TouchEvery as staleBefore; the store holds no policy. An id with no row writes
+// nothing and is not an error, as a stamp that is already fresh is not.
+//
+// Write function: call it through WithTx.
+func TouchAPIKeyIfStale(ctx context.Context, q Querier, id int64, at, staleBefore time.Time) (bool, error) {
+	res, err := q.ExecContext(ctx, `UPDATE api_keys SET last_used_at = ?
+		WHERE id = ? AND (last_used_at IS NULL OR last_used_at <= ?)`,
+		formatTime(at), id, formatTime(staleBefore))
+	if err != nil {
+		return false, fmt.Errorf("store: touch api key %d if stale: %w", id, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("store: touch api key %d if stale: rows affected: %w", id, err)
+	}
+	return n > 0, nil
+}
+
+// DeleteKeySessions deletes every UI session of the key with id keyID and returns how many went
+// (DESIGN §5.6.3: a reassigned key's open sessions end with the move). Sessions of other keys
+// and of users are never touched.
+//
+// Write function: call it through WithTx, in the transaction of the cause.
+func DeleteKeySessions(ctx context.Context, q Querier, keyID int64) (int64, error) {
+	res, err := q.ExecContext(ctx, `DELETE FROM ui_sessions WHERE key_id = ?`, keyID)
+	if err != nil {
+		return 0, fmt.Errorf("store: delete key sessions: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("store: delete key sessions: rows affected: %w", err)
+	}
+	return n, nil
+}
+
 // ClaimOwnerlessAPIKeys assigns every key whose owner_id is NULL to the user
 // ownerID, revoked keys included, and returns how many it changed (DESIGN §5.6.11,
 // for `user add --admin`). A second call finds none and returns 0. The matrix of

@@ -43,8 +43,9 @@ type KeySignInResult struct {
 // no write lock. A good key then makes its session in one write transaction that reads the key
 // again: the key is still active and its owner still enabled, or nothing is written. In that
 // transaction: the session row, the browser's previous session deleted, the key's last_used_at
-// (only when it is empty or at least auth.TouchEvery old: the once-a-minute rule the API path
-// keeps), the expired sessions swept (as every sign-in does, DESIGN §5.6.5), and one
+// (only when it is empty or at least auth.TouchEvery old, decided in the UPDATE by the same
+// store call the API path and a key session's requests use, so the rule holds across all three),
+// the expired sessions swept (as every sign-in does, DESIGN §5.6.5), and one
 // signin.key_success event. The event is attributed as DESIGN §5.6.9 attributes a call made with a key: the key's
 // owner is the acting user (none for a key that has no owner, which DESIGN §5.6.3 still accepts
 // before the first admin exists) and the key is both the key the call was made with and the
@@ -84,13 +85,12 @@ func (l *Local) KeySignIn(ctx context.Context, req KeySignInRequest) (*KeySignIn
 		}); err != nil {
 			return err
 		}
-		// last_used_at is written at most once a minute for a key (DESIGN §5.5, §8), the rule the
-		// API path keeps with the same constant. k was read in this transaction, so two sign-ins
-		// cannot both see a stale stamp and both write.
-		if k.LastUsedAt == nil || now.Sub(*k.LastUsedAt) >= auth.TouchEvery {
-			if err := store.TouchAPIKey(ctx, q, k.ID, now); err != nil {
-				return err
-			}
+		// last_used_at is written at most once a minute for a key (DESIGN §5.5, §8). The test is
+		// in the UPDATE, the same call the API path and a key session's requests make, so the
+		// three paths share one decision from the stored stamp: a sign-in followed by a page
+		// load, or by an API call, writes it once.
+		if _, err := store.TouchAPIKeyIfStale(ctx, q, k.ID, now, now.Add(-auth.TouchEvery)); err != nil {
+			return err
 		}
 		if _, err := store.DeleteExpiredUISessions(ctx, q, now, now.Add(-auth.SessionIdle)); err != nil {
 			return err
