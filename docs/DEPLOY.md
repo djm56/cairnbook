@@ -535,10 +535,12 @@ sudo -u cairnbook /usr/local/bin/cairnbook key add --db /var/lib/cairnbook/cairn
 sudo -u cairnbook /usr/local/bin/cairnbook key list --db /var/lib/cairnbook/cairnbook.db
 ```
 
-`key add`, `key list` and `key revoke` open the database with the same migrator as
-`serve`. A newer binary therefore upgrades an older database when you run any of them,
-even `key list`, which only reads. Run key commands with the new binary only once you
-are ready to upgrade, and take the backup first ([Upgrade](#upgrade)).
+`key add`, `key list`, `key revoke`, `user add`, `user list`, `user unlock` and
+`user reset-password` open the database with the same migrator as `serve`. A newer
+binary therefore upgrades an older database when you run any of them, even `key list`
+and `user list`, which only read. Only `backup` and `restore` open a database without
+migrating it. Run the other commands with the new binary only once you are ready to
+upgrade, and take the backup first ([Upgrade](#upgrade)).
 
 `--scope` is `operator` for decisions and ratification, `agent` for the MCP tools, or
 `viewer` for read-only access. `key add` prints the key once, on stdout. Copy it then,

@@ -195,10 +195,11 @@ again. The database keeps only its hash. `key add` creates the database when it 
 owner-only, and says so on stderr. `key revoke` ends the key at its next call, and a revoked name
 is not reused. `key list` and `key revoke` need a database that exists.
 
-`key add`, `key list` and `key revoke` open the database with the same migrator as `serve`. A
-newer binary therefore upgrades an older database when you run any of them, even `key list`,
-which only reads. Run key commands with the new binary once you are ready to upgrade, and take the
-backup first ([Upgrade](https://github.com/djm56/cairnbook/wiki/Upgrade)).
+`key add`, `key list`, `key revoke`, `user add`, `user list`, `user unlock` and `user reset-password`
+open the database with the same migrator as `serve`. A newer binary therefore upgrades an older
+database when you run any of them, even `key list` and `user list`, which only read. Only `backup`
+and `restore` open a database without migrating it. Run the other commands with the new binary once
+you are ready to upgrade, and take the backup first ([Upgrade](https://github.com/djm56/cairnbook/wiki/Upgrade)).
 
 ### Backup and restore
 
