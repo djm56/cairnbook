@@ -482,8 +482,9 @@ come before the pilot.
      it stays readable in the file until a cleanup removes it: in the FTS5 index shadow
      tables (SQL can read them) and in the core free space (WAL frames, the pre-redact
      page, free blocks in the page). Every backup taken before the cleanup holds it too.
-     Open: FTS5 `secure-delete`, an FTS5 `optimize` or `rebuild`, `PRAGMA secure_delete`,
-     or `wal_checkpoint(TRUNCATE)` then `VACUUM` (question 13 in §10; DESIGN §10.2).
+     Open. FTS5 cleanups: `secure-delete`, `optimize` or `rebuild`. Core-file cleanups
+     (they leave the FTS5 entries): `PRAGMA secure_delete`, or `wal_checkpoint(TRUNCATE)`,
+     `VACUUM`, `wal_checkpoint(TRUNCATE)` again (question 13 in §10; DESIGN §10.2).
    - **Archive:** a project is hidden from the nav and lists and kept in the data.
    - **Not in this milestone: export and delete of a project.** It would meet
      the tables whose triggers refuse deletion (`learning_decisions`,
@@ -1651,11 +1652,14 @@ answered.
 - [ ] **13. How is the old text removed from the file after a redact?** Not decided.
   The redact turns into a delete and an insert on the FTS5 `search_index`, and FTS5 keeps
   the old entries in its shadow tables until a merge removes them; the core file also
-  keeps the pre-redact page and WAL frames, and free space inside the page. `VACUUM` and
-  `VACUUM INTO` clear neither the index entries nor the WAL, so backups taken before the
-  cleanup hold the text. Options, none chosen: FTS5 `secure-delete` on `search_index`
-  (covers deletes made after it is on); an FTS5 `optimize` or `rebuild` after a redact;
-  `PRAGMA secure_delete`; `wal_checkpoint(TRUNCATE)` then `VACUUM`; or the compaction of
+  keeps the pre-redact page and WAL frames, and free space inside the page. `VACUUM` alone
+  clears neither the FTS5 index entries nor the WAL. A `VACUUM INTO` backup carries no WAL
+  frames or free space, but copies the FTS5 shadow tables as they are, so a backup holds
+  the text until an FTS5 cleanup has run, and a core-only cleanup does not protect later
+  backups. Options, none chosen. FTS5 cleanups: `secure-delete` on `search_index`
+  (covers deletes made after it is on); an `optimize` or `rebuild` after a redact.
+  Core-file cleanups (they leave the FTS5 entries): `PRAGMA secure_delete`;
+  `wal_checkpoint(TRUNCATE)`, `VACUUM`, `wal_checkpoint(TRUNCATE)` again. Or the compaction of
   After the pilot, item 1. The SQLite FTS5 documentation, "The 'secure-delete'
   Configuration Option" (to check at build), states that both the FTS5 option and the
   core pragma are needed to protect the file. *Blocks:* what the redact exit check may

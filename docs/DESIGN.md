@@ -3325,8 +3325,10 @@ secret therefore stays in its table, in the search index and in every backup.
   above is about what the application returns, and **every backup taken before the
   cleanup holds the text too**. Open, nothing decided: FTS5 `secure-delete` set on
   `search_index` (it applies to deletes made after it is on); an FTS5 `optimize` or
-  `rebuild` after a redact; the core `PRAGMA secure_delete`; a
-  `wal_checkpoint(TRUNCATE)` then `VACUUM`. The FTS5 documentation, "The 'secure-delete'
+  `rebuild` after a redact; and, for the core file only (they leave the FTS5 entries),
+  the core `PRAGMA secure_delete`, or `wal_checkpoint(TRUNCATE)`, then `VACUUM`, then
+  `wal_checkpoint(TRUNCATE)` again (in WAL mode the `VACUUM` writes its rebuilt pages to
+  the WAL, so the second checkpoint is what reaches the main file). The FTS5 documentation, "The 'secure-delete'
   Configuration Option" (to check at build), states that both the FTS5 option and the
   core pragma are needed to protect the file (PLAN §10, question 13).
 - **Project archive.** An archived project is hidden from the nav and from lists and is kept
