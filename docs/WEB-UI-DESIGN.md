@@ -99,13 +99,14 @@ The script never fetches, never writes storage, and never sends a request a form
 - **Phone:** the nav becomes a top bar, and tables become stacked rows with their labels (`table.stack`, a `data-label` on each cell). No sideways scroll at 320px.
 - **One primary action per screen.** The viewer sees the same layout with no action forms (D24).
 
-*Note, 2026-12-22 (proposed, awaiting the operator; not built):* PLAN D45 proposes widening "No sideways scroll at 320px" above to every
-width, in the rule "No horizontal scrolling at any width" below. The Phone line stays as written until the operator decides.
+*Note, 2026-12-22 (adopted, operator-approved 2026-12-22; not built):* PLAN D45 widens "No sideways scroll at 320px" above to every
+width, in the rule "No horizontal scrolling at any width" below. The Phone line stays as written until M6.6b is built.
 
 ## Proposed rules for forms, Admin pages and wide data (M6.6b)
 
-*Proposed 2026-12-22, awaiting the operator; not built. See PLAN D45 / M6.6b.* The rules below are not adopted. Nothing in the
-sections above changes until the operator decides. The facts are those of PLAN M6.6b, read from `internal/ui/static/app.css`
+*Proposed 2026-12-22, awaiting the operator; not built. See PLAN D45 / M6.6b.* The rules below are not adopted, except the rule
+"No horizontal scrolling at any width (D45)", which the operator adopted on 2026-12-22. Nothing in the
+sections above changes until M6.6b is built. The facts are those of PLAN M6.6b, read from `internal/ui/static/app.css`
 and the templates on `main` at `60dc436`; "not measured" means the check needs a browser.
 
 - **Forms: one spacing rule for label and field siblings.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D45 / M6.6b.*
@@ -122,7 +123,7 @@ and the templates on `main` at `60dc436`; "not measured" means the check needs a
   The Admin links are a section nav in a white block, and the current page shows the blaze or an equivalent mark, drawn from
   `aria-current` so it needs no script (see Wayfinding). The template already sets `aria-current` (`layout.html:174-178`); no CSS
   rule styles it for `.admin-nav` (`app.css:417`). Leave room for further pages.
-- **No horizontal scrolling at any width (D45).** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D45 / M6.6b.*
+- **No horizontal scrolling at any width (D45).** *Adopted 2026-12-22 (operator-approved); not built. See PLAN D45 / M6.6b.*
   - Text wraps onto more lines.
   - A table that cannot fit at its width stacks, or drops its low-value columns. It does not scroll. No table sits in an
     `overflow-x: auto` wrapper, and a rule never sets `overflow-x: auto` on a table.
