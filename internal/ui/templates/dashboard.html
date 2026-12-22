@@ -16,11 +16,11 @@
 {{if .Failed}}<p class="muted">The token figures could not be read just now. Load the page again to retry.</p>
 {{else if .Empty}}<p class="muted">No token usage was reported from <span class="id">{{.From}}</span> to <span class="id">{{.To}}</span> (UTC).</p>
 {{else}}<p class="muted">By model, the 30 UTC days from <span class="id">{{.From}}</span> to <span class="id">{{.To}}</span>. Cost is in US dollars.</p>
-<div class="scroll"><table class="stack">
+<div class="fit wide"><table class="stack">
 <thead><tr><th>Model</th><th>Messages</th><th>Input</th><th>Output</th><th>Cache read</th><th>Cache write 5m</th><th>Cache write 1h</th><th>Cost</th></tr></thead>
 <tbody>
-{{range .Rows}}<tr><td class="id lead">{{.Label}}</td><td class="id" data-label="Messages">{{.Messages}}</td><td class="id" data-label="Input">{{.Input}}</td><td class="id" data-label="Output">{{.Output}}</td><td class="id" data-label="Cache read">{{.CacheRead}}</td><td class="id" data-label="Cache write 5m">{{.Write5m}}</td><td class="id" data-label="Cache write 1h">{{.Write1h}}</td><td class="id" data-label="Cost">{{if .NoPrice}}no price{{else}}${{.Cost}}{{with .Unpriced}} <span class="muted">+ {{.}} with no price</span>{{end}}{{end}}</td></tr>
-{{end}}<tr class="total"><td class="id lead"><strong>{{.Total.Label}}</strong></td><td class="id" data-label="Messages">{{.Total.Messages}}</td><td class="id" data-label="Input">{{.Total.Input}}</td><td class="id" data-label="Output">{{.Total.Output}}</td><td class="id" data-label="Cache read">{{.Total.CacheRead}}</td><td class="id" data-label="Cache write 5m">{{.Total.Write5m}}</td><td class="id" data-label="Cache write 1h">{{.Total.Write1h}}</td><td class="id" data-label="Cost">{{if .Total.NoPrice}}no price{{else}}${{.Total.Cost}}{{end}}</td></tr>
+{{range .Rows}}<tr><td class="id lead">{{.Label}}</td><td class="num" data-label="Messages">{{.Messages}}</td><td class="num" data-label="Input">{{.Input}}</td><td class="num" data-label="Output">{{.Output}}</td><td class="num" data-label="Cache read">{{.CacheRead}}</td><td class="num" data-label="Cache write 5m">{{.Write5m}}</td><td class="num" data-label="Cache write 1h">{{.Write1h}}</td><td class="num" data-label="Cost">{{if .NoPrice}}no price{{else}}${{.Cost}}{{with .Unpriced}} <span class="muted">+ {{.}} with no price</span>{{end}}{{end}}</td></tr>
+{{end}}<tr class="total"><td class="id lead"><strong>{{.Total.Label}}</strong></td><td class="num" data-label="Messages">{{.Total.Messages}}</td><td class="num" data-label="Input">{{.Total.Input}}</td><td class="num" data-label="Output">{{.Total.Output}}</td><td class="num" data-label="Cache read">{{.Total.CacheRead}}</td><td class="num" data-label="Cache write 5m">{{.Total.Write5m}}</td><td class="num" data-label="Cache write 1h">{{.Total.Write1h}}</td><td class="num" data-label="Cost">{{if .Total.NoPrice}}no price{{else}}${{.Total.Cost}}{{end}}</td></tr>
 </tbody>
 </table></div>
 {{if .Cut}}<p class="muted">The first {{.Shown}} of {{.Groups}} models. The total row counts every model.</p>{{end}}
@@ -36,10 +36,10 @@
 {{range .Monthly}}<li><span class="profile-v">{{.Done}}</span> <abbr title="{{.Month}}">{{.Short}}</abbr></li>
 {{end}}</ol>
 <h3 class="table-title">Every figure by month</h3>
-<div class="scroll"><table>
+<div class="fit"><table class="stack">
 <thead><tr><th>Month</th><th>Closed</th><th>Done</th><th>High-impact mistakes</th><th>Directives ratified</th></tr></thead>
 <tbody>
-{{range .Monthly}}<tr><td>{{.Month}}</td><td>{{.Closed}}</td><td>{{.Done}}{{with .DonePct}} ({{.}}){{end}}</td><td>{{.HighImpact}}</td><td>{{.Ratified}}</td></tr>
+{{range .Monthly}}<tr><td class="lead">{{.Month}}</td><td class="num" data-label="Closed">{{.Closed}}</td><td class="num" data-label="Done">{{.Done}}{{with .DonePct}} ({{.}}){{end}}</td><td class="num" data-label="High-impact mistakes">{{.HighImpact}}</td><td class="num" data-label="Directives ratified">{{.Ratified}}</td></tr>
 {{end}}</tbody>
 </table></div>
 </section>
@@ -58,12 +58,12 @@
 
 <section aria-labelledby="running">
 <h2 id="running">Running</h2>
-{{if .Running}}<table>
+{{if .Running}}<div class="fit"><table class="stack">
 <thead><tr><th>Task</th><th>Project</th><th>Title</th><th>Priority</th><th>Updated</th></tr></thead>
 <tbody>
-{{range .Running}}<tr><td class="id">{{if .Href}}<a href="{{.Href}}">{{.ID}}</a>{{else}}{{.ID}}{{end}}</td><td class="id">{{if .ProjectHref}}<a href="{{.ProjectHref}}">{{.Project}}</a>{{else}}{{.Project}}{{end}}</td><td>{{.Title}}</td><td>{{.Priority}}</td><td class="id">{{.UpdatedAt}}</td></tr>
+{{range .Running}}<tr><td class="id lead">{{if .Href}}<a href="{{.Href}}">{{.ID}}</a>{{else}}{{.ID}}{{end}}</td><td class="id" data-label="Project">{{if .ProjectHref}}<a href="{{.ProjectHref}}">{{.Project}}</a>{{else}}{{.Project}}{{end}}</td><td data-label="Title">{{.Title}}</td><td data-label="Priority">{{.Priority}}</td><td class="id when" data-label="Updated">{{.UpdatedAt}}</td></tr>
 {{end}}</tbody>
-</table>
+</table></div>
 {{if gt .RunningCount (len .Running)}}<p class="muted">The first {{len .Running}} of {{.RunningCount}} running tasks. <a href="{{.RunningHref}}">All running tasks</a>.</p>{{end}}
 {{else}}<p class="muted">No task is running.</p>{{end}}
 </section>

@@ -63,7 +63,7 @@ func TestDirectivesListIsCompactPagedAndFiltered(t *testing.T) {
 		}
 		for _, want := range []string{
 			"Page 1 of 2 · 25 directives", `rel="next"`, `href="/ui/directives/D-0001" data-code="D-0001">D-0001</a>`,
-			`<td class="id" data-label="Review by">2028-01-01</td>`,
+			`<td class="id when" data-label="Review by">2028-01-01</td>`,
 		} {
 			if !strings.Contains(body, want) {
 				t.Errorf("%s: page 1 lacks %q", who, want)

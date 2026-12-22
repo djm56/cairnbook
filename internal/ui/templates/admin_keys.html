@@ -5,10 +5,10 @@
 {{end}}<div class="card blocked" role="note">
 <p>Moving a key to another owner does not change its value. Whoever held the key still has it, and can sign in with it again; what they then do is recorded against the new owner. A move ends the key's open web sessions. To cut the previous holder off, revoke the key and make a new one.</p>
 </div>
-{{if .Keys}}<div class="scroll"><table class="stack">
+{{if .Keys}}<div class="fit wide"><table class="stack">
 <thead><tr><th>Name</th><th>Owner</th><th>Scope</th><th>Made</th><th>Last used</th><th>State</th></tr></thead>
 <tbody>
-{{range $k := .Keys}}<tr><td class="id lead">{{$k.Name}}</td><td class="id" data-label="Owner">{{if $k.Owner}}{{$k.Owner}}{{if $k.OwnerDisabled}} (disabled){{end}}{{else}}no owner{{end}}</td><td class="id" data-label="Scope">{{$k.Scope}}</td><td class="id" data-label="Made">{{$k.Created}}</td><td class="id" data-label="Last used">{{if $k.LastUsed}}{{$k.LastUsed}}{{else}}never{{end}}</td><td data-label="State">{{if $k.Live}}<div class="cell-items"><form method="post" action="{{$k.RevokeAction}}" class="inline-form">
+{{range $k := .Keys}}<tr><td class="id lead">{{$k.Name}}</td><td class="id" data-label="Owner">{{if $k.Owner}}{{$k.Owner}}{{if $k.OwnerDisabled}} (disabled){{end}}{{else}}no owner{{end}}</td><td class="id" data-label="Scope">{{$k.Scope}}</td><td class="id when" data-label="Made">{{$k.Created}}</td><td class="id when" data-label="Last used">{{if $k.LastUsed}}{{$k.LastUsed}}{{else}}never{{end}}</td><td data-label="State">{{if $k.Live}}<div class="cell-items"><form method="post" action="{{$k.RevokeAction}}" class="inline-form">
 <input type="hidden" name="csrf" value="{{$.Page.CSRF}}">
 <button type="submit" class="quiet">Revoke<span class="visually-hidden"> key {{$k.Name}}</span></button>
 </form>

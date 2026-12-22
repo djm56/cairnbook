@@ -43,12 +43,12 @@
 </form>
 {{if .Truncated}}<section class="card notice"><p>This list shows only the first {{.Truncated}} directives. There are more than that in this state.</p></section>
 {{end}}{{if .Directives}}<section class="flush" aria-label="Directives">
-<table class="stack">
+<div class="fit"><table class="stack">
 <thead><tr><th>Directive</th><th>Scope</th><th>Status</th><th>Review by</th></tr></thead>
 <tbody>
-{{range .Directives}}<tr class="dir-row dir-{{.State}}" id="d-{{.Code}}"><td class="lead"><span class="row-title">{{if .Href}}<a class="dir-link" href="{{.Href}}" data-code="{{.Code}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</span><span class="row-id">{{if .Href}}<a class="dir-link" href="{{.Href}}" data-code="{{.Code}}">{{.Code}}</a>{{else}}{{.Code}}{{end}}</span></td><td data-label="Scope"><span class="pill pill-kind">{{.Scope}}</span></td><td data-label="Status"><span class="pill pill-{{.State}}">{{.State}}</span></td><td class="id" data-label="Review by">{{if .ReviewBy}}{{.ReviewBy}}{{else}}not set{{end}}</td></tr>
+{{range .Directives}}<tr class="dir-row dir-{{.State}}" id="d-{{.Code}}"><td class="lead"><span class="row-title">{{if .Href}}<a class="dir-link" href="{{.Href}}" data-code="{{.Code}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</span><span class="row-id">{{if .Href}}<a class="dir-link" href="{{.Href}}" data-code="{{.Code}}">{{.Code}}</a>{{else}}{{.Code}}{{end}}</span></td><td data-label="Scope"><span class="pill pill-kind">{{.Scope}}</span></td><td data-label="Status"><span class="pill pill-{{.State}}">{{.State}}</span></td><td class="id when" data-label="Review by">{{if .ReviewBy}}{{.ReviewBy}}{{else}}not set{{end}}</td></tr>
 {{end}}</tbody>
-</table>
+</table></div>
 </section>
 {{range .Directives}}{{if .Href}}<template data-directive="{{.Code}}"><h2 class="dir-heading">{{.Title}}</h2>
 {{template "directive-detail" .}}</template>

@@ -11,10 +11,10 @@
 <section aria-labelledby="own-keys">
 <h2 id="own-keys">Your keys</h2>
 {{if .ListFailed}}<p class="muted">Your keys could not be listed just now. <a href="/ui/account">Open your account page</a> to see them. Do not refresh this page: that would make another key.</p>
-{{else if .Keys}}<div class="scroll"><table class="stack">
+{{else if .Keys}}<div class="fit"><table class="stack">
 <thead><tr><th>Name</th><th>Scope</th><th>Made</th><th>Last used</th><th>State</th></tr></thead>
 <tbody>
-{{range .Keys}}<tr><td class="id lead">{{.Name}}</td><td class="id" data-label="Scope">{{.Scope}}</td><td class="id" data-label="Made">{{.Created}}</td><td class="id" data-label="Last used">{{if .LastUsed}}{{.LastUsed}}{{else}}never{{end}}</td><td data-label="State">{{if .Live}}<form method="post" action="{{.Action}}" class="inline-form">
+{{range .Keys}}<tr><td class="id lead">{{.Name}}</td><td class="id" data-label="Scope">{{.Scope}}</td><td class="id when" data-label="Made">{{.Created}}</td><td class="id when" data-label="Last used">{{if .LastUsed}}{{.LastUsed}}{{else}}never{{end}}</td><td data-label="State">{{if .Live}}<form method="post" action="{{.Action}}" class="inline-form">
 <input type="hidden" name="csrf" value="{{$.Page.CSRF}}">
 <button type="submit" class="quiet">Revoke</button>
 </form>{{else}}<span class="id">revoked {{.Revoked}}</span>{{end}}</td></tr>
