@@ -807,7 +807,9 @@ func TestExpiredResetPasswordIsRefusedOverTheRealServer(t *testing.T) {
 // TestTwoSignInsWithOneOneTimePasswordGiveOneSessionOverTheRealServer: two sign-in forms posted at the same
 // moment with the same one-time password (DESIGN §5.6.4 step 7, CONTRACT item 87) give exactly one
 // session: one answer is the 303 with a session cookie, the other is refused, the store holds one session for
-// the user, and the password is consumed. The race between a reset and a sign-in's verification is not
+// the user, and the password is consumed. The per-name gate serialises the two posts, so this shows the
+// one-time use over the real server, not the race itself; the race of two sign-ins is covered at core level in
+// TestTwoSignInsWithOneOneTimePasswordGiveOneSession. The race between a reset and a sign-in's verification is not
 // reachable from here (the hook that holds a sign-in between its verification and its session transaction is a
 // private field of core's account type, and no production seam is added for a test); it stays at core level
 // in TestSessionTransactionDecides, case "reset, one-time password".

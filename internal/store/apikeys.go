@@ -215,8 +215,9 @@ func FindActiveAPIKey(ctx context.Context, q Querier, hash string) (APIKeyInfo, 
 	return k, err
 }
 
-// TouchAPIKey sets last_used_at on the key with id. It returns ErrNotFound
-// (wrapped) when no row has that id.
+// TouchAPIKey sets last_used_at on the key with id, unconditionally. It is for tests that need a
+// known stamp; production writes go through TouchAPIKeyIfStale, which keeps the once-a-minute rule.
+// It returns ErrNotFound (wrapped) when no row has that id.
 //
 // Write function: call it through WithTx.
 func TouchAPIKey(ctx context.Context, q Querier, id int64, at time.Time) error {

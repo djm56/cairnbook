@@ -1264,7 +1264,9 @@ store is reached through two interfaces, and `internal/auth` names both:
 
 - `auth.Lookup`, as the wire form already uses it: `FindActive(hash)` for the
   sign-in key lookup (an unrevoked key only), and `Touch(id, at)` for
-  `last_used_at`.
+  `last_used_at`. The write is conditional: one `UPDATE` that sets the stamp only when it is
+  empty or at least `auth.TouchEvery` (a minute) old, so every path that writes it makes the
+  same decision from the stored value.
 - `auth.SessionStore`, for the session rows. `CreateSession` inserts a row.
   `ReadSession(tokenHash)` returns the row with its key's current scope and
   revocation, joined from `api_keys`. `TouchSession(tokenHash, at)` sets
@@ -1510,7 +1512,8 @@ Each POST is checked in this order:
    only this role check, for every session, key sessions included. The writes of `/ui/account/` replace the
    role check with a check of the session kind: any key session, of any scope, is `403` `session_required`
    (§5.6.8 item 4), and a password session of any role, a viewer included, passes it and may post only its own
-   password change and its own keys within the matrix.
+   password change and its own keys within the creation matrix (§5.6.3; a viewer's own keys are `viewer` keys
+   only, the "Viewer exception" bullet of §5.6.8).
 4. The body, read up to 64 KiB. A larger body is `413`.
 5. The `csrf` field, then the action.
 
@@ -2026,7 +2029,9 @@ to them. The call rules are in CONTRACT §9 items 80 to 92. The answer numbers a
 - **Moving a key.** An admin's move changes the owner and, in the same transaction, ends the key's open UI sessions.
   The key value does not change and the key stays active, so the previous holder can still call with it; their calls are
   then recorded against the new owner (§5.6.9). The move is refused for a revoked key and for a new owner who already
-  holds 25 active keys. To cut off the previous holder, revoke the key and make a new one.
+  holds 25 active keys. To cut off the previous holder, revoke the key and make a new one. Ending the sessions does
+  not lock the previous holder out of the UI: they can sign in again with the same key, and what they then do is
+  recorded against the new owner.
 - **A role change or a disable (Phase D, answer 4).** In one transaction with the change: on a disable, every key the
   user owns is revoked; on a role change, every key whose scope the new role's matrix row does not allow is revoked.
   Keys the new role allows keep working. The user's sessions end (§5.6.5). Enabling a user again does not restore
@@ -2055,6 +2060,11 @@ subdomain is out of scope and stated in §5.6.13.
 
 **Order of checks for `POST /ui/signin`.**
 
+0. The session in the request. A browser that presents a live session in the forced-change state (§5.6.5, §5.6.7)
+   and posts either sign-in form (`POST /ui/signin` or `POST /ui/signin/key`) is sent to the password page with a
+   `303` before any other check: no origin check, no body read, no throttle slot and no lookup. A request with no
+   session cookie, an ended session, or a session that is not forced goes on to step 1. A failure of the store
+   here is the internal error.
 1. Origin (§5.5, step 2). Body read up to 4 KiB (`413` above it). Sign-in CSRF.
 2. The per-address throttle (§5.6.6) **reserves a slot for this attempt now**, before any hashing: over the limit,
    counting attempts still in flight, is `429` with `Retry-After`. The slot is released **after the commit** of a good
@@ -2157,8 +2167,8 @@ counter, since 256 random bits make guessing pointless; the per-IP throttle keep
   **disable** and a **password reset** by an admin end all of the target user's sessions; the target signs in again
   and gets a new token. A user's own sign-out (`GET /ui/signout`) is as in §5.5.
 - **What ends a session**, in full: the two lifetimes; sign-out; a password change (all others); a password reset;
-  a disable; a role change; a revoked, disabled-owner or changed-scope key (key sessions); and the upgrade, which
-  rebuilds the table (§5.6.11). Ending a session deletes its row in the same transaction as the cause.
+  a disable; a role change; an admin's move of a key to another owner (the key's own sessions, §5.6.3); a revoked,
+  disabled-owner or changed-scope key (key sessions); and the upgrade, which rebuilds the table (§5.6.11). Ending a session deletes its row in the same transaction as the cause.
 - **Cookie.** Name, flags, `Secure` rule and the absence of `Max-Age` as §5.5 gives: `cairnbook_ui` or
   `__Secure-cairnbook_ui`, `Path=/ui`, `HttpOnly`, `SameSite=Strict`, a browser session cookie. The CSRF value of
   §5.5 is derived from the token, so rotation changes it too.
@@ -2579,6 +2589,17 @@ All answers carry the headers of §5.5. A path not here is `404`; the checks run
 | GET | `/ui/admin/keys` | Every key with its owner. | admin |
 | POST | `/ui/admin/keys/{id}/revoke`, `/reassign` | Revoke any key; move one to another owner (`owner`). | admin |
 | GET | `/ui/admin/events` | The audit trail, paged. | admin |
+
+The admin answers, as built. Signed-in admins see an "Admin" item in the top nav, and the three pages link to
+each other. A good role change, disable, enable, key revoke or key move is a `303` back to the user's page or the
+keys page with a fixed `?done=` notice, so a reload does not repeat it; only the exact queries the page knows
+(`role`, `disable`, `enable` on a user, `revoked`, `moved` on keys) show a notice. A good make-a-user or reset is a
+`200` with the one-time password in the answer, sent no-store, with no redirect. Disable and enable without
+`confirm=yes` are `400`, and core is not called. An admin's reset of their own account is `409` with its own
+message. A refusal by core (the last enabled admin, a taken name, the matrix, a revoked key, a new owner at 25
+keys) is `409` with core's message; an invalid value is `400`; a user or key that does not exist, or a key already
+revoked, is `404`. A key session is `403` `session_required` and a password session of another role `403`
+`admin_only`, on every route.
 
 Every page and form works with JavaScript off, and at 320 px wide, as the rest of the UI does. Errors use the table of §5.5,
 Errors, with two new rows: `session_required` and `admin_only` are `403`, with the messages "This needs a signed-in password
