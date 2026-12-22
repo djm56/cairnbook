@@ -470,24 +470,78 @@ finish (step 8). Use only `127.0.0.1`, never a public address.**
   ls -l /var/backups/cairnbook/pre-upgrade-*
   ```
 
-  Take the one made just before the upgrade past migration 0011. A backup of a database already at
-  version 12 is not a pre-Accounts backup and does not do. If you cannot tell which it is, stop and
-  ask the maintainer. If no pre-Accounts backup remains, stop and tell the maintainer: do not make
-  one up, and do not back up the upgraded database and call it pre-Accounts.
+  Take the one made just before the upgrade past migration 0011. The server went through more than
+  one upgrade, and each left a `pre-upgrade-*` file: only the one from the Accounts upgrade is
+  pre-Accounts. If you cannot tell which it is, stop and ask the maintainer. If `./cb-old key list`
+  below refuses the copy with `database is at schema version 12, newer than this build (11)`, that
+  is a backup made after the Accounts upgrade: it is the wrong one. Delete `real-copy.db` and try
+  the earlier backup. If no pre-Accounts backup remains, stop and tell the maintainer: do not make
+  one up, and do not back up the upgraded database and call it pre-Accounts. Mark the 7.1 and
+  7.2 to 7.3 rows of the results table `skipped (no pre-Accounts backup)`; the maintainer or
+  operator then decides what happens to the milestone.
 
-  Copy it to the work folder on this Mac, mode 600. The backup folder on the server is mode 0700 and
-  owned by `cairnbook`, so read it with `sudo` (fill in `<user>`, `<host>` and the name):
+  Copy it to the work folder on this Mac, mode 600, and prove the copy is whole. A copy that failed
+  or stopped partway can still open as a valid database (an empty file opens as an empty one, with
+  zero keys and no error), so the copy is checked against the server byte for byte, not by whether
+  it opens. Fill in `<user>`, `<host>` and the backup name.
+
+  First, on the server, take the checksum. `sudo -n` never prompts: if it needs a password it fails
+  at once, and that failure is the answer. Write the hex string down.
 
   ```bash
-  (umask 077; ssh <user>@<host> 'sudo cat /var/backups/cairnbook/pre-upgrade-<UTC time>.db' > /tmp/cairnbook-m66-check/real-copy.db)
-  chmod 600 /tmp/cairnbook-m66-check/real-copy.db
+  ssh <user>@<host> 'sudo -n sha256sum /var/backups/cairnbook/pre-upgrade-<UTC time>.db'
+  ```
+
+  Then copy it and take the checksum on this Mac. The backup folder on the server is mode 0700 and
+  owned by `cairnbook`, so the copy reads it with `sudo -n`:
+
+  ```bash
+  cd /tmp/cairnbook-m66-check
+  rm -f real-copy.db
+  (umask 077; ssh <user>@<host> 'sudo -n cat /var/backups/cairnbook/pre-upgrade-<UTC time>.db' > real-copy.db) && [ -s real-copy.db ] || { rm -f real-copy.db; echo "COPY FAILED: stop here"; }
+  ls -l real-copy.db && shasum -a 256 real-copy.db
+  ```
+
+  If it prints `COPY FAILED`, or `ls` says there is no such file, the copy failed: stop, and do not
+  run any later step on it. If it printed `sudo: a password is required`, use the fallback below.
+  Otherwise the two hex strings must be identical, and the size from `ls -l` must match the one
+  from the server's `ls -l`. **Any difference means delete `real-copy.db` and stop.** Only then:
+
+  ```bash
+  chmod 600 real-copy.db
   ./cb-old key list --db real-copy.db
   ```
 
-  If your SSH user can read the file, `scp` into the same path works too; run `chmod 600` on it after.
+  Write down how many keys there are. **A count of 0, or any refusal, means stop**, with the one
+  exception of the version-12 refusal above (wrong backup: try the earlier one). A real database
+  with no keys is not expected: do not carry on with an empty result. (If the copy is older than
+  migration 0011, the old binary migrates it up to 0011: that is the copy only, and is fine.)
 
-  Write down how many keys there are. (If the copy is older than migration 0011, the old binary
-  migrates it up to 0011: that is the copy only, and is fine.)
+  **If `sudo -n` needs a password**, make a readable copy on the server, fetch it, and delete it.
+  This leaves the file in your server home folder, which holds real data until you delete it. Log in
+  with a terminal so `sudo` can ask for the password:
+
+  ```bash
+  ssh -t <user>@<host>
+  sudo install -m 600 -o "$(id -un)" /var/backups/cairnbook/pre-upgrade-<UTC time>.db ~/real-copy.db
+  sha256sum ~/real-copy.db
+  exit
+  ```
+
+  `install` only reads the backup and writes `~/real-copy.db`; the live database and the backup folder
+  are not touched. The `sha256sum` here is the server's checksum for the comparison above. Then fetch
+  it, check it as above (size, checksum, `COPY FAILED` on any error), and delete the server copy:
+
+  ```bash
+  cd /tmp/cairnbook-m66-check
+  rm -f real-copy.db
+  (umask 077; scp <user>@<host>:real-copy.db real-copy.db) && [ -s real-copy.db ] || { rm -f real-copy.db; echo "COPY FAILED: stop here"; }
+  ls -l real-copy.db && shasum -a 256 real-copy.db
+  ssh <user>@<host> 'rm -f ~/real-copy.db'
+  ```
+
+  Delete the server copy whether or not the checksums match. If your SSH user can read the backup
+  without `sudo`, `scp` straight from `/var/backups/cairnbook/` and check it the same way.
 
 - [ ] **7.2 Back up the copy, upgrade it and make the admin:**
 
@@ -520,6 +574,9 @@ finish (step 8). Use only `127.0.0.1`, never a public address.**
   ```
 
   Your checkout is unchanged. Step 7 put real data in the work folder, and this is the step that removes it.
+- [ ] **8.4 Check the server copy is gone**, if you used the `sudo` fallback in 7.1:
+  `ssh <user>@<host> 'ls ~/real-copy.db'` must say there is no such file. If it is still there,
+  `ssh <user>@<host> 'rm -f ~/real-copy.db'`.
 
 ## 9. Results
 
