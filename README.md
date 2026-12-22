@@ -198,7 +198,9 @@ is not reused. `key list` and `key revoke` need a database that exists.
 `key add`, `key list`, `key revoke`, `user add`, `user list`, `user unlock` and `user reset-password`
 open the database with the same migrator as `serve`. A newer binary therefore upgrades an older
 database when you run any of them, even `key list` and `user list`, which only read. Only `backup`
-and `restore` open a database without migrating it. Run the other commands with the new binary once
+opens a database without migrating it. `restore` checks the backup without migrating it, then
+migrates the copy it places to the schema of the binary that runs it, so run a rollback restore
+with the old binary. Run the other commands with the new binary once
 you are ready to upgrade, and take the backup first ([Upgrade](https://github.com/djm56/cairnbook/wiki/Upgrade)).
 
 ### Backup and restore
