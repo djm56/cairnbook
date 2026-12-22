@@ -540,7 +540,9 @@ tr.dir-expired > td:first-child { box-shadow: inset 4px 0 0 var(--cb-margin); }
    columns that carry figures (tokens, prices) or forms (keys), stacks at 64rem (1024px), the room the
    widest of them (by model, ten columns) needs with its figures held on one line. The two blocks below
    are the same rules at the two widths; change both together. A browser with no container queries
-   (before 2023) shows the tables as tables at every width, with their text wrapping. */
+   (before Safari 16, Chrome 105, Firefox 110) gets the old behaviour from the @supports block after them:
+   every .stack table stacks at a viewport of 52rem or less, and shows as a table above that. It cannot
+   measure the box, so that is the best it can do. */
 .fit { container-type: inline-size; }
 @container (max-width: 36rem) {
   .fit > table.stack, .fit > .stack tbody, .fit > .stack tr, .fit > .stack td { display: block; }
@@ -553,8 +555,13 @@ tr.dir-expired > td:first-child { box-shadow: inset 4px 0 0 var(--cb-margin); }
   .fit > .stack td.lead { display: block; padding-bottom: var(--cb-space-2); }
   .fit > .stack td.lead::before { content: none; }
   /* In a flush card the cells carry the card's side padding, so a stacked cell keeps it (and the red edge
-     of an expired row, which is drawn on the first cell, stays at the card's edge). */
-  .flush .fit > .stack td { padding-left: var(--cb-space-6); padding-right: var(--cb-space-6); }
+     of an expired row, which is drawn on the first cell, stays at the card's edge). On a phone the card
+     is padded already, so there a stacked cell adds none. This is "not a phone" rather than a reset
+     under "a phone": a reset would sit above the expired row's inset (below) in specificity, and it
+     would apply to a table that has not stacked. */
+  @media not all and (max-width: 52rem) {
+    .flush .fit > .stack td { padding-left: var(--cb-space-6); padding-right: var(--cb-space-6); }
+  }
 }
 @container (max-width: 64rem) {
   .fit.wide > table.stack, .fit.wide > .stack tbody, .fit.wide > .stack tr, .fit.wide > .stack td { display: block; }
@@ -566,7 +573,24 @@ tr.dir-expired > td:first-child { box-shadow: inset 4px 0 0 var(--cb-margin); }
   .fit.wide > .stack td > .pill { justify-self: start; }
   .fit.wide > .stack td.lead { display: block; padding-bottom: var(--cb-space-2); }
   .fit.wide > .stack td.lead::before { content: none; }
-  .flush .fit.wide > .stack td { padding-left: var(--cb-space-6); padding-right: var(--cb-space-6); }
+  @media not all and (max-width: 52rem) {
+    .flush .fit.wide > .stack td { padding-left: var(--cb-space-6); padding-right: var(--cb-space-6); }
+  }
+}
+/* No container queries: stack every .stack table by the viewport, as before D45. The same rules as above,
+   one block for both box kinds, and no flush padding (it applies at 52rem or less, where the card is padded). */
+@supports not (container-type: inline-size) {
+  @media (max-width: 52rem) {
+    .fit > table.stack, .fit > .stack tbody, .fit > .stack tr, .fit > .stack td { display: block; }
+    .fit > .stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .fit > .stack tr { padding: var(--cb-space-3) 0; border-bottom: 1px solid var(--cb-line); }
+    .fit > .stack tbody tr:last-child { border-bottom: 0; }
+    .fit > .stack td { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: var(--cb-space-2); padding: var(--cb-space-1) 0; border: 0; }
+    .fit > .stack td::before { content: attr(data-label); color: var(--cb-graphite); font: 400 var(--cb-size-12)/1.8 var(--font-head); }
+    .fit > .stack td > .pill { justify-self: start; }
+    .fit > .stack td.lead { display: block; padding-bottom: var(--cb-space-2); }
+    .fit > .stack td.lead::before { content: none; }
+  }
 }
 
 /* ---- Phone: the nav becomes a top bar ---- */
@@ -589,8 +613,6 @@ tr.dir-expired > td:first-child { box-shadow: inset 4px 0 0 var(--cb-margin); }
   main > section, .card { padding: var(--cb-space-4); }
   /* Tables no longer scroll or change here: they stack by the width of their own box ("Tables that stack"). */
   .flush th:first-child, .flush td:first-child, .flush th:last-child, .flush td:last-child { padding-left: 0; padding-right: 0; }
-  /* The phone card is padded already, so a stacked flush cell adds none of its own. */
-  .flush .fit > .stack td, .flush .fit.wide > .stack td { padding-left: 0; padding-right: 0; }
   /* The red edge of an expired row is 4px wide; keep the title and code clear of it. */
   .stack tr.dir-expired > td:first-child { padding-left: var(--cb-space-2); }
   main > section.flush { padding: var(--cb-space-1) var(--cb-space-4); }

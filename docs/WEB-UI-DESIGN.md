@@ -142,8 +142,17 @@ and the templates on `main` at `60dc436`; "not measured" means the check needs a
   - **No column is dropped.** Stacking keeps every column on the page, so nothing needs a second place to be reached. A new
     table follows the same shape; a table that would rather drop a column must say here where that column stays reachable.
   - **Never a scroll.** No table sits in an `overflow-x: auto` wrapper (the `.scroll` class is gone), and no rule sets
-    `overflow-x: auto` or `scroll` on a table, a table part or a `.fit` box. Browsers without container queries (before 2023)
-    show the tables as tables at every width, with their text wrapping.
+    `overflow-x: auto` or `scroll` on a table, a table part or a `.fit` box. Browsers without container queries (before
+    Safari 16, Chrome 105 or Firefox 110) cannot measure the box, so a `@supports not (container-type: inline-size)` block
+    gives them the behaviour from before D45: every `.stack` table stacks at a viewport of 52rem (832px) or less, and shows as
+    a table above that.
+  - **A cell with several items.** A stacked cell is a grid of the label and the value, so a cell that holds more than one
+    element (a figure and its note, several pills, a form and another) wraps them in one `.cell-items` box; the box stays
+    one grid item. Without it the second item falls under the label column.
+  - **Side padding in a flush card.** A stacked cell in a flush card carries the card's side padding above the phone width
+    only; on a phone the card is padded already. The rule is scoped to "not a phone" inside the stacking block, never a
+    reset under "a phone": a reset would apply to a table that has not stacked and would outrank the red inset of an expired
+    directive row.
   - Acceptance: at 1440, 1024, 768 and 320px, with long real data (a 120-character step name, a long task title, a long model
     name and the locked-price text), no page under `/ui` scrolls sideways, on the page or inside a card. Tests in
     `internal/ui/no_scroll_test.go` fail on `class="scroll"`, on a `<table>` outside a `.fit` box, on `overflow-x: auto` or

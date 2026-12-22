@@ -60,6 +60,63 @@ func readCSSRules(t *testing.T) []cssRule {
 	return rules
 }
 
+// ctxRule is a cssRule with the at-rule headers that enclose it, outermost first, such as
+// ["@container (max-width: 36rem)", "@media not all and (max-width: 52rem)"].
+type ctxRule struct {
+	cssRule
+	context []string
+}
+
+// readCSSRulesWithContext returns every innermost rule of app.css with its enclosing at-rules. It
+// walks the braces with a stack, so nesting of any depth (@supports > @media, @container > @media) is
+// kept; the flat reader above drops that. Comments are removed first; app.css has no brace in a string.
+func readCSSRulesWithContext(t *testing.T) []ctxRule {
+	t.Helper()
+	b, err := fs.ReadFile(staticFiles, "static/app.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	css := regexp.MustCompile(`(?s)/\*.*?\*/`).ReplaceAllString(string(b), "")
+	var (
+		out   []ctxRule
+		stack []string // every open block's header
+		start int      // where the text after the last brace begins
+	)
+	for i := 0; i < len(css); i++ {
+		switch css[i] {
+		case '{':
+			stack = append(stack, strings.TrimSpace(css[start:i]))
+			start = i + 1
+		case '}':
+			if len(stack) == 0 {
+				t.Fatalf("app.css has an unmatched } at byte %d", i)
+			}
+			header := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			if !strings.HasPrefix(header, "@") { // a style rule: the text since its { is the body
+				out = append(out, ctxRule{cssRule{header, css[start:i]}, append([]string(nil), stack...)})
+			}
+			start = i + 1
+		}
+	}
+	if len(stack) != 0 {
+		t.Fatalf("app.css has %d unclosed blocks", len(stack))
+	}
+	return out
+}
+
+// specificity returns the (ids, classes+attributes+pseudo-classes, elements) of a single selector, enough
+// to compare two selectors of this stylesheet (it does not read :is, :where or :not arguments).
+func specificity(sel string) [3]int {
+	var s [3]int
+	s[0] = strings.Count(sel, "#")
+	s[1] = len(regexp.MustCompile(`\.[\w-]+|\[[^\]]*\]|[^:]:[\w-]+`).FindAllString(sel, -1))
+	// Elements: a bare word that is not part of a class, id, attribute or pseudo name.
+	bare := regexp.MustCompile(`[.#:\[][\w-]+`).ReplaceAllString(sel, " ")
+	s[2] = len(regexp.MustCompile(`(^|[\s>+~])[a-z][a-z0-9]*`).FindAllString(bare, -1))
+	return s
+}
+
 // tableSelector matches a selector that styles a table, its parts, the old scroll wrapper or the new
 // fit box: the element names as words, and the classes .scroll, .fit and .stack.
 var tableSelector = regexp.MustCompile(`(^|[^\w.#-])(table|thead|tbody|tr|td|th)\b|\.(scroll|fit|stack)\b`)
@@ -170,5 +227,109 @@ func TestLongNamesWrapInTheTokensTables(t *testing.T) {
 		if strings.Contains(sec, `<td class="id" data-label="`+label+`"`) {
 			t.Errorf("a %q cell is class id, not num", label)
 		}
+	}
+}
+
+// TestCostCellKeepsFigureAndNoteInOneBox renders the Tokens tab, which has a partly priced row, and checks
+// that the figure and the "+ N with no price" note share one .cell-items box. A stacked cell is a
+// two-column grid, so a note beside its figure as a separate grid item would drop under the label
+// column. It also reads the templates, so the dashboard's copy of the cell is judged too.
+func TestCostCellKeepsFigureAndNoteInOneBox(t *testing.T) {
+	byStep, byModel := fixtureTaskSummaries()
+	sec := tokensSection(t, byStep, byModel, "operator")
+	box := regexp.MustCompile(`<td class="num" data-label="Cost"><span class="cell-items"><span>\$[^<]*</span><span class="muted">\+ \d+ with no price</span></span></td>`)
+	if !box.MatchString(sec) {
+		t.Error("the tokens tab has no Cost cell with its figure and its no-price note in one .cell-items box")
+	}
+	// In every template, a "with no price" note sits in a cell, or the tokcost define, that has the box.
+	notes := 0
+	for name, body := range readTemplates(t) {
+		for at := 0; ; {
+			i := strings.Index(body[at:], `with no price</span>`)
+			if i < 0 {
+				break
+			}
+			i += at
+			at = i + 1
+			notes++
+			from := strings.LastIndex(body[:i], "<td")
+			if d := strings.LastIndex(body[:i], "{{define"); d > from {
+				from = d
+			}
+			if from < 0 || !strings.Contains(body[from:i], `class="cell-items"`) {
+				t.Errorf("%s: a \"with no price\" note is not in a .cell-items box with its figure", name)
+			}
+		}
+	}
+	if notes < 2 {
+		t.Errorf("found %d no-price notes in the templates, want at least 2: the scan is not reading them", notes)
+	}
+}
+
+// TestStackedCellPaddingResetsAreScoped fails if a rule that sets the side padding of a stacked cell
+// can apply to a table that has not stacked, or can outrank the red inset of an expired row (C1 of the
+// review of M6.6b item 3). A rule on a `.stack` cell must sit in a stacking `@container` block, in the
+// `@supports not (container-type...)` fallback (which stacks by the viewport), or be the inset itself;
+// and wherever it applies at phone width it must not beat the inset's specificity.
+func TestStackedCellPaddingResetsAreScoped(t *testing.T) {
+	const insetSel = ".stack tr.dir-expired > td:first-child"
+	side := regexp.MustCompile(`padding(-left|-right|-inline[\w-]*)?\s*:`)
+	cell := regexp.MustCompile(`\.stack\b.*\btd\b`)
+	less := func(a, b [3]int) bool { // a is weaker than or equal to b
+		for i := range a {
+			if a[i] != b[i] {
+				return a[i] < b[i]
+			}
+		}
+		return true
+	}
+	inset := specificity(insetSel)
+	sawInset, sawStacked := false, false
+	for _, r := range readCSSRulesWithContext(t) {
+		if r.selector == insetSel {
+			sawInset = true
+			continue
+		}
+		if !cell.MatchString(r.selector) || !side.MatchString(r.body) {
+			continue
+		}
+		ctx := strings.Join(r.context, " | ")
+		if !strings.Contains(ctx, "@container") && !strings.Contains(ctx, "@supports not (container-type") {
+			t.Errorf("a padding rule on a stack cell can apply to an unstacked table: %s { %s } in [%s]", r.selector, strings.TrimSpace(r.body), ctx)
+			continue
+		}
+		sawStacked = true
+		if strings.Contains(ctx, "not all and (max-width: 52rem)") {
+			continue // applies only above the phone width, where the inset does not
+		}
+		for _, one := range strings.Split(r.selector, ",") {
+			if !less(specificity(strings.TrimSpace(one)), inset) {
+				t.Errorf("%q outranks the expired-row inset %q at phone width, so it would remove the inset", strings.TrimSpace(one), insetSel)
+			}
+		}
+	}
+	if !sawInset {
+		t.Errorf("app.css has no %q rule: the red edge of an expired row would sit on the text", insetSel)
+	}
+	if !sawStacked {
+		t.Error("found no padding rule on a stacked cell inside a stacking block: the scan is not reading the stylesheet")
+	}
+}
+
+// TestStackingHasAFallbackForOldBrowsers fails if app.css has no `@supports not (container-type...)`
+// block that stacks .stack tables by the viewport (W3): a browser with no container queries would
+// otherwise show a ten-column table at 320 px, with nowrap figures, and overflow.
+func TestStackingHasAFallbackForOldBrowsers(t *testing.T) {
+	found := false
+	for _, r := range readCSSRulesWithContext(t) {
+		ctx := strings.Join(r.context, " | ")
+		if strings.Contains(ctx, "@supports not (container-type: inline-size)") &&
+			strings.Contains(ctx, "@media (max-width: 52rem)") &&
+			strings.HasPrefix(r.selector, ".fit > .stack td") && strings.Contains(r.body, "display: grid") {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("app.css has no @supports-not-container-queries fallback that stacks .stack cells at 52rem or less")
 	}
 }
