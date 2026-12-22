@@ -559,9 +559,15 @@ func TestAResetShowsItsPasswordOnceAndRefusesSelf(t *testing.T) {
 func TestAResetNeedsItsConfirmBox(t *testing.T) {
 	hr, fa := adminHarness(t)
 	admin := adminSession(hr)
-	if page := hr.do(http.MethodGet, "/ui/admin/users/2", "", admin, nil).body.String(); !strings.Contains(page, `action="/ui/admin/users/2/reset"`) ||
-		!strings.Contains(page, "you get a one-time password to pass on") {
+	page := hr.do(http.MethodGet, "/ui/admin/users/2", "", admin, nil).body.String()
+	if !strings.Contains(page, `action="/ui/admin/users/2/reset"`) || !strings.Contains(page, "you get a one-time password to pass on") {
 		t.Error("the reset form does not carry its confirm label")
+	}
+	// The disable form on the same page also holds name="confirm" value="yes", so the box is looked for inside
+	// the reset <form> alone: without its name or its value ("on") every real reset would be a 400.
+	resetForm := regexp.MustCompile(`(?s)<form[^>]*action="/ui/admin/users/2/reset".*?</form>`).FindString(page)
+	if !strings.Contains(resetForm, `<input type="checkbox" name="confirm" value="yes">`) {
+		t.Errorf("the reset form has no confirm checkbox named confirm with value yes: %s", resetForm)
 	}
 	for _, form := range []url.Values{csrfForm(admin), csrfForm(admin, "confirm", "no")} {
 		rec := postAdmin(hr, "/ui/admin/users/2/reset", admin, form, nil)
