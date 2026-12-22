@@ -13,7 +13,7 @@ The store, core and HTTP side of them is built (M6.5, 8b), and so is the plugin
 collector (8c); the web UI (8d) is built too, with the operator's check of its three pages still to do. Items 78 and 79 were added at the sign-off: the per-task
 price lock, and the collector's reserved agent name. Items 80–92 (M6.6 Accounts, phase A,
 D44) were **approved by the operator on 2026-12-15 (M6.6 phase A)** and are **built** in M6.6
-phases B to E (merged by #351); the tests are named in the phase-E paragraph before item 80.
+phases B to E (B merged as #348, C as #349, D as #350, E as #351); the tests are named in the phase-E paragraph before item 80.
 Items 93–107 were proposed on 2026-12-22 and await the operator; none is adopted or built.
 *Corrected 2026-12-22: the sentence on items 80–92 read "nothing in them is built"; the rest
 of this header is as of 2026-12-15.*
@@ -1416,7 +1416,7 @@ Items 80 to 92 are M6.6 Accounts (D44, issue #330), phase A. The design is DESIG
 answers are PLAN §3, Accounts milestone. Every item is *Approved by the operator on 2026-12-15 (M6.6 phase A).*
 **Status after phase B (#341):** the store, core and server-command parts of items 80 to 91 are built and tested in
 `internal/core`, `internal/store`, `internal/server` and `cmd/cairnbook`; the items' *not built* labels below are kept
-as written and read as: not built for the UI and the HTTP form, which phases C and D add. None is checked by a
+as written and read as: not built for the UI and the HTTP form, which phases C and D add. (As of 2026-12-22 these labels read built; see the phase-E paragraph.) None is checked by a
 conformance case, because none of the calls is a `core.Service` call; the server commands of item 90 are checked by CLI
 tests (`cmd/cairnbook/user_test.go`, `key_test.go`). Each item says what its case will check.
 **Status after phase C (#342):** password sign-in is on in the real server. The web UI has the sign-in page (the password
@@ -1635,7 +1635,7 @@ counter), while **a refused forced change is silent**
 Items 93 to 107 are **proposed 2026-12-22 and not adopted**. They come from PLAN D47 to D53 and the milestones M6.6b to M9,
 and DESIGN §8.1 and §10. Each is the rule a conformance case, or a core, store or CLI test, would check once it is built.
 Every item is *Proposed 2026-12-22, awaiting the operator; not built.* with the PLAN decision it follows. Until they are
-adopted they change no item. If they are adopted, these would be amended: item 79 (a second named exception, item 96),
+adopted they change no item. If they are adopted, these would be amended: §1.1, Agent (its "one named exception", a second one, item 96), item 79 (a second named exception, item 96),
 item 80 (a second reserved name, item 96), item 81 (its closed list of admin actions, widened by items 93 and 104),
 and the `project_list` read (its own section, "`project_list` — read"; it would stop returning an archived project, item 107).
 Four things are left open on purpose, so no item states them: whether redact reaches
