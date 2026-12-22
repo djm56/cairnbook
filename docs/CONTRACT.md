@@ -1432,7 +1432,7 @@ UI reaches them through `core.AdminAccounts`. The *not built* labels of these it
 item names a part that belongs to phase E (the upgrade, item 91).
 **Status after phase E (#351) and the correction of 2026-12-22:** every *not built* label of items 80 to 90 and 92, and the
 ones in §1.1 and §1.2, now reads built, as each item's marking says. The check is by the tests named in the phase notes
-above, which this step named and the step 7 review checked by reading; the tests were not run in this step. They
+above; they passed in a full `go test -count=1 ./...` run of the repository on 2026-12-22. They
 are in `internal/core` (`signin_flow_test.go`, `signin_race_test.go`, `signin_throttle_test.go`,
 `account_*_test.go`), `internal/auth` (`session_test.go`, `password_test.go`, `onetime_test.go`:
 `TestOneTimePasswordShape`, `TestOneTimePasswordIsFlat`), `internal/store` (`accounts_test.go`,

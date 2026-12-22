@@ -1532,12 +1532,18 @@ Each entry says what it replaces and why. They come from the operator's requests
   history; their milestones and labels stay as they are. *Proposed 2026-12-22,
   awaiting the operator (D46): the rows M6.6b, M6.7, M6.8, After the pilot and M9 would
   get GitHub milestones and, for M6.6b, M6.7, M6.8 and M9, labels in the lower-case form
-  of `m5b` (`m6.6b`, `m6.7`, `m6.8`, `m9`). `bootstrap.sh` takes milestone titles from
-  `.github/roadmap.json` with no name pattern, so it needs no change; `check-docs.sh`
-  line 90 does, but only before the marker names one of them.*
+  of `m5b` (`m6.6b`, `m6.7`, `m6.8`, `m9`). None of them is in `.github/roadmap.json` or
+  `.github/labels.json` yet: each is added there, in its own pull request, when the
+  operator adopts D46, and, for After the pilot, answers question 7 of §10 and, for
+  M6.6b, question 8. `bootstrap.sh` takes milestone titles from `.github/roadmap.json`
+  with no name pattern, so it needs no change; `check-docs.sh` line 90 does, but only
+  before the marker names one of them.*
 - **`.github/roadmap.json`** holds copies of each milestone's exit check, and
   the issues that §3 and the Plan v1 issue list name. Change §3 and
-  roadmap.json together.
+  roadmap.json together. *2026-12-22: a §3 row marked proposed and awaiting the
+  operator stays out of `.github/roadmap.json` and `.github/labels.json` until it is
+  adopted, because `bootstrap.sh --apply` creates every milestone and label those files
+  name and never changes or removes one afterwards.*
 - **Milestone shape.** Each milestone is written Quick read first (Goal, Status,
   Exit check, Next action), then the detail, in PROGRESS.md and in its GitHub
   milestone description. The milestone descriptions in `.github/roadmap.json`
