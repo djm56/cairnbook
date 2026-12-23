@@ -102,17 +102,29 @@ const (
 // immutable open on a live database. A link in a parent folder is harmless: it leads to the same
 // folder for the name Lstat sees and the name SQLite builds (TestDBStatusThroughALinkedFolder).
 //
-// After the read the database is looked at again, by name. It must be the same file (os.SameFile)
-// that was checked and opened, and still owned by the running user, on both paths. On the immutable
-// path its size and modification time must also be unchanged, since nothing else may write it: a
-// short-lived command that opened it, wrote, and on closing checkpointed and removed the -wal and -shm
-// would leave no -wal or -shm to find, but would have changed the file. On the WAL path a changed
-// size or time is a checkpoint by the live server and is not refused.
+// A file with more than one hard link is refused on Unix, for the same reason: a second name for a live
+// database has no -wal or -shm beside it, and SQLite only logs a warning for such a file.
 //
-// What stays open: the owner check and the open are both by name, and SQLite opens the path afresh
-// by name, not through a descriptor this function holds. A file swapped in between the check and the
-// open is opened before its owner is known. The look after the read refuses a swap that is still in
-// place, so it narrows the gap and cannot close it.
+// After the read the database is looked at again, by name (recheckStatusFile). It must be the same
+// file (os.SameFile) that was checked and opened, still owned by the running user, and still have one
+// hard link, on both paths. On the immutable path it must also not look written (fileWritten) and no
+// -wal or -shm may have appeared, since nothing else may write it: a short-lived command that opened it,
+// wrote, and on closing checkpointed and removed the -wal and -shm would leave no -wal or -shm to find,
+// but would have changed the file. On the WAL path a changed size or time is a checkpoint by the live
+// server and is not refused. These checks run when the open or the read failed too: a read that
+// failed because the file was written during it is reported as changed, to run again, and the read
+// error is kept as detail.
+//
+// What stays open:
+//   - The owner check and the open are both by name, and SQLite opens the path afresh by name, not
+//     through a descriptor this function holds. A file swapped in between the check and the open is
+//     opened before its owner is known. The look after the read refuses a swap that is still in place,
+//     so it narrows the gap and cannot close it.
+//   - "Looks written" is a comparison of size, modification time and, on Unix, change time (which every
+//     write moves and utimes cannot set back). It is limited by the resolution of the file system's
+//     timestamps: a write in the same tick as the last earlier one (about 1 to 10 ms on Linux, 1 s on
+//     some file systems) or a stale attribute cache on a network file system can leave all three as
+//     they were. Off Unix there is no change time. It is a check, not a proof.
 func DBStatus(ctx context.Context, db string) (DBStatusReport, error) {
 	var rep DBStatusReport
 	if err := checkDBPath(db); err != nil {
@@ -133,6 +145,9 @@ func DBStatus(ctx context.Context, db string) (DBStatusReport, error) {
 		return rep, fmt.Errorf("%s is not a regular file", db)
 	}
 	if err := checkStatusOwner(db, fi); err != nil {
+		return rep, err
+	}
+	if err := checkStatusLinks(db, fi); err != nil {
 		return rep, err
 	}
 	rep.Path, rep.FileSize = db, fi.Size()
@@ -165,40 +180,71 @@ func DBStatus(ctx context.Context, db string) (DBStatusReport, error) {
 		open, mode = store.OpenExistingLive, statusModeWAL
 	}
 	rep.Mode = mode
+	// The open and the read are one step as far as the checks below go: a failure of either is held
+	// in readErr and is reported only once the checks have passed. A file that is written while it is
+	// read without locks can give a torn page, and SQLite then says the database is malformed. That is a
+	// reason to run again, not a reason to restore a backup.
+	var snap store.DBSnapshot
+	var readErr error
 	st, err := open(db)
 	if err != nil {
-		return DBStatusReport{}, err
-	}
-	snap, err := st.Snapshot(ctx, statusTimeColumns)
-	if cerr := st.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		return DBStatusReport{}, fmt.Errorf("read %s: %w", db, err)
+		readErr = err
+	} else {
+		snap, err = st.Snapshot(ctx, statusTimeColumns)
+		if err != nil {
+			err = fmt.Errorf("read %s: %w", db, err)
+		}
+		if cerr := st.Close(); err == nil {
+			err = cerr
+		}
+		readErr = err
 	}
 	afterStatusRead(db)
-	// The database must still be the file that was checked and opened, owned as before.
-	now, err := os.Lstat(db)
-	if err != nil || now.Mode()&fs.ModeSymlink != 0 || !os.SameFile(fi, now) {
-		return DBStatusReport{}, fmt.Errorf("the database %s was replaced during the run: run it again", db)
-	}
-	if err := checkStatusOwner(db, now); err != nil {
-		return DBStatusReport{}, fmt.Errorf("the database %s was replaced during the run and is no longer owned by you: %w", db, err)
-	}
-	if mode == statusModeFile {
-		if now.Size() != fi.Size() || !now.ModTime().Equal(fi.ModTime()) {
-			return DBStatusReport{}, fmt.Errorf("the database changed during the run (%s was written, so something opened it): run it again", db)
+	if err := recheckStatusFile(db, fi, mode); err != nil {
+		if readErr != nil {
+			err = fmt.Errorf("%w (the read had failed first, with: %v)", err, readErr)
 		}
-		for _, suffix := range []string{"-wal", "-shm"} {
-			if _, now, err := lstatIfExists(db + suffix); err != nil {
-				return DBStatusReport{}, err
-			} else if now {
-				return DBStatusReport{}, fmt.Errorf("the database changed during the run (%s%s appeared, so a server has started): run it again", db, suffix)
-			}
-		}
+		return DBStatusReport{}, err
+	}
+	if readErr != nil {
+		return DBStatusReport{}, readErr
 	}
 	rep.DBSnapshot = snap
 	return rep, nil
+}
+
+// recheckStatusFile looks at the database again after the read, by name, and returns an error that says
+// to run it again when anything shows the read cannot be trusted. before is the FileInfo from the look
+// before the open. It checks, in this order, on both paths: that the name is still the same regular
+// file, not a link; that its owner is still the running user; and that it has still only one hard link.
+// On the immutable path (mode is statusModeFile) it also checks that the file was not written
+// (fileWritten) and that no -wal or -shm has appeared. On the WAL path a changed size or time is a
+// checkpoint by the live server and is not an error.
+func recheckStatusFile(db string, before os.FileInfo, mode string) error {
+	now, err := os.Lstat(db)
+	if err != nil || now.Mode()&fs.ModeSymlink != 0 || !os.SameFile(before, now) {
+		return fmt.Errorf("the database %s was replaced during the run: run it again", db)
+	}
+	if err := checkStatusOwner(db, now); err != nil {
+		return fmt.Errorf("the database %s was replaced during the run and is no longer owned by you: %w", db, err)
+	}
+	if err := checkStatusLinks(db, now); err != nil {
+		return fmt.Errorf("the database changed during the run: %w: run it again", err)
+	}
+	if mode != statusModeFile {
+		return nil
+	}
+	if fileWritten(before, now) {
+		return fmt.Errorf("the database changed during the run (%s was written, so something opened it): run it again", db)
+	}
+	for _, suffix := range []string{"-wal", "-shm"} {
+		if _, exists, err := lstatIfExists(db + suffix); err != nil {
+			return err
+		} else if exists {
+			return fmt.Errorf("the database changed during the run (%s%s appeared, so a server has started): run it again", db, suffix)
+		}
+	}
+	return nil
 }
 
 // errLinked is the refusal for a symbolic link at the database name or at its -wal or -shm name.

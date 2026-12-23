@@ -187,6 +187,36 @@ func TestDBStatusRefusesASwappedFile(t *testing.T) {
 	}
 }
 
+// TestDBStatusReportsAChangeWhenTheReadFailed checks that a failed read does not hide a change. A
+// real torn read cannot be produced on demand, so the test makes the read fail another way, with a file
+// that is not a database, and writes to it from the hook: the post-read checks still run, and the
+// answer is "changed during the run, run it again", with the read error kept as detail. Without the
+// write the read error is returned as it is (TestDBStatusRefusals, "a text file").
+func TestDBStatusReportsAChangeWhenTheReadFailed(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "text.db")
+	if err := os.WriteFile(path, []byte(strings.Repeat("not a database\n", 400)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	setStatusHook(t, func(p string) {
+		f, err := os.OpenFile(p, os.O_APPEND|os.O_WRONLY, 0)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		if _, err := f.WriteString("more\n"); err != nil {
+			t.Error(err)
+		}
+		f.Close()
+	})
+	_, err := DBStatus(context.Background(), path)
+	if err == nil || !strings.Contains(err.Error(), "changed during the run") || !strings.Contains(err.Error(), "run it again") {
+		t.Fatalf("err = %v, want the change reported", err)
+	}
+	if !strings.Contains(err.Error(), "the read had failed first, with:") {
+		t.Errorf("err = %v, want the read error kept as detail", err)
+	}
+}
+
 // TestDBStatusWALPathAllowsAGrowingFile checks that on the WAL path a changed size or time is not
 // refused: a live server checkpoints into the file while it is read.
 func TestDBStatusWALPathAllowsAGrowingFile(t *testing.T) {

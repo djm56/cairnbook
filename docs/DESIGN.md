@@ -3250,15 +3250,24 @@ rows and its oldest row, as plain text. It never compacts, checkpoints, vacuums 
   server's leftover), SQLite creates the other and leaves it, and the `.db` is unchanged.
   Because an immutable read takes no locks, both names are looked at again after the read, and a
   `-wal` or `-shm` that has appeared (a server started) discards the results and exits 1. So does
-  a `.db` that is no longer the same file, or whose size or modification time changed: a
-  short-lived command that opens the database, writes, and on closing checkpoints and removes
-  the `-wal` and `-shm` leaves no name to find. On the WAL path only the same-file and owner
-  checks apply, since a live server checkpoints into the file as it runs.
+  a `.db` that is no longer the same file, or that looks written (its size, modification time or,
+  on Unix, change time differ): a short-lived command that opens the database, writes, and on
+  closing checkpoints and removes the `-wal` and `-shm` leaves no name to find. The checks run
+  when the read failed too, since a file written during a read without locks can give a torn
+  page and a "malformed" error: that is reported as "changed during the run, run it again", with
+  the read error as detail, and not as a corrupt database. On the WAL path only the same-file,
+  owner and link-count checks apply, since a live server checkpoints into the file as it runs.
+  **A limit that stays open:** "looks written" depends on the resolution of the file system's
+  timestamps. A write in the same tick as the one before it (about 1 to 10 ms on Linux, 1 s on
+  some file systems), or a stale attribute cache on a network file system, can go unseen. Off
+  Unix there is no change time. It is a check, not a proof.
 - **Links.** A symbolic link at `--db`, or at its `-wal` or `-shm`, is refused (exit 1), as
   restore refuses it: SQLite resolves a link in the last element of the path before it names the
   `-wal` and `-shm`, so a server's files sit beside the link's target and a look beside the link
   would find none and choose the immutable open on a live database. A link in a parent folder
-  is harmless, since both names then lead to the same folder.
+  is harmless, since both names then lead to the same folder. On Unix a file with more than one
+  hard link is refused for the same reason (a second name for a live database has no `-wal`
+  beside it; SQLite only logs a warning), before the open and again after the read.
 - **Owner.** On Unix it refuses a file the running user does not own, so a run as root cannot
   leave a root-owned `-shm` or `-wal` beside the file the service user must open. Run it as the
   service user. **A gap that stays open:** the owner check and the open are both by name, and

@@ -555,7 +555,7 @@ come before the pilot.
    the WAL when a `-wal` or `-shm` sits beside the file, and as the file alone, immutable,
    when neither does, because SQLite's read-only open of a WAL database with no `-wal`
    creates an empty `-wal` and a `-shm` and leaves them (operator decision, 2026-12-23).
-   It refuses a file the running user does not own and a symbolic link at `--db`. DESIGN §10.1 and CONTRACT item 103 have the rules.
+   It refuses a file the running user does not own a symbolic link at `--db`, and (on Unix) a file with more than one hard link. DESIGN §10.1 and CONTRACT item 103 have the rules.
 3. **Redact and archive.** Nothing can remove a leaked secret or an unwanted
    project today. The only deletes in non-test code are `ui_sessions`, pending
    `steps`, and the replace-on-write rows `task_criteria`, `task_files`,

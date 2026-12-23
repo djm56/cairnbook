@@ -16,6 +16,40 @@ func checkStatusOwner(db string, fi os.FileInfo) error {
 	return checkStatusOwnerAs(db, fi, os.Geteuid())
 }
 
+// checkStatusLinks refuses a database file with more than one hard link. SQLite names the -wal and
+// -shm from the name it is given, so a second name for a live database has none beside it: the run
+// would take the immutable open, miss the commits held in the WAL, and report a read of the file alone.
+// SQLite itself only logs a warning for such a file. fi is the file's FileInfo from os.Lstat.
+func checkStatusLinks(db string, fi os.FileInfo) error {
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	if !ok {
+		return nil
+	}
+	if n := uint64(st.Nlink); n > 1 {
+		return fmt.Errorf("%s has %d hard links: point --db at the database's own name, because a -wal and -shm are made beside the name SQLite opens", db, n)
+	}
+	return nil
+}
+
+// fileWritten reports whether the file looks written between two looks at it: its size, its
+// modification time or, which a write always moves and utimes cannot set back, its change time differ.
+// Its limit is the resolution of the file system's timestamps: a write in the same tick as the last
+// earlier one (about 1 to 10 ms on Linux, 1 s on some file systems), or a stale attribute cache on a
+// network file system, can leave all three as they were.
+func fileWritten(before, after os.FileInfo) bool {
+	if before.Size() != after.Size() || !before.ModTime().Equal(after.ModTime()) {
+		return true
+	}
+	b, bok := before.Sys().(*syscall.Stat_t)
+	a, aok := after.Sys().(*syscall.Stat_t)
+	if !bok || !aok {
+		return false
+	}
+	bs, bn := statCtime(b)
+	as, an := statCtime(a)
+	return bs != as || bn != an
+}
+
 // checkStatusOwnerAs is checkStatusOwner for the effective user id euid, so a test can name a user
 // other than itself.
 func checkStatusOwnerAs(db string, fi os.FileInfo, euid int) error {

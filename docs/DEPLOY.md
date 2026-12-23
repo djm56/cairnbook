@@ -689,7 +689,7 @@ alone and creates nothing. With the server running, a run creates no file and ch
 the `.db` nor the `-wal` (the `-shm` holds the readers' marks and may change). Only if one of
 the `-wal` and `-shm` is there without the other, as a crashed server can leave it, does the run
 create the missing one and leave it behind; the `.db` is still unchanged. Point `--db` at the
-database file itself: a symbolic link is refused. If a server starts while it reads the file
+database file itself: a symbolic link is refused, and so is a file with more than one hard link. If a server starts while it reads the file
 alone, it prints nothing about the tables and exits 1; run it again. Exit codes: 0 done, 1
 refused or failed, 2 usage.
 
