@@ -98,6 +98,53 @@ func spaceToken(body string) int {
 	return n
 }
 
+// rowGap returns the row gap a declaration block sets, and whether it sets one: the value of `row-gap`
+// if present, else the first value of `gap`. (`column-gap` is not matched: the pattern needs the name to
+// start after a `;`, a space or the start of the block.)
+func rowGap(body string) (string, bool) {
+	if m := regexp.MustCompile(`(?:^|[;\s])row-gap:\s*([^;]*)`).FindStringSubmatch(body); m != nil {
+		return strings.TrimSpace(m[1]), true
+	}
+	m := regexp.MustCompile(`(?:^|[;\s])gap:\s*([^;]*)`).FindStringSubmatch(body)
+	if m == nil {
+		return "", false
+	}
+	// The first value is up to the first space outside a var(...) call.
+	v, depth := strings.TrimSpace(m[1]), 0
+	for i, c := range v {
+		switch {
+		case c == '(':
+			depth++
+		case c == ')':
+			depth--
+		case c == ' ' && depth == 0:
+			return v[:i], true
+		}
+	}
+	return v, true
+}
+
+// rowGapOK reports whether a row gap value is var(--cb-space-n) with n of 4 or more.
+func rowGapOK(v string) bool {
+	m := regexp.MustCompile(`^var\(--cb-space-(\d+)\)$`).FindStringSubmatch(v)
+	if m == nil {
+		return false
+	}
+	n, _ := strconv.Atoi(m[1])
+	return n >= 4
+}
+
+// namesClass reports whether the selector holds one of the classes in checked (keys like ".filter")
+// as a whole class name, in a compound selector or after a combinator.
+func namesClass(selector string, checked map[string]bool) bool {
+	for _, m := range regexp.MustCompile(`\.[\w-]+`).FindAllString(selector, -1) {
+		if _, ok := checked[m]; ok {
+			return true
+		}
+	}
+	return false
+}
+
 // TestFormSpacingIsOneSharedRule holds M6.6b item 1: the gap from the last field of a form to its button is
 // at least --cb-space-4, and a label sits close above its own field, on every page, from one rule in
 // app.css and not a patch for each page. It reads the stylesheet for the rule and the templates for the
@@ -163,23 +210,36 @@ func TestFormSpacingIsOneSharedRule(t *testing.T) {
 		}
 	}
 
-	// A row form wraps or stacks, and the space between its lines is its row gap (the first value of
-	// `gap`; one value sets both). It must be at least --cb-space-4, or a wrapped field sits closer to the
-	// next label or button than in any other form. Labels in these forms have no margin, so the gap is
-	// all the space there is. The column gap, between items on one line, is not judged.
-	rowForms := map[string]bool{".filter": false, ".inline-form": false, ".inline-form.move": false, ".search-form": false}
+	// A row form wraps or stacks, and the space between its lines is its row gap: `row-gap` if the rule
+	// sets one, else the first value of `gap` (one value sets both). It must be at least --cb-space-4, or a
+	// wrapped field sits closer to the next label or button than in any other form. `.dir-actions` is in
+	// the list because it stacks forms, and the boundary between two stacked forms is a field above a
+	// label. Labels in these forms have no margin, so the gap is all the space there is. The column gap,
+	// between items on one line, is not judged.
+	//
+	// Two scans: every checked class needs a top-level rule that sets the row gap, and EVERY rule that
+	// names a checked class in its selector list (compound selectors such as `.inline-form.move` or
+	// `.a .filter`, and rules inside media queries too) is judged, so a later override with a smaller or
+	// literal row gap fails. A row gap that is not var(--cb-space-4) or larger, such as `0`, `8px` or
+	// `calc(...)`, fails: the stylesheet has to use the token.
+	rowForms := map[string]bool{".filter": false, ".inline-form": false, ".inline-form.move": false, ".search-form": false, ".dir-actions": false}
 	for _, r := range rules {
-		if _, ok := rowForms[r.selector]; !ok || len(r.context) != 0 {
-			continue
-		}
-		m := regexp.MustCompile(`(?:^|[;\s])gap:\s*([^;]*)`).FindStringSubmatch(r.body)
-		if m == nil {
-			t.Errorf("%s sets no `gap`, so its row gap is 0: set it to at least --cb-space-4", r.selector)
-			continue
-		}
-		rowForms[r.selector] = true
-		if n := spaceToken(m[1]); n < 4 {
-			t.Errorf("%s has `gap: %s`: its row gap (the first value) must be at least --cb-space-4", r.selector, strings.TrimSpace(m[1]))
+		val, found := rowGap(r.body)
+		for _, one := range strings.Split(r.selector, ",") {
+			one = strings.TrimSpace(one)
+			if _, ok := rowForms[one]; ok && len(r.context) == 0 {
+				if !found {
+					t.Errorf("%s sets no `gap`, so its row gap is 0: set it to at least --cb-space-4", one)
+				} else {
+					rowForms[one] = true
+				}
+			}
+			if !found || !namesClass(one, rowForms) {
+				continue
+			}
+			if !rowGapOK(val) {
+				t.Errorf("%q (context %v) has a row gap of `%s`: it must be var(--cb-space-4) or larger", one, r.context, val)
+			}
 		}
 	}
 	for sel, seen := range rowForms {

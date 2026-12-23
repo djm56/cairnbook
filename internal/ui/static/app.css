@@ -192,7 +192,10 @@ td.id:not(.when, .short) { box-sizing: content-box; min-width: 12ch; }
    the next when the items wrap or stack, is `--cb-space-4` too (the first value of `gap`); only the column
    gap, between items on one line, may be smaller (.inline-form 12px, .inline-form.move 8px). A flex or
    grid box with a smaller row gap leaves a wrapped field closer to the next label or button than any
-   other form. TestFormSpacingIsOneSharedRule holds all of this. */
+   other form. .dir-actions, which stacks one form under another (Reaffirm, then Retire), is such a box:
+   the boundary between stacked forms is in scope, so its gap is --cb-space-4 as well.
+   TestFormSpacingIsOneSharedRule holds all of this, and fails on any rule naming one of these classes,
+   in a media query or a compound selector too, whose row gap is not var(--cb-space-4) or larger. */
 label { display: block; margin: 0 0 var(--cb-space-4); font-size: var(--cb-size-14); font-weight: 500; }
 label[for] { margin-bottom: 0; }
 form:not(.inline-form) > :is(input:not([type="hidden"]), select, textarea, .hint) + :is(label, button) { margin-top: var(--cb-space-4); }
@@ -467,7 +470,7 @@ dl.figures { margin: 0; }
 .rule { margin: 0 0 var(--cb-space-4); font-size: var(--cb-size-16); line-height: 1.55; }
 .dir-expired { box-shadow: var(--cb-shadow-1), inset 4px 0 0 var(--cb-margin); }
 .dir-retired { background: var(--cb-paper-sunk); box-shadow: none; }
-.dir-actions { display: grid; gap: var(--cb-space-3); margin: var(--cb-space-4) 0 0; padding-top: var(--cb-space-4); border-top: 1px solid var(--cb-line); }
+.dir-actions { display: grid; gap: var(--cb-space-4); margin: var(--cb-space-4) 0 0; padding-top: var(--cb-space-4); border-top: 1px solid var(--cb-line); }
 .inline-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--cb-space-4) var(--cb-space-3); }
 .inline-form label { flex: 1 1 12rem; margin: 0; }
 .inline-form label.check { font-weight: 400; color: var(--cb-ink-soft); }

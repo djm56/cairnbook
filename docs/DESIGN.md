@@ -2624,7 +2624,7 @@ keys) is `409` with core's message; an invalid value is `400`; a user or key tha
 revoked, is `404`. A key session is `403` `session_required` and a password session of another role `403`
 `admin_only`, on every route.
 
-Every page and form works with JavaScript off, and at 320 px wide, as the rest of the UI does. For the admin pages of phase D the 320 px layout is checked by tests of the markup and the CSS rules only; it has not yet been checked in a browser. Errors use the table of §5.5,
+Every page and form works with JavaScript off, and at 320 px wide, as the rest of the UI does. For the admin pages of phase D the 320 px layout was first checked by tests of the markup and the CSS rules only; a Chromium check at 518a1e4 (see the note below) later covered the Admin pages at four widths. Firefox and Safari were not checked. Errors use the table of §5.5,
 Errors, with two new rows: `session_required` and `admin_only` are `403`, with the messages "This needs a signed-in password
 session." and "This needs an admin."
 

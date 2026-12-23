@@ -129,7 +129,9 @@ templates and the stylesheet and drive no browser.*
     at least 16px, the same as in any other form. Only the column gap, between items on one line, may be smaller
     (`.inline-form` 12px, `.inline-form.move` 8px). Labels in a row form have no margin, so the `gap` is all the space there is;
     the first value of `gap` is the row gap. Before this, `.filter` had 12px and `.inline-form` 8px, which a browser check
-    measured on the Tasks and Learnings filters and on the Disable, Reset password, Move and Decline forms.
+    measured on the Tasks and Learnings filters and on the Disable, Reset password, Move and Decline forms. The boundary
+    between two forms stacked in one box is in scope too: `.dir-actions` (the Reaffirm and Retire forms of a directive, and
+    the ratify button and Decline form of the directives page) is a grid with the same `--cb-space-4` row gap.
   - Why: before this, `label` carried the bottom margin whatever its shape, so with sibling labels the 16px fell between a
     label and its own field, the next label sat flush under the previous field, and the last field touched its button (read
     from the CSS; the failure was never measured in a browser).
@@ -138,7 +140,12 @@ templates and the stylesheet and drive no browser.*
     that a script sets. `TestFormSpacingIsOneSharedRule` (`internal/ui/forms_cards_test.go`) fails when a `label for` is not
     followed by its field, when a field of such a form is not a direct child, when a button does not follow a field or a
     hint, when the shared rules are missing or weaker than `--cb-space-4`, when a page sets a label margin of its own, and when
-    a row form (`.filter`, `.inline-form`, `.inline-form.move`, `.search-form`) has a row gap under `--cb-space-4`.
+    a row form (`.filter`, `.inline-form`, `.inline-form.move`, `.search-form`, `.dir-actions`) lacks a top-level rule with a
+    row gap, or when any rule that names one of those classes (a compound selector, a selector list, or a rule inside a media
+    query) sets a row gap that is not `var(--cb-space-4)` or larger. The row gap read is `row-gap` if the rule has one, else
+    the first value of `gap`; a literal such as `0`, `8px` or `calc(...)` fails, since the token is required. The test reads
+    the source, not a browser: a gap set by an inline `style` attribute or by a rule that names the element only by tag or id
+    is not seen.
 - **Cards: a page's content sits on a card.** Every table, facts list and form of an Admin page, and the form of the password
   page, is inside a `<section class="card">` with its own `h2` (`aria-labelledby`), as the "Your keys" section of the
   account page is. A heading row with an action beside it (Admin > Users: "Make a user") is a `.card-head`: the title and
