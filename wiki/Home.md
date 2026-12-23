@@ -59,7 +59,7 @@ The design and the contract are in the repository. This wiki summarises them, an
 - **M5, Plugin:** current. The Claude Code plugin (0.7.0) is on `main` and is the recommended route for Claude Code. [Connecting-Agents](Connecting-Agents) describes the route without it.
 - **M5b, Web UI: Carbon 3:** built, and running on the central server. The operator's check ([M5B-UI-CHECK.md](https://github.com/djm56/cairnbook/blob/main/docs/M5B-UI-CHECK.md)) is next.
 - **M6, Learnings review (#307, #299):** built and on `main`. The operator's live run is next. See [Learnings-Review](Learnings-Review).
-- **M6.6b, M6.7, M6.8 and M9:** adopted into the build order by the operator on 2026-12-22 (D45, D46). M6.6b has items 1 to 5 built (items 1, 2, 3 and 5 are merged, item 4 is in PR #361) and its exit check is met with operator decisions (2026-12-23; PLAN's M6.6b section has the record, with what was not run); M6.6b closes when PR #361 merges; M6.7, M6.8 and M9 are not built. **After the pilot** is still proposed and awaits the operator. See the [Roadmap](Roadmap).
+- **M6.6b, M6.7, M6.8 and M9:** adopted into the build order by the operator on 2026-12-22 (D45, D46). M6.6b has items 1 to 5 built and merged (items 1, 2, 3 and 5, then item 4 in PR #361, merge eeb305e, issue #360) and its exit check is met with operator decisions (2026-12-23; PLAN's M6.6b section has the record, with what was not run); M6.6b closed on 2026-12-23; the next action is M6.7 Database care; M6.7, M6.8 and M9 are not built. **After the pilot** is still proposed and awaits the operator. See the [Roadmap](Roadmap).
 - **M7, M8 and Later:** planned. The import from bishop-memory is in Later (D42): Cairnbook starts clean. See the [Roadmap](Roadmap).
 
 ## Pages

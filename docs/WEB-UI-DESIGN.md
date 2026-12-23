@@ -269,11 +269,16 @@ browser.*
     container, and carries `class="stack"` and a `data-label` on each cell except the lead one (`td.lead`, the row's name). When the box is 36rem
     (576px) wide or less, each row becomes a block with its cells under their labels. A table of six to nine columns that carry
     figures or forms (Tokens by step, prices, keys, the audit trail) sits in
-    `div.fit.wide` and stacks at 64rem (1024px) or less. The two by-model tables, which also hold a model name
-    of any length and a locked-price text, sit in `div.fit.wider` and stack at 80rem (1280px) or less (operator decision,
-    2026-12-23; the dashboard's "Tokens, last 30 days" table joined the task page's in M6.6b item 5). The task page's ten-column
+    `div.fit.wide` and stacks at 64rem (1024px) or less. That includes the dashboard's eight-column "Tokens, last 30 days"
+    table (the model, Messages, Input, Output, Cache read, Cache write 5m, Cache write 1h, Cost), which has no price text or
+    date: it needs about 956px (Cache read at 15 characters, as the total row can reach; the model cell at its 12-character
+    floor), so it stays a table at 64rem and above. The operator asked for this on 2026-12-23, after PR #361 merged, from a
+    laptop screenshot (a card box of about 1250px, which had stacked); it replaces the earlier 2026-12-23 decision that put
+    the dashboard table in `.fit.wider` (M6.6b item 5). The task page's by-model table, which also holds a model name
+    of any length and a locked-price text, sits in `div.fit.wider` and stacks at 80rem (1280px) or less (operator decision,
+    2026-12-23). That ten-column
     table needs seven figure columns of about 700px, a date of about 110px, and a name and a price text of about 190px
-    each; at 64rem the name got about 110px and ran to 16 lines. Only those two tables use `.fit.wider`. The stacking rules are
+    each; at 64rem the name got about 110px and ran to 16 lines. Only that one table uses `.fit.wider`. The stacking rules are
     written four times in `app.css` (the three `@container` blocks and the fallback below), the same declarations with a
     different box prefix; `TestStackingBlocksMatch` fails when they drift apart. The same table has
     different room beside the nav at 1024px, full width at 1440px, and in the dashboard's narrow column, which is why the
@@ -308,7 +313,7 @@ browser.*
     `stamp` template, on a pill that uses `overflow-wrap: anywhere` or is not an inline-block, on a scope pill without the
     `scope` template, on stacking blocks that differ, on an unstacked table whose kept-whole pieces add up to more than
     its stacking width, on a fixed word printed in a cell that is not `td.short`, on a missing name-cell floor, and on a
-    by-model table (the task page's and the dashboard's) outside `.fit.wider`; a browser run is the rest. The date scan
+    task by-model table outside `.fit.wider`, or the dashboard's tokens table outside `.fit.wide`; a browser run is the rest. The date scan
     finds a date by its cell (`td.when`), by the word "until" or "revoked" before it, or by a field name that
     `isDateField` lists (a name ending in `At` or `Until`, `ReviewBy`, `ReaffirmBy`, `Expires`, `When`, `Created`,
     `OldestReview`); a date printed under another name, in another cell, is not found, and the name goes in `isDateField`.
