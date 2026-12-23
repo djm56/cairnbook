@@ -3294,10 +3294,12 @@ database. ("Last review failed or overdue" and "budget reached" come with §10.4
   switch), database size, last backup, readiness. Later milestones add the last review run
   and the retention summary.
 
-**Off-site copy and restore drill (M6.7).** `cairnbook restore --db <file> <backup>`
-exists. The proposal writes an encrypted off-site copy and a restore drill in DEPLOY.md
-and the wiki. M8's exit check ("backups verified by a restore to a scratch server")
-already needs it and has no written procedure.
+**Off-site copy and restore drill (M6.7, item 6; documented in a draft PR, issue #367).**
+`cairnbook restore --db <file> <backup>` exists. `docs/DEPLOY.md` and the wiki's Operations
+page write an encrypted off-site copy and a restore drill, with no Go change. The copy is
+encrypted with `age` to a public key whose private half stays off the server, and sent with
+`rclone` as the one worked example; `cairnbook` itself encrypts and sends nothing. M8's exit
+check ("backups verified by a restore to a scratch server") is the drill.
 
 **Compaction (After the pilot).** `cairnbook db compact`, a maintenance command run with
 the server stopped or at a quiet time, never a request handler. `VACUUM` rewrites the file,

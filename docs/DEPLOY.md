@@ -626,7 +626,8 @@ with a message saying so on one that does not. A killed backup can leave a hidde
 `.cairnbook-backup-*` directory beside the output, with a partial copy. Check it, then
 remove it by hand; `backup` does not remove it on the next run. Check that
 a copy restores: restore one to a scratch path on another host, not over the live
-database.
+database. The [restore drill](#restore-drill) is the procedure, and [Off-site
+copy](#off-site-copy) sends the copies off the machine.
 
 ### Pruning old copies
 
@@ -755,6 +756,269 @@ any file now at `/var/lib/cairnbook/cairnbook.db` aside, then run the `mv` comma
 printed. The server also refuses to create an empty database over an interrupted
 restore, and names the file. The full steps are in the README under "If a restore
 fails".
+
+## Off-site copy
+
+The backups in `/var/backups/cairnbook` sit on the same machine as the database. A lost disk, a
+deleted server or a break-in takes both. Send a copy somewhere else, **encrypted before it
+leaves the server**, so the place that holds it never sees your data. The data holds your
+projects' decisions and lessons, and the database also holds user accounts and key hashes. This
+section uses [`age`](https://age-encryption.org) to encrypt and [`rclone`](https://rclone.org)
+to send. Any other tool that does the same two jobs will do; `cairnbook` itself neither
+encrypts nor sends anything. The commands below are the tools' documented forms. They were not
+run for this page: the `cairnbook` commands in [Restore drill](#restore-drill) were.
+
+### Make the key pair, on your own machine
+
+`age` encrypts to a public key, so the server holds only the half that locks. The half that
+unlocks stays off the server. Make the pair on your own machine, not on the server:
+
+```bash
+age-keygen -o cairnbook-offsite.key
+```
+
+It prints `Public key: age1...` and writes the private key to the file. Put the file in a
+password manager or on an offline disk, and copy it to **more than one place you control**: a
+copy you cannot decrypt is no copy. Only the `age1...` public key goes on the server. **Never
+put the private key on the server**, in a repository, a ticket or a chat. Lose it and every
+off-site copy is unreadable; leak it and every off-site copy is readable by whoever holds the
+copies.
+
+### The job
+
+Make the staging folder, owned by the service user and private, next to the backup folder and
+not inside it. `backup prune` leaves other names alone, but nothing else should share its
+folder:
+
+```bash
+install -d -m 0700 -o cairnbook -g cairnbook /var/backups/cairnbook-offsite
+```
+
+Configure the remote once, as the service user, with a config file only that user reads. The
+rest of this page names the remote `offsite`; any destination `rclone` supports works (an
+object store, an SFTP host, another cloud drive):
+
+```bash
+install -d -m 0700 -o cairnbook -g cairnbook /etc/cairnbook-offsite
+sudo -u cairnbook RCLONE_CONFIG=/etc/cairnbook-offsite/rclone.conf rclone config
+```
+
+`/usr/local/bin/cairnbook-offsite`, mode 0755, owned by root (the service user runs it and must
+not be able to edit it). Put your own `age1...` public key in `RECIPIENT`:
+
+```sh
+#!/bin/sh
+# Encrypt the newest cairnbook backup and send it off-site. Stops at the first failure.
+set -eu
+umask 077
+SRC=/var/backups/cairnbook
+STAGE=/var/backups/cairnbook-offsite
+RECIPIENT=age1...your-public-key...
+REMOTE=offsite:cairnbook
+export RCLONE_CONFIG=/etc/cairnbook-offsite/rclone.conf
+
+# The stamps in the names sort in time order, so the last name is the newest copy.
+newest=$(ls -1 "$SRC"/cairnbook-*.db | tail -n 1)
+name=$(basename "$newest")
+
+age -r "$RECIPIENT" -o "$STAGE/$name.age" "$newest"
+test -s "$STAGE/$name.age"
+rclone copyto "$STAGE/$name.age" "$REMOTE/daily/$name.age"
+# The first of the month also goes to a folder that is kept longer.
+if [ "$(date -u +%d)" = "01" ]; then
+    rclone copyto "$STAGE/$name.age" "$REMOTE/monthly/$name.age"
+fi
+rm -f "$STAGE/$name.age"
+```
+
+Run it by hand once, as the service user, before you schedule it, and look at the remote:
+
+```bash
+sudo -u cairnbook /usr/local/bin/cairnbook-offsite
+sudo -u cairnbook RCLONE_CONFIG=/etc/cairnbook-offsite/rclone.conf rclone lsl offsite:cairnbook/daily
+```
+
+Then add the schedule to `/etc/cron.d/cairnbook-backup`, after the 02:45 prune, so that the
+backup it sends is the night's:
+
+```cron
+15 3 * * * cairnbook /usr/local/bin/cairnbook-offsite
+```
+
+The script does nothing to the backup folder, and sending the same file twice replaces the
+remote copy of that name with an identical one. If the 02:30 backup failed, the job sends the
+previous newest copy again: the check below is what shows that the newest remote copy is old.
+
+### How long the off-site side keeps copies
+
+**`cairnbook backup prune` does not reach the off-site side**: it deletes in one local folder
+only. Nothing deletes remote copies unless you set it up. A simple rule: keep the daily copies
+for 35 days and the first-of-the-month copies for 400 days (about 13 months). Read the dry run
+first, then delete:
+
+```bash
+rclone delete --dry-run --min-age 35d offsite:cairnbook/daily
+rclone delete --dry-run --min-age 400d offsite:cairnbook/monthly
+```
+
+Run the same lines without `--dry-run` from your own machine, once a month. They are not in
+the server's job on purpose: a server that can delete the off-site copies can lose them, if it
+is broken into. If the remote offers versioning, or credentials that can add but not delete,
+use that for the server's account.
+
+### Check that it works
+
+- **Every week, look at the size and the age.** The newest remote copy should be from last
+  night, and a little larger than the backup it came from (`age` adds a header of a few hundred
+  bytes, and 16 bytes for every 64 KiB). Compare it with the newest local copy:
+
+  ```bash
+  ls -l /var/backups/cairnbook
+  rclone lsl offsite:cairnbook/daily
+  ```
+
+  A remote copy that is empty, much smaller than the local one, or older than a day is a
+  failed job. Cron mails the output of a failed run to the account's `MAILTO` if you set one.
+- **Every month, decrypt one.** The size check does not show that the copy decrypts. The
+  [restore drill](#restore-drill) does, and is the check that counts.
+
+## Restore drill
+
+A backup you have not restored is not yet a backup. Run this drill **once a month**, and after
+any change to the backup job, the off-site job or the key. It is also the M8 exit check,
+"backups verified by a restore to a scratch server". Allow half an hour.
+
+Run it on a **scratch machine, never the live server**: your own machine, or a throwaway
+one, with the `cairnbook` binary of the same version as the server, or newer. A restore
+refuses a backup whose schema is newer than the binary, and migrates an older one to the
+binary's schema. The scratch machine needs `age` and `rclone` (read access to the remote is
+enough) and, for a moment, the private key from your password manager.
+
+1. **Fetch the newest copy.** Make a folder only you can read, and fetch into it:
+
+   ```bash
+   mkdir -m 0700 drill && cd drill
+   rclone lsf offsite:cairnbook/daily | sort | tail -n 1
+   rclone copyto offsite:cairnbook/daily/cairnbook-20261031T023000Z.db.age cairnbook-20261031T023000Z.db.age
+   ```
+
+   Use the name the second line printed. Note the time: you compare with the live server at
+   about this time in step 4.
+
+2. **Decrypt it.** `age` asks for nothing but the key file:
+
+   ```bash
+   age -d -i /path/to/cairnbook-offsite.key -o cairnbook-20261031T023000Z.db cairnbook-20261031T023000Z.db.age
+   ```
+
+   A wrong key, or a file that was changed after it was encrypted, fails here and writes
+   nothing useful. That is the failure you are looking for.
+
+3. **Restore it to a scratch path.** Run it from an interactive shell: it refuses when stdin is
+   not a terminal, and asks you to type the path. With no database at the path, it creates one:
+
+   ```bash
+   cairnbook restore --db ./scratch.db ./cairnbook-20261031T023000Z.db
+   ```
+
+   You should see, with your paths and schema version:
+
+   ```
+   backup ./cairnbook-20261031T023000Z.db: verified (integrity ok, schema version 12)
+   No database is at ./scratch.db now. This creates it from the backup ./cairnbook-20261031T023000Z.db.
+   To confirm, type the database path exactly as given: ./scratch.db
+   no database was at ./scratch.db: nothing was moved
+   restored ./scratch.db from ./cairnbook-20261031T023000Z.db; the schema is at version 12
+   ```
+
+   The line with `integrity ok` is the check that the copy is a whole database.
+
+4. **Compare it with the live server.** Run `db status` on the scratch copy, and on the live
+   server at about the same time (as the service user, [above](#looking-at-the-database)):
+
+   ```bash
+   cairnbook db status --db ./scratch.db
+   sudo -u cairnbook /usr/local/bin/cairnbook db status --db /var/lib/cairnbook/cairnbook.db
+   ```
+
+   The schema versions match, if the binaries do. Each table's row count on the copy is **at or
+   just below** the live one: the copy is from the night before, so it lacks what was written
+   since. A count above the live one, or a table that is empty on the copy and not on the live
+   server, is a finding. `ui_sessions` is the exception: sign-out and expiry delete its rows,
+   so it can differ either way. `events`, `tasks`, `learnings` and `api_keys` are the rows you
+   care about.
+
+5. **Start a server on it, and check it answers.** The scratch server uses flags only; there is
+   no config file. Bind it to the loopback address, on a port nothing uses:
+
+   ```bash
+   cairnbook serve --addr 127.0.0.1:18080 --db ./scratch.db
+   ```
+
+   In a second terminal:
+
+   ```bash
+   curl -q -s http://127.0.0.1:18080/healthz
+   ```
+
+   You should see `{"status":"ok"}`, and the server's first log line says `active_keys=` with
+   the number of keys the copy carries. `/healthz` does not touch the database, so the log line
+   and a sign-in at `http://127.0.0.1:18080/ui/` are the proof that the data is readable.
+
+   **The copy carries the live accounts.** It holds every user (with the hash of the password)
+   and every key (as its hash) that existed when the backup was made, and the web sessions that
+   were open. So the scratch server accepts the same passwords and keys as the real one. Never
+   bind it to anything but `127.0.0.1`, never put it behind a proxy or a tunnel, and do not run
+   it on a machine other people can reach. Stop it with Ctrl-C when you are done.
+
+6. **Remove the scratch copy and the key.** Delete the whole drill folder, so no copy of your
+   data or the private key stays on the scratch machine:
+
+   ```bash
+   cd .. && rm -r drill
+   ```
+
+   Remove the private key file from the scratch machine too, if you copied it there.
+
+7. **Record the date.** Write down the date, the name of the copy, the row counts you compared
+   and whether anything was wrong, in the place you keep your operations notes. The next drill
+   is due a month on. A drill that was not recorded did not happen.
+
+A step that fails is a finding, not a retry: the off-site copy cannot be relied on until it is
+fixed. Take a new backup, send it, and run the drill again.
+
+## Old backups and redaction
+
+The redact action (M6.7 item 3) replaces leaked text in the live database. **It does not reach
+a backup made before it.** Every copy of the database from before the redact still holds the
+text:
+
+- every `cairnbook-*.db` in `/var/backups/cairnbook`;
+- every `pre-upgrade-*.db`, which `backup prune` never deletes, and every
+  `cairnbook.db.pre-restore-*` file a restore left;
+- every off-site copy, in `daily/` and in `monthly/`;
+- any copy a restore drill left on another machine.
+
+Retire them, in this order, once the redact is done:
+
+1. **Take a new backup after the redact**, and send it off-site (run `cairnbook-offsite`).
+   The newest copy is never pruned, so while it predates the redact it stays.
+2. **Delete the local copies from before the redact.** With the new backup the newest, a prune
+   that keeps one day and nothing else removes the rest. Read the dry run first:
+
+   ```bash
+   sudo -u cairnbook /usr/local/bin/cairnbook backup prune --keep-daily 1 --keep-weekly 0 --keep-monthly 0 /var/backups/cairnbook
+   ```
+
+   Run it again with `--apply` when it lists what you expect. Delete the `pre-upgrade-*` and
+   `pre-restore-*` files from before the redact by hand.
+3. **Delete the off-site copies from before the redact**, with `rclone delete` on the dates, or
+   by name, after a `--dry-run`.
+
+If you keep an older copy, for example because it is the only good copy before a corruption,
+keep it encrypted and say so in your notes: it still holds the text, and a restore of it
+brings the text back. Encryption protects the file from outsiders; it does not remove the
+text from it, and anyone with the private key can read it.
 
 ## Upgrade
 
