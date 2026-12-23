@@ -729,10 +729,14 @@ one database read, one folder listing and one disk check each half minute:
 | `backup` | the newest `cairnbook-YYYYMMDDTHHMMSSZ.db` in the backup folder is older than the limit, there is none, or the folder cannot be read | `--backup-dir <folder>`, `--backup-max-age` (default `36h`) |
 | `disk` | the free space on the database's disk is under the floor | `--disk-min-free` (default `1GiB`; `0` turns it off, and the check then shows `not_configured`) |
 
-Each probe of the backup folder and the disk is given 5 seconds. A folder on a dead network mount can
-hang for longer and cannot be cancelled, so while one look is still out the server starts no other and
-reports the check as failed. A page or `/readyz` that arrives while the results are being refreshed is
-given the last results, so a slow mount cannot hold up the dashboard.
+Each probe (the database read, the backup folder, the disk, and the sizes of the database files) is
+given 5 seconds. Storage that has stalled, or a folder on a dead network mount, can hang for longer and
+cannot be cancelled, so a probe that does not answer fails its check at 5 seconds, and while it is still
+out the server starts no other and reports the check as failed. `/readyz` then answers 503, so a monitor
+sees it. The request that starts a refresh waits for it, up to about 5 seconds. A page or `/readyz` that
+arrives during the refresh is given the last results, as long as they are under about 45 seconds old,
+and "not ready" after that, so a slow mount does not hold up every dashboard and an old "ready" is
+never served for a stuck run.
 
 The `backup` check is `not_configured` unless `--backup-dir` is given, and then it does not fail
 readiness. The `disk` check is `unknown` on a system where free space is not read (Windows, NetBSD),

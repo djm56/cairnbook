@@ -1749,7 +1749,7 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     This settles the three points item 99 left to the build. The readiness URL is `GET /readyz`. It needs no key and no
     session, like `/healthz`, so a monitor can poll it. A POST is 405. Its body is `{"status":"ready"|"not_ready","checks":
     {"database":S,"backup":S,"disk":S}}`, where each S is `ok`, `fail`, `not_configured` (the backup, when no backup folder
-    is set) or `unknown` (the disk, where free space is not read). The status is 200 when no check is `fail` and 503
+    is set; the disk, when `--disk-min-free 0` turns it off) or `unknown` (the disk, where free space is not read). The status is 200 when no check is `fail` and 503
     otherwise; `not_configured` and `unknown` never fail it. The anonymous body holds no path, size, time, version or error
     text, and the response is `Cache-Control: no-store`. The results are cached for 30 seconds, so the URL cannot be used to
     read the disk or the database at will. The reason a check failed is shown only on the dashboard and Admin > System, and
@@ -1758,7 +1758,11 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     a password session that is not an admin's is `admin_only`, and no session is the redirect to sign-in. The page names the
     backend (`sqlite`) as configuration, never as a switch. The server only reads the backup folder and never writes to it.
     Checked by a server over each state of each check (the body and status), by the body of a failing server searched for
-    any path, time, size and version, by the table of item 81, which walks every `/ui/admin` route including the System route (in the UI's own walk, over a fake
-    readiness source, and in the server's walk over the real core and store: no session, an `Authorization` header alone, key
-    sessions, a session row naming an agent key, an operator's and a viewer's session, a forced-change session and an admin's), and by the dashboard of an admin, an
-    operator, a viewer and a key session.
+    any path, time, size and version, by the table of item 81, which walks every `/ui/admin` route including the System
+    route in two places. The server's walk, over the real core and store, checks no session, an `Authorization` header
+    alone, an operator's and a viewer's key session, an operator's and a viewer's password session, and an admin's
+    (answered). The UI's walk, over a fake readiness source, checks those and also a session row that names an agent key and
+    a forced-change session. It is also checked by a database read that never returns (the answer is 503, not the last
+    "ready"), and by the dashboard of an admin, an operator, a viewer and a key session. A probe of the database, the
+    backup folder, the disk or the file sizes is limited to 5 seconds, and a result is never served as ready once it is
+    older than the cache time plus two such limits while a refresh is running.

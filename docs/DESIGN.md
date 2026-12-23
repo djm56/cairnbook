@@ -3314,9 +3314,17 @@ database. ("Last review failed or overdue" and "budget reached" come with §10.4
   at most about 24 hours old, and 12 hours of slack covers a late run; a missed night alarms by the
   middle of the next day. `--disk-min-free 1GiB`: a flat floor that is easy to state, with room for the
   `-wal` and a backup copy; a percentage would be lax on a large disk and strict on a small one.
-- **Cache.** Results are held for 30 seconds under one lock, and are taken from a context that does not
-  end with the first caller's request, so the URL, the dashboard and the System page cost one read of
-  each source per half minute.
+- **Cache and bounds.** Results are held for 30 seconds, counted from the end of a run, and are taken from
+  a context that does not end with the first caller's request, so the URL, the dashboard and the System
+  page cost one read of each source per half minute. The lock is not held while the checks run. The
+  database read, the backup folder, the disk and the file sizes are four probes that run together, each
+  limited to 5 seconds. A probe that does not return (stalled storage or a dead mount, which no context
+  can free) fails its check at the timeout, and while it is still out no other probe of that kind is
+  started: the check stays `fail`, so a hang holds one goroutine and one thread for each probe, not one
+  for each cache expiry. The caller that starts a run waits for it, at most about one timeout. A caller
+  who arrives during a run is given the last result, but only while it is younger than the cache time plus
+  two timeouts; past that the answer is "not ready", so an old "ready" is never served for a run that
+  has stopped making progress.
 - **Dashboard.** One warning for each failed check, for every signed-in user, with a fixed title
   ("The last good backup is too old or missing.", "Disk space is low.", "The database could not be
   read."). An admin password session also sees the reason and a link to Admin > System.

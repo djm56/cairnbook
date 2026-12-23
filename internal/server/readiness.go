@@ -65,15 +65,20 @@ type Readiness struct {
 	now     func() time.Time
 	free    func(path string) (uint64, bool, error)
 	readDir func(string) ([]os.DirEntry, error)
+	stat    func(string) (os.FileInfo, error)
+	probeDB func(context.Context) error
 	ttl     time.Duration
 	timeout time.Duration
 
-	// backupBusy and diskBusy are set while a probe of the backup folder or the disk is running. A
-	// probe stuck in a system call (a dead network mount) cannot be cancelled and holds an OS thread,
-	// so while one is still out no other is started: the check reports a failure instead, and the
-	// threads held stay at one for each probe however long the mount hangs.
+	// The busy flags are set while a probe of the backup folder, the disk, the database or the file
+	// sizes is running. A probe stuck in a system call (a dead network mount, stalled storage) cannot
+	// be cancelled and holds an OS thread, so while one is still out no other is started: the check
+	// reports a failure instead, and the threads held stay at one for each probe however long it
+	// hangs.
 	backupBusy atomic.Bool
 	diskBusy   atomic.Bool
+	dbBusy     atomic.Bool
+	statBusy   atomic.Bool
 
 	mu       sync.Mutex
 	snap     ui.HealthSnapshot
@@ -85,18 +90,27 @@ type Readiness struct {
 // NewReadiness returns the checks over st. A zero BackupMaxAge or DiskMinFree is not defaulted: the
 // command passes the flag values, which carry the defaults.
 func NewReadiness(st store.Querier, cfg ReadinessConfig) *Readiness {
-	return &Readiness{cfg: cfg, st: st, now: time.Now, free: diskFree, readDir: os.ReadDir, ttl: readinessTTL, timeout: checkTimeout}
+	r := &Readiness{cfg: cfg, st: st, now: time.Now, free: diskFree, readDir: os.ReadDir, stat: os.Stat, ttl: readinessTTL, timeout: checkTimeout}
+	r.probeDB = r.readDatabase
+	return r
 }
 
 // Snapshot returns the results of the checks, from the cache when they are younger than the cache
 // time and otherwise by running them in the caller's goroutine. The lock is never held while the
-// checks run. A caller who arrives during a run is given the last result at once, so a slow or hung
-// backup mount cannot hold up a dashboard; only the very first caller, who has no earlier result,
-// waits for the run (or for its own request to end).
+// checks run.
+//
+// Every probe is bounded by the timeout (see guarded), so a run ends within about one timeout. The
+// caller that starts a run waits for it, up to that long. A caller who arrives during a run is given
+// the last result at once, so a slow probe does not hold up a dashboard. That last result is only
+// served while it is no older than the cache time plus two timeouts: past that, a run that should
+// have ended has not, and the answer is "not ready" rather than an old "ready". The very first
+// caller, who has no earlier result, waits for the run or for its own request to end, and a request
+// that ends first is given a "not ready" answer it will not read.
 func (r *Readiness) Snapshot(ctx context.Context) ui.HealthSnapshot {
 	r.mu.Lock()
+	now := r.now()
 	// A clock that went back counts as stale, so a bad step cannot pin an old result.
-	if now := r.now(); r.have && !now.Before(r.at) && now.Sub(r.at) < r.ttl {
+	if r.have && !now.Before(r.at) && now.Sub(r.at) < r.ttl {
 		s := r.snap
 		r.mu.Unlock()
 		return s
@@ -104,14 +118,18 @@ func (r *Readiness) Snapshot(ctx context.Context) ui.HealthSnapshot {
 	if done := r.inflight; done != nil {
 		if r.have {
 			s := r.snap
+			age := now.Sub(r.at)
 			r.mu.Unlock()
+			if age > r.ttl+2*r.timeout {
+				return overdue(s, age)
+			}
 			return s
 		}
 		r.mu.Unlock()
 		select {
 		case <-done:
 		case <-ctx.Done():
-			return ui.HealthSnapshot{}
+			return overdue(ui.HealthSnapshot{}, 0)
 		}
 		r.mu.Lock()
 		defer r.mu.Unlock()
@@ -121,16 +139,40 @@ func (r *Readiness) Snapshot(ctx context.Context) ui.HealthSnapshot {
 	r.inflight = done
 	r.mu.Unlock()
 
+	var snap ui.HealthSnapshot
+	ran := false
+	// Cleared in a defer, so a panic in a probe cannot leave the run marked as going for ever.
+	defer func() {
+		r.mu.Lock()
+		if ran {
+			// The cache time counts from the end of the run, so a slow run does not eat into it.
+			r.snap, r.at, r.have = snap, r.now(), true
+		}
+		r.inflight = nil
+		r.mu.Unlock()
+		close(done)
+	}()
 	// The result is shared by every caller for the cache time, so it must not depend on this
 	// caller's request: a browser that hangs up would otherwise cache a failed database read.
-	snap := r.run(context.WithoutCancel(ctx))
-
-	r.mu.Lock()
-	// The cache time counts from the end of the run, so a slow run does not eat into it.
-	r.snap, r.at, r.have, r.inflight = snap, r.now(), true, nil
-	r.mu.Unlock()
-	close(done)
+	snap = r.run(context.WithoutCancel(ctx))
+	ran = true
 	return snap
+}
+
+// overdue is the answer when the results are too old to trust and no fresh ones have come: the last
+// figures with every check failed, and the reason says why. With no earlier results (the zero
+// snapshot) it carries the three checks, failed, so Ready is false.
+func overdue(last ui.HealthSnapshot, age time.Duration) ui.HealthSnapshot {
+	reason := "the checks have not finished and no recent result is held"
+	if age > 0 {
+		reason = fmt.Sprintf("the checks have not finished, and the last result is %s old", age.Round(time.Second))
+	}
+	last.Checks = []ui.HealthCheck{
+		{Name: ui.CheckDatabase, State: ui.StateFail, Reason: reason},
+		{Name: ui.CheckBackup, State: ui.StateFail, Reason: reason},
+		{Name: ui.CheckDisk, State: ui.StateFail, Reason: reason},
+	}
+	return last
 }
 
 // Ready reports whether no check failed.
@@ -150,7 +192,8 @@ func (r *Readiness) run(ctx context.Context) ui.HealthSnapshot {
 		Version: r.cfg.Version, Backend: "sqlite", Taken: now,
 		BackupConfigured: r.cfg.BackupDir != "", BackupMaxAge: r.cfg.BackupMaxAge, DiskMinFree: r.cfg.DiskMinFree,
 	}
-	// The three checks run together, so a run takes as long as the slowest, at most the timeout.
+	// The probes run together, so a run takes as long as the slowest, at most the timeout. Each is
+	// guarded (see guarded), so none can hold the run past it.
 	var (
 		wg       sync.WaitGroup
 		database ui.HealthCheck
@@ -160,37 +203,70 @@ func (r *Readiness) run(ctx context.Context) ui.HealthSnapshot {
 		free     uint64
 		known    bool
 	)
-	wg.Add(3)
+	wg.Add(4)
 	go func() { defer wg.Done(); database = r.databaseCheck(ctx) }()
 	go func() { defer wg.Done(); backup, last = r.backupCheck(now) }()
 	go func() { defer wg.Done(); disk, free, known = r.diskCheck() }()
+	// The sizes are for the System page. A file that cannot be looked at, or does not answer, only
+	// leaves them unknown: the database check is the one that says the database is unreadable.
+	go func() { defer wg.Done(); r.fileSizes(&snap) }()
 	wg.Wait()
 	snap.Checks = []ui.HealthCheck{database, backup, disk}
 	snap.LastBackup = last
 	snap.DiskFree, snap.DiskFreeKnown = free, known
-
-	// The sizes are for the System page. A file that cannot be looked at only leaves them unknown: the
-	// database check is the one that says the database is unreadable.
-	if fi, err := os.Stat(r.cfg.DB); err == nil {
-		snap.DBSize, snap.SizeKnown = fi.Size(), true
-		if wi, err := os.Stat(r.cfg.DB + "-wal"); err == nil {
-			snap.WALSize, snap.HasWAL = wi.Size(), true
-		}
-	}
 	return snap
 }
 
-// databaseCheck reads one row under a timeout. The read goes through the pool like any request, so
-// it fails when the file is unreadable, locked past the busy timeout or corrupt in the pages it
-// touches.
-func (r *Readiness) databaseCheck(ctx context.Context) ui.HealthCheck {
-	ctx, cancel := context.WithTimeout(ctx, r.timeout)
-	defer cancel()
-	var n int
-	if err := r.st.QueryRowContext(ctx, "SELECT count(*) FROM schema_migrations").Scan(&n); err != nil {
-		return ui.HealthCheck{Name: ui.CheckDatabase, State: ui.StateFail, Reason: "the database could not be read: " + reasonOf(err)}
+// fileSizes sets the sizes of the database file and its -wal in snap, under the guard of the other
+// probes: a stat on a stalled disk cannot be cancelled, so it is not allowed to hold the run.
+func (r *Readiness) fileSizes(snap *ui.HealthSnapshot) {
+	type sizes struct {
+		db, wal       int64
+		known, hasWAL bool
 	}
-	return ui.HealthCheck{Name: ui.CheckDatabase, State: ui.StateOK}
+	res, out := guarded(&r.statBusy, r.timeout, func() sizes {
+		var s sizes
+		if fi, err := r.stat(r.cfg.DB); err == nil {
+			s.db, s.known = fi.Size(), true
+			if wi, err := r.stat(r.cfg.DB + "-wal"); err == nil {
+				s.wal, s.hasWAL = wi.Size(), true
+			}
+		}
+		return s
+	})
+	if out == probeDone && res.known {
+		snap.DBSize, snap.SizeKnown, snap.WALSize, snap.HasWAL = res.db, true, res.wal, res.hasWAL
+	}
+}
+
+// databaseCheck reads one row, under a timeout and under the guard of the other probes. The read goes
+// through the pool like any request, so it fails when the file is unreadable, locked past the busy
+// timeout or corrupt in the pages it touches. The context ends the query, but SQLite's interrupt does
+// not free a thread blocked in a read of stalled storage, so the guard is what bounds the run.
+func (r *Readiness) databaseCheck(ctx context.Context) ui.HealthCheck {
+	check := ui.HealthCheck{Name: ui.CheckDatabase, State: ui.StateFail}
+	err, out := guarded(&r.dbBusy, r.timeout, func() error {
+		ctx, cancel := context.WithTimeout(ctx, r.timeout)
+		defer cancel()
+		return r.probeDB(ctx)
+	})
+	switch {
+	case out == probeTimedOut:
+		check.Reason = "the database did not answer within " + r.timeout.String()
+	case out == probeStuck:
+		check.Reason = "the database did not answer, and the earlier read of it has not returned"
+	case err != nil:
+		check.Reason = "the database could not be read: " + reasonOf(err)
+	default:
+		check.State = ui.StateOK
+	}
+	return check
+}
+
+// readDatabase is the database probe: one row from schema_migrations.
+func (r *Readiness) readDatabase(ctx context.Context) error {
+	var n int
+	return r.st.QueryRowContext(ctx, "SELECT count(*) FROM schema_migrations").Scan(&n)
 }
 
 // backupCheck finds the newest backup copy in the backup folder and compares its modification time
@@ -312,8 +388,11 @@ func guarded[T any](busy *atomic.Bool, d time.Duration, f func() T) (res T, out 
 	}
 	done := make(chan T, 1)
 	go func() {
-		defer busy.Store(false)
-		done <- f()
+		v := f()
+		// The flag is cleared before the result is sent, so a caller who gets the result and starts
+		// the next run at once never finds the probe still marked as out.
+		busy.Store(false)
+		done <- v
 	}()
 	select {
 	case res = <-done:

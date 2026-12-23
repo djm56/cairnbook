@@ -335,6 +335,87 @@ func TestHungProbesFailOnceAndStartNoMore(t *testing.T) {
 	}
 }
 
+// TestHungDatabaseProbeTurnsReadyzTo503: a database read that never returns (stalled storage that
+// the query's context cannot free) must not freeze the answer on the last "ready". The run ends at
+// the timeout with the database check failed, so /readyz is 503, and it stays 503 while the first
+// read is still out, without starting another.
+func TestHungDatabaseProbeTurnsReadyzTo503(t *testing.T) {
+	st := openStore(t)
+	r := newReadinessOver(t, st, "")
+	r.timeout, r.ttl = 50*time.Millisecond, 0
+	release := make(chan struct{})
+	var once sync.Once
+	t.Cleanup(func() { once.Do(func() { close(release) }) })
+	var calls atomic.Int32
+	r.probeDB = func(context.Context) error { calls.Add(1); <-release; return nil }
+	base := serveReady(t, st, r)
+
+	const want = `{"status":"not_ready","checks":{"database":"fail","backup":"not_configured","disk":"ok"}}` + "\n"
+	for i := 0; i < 2; i++ {
+		resp, body := send(t, noRedirect(), http.MethodGet, base+"/readyz", "", nil)
+		if resp.StatusCode != http.StatusServiceUnavailable || string(body) != want {
+			t.Errorf("call %d with a hung database read: status %d, body %q; want 503 and %q", i, resp.StatusCode, body, want)
+		}
+	}
+	if calls.Load() != 1 {
+		t.Errorf("%d database probes were started while the first was out, want 1", calls.Load())
+	}
+	if c := checkOf(t, r.Snapshot(context.Background()), ui.CheckDatabase); !strings.Contains(c.Reason, "has not returned") {
+		t.Errorf("database reason %q, want the earlier read named as not returned", c.Reason)
+	}
+}
+
+// TestHungStatDoesNotHoldTheRun: a stat of the database file that never returns leaves the sizes
+// unknown and does not hold the run or fail readiness.
+func TestHungStatDoesNotHoldTheRun(t *testing.T) {
+	r := newReadiness(t, "")
+	r.timeout = 50 * time.Millisecond
+	release := make(chan struct{})
+	var once sync.Once
+	t.Cleanup(func() { once.Do(func() { close(release) }) })
+	r.stat = func(string) (os.FileInfo, error) { <-release; return nil, os.ErrNotExist }
+	start := time.Now()
+	snap := r.Snapshot(context.Background())
+	if took := time.Since(start); took > 2*time.Second {
+		t.Errorf("the run took %v with a hung stat", took)
+	}
+	if snap.SizeKnown || !Ready(snap) {
+		t.Errorf("a hung stat: SizeKnown %v, Ready %v; want sizes unknown and still ready", snap.SizeKnown, Ready(snap))
+	}
+}
+
+// TestAnOverdueRunIsNotServedAsReady: while a run is going, the last result is served only while it
+// is younger than the cache time plus two timeouts. Past that, the answer is not ready, whatever the
+// old result said. A first caller whose request ends before any result exists is not ready either.
+func TestAnOverdueRunIsNotServedAsReady(t *testing.T) {
+	r := newReadiness(t, "")
+	good := r.Snapshot(context.Background())
+	if !Ready(good) {
+		t.Fatal("the first snapshot is not ready")
+	}
+	r.mu.Lock()
+	r.inflight = make(chan struct{}) // a run that has not ended
+	r.at = readyNow.Add(-(r.ttl + r.timeout))
+	r.mu.Unlock()
+	if !Ready(r.Snapshot(context.Background())) {
+		t.Error("a result within the cache time plus a timeout was refused during a run")
+	}
+	r.mu.Lock()
+	r.at = readyNow.Add(-(r.ttl + 3*r.timeout))
+	r.mu.Unlock()
+	if over := r.Snapshot(context.Background()); Ready(over) || checkOf(t, over, ui.CheckDatabase).Reason == "" {
+		t.Errorf("an overdue result was served as ready: %+v", over.Checks)
+	}
+
+	fresh := newReadiness(t, "")
+	fresh.inflight = make(chan struct{})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if Ready(fresh.Snapshot(ctx)) {
+		t.Error("a first caller whose request ended got a ready answer")
+	}
+}
+
 // TestSlowRefreshDoesNotHoldCallers: while one caller is refreshing a stale result, another is given
 // the last result at once, so a slow probe never holds up a dashboard.
 func TestSlowRefreshDoesNotHoldCallers(t *testing.T) {
