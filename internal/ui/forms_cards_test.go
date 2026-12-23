@@ -163,6 +163,31 @@ func TestFormSpacingIsOneSharedRule(t *testing.T) {
 		}
 	}
 
+	// A row form wraps or stacks, and the space between its lines is its row gap (the first value of
+	// `gap`; one value sets both). It must be at least --cb-space-4, or a wrapped field sits closer to the
+	// next label or button than in any other form. Labels in these forms have no margin, so the gap is
+	// all the space there is. The column gap, between items on one line, is not judged.
+	rowForms := map[string]bool{".filter": false, ".inline-form": false, ".inline-form.move": false, ".search-form": false}
+	for _, r := range rules {
+		if _, ok := rowForms[r.selector]; !ok || len(r.context) != 0 {
+			continue
+		}
+		m := regexp.MustCompile(`(?:^|[;\s])gap:\s*([^;]*)`).FindStringSubmatch(r.body)
+		if m == nil {
+			t.Errorf("%s sets no `gap`, so its row gap is 0: set it to at least --cb-space-4", r.selector)
+			continue
+		}
+		rowForms[r.selector] = true
+		if n := spaceToken(m[1]); n < 4 {
+			t.Errorf("%s has `gap: %s`: its row gap (the first value) must be at least --cb-space-4", r.selector, strings.TrimSpace(m[1]))
+		}
+	}
+	for sel, seen := range rowForms {
+		if !seen {
+			t.Errorf("app.css has no top-level `%s` rule with a gap: the row gap rule is not being read", sel)
+		}
+	}
+
 	siblingForms, siblingLabels := 0, 0
 	for name, body := range readTemplates(t) {
 		for _, f := range regexp.MustCompile(`(?s)<form\b([^>]*)>(.*?)</form>`).FindAllStringSubmatch(body, -1) {

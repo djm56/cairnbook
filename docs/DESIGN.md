@@ -2629,8 +2629,8 @@ Errors, with two new rows: `session_required` and `admin_only` are `403`, with t
 session." and "This needs an admin."
 
 > *Note, 2026-12-22 (D45, built in M6.6b item 3): "at 320 px wide" above is now a rule for every width: no
-> admin table scrolls sideways, and each stacks by the width of its box. A browser check in Chromium found no sideways scroll; Firefox and Safari were not checked.
-> Putting each Admin table in a card is M6.6b item 2, not yet built.*
+> admin table scrolls sideways, and each stacks by the width of its box. A browser check in Chromium, at 1440, 1024, 768 and 320 px, found no sideways scroll on any page covered; Firefox and Safari were not checked, and no run with JavaScript off was done.
+> Putting each Admin table in a card is M6.6b item 2, built in the same milestone and checked in Chromium at those four widths (cards and section nav as written).*
 
 #### 5.6.13 Limits stated
 

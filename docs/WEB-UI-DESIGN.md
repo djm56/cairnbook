@@ -105,8 +105,11 @@ now says so. The rule is "No horizontal scrolling at any width" below.
 ## Rules for forms, Admin pages and wide data (M6.6b)
 
 *Operator-approved 2026-12-22 (D45, D46). Built in M6.6b: the no-scroll rule in item 3 (merged, PR #357), the form,
-card and section-nav rules in items 1 and 2 (draft PR, awaiting review and merge). The browser check of items 1 and 2
-is still to do: the tests below read the templates and the stylesheet and drive no browser.*
+card and section-nav rules in items 1 and 2 (draft PR, awaiting review and merge). A browser check of this PR in Chromium,
+at 1440, 1024, 768 and 320px, found the Admin cards, section nav and audit detail as written and the form spacing as written
+except the row gap of a wrapped row form, which was 8 to 12px; the row-gap rule below is the fix, and its re-check in a
+browser is pending. Firefox and Safari were not checked, and no run with JavaScript off was done. The tests below read the
+templates and the stylesheet and drive no browser.*
 
 - **Forms: one spacing rule, set by how the label is written.** All of it is in the "Forms" block of `app.css`; no page sets its
   own label margin.
@@ -119,9 +122,14 @@ is still to do: the tests below read the templates and the stylesheet and drive 
     (`form:not(.inline-form) > field + label, button`). A hint belongs to the field above it and sits `--cb-space-1` under it.
     The fields must be direct children of the form, and the button must follow a field or a hint. This is the form of Make a key,
     Make a user, Change role, Change your password and both sign-in forms.
-  - A form laid out as a row (`.inline-form`, `.filter`, `.search-form`) is a flex or grid box and sets its own gaps; a page
-    that needs another label margin is a row form, never a one-off override (the sign-in form's
-    `.gate-form label { margin-bottom: 0 }` was the cause of its missing gaps, and is gone).
+  - A form laid out as a row (`.inline-form`, `.inline-form.move`, `.filter`, `.search-form`) is a flex or grid box and sets
+    its own gaps; a page that needs another label margin is a row form, never a one-off override (the sign-in form's
+    `.gate-form label { margin-bottom: 0 }` was the cause of its missing gaps, and is gone). **Its row gap is `--cb-space-4`:**
+    when the items wrap or stack, the space from one line to the next (a field, or its hint, to the next label or the button) is
+    at least 16px, the same as in any other form. Only the column gap, between items on one line, may be smaller
+    (`.inline-form` 12px, `.inline-form.move` 8px). Labels in a row form have no margin, so the `gap` is all the space there is;
+    the first value of `gap` is the row gap. Before this, `.filter` had 12px and `.inline-form` 8px, which a browser check
+    measured on the Tasks and Learnings filters and on the Disable, Reset password, Move and Decline forms.
   - Why: before this, `label` carried the bottom margin whatever its shape, so with sibling labels the 16px fell between a
     label and its own field, the next label sat flush under the previous field, and the last field touched its button (read
     from the CSS; the failure was never measured in a browser).
@@ -129,7 +137,8 @@ is still to do: the tests below read the templates and the stylesheet and drive 
     at 320px, with and without the script. The rules are at the top level of the stylesheet, with no media query and no class
     that a script sets. `TestFormSpacingIsOneSharedRule` (`internal/ui/forms_cards_test.go`) fails when a `label for` is not
     followed by its field, when a field of such a form is not a direct child, when a button does not follow a field or a
-    hint, when the shared rules are missing or weaker than `--cb-space-4`, and when a page sets a label margin of its own.
+    hint, when the shared rules are missing or weaker than `--cb-space-4`, when a page sets a label margin of its own, and when
+    a row form (`.filter`, `.inline-form`, `.inline-form.move`, `.search-form`) has a row gap under `--cb-space-4`.
 - **Cards: a page's content sits on a card.** Every table, facts list and form of an Admin page, and the form of the password
   page, is inside a `<section class="card">` with its own `h2` (`aria-labelledby`), as the "Your keys" section of the
   account page is. A heading row with an action beside it (Admin > Users: "Make a user") is a `.card-head`: the title and
@@ -151,7 +160,7 @@ is still to do: the tests below read the templates and the stylesheet and drive 
   and an empty detail to "none"; a flat JSON object of text, numbers and booleans is shown as sorted `name: value` pairs
   (`role: operator`); anything else is shown as stored. Nothing is stored or changed, and the template escapes it
   (`auditDetail` in `internal/ui/admin_keys.go`, `TestAuditDetailIsReadable`).
-- **No horizontal scrolling at any width (D45).** *Adopted 2026-12-22 (operator-approved); built in M6.6b item 3 (merged, PR #357). A browser check in Chromium at 1440, 1024, 768 and 320px, against the code as of PR #357's last commit, found no sideways scroll; Firefox and Safari were not checked. The follow-ups to item 3 made in the draft PR for items 1, 2 and 5 (`td.short` on audit actions, the dashboard by-model table on `.fit.wider`), and items 1 and 2, have not been checked in a browser. Two known limits, listed under "Known limits" below, are the exceptions to "no page scrolls sideways".*
+- **No horizontal scrolling at any width (D45).** *Adopted 2026-12-22 (operator-approved); built in M6.6b item 3 (merged, PR #357). A browser check in Chromium at 1440, 1024, 768 and 320px, against the code as of PR #357's last commit, found no sideways scroll. A second check of the draft PR for items 1, 2 and 5, in Chromium at the same four widths, found no sideways scroll on any page covered; an audit action such as `password.change` stayed whole at 1360 to 1440px; the dashboard's by-model table switched between table and stacked at a viewport of about 1705px; and the four stamped dates stayed whole where shown ("Earliest review due" was not shown, since no active directive existed). Firefox and Safari were not checked, and no run with JavaScript off was done. Two known limits, listed under "Known limits" below, are the exceptions to "no page scrolls sideways".*
   - **Text wraps onto more lines.** `main` and the nav column set `overflow-wrap: anywhere`, so a long unbroken token (a
     120-character step name, a key, a long model name) breaks instead of widening its box. A name or id cell (`td.id`) wraps like
     any text, above a 12-character floor (below). A status pill (`.pill`) wraps too ("locked until 2026-11-03 10:00 UTC" on two lines), never wider than its box.

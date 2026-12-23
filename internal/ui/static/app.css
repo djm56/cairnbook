@@ -188,7 +188,11 @@ td.id:not(.when, .short) { box-sizing: content-box; min-width: 12ch; }
      field or its hint gets `--cb-space-4` above it. Before this rule the 16px sat between a label and its
      own field and nothing sat between the last field and its button.
    A form that lays its items in a row (.inline-form, .filter, .search-form) is a flex or grid box that sets
-   its own gaps, so the sibling rule leaves .inline-form alone. TestFormSpacingIsOneSharedRule holds both. */
+   its own gaps, so the sibling rule leaves .inline-form alone. Its ROW gap, the space between one line and
+   the next when the items wrap or stack, is `--cb-space-4` too (the first value of `gap`); only the column
+   gap, between items on one line, may be smaller (.inline-form 12px, .inline-form.move 8px). A flex or
+   grid box with a smaller row gap leaves a wrapped field closer to the next label or button than any
+   other form. TestFormSpacingIsOneSharedRule holds all of this. */
 label { display: block; margin: 0 0 var(--cb-space-4); font-size: var(--cb-size-14); font-weight: 500; }
 label[for] { margin-bottom: 0; }
 form:not(.inline-form) > :is(input:not([type="hidden"]), select, textarea, .hint) + :is(label, button) { margin-top: var(--cb-space-4); }
@@ -216,7 +220,7 @@ button:hover, .button:hover { background: var(--cb-carbon-deep); color: var(--cb
 button:active, .button:active { transform: translateY(0) scale(.98); }
 
 .filter {
-  display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--cb-space-3) var(--cb-space-4);
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--cb-space-4);
   margin: 0 0 var(--cb-space-6); padding: var(--cb-space-4);
   border-radius: var(--cb-radius-md); background: var(--cb-paper-sunk);
 }
@@ -464,7 +468,7 @@ dl.figures { margin: 0; }
 .dir-expired { box-shadow: var(--cb-shadow-1), inset 4px 0 0 var(--cb-margin); }
 .dir-retired { background: var(--cb-paper-sunk); box-shadow: none; }
 .dir-actions { display: grid; gap: var(--cb-space-3); margin: var(--cb-space-4) 0 0; padding-top: var(--cb-space-4); border-top: 1px solid var(--cb-line); }
-.inline-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--cb-space-2) var(--cb-space-3); }
+.inline-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--cb-space-4) var(--cb-space-3); }
 .inline-form label { flex: 1 1 12rem; margin: 0; }
 .inline-form label.check { font-weight: 400; color: var(--cb-ink-soft); }
 
@@ -514,7 +518,7 @@ dl.figures { margin: 0; }
    the button leaves, and a percentage width still adds nothing to a column's narrowest width, as before.
    Under 26rem the stacked value column is about 140px, too little for both, so there they sit one above
    the other. */
-.inline-form.move { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--cb-space-2); }
+.inline-form.move { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--cb-space-4) var(--cb-space-2); }
 @media (max-width: 26rem) {
   .inline-form.move { grid-template-columns: minmax(0, 1fr); }
 }
