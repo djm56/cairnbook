@@ -323,12 +323,20 @@ M6.6 and before M6.7 (D45, D46). The facts below were read from `main` at `60dc4
   built in a draft pull request (issue #358), not yet merged. Item 4 is not built. The exit
   check is not passed. Chromium runs at the four widths are recorded for items 1 and 2, on
   builds 518a1e4 and 63e019e. Still open or not yet shown: a real run with JavaScript off;
-  the "locked-price text" in the long-real-data set, not shown as such; and, for the
-  63e019e re-check, which covered only Tasks, Learnings, Directives, Admin users, a user
-  and Keys, every other page under `/ui`. The 518a1e4 run covered every page under `/ui`
-  with long seed data (a 130-character title token, a 143-character step name, a
-  135-character model name, a long project name, one price row, a 64-character key name).
-  Firefox and Safari were not checked.
+  the "locked-price text" in the long-real-data set, not shown as such; a single
+  directive's page, which no run visited; the task-page tabs not checked at all four
+  widths (task-01: Journal, Learnings and Tokens at 1024 px only, Close not checked;
+  task-02: Overview and Learnings at 1440 and 320 px only, Steps, Journal and Close at
+  1440 px only; Tokens was checked at all four); and, for the 63e019e re-check, which
+  covered only Tasks, Learnings, Directives, Admin users, a user and Keys, every other
+  page under `/ui`. The 518a1e4 run covered every page under `/ui` except a single
+  directive's page, with some task-page tabs only partly covered (above). It covered the
+  sign-in, dashboard, tasks, directives, ratify, learnings, a learning, project
+  learnings, prices, projects, project settings, search, settings, account, change
+  password, Admin users, a user, Make a user, keys and audit trail pages, with long seed
+  data (a 130-character title token, a 143-character step name, a 135-character model
+  name, a long project name, one price row, a 64-character key name). Firefox and Safari
+  were not checked.
   Nothing here changes core, the store or the API.
 - **Exit check.**
   - On every page with a form, the gap from the last field to its button is at
