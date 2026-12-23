@@ -1,9 +1,11 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -94,6 +96,60 @@ func TestOpenExistingDoesNotMigrate(t *testing.T) {
 	defer st.Close()
 	if v, err := st.Version(context.Background()); err != nil || v != 4 {
 		t.Errorf("Version after OpenExisting = %d (%v), want 4: it must not migrate", v, err)
+	}
+}
+
+// TestOpenExistingReadOnlyWritesNothing checks the read-only open of a WAL-mode file: it reads the
+// schema version, refuses a write, leaves no side file beside the file, and does not change the file.
+// The path holds "?" and "#", which a plain DSN would cut off at the first "?".
+func TestOpenExistingReadOnlyWritesNothing(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "a?x#y")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// Open reads a plain DSN up to the first "?", so the file is made in a plain folder and copied in.
+	made := filepath.Join(t.TempDir(), "made.db")
+	st, err := Open(made)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(made)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "copy.db")
+	if err := os.WriteFile(path, before, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ro, err := OpenExistingReadOnly(path)
+	if err != nil {
+		t.Fatalf("OpenExistingReadOnly: %v", err)
+	}
+	if v, err := ro.Version(context.Background()); err != nil || v == 0 {
+		t.Errorf("Version = %d (%v)", v, err)
+	}
+	if err := ro.IntegrityCheck(context.Background()); err != nil {
+		t.Errorf("IntegrityCheck: %v", err)
+	}
+	if _, err := ro.db.Exec(`CREATE TABLE nope (id INTEGER)`); err == nil {
+		t.Error("a write on a read-only open succeeded")
+	}
+	if err := ro.Close(); err != nil {
+		t.Fatal(err)
+	}
+	ents, err := os.ReadDir(dir)
+	if err != nil || len(ents) != 1 {
+		t.Errorf("the folder holds %d entries (%v), want only copy.db", len(ents), err)
+	}
+	after, _ := os.ReadFile(path)
+	if !bytes.Equal(before, after) {
+		t.Error("the file changed")
+	}
+	if _, err := OpenExistingReadOnly(filepath.Join(dir, "missing.db")); err == nil {
+		t.Error("a missing file was opened")
 	}
 }
 

@@ -56,7 +56,7 @@ Install and update a test server: [docs/QUICK-INSTALL.md](docs/QUICK-INSTALL.md)
   - D27: an operator write to an unknown project is refused.
   - D28: the shipped unit stays without `--behind-proxy`.
   - D29: restore refuses a stray `-wal` or `-shm` instead of moving it aside. The code already does this (`internal/server/restore.go:128-133`), so the approval records shipped behaviour.
-- docs/CONTRACT.md §9: not every item is settled. Items 1 to 11 are approved and item 12 is deferred; items 13 to 54 are approved, except 31 and 32, which are withdrawn; items 62 to 92 are approved. From 13 on, item 39 was adopted as D32, item 54 approved on 2026-12-05, and the rest on 2026-12-06, item 36 as changed (a move out of `blocked` writes its reason into the `unblocked` event). Items 55 to 61 (#305, #306) are pending the operator, and items 93 to 107 are proposed on 2026-12-22 and await the operator. docs/CONTRACT.md:3-17 says so.
+- docs/CONTRACT.md §9: not every item is settled. Items 1 to 11 are approved and item 12 is deferred; items 13 to 54 are approved, except 31 and 32, which are withdrawn; items 62 to 92 are approved. From 13 on, item 39 was adopted as D32, item 54 approved on 2026-12-05, and the rest on 2026-12-06, item 36 as changed (a move out of `blocked` writes its reason into the `unblocked` event). Items 55 to 61 (#305, #306) are pending the operator. Items 93 to 99 were proposed on 2026-12-22 and await the operator; items 100 to 107 were adopted on 2026-12-23 with D50, D51 and D53 (items 100 to 102 are built in PR #364). docs/CONTRACT.md:3-17 says so.
 - #91: choose the pilot project and two developers.
 - #92: choose a second operator.
 - Proposed on 2026-12-22, awaiting the operator: decisions D47 to D53 and the open questions of PLAN §10 (each has a working position the plan is written around). D45, D46 and question 8 were decided on 2026-12-22 and are no longer on this list. On 2026-12-23 the operator adopted D50, D51 and D53 as written and answered questions 5 and 10; those items are marked below and left in place so the numbering holds. Questions 12 and 13 are decided at the build of M6.7 item 3. D52 stays proposed. Grouped by the first milestone that needs them, in the adopted order (M6.6b, M6.7, M6.8, After the pilot, M9); what a decision blocks is taken from the Next action of each milestone in PLAN §3:
@@ -77,7 +77,7 @@ Install and update a test server: [docs/QUICK-INSTALL.md](docs/QUICK-INSTALL.md)
   15. **Question 9, the session sweep.** Working position: correct the comment at `internal/auth/session.go:24-25` and change no behaviour. Blocks nothing large; it sizes the retention item for sessions (After the pilot).
   16. **Question 6, what is the Postgres structure?** Working position: one store package with a small dialect layer (Option 1), confirmed by the spike. Blocks M9 after the spike (D52, and the wording of D12).
   17. **D52, PostgreSQL as an either/or backend.** Blocks M9.
-  18. **CONTRACT §9 items 93 to 107.** Proposed with the decisions above; none is adopted or built, and each awaits the operator.
+  18. **CONTRACT §9 items 93 to 99.** Proposed with the decisions above (D47, D48, D49 and D52); none is adopted or built, and each awaits the operator. Items 100 to 107 were adopted on 2026-12-23 with D50, D51 and D53; items 100 to 102 are built in PR #364, and items 103 to 107 are not built.
 
 ## Milestones
 

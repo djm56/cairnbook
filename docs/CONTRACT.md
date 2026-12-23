@@ -14,7 +14,7 @@ collector (8c); the web UI (8d) is built too, with the operator's check of its t
 price lock, and the collector's reserved agent name. Items 80–92 (M6.6 Accounts, phase A,
 D44) were **approved by the operator on 2026-12-15 (M6.6 phase A)** and are **built** in M6.6
 phases B to E (B merged as #348, C as #349, D as #350, E as #351); the tests are named in the phase-E paragraph before item 80.
-Items 93–107 were proposed on 2026-12-22 and await the operator; none is adopted or built.
+Items 93–107 were proposed on 2026-12-22. Items 100–107 were adopted on 2026-12-23 (with D50, D51 and D53), and items 100–102 are built (PR #364); items 93–99 await the operator and are not built.
 *Corrected 2026-12-22: the sentence on items 80–92 read "nothing in them is built"; the rest
 of this header is as of 2026-12-15.*
 `core.Local` passes every case in `internal/conformance` (117 as of
@@ -1632,12 +1632,14 @@ counter), while **a refused forced change is silent**
     can hide the exact rows of one, which the summary row's per-target counts and `lockout.start` still show. API-key sign-in stays until M8 (answer 1), then its route is removed. The journal and other
     tables keep the name a call claims; only `account_events` names the person (DESIGN §5.6.13, question 2).
 
-Items 93 to 107 are **proposed 2026-12-22 and not adopted**. They come from PLAN D47 to D53 and the milestones M6.6b to M9,
+Items 93 to 107 were proposed 2026-12-22. They come from PLAN D47 to D53 and the milestones M6.6b to M9,
 and DESIGN §8.1 and §10. Each is the rule a conformance case, or a core, store or CLI test, would check once it is built.
-Every item is *Proposed 2026-12-22, awaiting the operator; not built.* with the PLAN decision it follows. Until they are
-adopted they change no item. If they are adopted, these would be amended: §1.1, Agent (its "one named exception", a second one, item 96), item 79 (a second named exception, item 96),
-item 80 (a second reserved name, item 96), item 81 (its closed list of admin actions, widened by items 93 and 104),
-and the `project_list` read (its own section, "`project_list` — read"; it would stop returning an archived project, item 107).
+**Items 100 to 107 were adopted 2026-12-23**, when the operator adopted PLAN D50, D51 and D53 as written; items 100 to 102
+are built (PR #364, M6.7 item 1). **Items 93 to 99 are still proposed and not adopted**: they come from D47, D48, D49 and D52,
+and are marked *Proposed 2026-12-22, awaiting the operator; not built.* Until they are
+adopted they change no item. If items 93 to 99 are adopted, these would be amended: §1.1, Agent (its "one named exception", a second one, item 96), item 79 (a second named exception, item 96),
+item 80 (a second reserved name, item 96). Item 81 (its closed list of admin actions) is widened by item 93, which is proposed, and by item 104,
+which is adopted; and the `project_list` read (its own section, "`project_list` — read") would stop returning an archived project (item 107, adopted). The amendments that items 104 and 107 call for land when those items are built.
 Four things are left open on purpose, so no item states them: whether redact reaches
 `learning_decisions` (PLAN §10, question 12); how the old text is cleared from the file after a redact (question 13);
 whether an archived project still accepts writes (DESIGN §10.2); and what PostgreSQL must pass (M9: the same suite, so no new item
@@ -1685,31 +1687,32 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     status, so a monitor can watch it. Its path, whether it needs a sign-in, and the exact body are not decided here and
     are for the build to propose. Checked by a server over a readable database (success), over one made unreadable
     (failure) and by `/healthz` answering the same in both cases.
-100. **`backup prune` never removes the newest good copy.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D50.*
-    Before it deletes any older copy, `cairnbook backup prune` opens the newest matching copy and runs an integrity check.
+100. **`backup prune` never removes the newest good copy.** *Adopted 2026-12-23; built in PR #364. See PLAN D50.*
+    Before it deletes any older copy, `cairnbook backup prune` opens the newest matching copy, read-only, and runs an integrity check.
     If that fails, it deletes nothing and exits with an error. Whatever the keep policy says, the newest good copy is kept.
     Checked on a folder whose newest copy is good, and on one whose newest copy is damaged (nothing deleted).
-101. **`backup prune` touches only matching names.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D50.*
-    The command defines the file-name pattern it trusts (the binary sets none today). A file that does not match, and the
+101. **`backup prune` touches only matching names.** *Adopted 2026-12-23; built in PR #364. See PLAN D50.*
+    The command defines the file-name pattern it trusts: a regular file named `cairnbook-YYYYMMDDTHHMMSSZ.db` with a real UTC
+    date and time. A file that does not match, and the
     hidden `.cairnbook-backup-*` staging folders a killed backup leaves, are never deleted, listed as deleted, or
-    counted by the keep policy. Whether `pre-upgrade-*` copies are in the pattern is open (PLAN M6.7 item 1). Checked on a
+    counted by the keep policy. `pre-upgrade-*` copies are not in the pattern: they are removed by hand. Checked on a
     fixture folder holding matching copies, other files and a staging folder: exactly the expected set remains.
-102. **`backup prune` is a dry run by default.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D50.*
+102. **`backup prune` is a dry run by default.** *Adopted 2026-12-23; built in PR #364. See PLAN D50.*
     Without the apply flag it reports what it would delete and changes nothing. It is a command run by cron or a timer and
     never runs inside `serve`. Checked by a fixture folder and a run without the flag, which leaves every file.
-103. **`db status` is read-only.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN M6.7 item 2.*
+103. **`db status` is read-only.** *Adopted 2026-12-23; not built. See PLAN M6.7 item 2.*
     `cairnbook db status` reports file size, WAL size, free pages, rows per table and the oldest row. It writes
     nothing: no row, no compaction, and it leaves the database as it found it. Checked by comparing a database before
     and after a run.
-104. **Redact needs an admin password session.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D53 and D44.*
+104. **Redact needs an admin password session.** *Adopted 2026-12-23; not built. See PLAN D53 and D44.*
     The redact action is an admin action in the sense of item 81: a key of any scope is `session_required`, a password
     session that is not an admin's is `admin_only`, before any other check. Checked by the table of item 81, run over
     the redact call and route.
-105. **The audit row of a redact never repeats the text.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D53.*
+105. **The audit row of a redact never repeats the text.** *Adopted 2026-12-23; not built. See PLAN D53.*
     A redact writes one row to `account_events`, in the transaction of the change. It names the table and the row, the
     admin and the time. It never holds the text that was replaced. Checked by
     redacting a known string in each table of item 106 and reading every column of the audit row.
-106. **The application never returns redacted text, in every covered table.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D53.*
+106. **The application never returns redacted text, in every covered table.** *Adopted 2026-12-23; not built. See PLAN D53.*
     A redact replaces the text in a row and keeps the row and its id. The covered tables are `tasks`, `events`,
     `learnings`, `notes`, `directives`, `task_lessons`, `task_mistakes`, `steps`, `task_criteria`, `task_files` (path and
     note), `learning_recommendations` and `directive_proposals`. After a redact, no page, search, export or API call
@@ -1717,7 +1720,7 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     returns, not about the bytes in the file or in a backup (PLAN §10, question 13), and it does not cover
     `learning_decisions` (question 12). Checked for each covered table by redacting a known string and querying every
     call and route that can return that table.
-107. **A project archive hides and keeps.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D53.*
+107. **A project archive hides and keeps.** *Adopted 2026-12-23; not built. See PLAN D53.*
     An archived project is absent from the navigation and from every list of projects, and every row of it stays in the
     data: nothing is deleted, and its tasks, learnings and directives are unchanged. Whether an archived project still accepts
     writes from an agent is open (DESIGN §10.2) and is not stated here. Checked by archiving a project with data and

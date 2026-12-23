@@ -58,6 +58,11 @@ type PruneReport struct {
 // moment, so the guard can be shown to leave it alone, and puts it back when it ends.
 var beforePruneDelete = func(path string) {}
 
+// beforePruneVerify runs with the path of the newest copy just before the folder and the copy are
+// compared with what Prune listed and the copy is opened. It does nothing. A test replaces it to swap
+// the folder for another at that moment, so the check can be shown to refuse it.
+var beforePruneVerify = func(path string) {}
+
 // ParseCopyName reads the time out of a backup copy's name. It accepts only
 // cairnbook-YYYYMMDDTHHMMSSZ.db with a real UTC date and time, and reports false for any other
 // name: pre-upgrade copies, -wal and -shm files and a name with an impossible date included.
@@ -85,11 +90,13 @@ func ParseCopyName(name string) (time.Time, bool) {
 // staging directories included) and any other name is counted in Skipped and never touched.
 //
 // Before any delete, in a dry run too:
-//   - the folder must belong to the user running the command and must not be writable by group or
-//     others, since a delete by name in a folder others can write to can be redirected (see
-//     docs/DEPLOY.md, Backup);
-//   - the newest copy must open as a Cairnbook database and pass PRAGMA integrity_check. If it does
-//     not, nothing is deleted and the error names the file.
+//   - the folder, as opened through the root, must belong to the user running the command and must
+//     not be writable by group or others, since a delete by name in a folder others can write to can
+//     be redirected (see docs/DEPLOY.md, Backup);
+//   - the newest copy must open as a Cairnbook database and pass PRAGMA integrity_check. The copy
+//     is opened read-only and immutable, so the check writes nothing beside it, and it is bound to
+//     the opened folder (see verifyNewest). If it fails, nothing is deleted and the error names the
+//     file.
 //
 // Each delete is made through a root bound to the folder, after a fresh Lstat: a copy that is no
 // longer the regular file listed is left alone. A delete that fails does not stop the others; the
@@ -105,21 +112,24 @@ func Prune(ctx context.Context, o PruneOptions) (PruneReport, error) {
 	if o.Dir == "" {
 		return rep, errors.New("needs a backup folder: cairnbook backup prune <dir>")
 	}
-	di, err := os.Stat(o.Dir)
+	// The folder is opened once, and every later look at it goes through that open root: the owner
+	// and mode check, the listing, each Lstat and each delete. A separate os.Stat of the path could
+	// be about a different folder than the one that is then opened.
+	root, err := os.OpenRoot(o.Dir)
 	if err != nil {
+		if fi, serr := os.Stat(o.Dir); serr == nil && !fi.IsDir() {
+			return rep, fmt.Errorf("%s is not a folder", o.Dir)
+		}
 		return rep, fmt.Errorf("the backup folder %s: %w", o.Dir, err)
 	}
-	if !di.IsDir() {
-		return rep, fmt.Errorf("%s is not a folder", o.Dir)
+	defer root.Close()
+	di, err := root.Stat(".")
+	if err != nil {
+		return rep, fmt.Errorf("the backup folder %s: %w", o.Dir, err)
 	}
 	if err := checkPruneDirSafe(o.Dir, di); err != nil {
 		return rep, err
 	}
-	root, err := os.OpenRoot(o.Dir)
-	if err != nil {
-		return rep, fmt.Errorf("open the backup folder %s: %w", o.Dir, err)
-	}
-	defer root.Close()
 
 	infos := map[string]os.FileInfo{}
 	dir, err := root.Open(".")
@@ -161,8 +171,7 @@ func Prune(ctx context.Context, o PruneOptions) (PruneReport, error) {
 
 	// The newest copy is the one the others are deleted on the strength of, so it is opened and
 	// checked first. It is the only one checked: a restore uses the newest.
-	newest := filepath.Join(o.Dir, rep.Entries[0].Name)
-	if _, err := verifyStaged(ctx, newest, newest); err != nil {
+	if err := verifyNewest(ctx, o.Dir, rep.Entries[0].Name, di, infos[rep.Entries[0].Name]); err != nil {
 		// The plan is not returned: it would list copies to delete on the strength of a copy that is not good.
 		return PruneReport{Skipped: rep.Skipped}, fmt.Errorf("%w; nothing was deleted: the newest copy is not good, so no older copy is removed", err)
 	}
@@ -196,6 +205,50 @@ func Prune(ctx context.Context, o PruneOptions) (PruneReport, error) {
 		rep.Deleted++
 	}
 	return rep, errors.Join(errs...)
+}
+
+// verifyNewest opens the newest copy, name in dir, and checks it: it must open as a Cairnbook
+// database and pass PRAGMA integrity_check. dirInfo and fileInfo are what Prune saw through its open
+// root for the folder and for the copy.
+//
+// The SQLite driver opens a file by path, not through a root or a file descriptor, so the check
+// cannot be bound to the root directly. Instead the path is resolved once (symbolic links
+// followed), and before and after the open the folder and the copy at that path are compared with
+// dirInfo and fileInfo by os.SameFile. A folder or copy that was swapped in between is refused, so
+// the file that was checked is the one in the folder that is pruned. The open is read-only and
+// immutable (store.OpenExistingReadOnly): it writes nothing beside the copy.
+func verifyNewest(ctx context.Context, dir, name string, dirInfo, fileInfo os.FileInfo) error {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return fmt.Errorf("the backup folder %s: %w", dir, err)
+	}
+	resolved, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return fmt.Errorf("the backup folder %s: %w", dir, err)
+	}
+	path := filepath.Join(resolved, name)
+	beforePruneVerify(path)
+	if err := sameAsListed(dir, resolved, path, dirInfo, fileInfo); err != nil {
+		return err
+	}
+	if _, err := verifyReadOnly(ctx, path); err != nil {
+		return err
+	}
+	return sameAsListed(dir, resolved, path, dirInfo, fileInfo)
+}
+
+// sameAsListed reports an error unless the folder at resolved is the folder Prune opened (dirInfo)
+// and the file at path is the regular file it listed (fileInfo).
+func sameAsListed(dir, resolved, path string, dirInfo, fileInfo os.FileInfo) error {
+	di, err := os.Stat(resolved)
+	if err != nil || !os.SameFile(di, dirInfo) {
+		return fmt.Errorf("the backup folder %s changed while the newest copy was being checked", dir)
+	}
+	fi, err := os.Lstat(path)
+	if err != nil || !fi.Mode().IsRegular() || !os.SameFile(fi, fileInfo) {
+		return fmt.Errorf("the newest copy %s changed while it was being checked", path)
+	}
+	return nil
 }
 
 // applyKeepPolicy marks which of entries, newest first, are kept and why. A period is a UTC day,

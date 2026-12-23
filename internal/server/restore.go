@@ -431,6 +431,24 @@ func verifyStaged(ctx context.Context, name, src string) (v int, err error) {
 	if err != nil {
 		return 0, fmt.Errorf("the backup %s is not usable: %w", src, err)
 	}
+	return verifyOpened(ctx, st, src)
+}
+
+// verifyReadOnly is verifyStaged for a copy that must not be changed: it opens the copy at name
+// with store.OpenExistingReadOnly, so the check creates no -wal, -shm or -journal beside it and
+// replays or checkpoints nothing. Prune uses it on the newest copy, which is a real backup and not
+// a staged file this process made.
+func verifyReadOnly(ctx context.Context, name string) (int, error) {
+	st, err := store.OpenExistingReadOnly(name)
+	if err != nil {
+		return 0, fmt.Errorf("the backup %s is not usable: %w", name, err)
+	}
+	return verifyOpened(ctx, st, name)
+}
+
+// verifyOpened runs the integrity check on st, reads its schema version, and closes it, as
+// verifyStaged documents. src names the copy in the errors.
+func verifyOpened(ctx context.Context, st *store.Store, src string) (v int, err error) {
 	defer func() {
 		if cerr := st.Close(); cerr != nil && err == nil {
 			err = fmt.Errorf("close the checked copy of %s: %w", src, cerr)
