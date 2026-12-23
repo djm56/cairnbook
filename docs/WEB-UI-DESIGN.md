@@ -127,8 +127,9 @@ and the templates on `main` at `60dc436`; "not measured" means the check needs a
 - **No horizontal scrolling at any width (D45).** *Adopted 2026-12-22 (operator-approved); built in M6.6b item 3. The browser check at 1440, 1024, 768 and 320px is still to do. Two known limits, listed under "Known limits" below, are the exceptions to "no page scrolls sideways".*
   - **Text wraps onto more lines.** `main` and the nav column set `overflow-wrap: anywhere`, so a long unbroken token (a
     120-character step name, a key, a long model name) breaks instead of widening its box. A name or id cell (`td.id`) wraps like
-    any text. A status pill (`.pill`) wraps too ("locked until 2026-11-03 10:00 UTC" on two lines), never wider than its box.
-    A pill, a date cell (`td.when`) and a cell that holds only short words (`td.short`, the dashboard's Priority) use
+    any text, above a 12-character floor (below). A status pill (`.pill`) wraps too ("locked until 2026-11-03 10:00 UTC" on two lines), never wider than its box.
+    A pill, a date cell (`td.when`) and a cell that holds one fixed word (`td.short`: the dashboard's Priority, a key's
+    scope on the Account and Admin keys pages, a user's role on Admin users) use
     `overflow-wrap: break-word`, not `anywhere`: with `anywhere` a cell's narrowest width is one character, so a long task
     title squeezed the Status and Priority columns until "active" showed as "acti" / "ve". With `break-word` the narrowest
     width is the longest word. A pill is an inline-block, so outside a table a token wider than the pill breaks at the
@@ -140,6 +141,16 @@ and the templates on `main` at `60dc436`; "not measured" means the check needs a
     length inside a pill (a directive's agent or project, printed by the `scope` template in `layout.html`) sits in a
     `span.name` that breaks anywhere, so in a table it never sets the column's narrowest width, while "agent" and "project"
     stay whole. The title, name and id cells keep `anywhere`, so a long token in them cannot widen the table.
+    *Short words never split (operator decision, 2026-12-23).* `anywhere` alone let automatic table layout squeeze a
+    name or id cell to one character: on the Account keys table, for boxes of about 577 to 660px, "operator" showed as
+    "operat" / "or" and the key name "qaagent" split too (QA re-verify 1 of M6.6b item 3). Two rules close it. A cell
+    that prints a fixed word is `td.short`; `TestShortWordCellsAreMarked` lists those values (scope, role, priority)
+    and fails if one is printed in a cell without the class. A name or id cell (`td.id` that is neither `.when` nor
+    `.short`) carries a floor, `min-width: 12ch` on its content box (about 101px), so a name, or a piece of one between
+    hyphens, of up to 12 characters is never split ("qaagent", "donovan-" / "laptop"); a longer unbroken piece may
+    still break. The floor is on the content box so a flush card's 24px edge padding does not eat into it.
+    `TestUnstackedTablesFitTheirBox` counts the floor and each fixed word, so a table that could fit only by splitting
+    one fails. The title and free-text cells have no floor: a long text has the most room to give.
   - **Figures and days keep their shape.** A figure or cost (`td.num`) holds one line (`white-space: nowrap`, tabular
     figures); only its muted note ("+ 2 with no price") may wrap. A date or time is printed by the `stamp` template in
     `layout.html`, which puts the day ("2026-12-22") in a `span.date` held on one line, so it never splits at a hyphen, and
@@ -160,7 +171,8 @@ and the templates on `main` at `60dc436`; "not measured" means the check needs a
     what its cells keep whole. `TestUnstackedTablesFitTheirBox` adds that up for every table from the templates (the
     wider of each header's longest word and each cell's widest kept-whole piece, plus padding) and checks it against the
     width at which the table's box stacks. The widths are estimates from the fonts, set on the high side; the browser
-    run measures.
+    run measures. A figure is budgeted 11 characters ("123,456,789"), except in the price rows, whose figures are
+    prices of at most 8 ("10000.00", the store's cap).
   - **A table stacks by the width of its own box, not the viewport.** Every table sits in a `div.fit`, which is a CSS
     container, and carries `class="stack"` and a `data-label` on each cell except the lead one (`td.lead`, the row's name). When the box is 36rem
     (576px) wide or less, each row becomes a block with its cells under their labels. A table of six to nine columns that carry
@@ -199,7 +211,8 @@ and the templates on `main` at `60dc436`; "not measured" means the check needs a
     `scroll` on a table rule, on `white-space: nowrap` anywhere but `td.num` and `.date`, on a date printed without the
     `stamp` template, on a pill that uses `overflow-wrap: anywhere` or is not an inline-block, on a scope pill without the
     `scope` template, on stacking blocks that differ, on an unstacked table whose kept-whole pieces add up to more than
-    its stacking width, and on a by-model table outside `.fit.wider`; a browser run is the rest.
+    its stacking width, on a fixed word printed in a cell that is not `td.short`, on a missing name-cell floor, and on a
+    by-model table outside `.fit.wider`; a browser run is the rest.
 
 ## Not in this design
 

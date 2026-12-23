@@ -8,6 +8,9 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/djm56/cairnbook/internal/auth"
+	"github.com/djm56/cairnbook/internal/core"
 )
 
 // The tests in this file hold the rule of PLAN D45: no page under /ui scrolls sideways, at any width.
@@ -789,10 +792,21 @@ const (
 	dayChars    = 10   // "2026-12-22", the part a .date span holds
 	stampChars  = 23   // "2026-12-22 10:00:05 UTC", the longest stamp, if a whole stamp were held on one line
 	figureChars = 11   // the widest figure budgeted for: "123,456,789" or "$12,345.67"
-	wordChars   = 10   // the longest word a template value puts in a pill or td.short: "superseded"
+	wordChars   = 10   // the longest word a template value puts in a pill: "superseded"; also a td.short value not in shortCellWords
 	scopeChars  = 7    // "project", the longest word the scope template keeps whole
 	phoneValue  = 144  // a stacked value column at 320px: 320 - 2x16 (main) - 2x16 (card) - 104 (6.5rem label) - 8 (gap)
+	priceChars  = 8    // the widest price a price row prints: "10000.00" or "9999.999" (store.MaxPriceNano; core's TestParseAndFormatPrice)
 )
+
+// tableFigureChars narrows figureChars for a table whose figures are bounded by the store: the price
+// rows hold only prices, never a token count. A table not listed here is budgeted figureChars.
+var tableFigureChars = map[string]int{
+	"templates/prices.html, table 1": priceChars,
+}
+
+// cellBudget holds the kept-whole widths, in px, that depend on app.css or on the table: the piece a
+// date keeps whole (dayPx), the floor of a name or id cell (floorPx), and the widest figure (figurePx).
+type cellBudget struct{ dayPx, floorPx, figurePx float64 }
 
 var (
 	tableBox    = regexp.MustCompile(`(?s)<div class="(fit(?: wider?)?)"><table class="stack">(.*?)</table>`)
@@ -848,16 +862,56 @@ func pillTexts(content string) []string {
 	}
 }
 
+// shortCellWords lists every value a template prints as the text of a td cell (outside a pill) that is
+// one fixed word, with the words it can be. Such a cell must be td.short, so its narrowest width is its
+// longest word and a table never squeezes "operator" into "operat" / "or" (QA re-verify 1 of M6.6b item
+// 3); TestShortWordCellsAreMarked holds that, and TestUnstackedTablesFitTheirBox budgets the longest
+// word. Adding a value here is a claim that it prints only these words.
+var shortCellWords = map[string][]string{
+	`{{.Scope}}`:    {string(auth.ScopeAgent), string(auth.ScopeOperator), string(auth.ScopeViewer)}, // a key's scope (account)
+	`{{$k.Scope}}`:  {string(auth.ScopeAgent), string(auth.ScopeOperator), string(auth.ScopeViewer)}, // a key's scope (admin keys)
+	`{{.Role}}`:     {"admin", "operator", "viewer"},                                                 // a user's role (admin users); core keeps the names unexported
+	`{{.Priority}}`: {string(core.PriorityLow), string(core.PriorityNormal), string(core.PriorityHigh), string(core.PriorityUrgent)},
+}
+
+// cellText returns the text a cell prints outside its pills, with tags and control actions removed, so
+// the value actions left are the ones printed straight into the cell.
+func cellText(content string) string {
+	for _, p := range pillTexts(content) {
+		content = strings.Replace(content, p, "", 1)
+	}
+	return control.ReplaceAllString(anyTag.ReplaceAllString(content, " "), "")
+}
+
+// shortWordChars returns the length in characters of the longest fixed word a td.short cell can print,
+// from shortCellWords, or wordChars for a value not listed there (TestShortWordCellsAreMarked fails on it).
+func shortWordChars(content string) int {
+	n := 0
+	for _, v := range valuePrint.FindAllString(cellText(content), -1) {
+		words, ok := shortCellWords[v]
+		if !ok {
+			return wordChars
+		}
+		for _, w := range words {
+			n = max(n, len([]rune(w)))
+		}
+	}
+	return max(n, longestWord(valuePrint.ReplaceAllString(cellText(content), "")))
+}
+
 // keptWhole estimates, in px, the widest piece of a cell that no line break may split, its padding not
-// included: a figure in td.num, a button's label, a pill's longest word, a day held by .date (dayPx), or
-// a word of a td.short or td.when cell. A cell with none of these breaks anywhere, so it keeps one
-// character. Inputs and selects are left out: a percentage width makes them shrink to fit.
-func keptWhole(class, content string, dayPx float64) float64 {
+// included: a figure in td.num (b.figurePx), a button's label, a pill's longest word, a day held by
+// .date (b.dayPx), a word of a td.short or td.when cell, or the floor (b.floorPx) a name or id cell
+// (td.id that is neither .when nor .short) keeps so a name up to that width is never split. A cell with
+// none of these breaks anywhere, so it keeps one character. Inputs and selects are left out: a
+// percentage width makes them shrink to fit.
+func keptWhole(class, content string, b cellBudget) float64 {
+	dayPx := b.dayPx
 	best := monoCh
 	keep := func(px float64) { best = max(best, px) }
 	classes := " " + class + " "
 	if strings.Contains(classes, " num ") {
-		keep(figureChars * monoCh)
+		keep(b.figurePx)
 	}
 	for _, m := range buttonText.FindAllStringSubmatch(content, -1) {
 		label := strings.TrimSpace(anyTag.ReplaceAllString(hiddenSpan.ReplaceAllString(m[1], ""), ""))
@@ -877,7 +931,14 @@ func keptWhole(class, content string, dayPx float64) float64 {
 		keep(dayPx)
 	}
 	if strings.Contains(classes, " short ") {
-		keep(wordChars * sans14Ch)
+		ch := sans14Ch
+		if strings.Contains(classes, " id ") {
+			ch = monoCh
+		}
+		keep(float64(shortWordChars(content)) * ch)
+	}
+	if strings.Contains(classes, " id ") && !strings.Contains(classes, " when ") && !strings.Contains(classes, " short ") {
+		keep(b.floorPx)
 	}
 	if strings.Contains(classes, " when ") { // "never", "not set": break-word keeps each word
 		keep(float64(longestWord(valuePrint.ReplaceAllString(content, ""))) * monoCh)
@@ -891,11 +952,21 @@ func keptWhole(class, content string, dayPx float64) float64 {
 // adds up, column by column, the wider of the header's longest word and the widest piece any cell keeps
 // whole (keptWhole), plus the padding, and checks the sum against the width at which its box stacks,
 // read from app.css. The sum is an estimate (see the constants above), set high. It also checks that
-// every kept-whole piece fits a stacked value column on a 320px screen.
+// every kept-whole piece fits a stacked value column on a 320px screen. A name or id cell counts its
+// floor (the min-width of `td.id:not(.when, .short)`, read from app.css) and a td.short cell its longest
+// fixed word, so a table that could only fit by splitting a short word or an ordinary name fails here
+// (QA re-verify 1 of M6.6b item 3: "operator" and "qaagent" split in the Account keys table).
 func TestUnstackedTablesFitTheirBox(t *testing.T) {
 	stackAt := map[string]float64{}
-	dayPx := dayChars * monoCh
+	dayPx, floorPx := dayChars*monoCh, 0.0
+	floorRe := regexp.MustCompile(`min-width:\s*(\d+)ch`)
 	for _, r := range readCSSRulesWithContext(t) {
+		if r.selector == "td.id:not(.when, .short)" && len(r.context) == 0 {
+			if m := floorRe.FindStringSubmatch(r.body); m != nil && strings.Contains(r.body, "box-sizing: content-box") {
+				n, _ := strconv.Atoi(m[1])
+				floorPx = float64(n) * monoCh
+			}
+		}
 		for kind, sel := range map[string]string{"fit": ".fit > .stack td", "fit wide": ".fit.wide > .stack td", "fit wider": ".fit.wider > .stack td"} {
 			if r.selector != sel {
 				continue
@@ -912,11 +983,19 @@ func TestUnstackedTablesFitTheirBox(t *testing.T) {
 	if len(stackAt) != 3 {
 		t.Fatalf("read the stacking widths %v from app.css, want three box kinds", stackAt)
 	}
-	tables := 0
+	if floorPx < 8*monoCh {
+		t.Fatalf("app.css has no `td.id:not(.when, .short) { box-sizing: content-box; min-width: <n>ch }` of 8ch or more (read %.0fpx): a name cell can be squeezed until a short name splits", floorPx)
+	}
+	tables, usedFigures := 0, map[string]bool{}
 	for name, body := range readTemplates(t) {
 		for n, m := range tableBox.FindAllStringSubmatch(body, -1) {
 			tables++
 			where := fmt.Sprintf("%s, table %d", name, n+1)
+			budget := cellBudget{dayPx: dayPx, floorPx: floorPx, figurePx: figureChars * monoCh}
+			if chars, ok := tableFigureChars[where]; ok {
+				budget.figurePx = float64(chars) * monoCh
+				usedFigures[where] = true
+			}
 			var cols []float64
 			for _, h := range thText.FindAllStringSubmatch(m[2], -1) {
 				cols = append(cols, float64(longestWord(h[1]))*sans12Ch+cellPad)
@@ -943,7 +1022,7 @@ func TestUnstackedTablesFitTheirBox(t *testing.T) {
 					if cm := classOf.FindStringSubmatch(c[1]); cm != nil {
 						class = cm[1]
 					}
-					piece := keptWhole(class, c[2], dayPx)
+					piece := keptWhole(class, c[2], budget)
 					if piece > phoneValue {
 						t.Errorf("%s, column %d: a piece of about %.0fpx is kept whole, wider than a stacked value on a 320px screen (%dpx)", where, i+1, piece, phoneValue)
 					}
@@ -963,6 +1042,11 @@ func TestUnstackedTablesFitTheirBox(t *testing.T) {
 	}
 	if tables < 14 {
 		t.Errorf("measured %d tables, want 14: the scan is not reading the templates", tables)
+	}
+	for where := range tableFigureChars {
+		if !usedFigures[where] {
+			t.Errorf("tableFigureChars names %q, which is not a table: remove it, or the tables moved", where)
+		}
 	}
 }
 
@@ -1012,4 +1096,48 @@ func TestATablePillHoldsAFixedWord(t *testing.T) {
 		}
 	}
 	t.Logf("checked %d pills in tables", pills)
+}
+
+// TestShortWordCellsAreMarked fails if a table cell prints a fixed word from shortCellWords in a cell
+// that is not td.short, or if a td.short cell prints a value not listed there (QA re-verify 1 of M6.6b
+// item 3). An unmarked td.id cell breaks anywhere above its 12ch floor only, but a plain td breaks
+// anywhere at all, and either is a guess about the word: td.short states it, so its narrowest width is
+// its longest word ("operator") and TestUnstackedTablesFitTheirBox budgets that word, in the cell's font.
+// It also fails if a listed word is longer than wordChars, the budget used for an unlisted value.
+func TestShortWordCellsAreMarked(t *testing.T) {
+	cells, used := 0, map[string]bool{}
+	for name, body := range readTemplates(t) {
+		for _, m := range tableBox.FindAllStringSubmatch(body, -1) {
+			for _, c := range tdCell.FindAllStringSubmatch(m[2], -1) {
+				class := ""
+				if cm := classOf.FindStringSubmatch(c[1]); cm != nil {
+					class = " " + cm[1] + " "
+				}
+				short := strings.Contains(class, " short ")
+				for _, v := range valuePrint.FindAllString(cellText(c[2]), -1) {
+					_, fixed := shortCellWords[v]
+					used[v] = used[v] || fixed
+					switch {
+					case fixed && !short:
+						t.Errorf("%s: a cell (class %q) prints the fixed word %s but is not td.short, so a narrow table can split it mid-word: add class short", name, strings.TrimSpace(class), v)
+					case !fixed && short:
+						t.Errorf("%s: a td.short cell prints %s, which is not a fixed word in shortCellWords: list it there with its words, or drop the class", name, v)
+					case fixed:
+						cells++
+					}
+				}
+			}
+		}
+	}
+	for v, words := range shortCellWords {
+		if !used[v] {
+			t.Errorf("shortCellWords lists %s, which no table cell prints outside a pill: remove it, or the scan is not reading the templates", v)
+		}
+		for _, w := range words {
+			if len([]rune(w)) > wordChars {
+				t.Errorf("shortCellWords: %q is longer than wordChars (%d): raise wordChars", w, wordChars)
+			}
+		}
+	}
+	t.Logf("checked %d fixed-word cells", cells)
 }

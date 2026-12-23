@@ -150,18 +150,28 @@ tbody tr:last-child td { border-bottom: 0; }
      QA saw it in HeadlessChrome 159: "2026-" / "12-22", in a td.when whose `overflow-wrap: normal`
      did apply (td.when outranks td), at the column's narrowest width with hyphen breaks. Firefox and
      Safari were not checked; the rule costs nothing where they do not break there.
-   - td.when cells (dates, "never", "not set") and td.short cells (the dashboard's Priority) use
-     `break-word`: their narrowest width is their longest word, so a table never squeezes "never" or
-     "normal" to one letter, and a token wider than the box still breaks.
+   - td.when cells (dates, "never", "not set") and td.short cells (a fixed word: the dashboard's
+     Priority, a key's scope, a user's role) use `break-word`: their narrowest width is their longest
+     word, so a table never squeezes "never", "normal" or "operator" to one letter, and a token wider
+     than the box still breaks. TestShortWordCellsAreMarked lists the fixed words and fails if one is
+     printed in a cell that is not td.short.
+   - td.id cells that hold a name or an id (a key's name, a username, a project, a model, an action)
+     keep `anywhere`, so a long token in them cannot widen the table, but carry a floor of 12ch
+     (about 101px in the mono font), so a name or a piece of one up to 12 characters ("qaagent",
+     "donovan-" / "laptop") is never split (QA re-verify 1 of M6.6b item 3: the Account keys table
+     squeezed "operator" and "qaagent" for boxes of about 577 to 660px). The floor is on the content
+     box, so a flush card's wider edge padding does not eat into it. A longer unbroken piece may still
+     break, at 12 characters or more. TestUnstackedTablesFitTheirBox counts the floor.
    - th wraps at spaces only, so a header never splits a word.
    Why not `anywhere` there: with `anywhere` a cell's narrowest width is one character, so automatic table
    layout squeezed the Status and Priority columns to give the room to a long title ("acti" / "ve").
-   The title and name cells keep `anywhere`, so a long token in them cannot widen the table. */
+   The title cells keep `anywhere` with no floor: a long text has the most room to give. */
 th { overflow-wrap: normal; }
 td.num { white-space: nowrap; font-variant-numeric: tabular-nums; }
 td.num .muted { white-space: normal; }
 .date { white-space: nowrap; }
 td.when, td.short { overflow-wrap: break-word; }
+td.id:not(.when, .short) { box-sizing: content-box; min-width: 12ch; }
 
 /* ---- Forms ---- */
 label { display: block; margin: 0 0 var(--cb-space-4); font-size: var(--cb-size-14); font-weight: 500; }
