@@ -322,8 +322,13 @@ M6.6 and before M6.7 (D45, D46). The facts below were read from `main` at `60dc4
   horizontal scrolling) is merged: PR #357, merge e4684ca, 2026-12-23. Items 1, 2 and 5 are
   built in a draft pull request (issue #358), not yet merged. Item 4 is not built. The exit
   check is not passed. Chromium runs at the four widths are recorded for items 1 and 2, on
-  builds 518a1e4 and 63e019e. The check still needs a run with JavaScript off, Firefox and
-  Safari, and item 4, which is not built.
+  builds 518a1e4 and 63e019e. Still open or not yet shown: a real run with JavaScript off;
+  the "locked-price text" in the long-real-data set, not shown as such; and, for the
+  63e019e re-check, which covered only Tasks, Learnings, Directives, Admin users, a user
+  and Keys, every other page under `/ui`. The 518a1e4 run covered every page under `/ui`
+  with long seed data (a 130-character title token, a 143-character step name, a
+  135-character model name, a long project name, one price row, a 64-character key name).
+  Firefox and Safari were not checked.
   Nothing here changes core, the store or the API.
 - **Exit check.**
   - On every page with a form, the gap from the last field to its button is at
