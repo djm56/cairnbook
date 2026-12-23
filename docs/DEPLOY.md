@@ -624,10 +624,50 @@ Each copy is new and owner-only, and `backup` refuses an existing name, so a run
 never overwrites one. `backup` needs a filesystem that supports hard links, and fails
 with a message saying so on one that does not. A killed backup can leave a hidden
 `.cairnbook-backup-*` directory beside the output, with a partial copy. Check it, then
-remove it by hand; `backup` does not remove it on the next run. Nothing deletes old
-copies. Prune them yourself, and keep enough to cover the window you need. Check that
+remove it by hand; `backup` does not remove it on the next run. Check that
 a copy restores: restore one to a scratch path on another host, not over the live
 database.
+
+### Pruning old copies
+
+Nothing but `cairnbook backup prune` deletes old copies, and nothing runs it for you. The
+server does not run it: the unit cannot write to the backup folder. Run it as the service
+user, from cron or a timer, after the backup:
+
+```cron
+45 2 * * * cairnbook /usr/local/bin/cairnbook backup prune --apply /var/backups/cairnbook
+```
+
+Add that line to `/etc/cron.d/cairnbook-backup`, under the backup line. **Run the dry run
+by hand first, and read it:**
+
+```bash
+sudo -u cairnbook /usr/local/bin/cairnbook backup prune /var/backups/cairnbook
+```
+
+Without `--apply` it deletes nothing. It lists each copy as `KEEP` or `DELETE` with the reason,
+and says how many files `--apply` would delete.
+
+- **What it keeps.** The newest copy of each of the 7 most recent days, 4 most recent weeks
+  and 6 most recent months that have copies (days are UTC, weeks are ISO weeks), and always
+  the newest copy overall. Change the counts with `--keep-daily`, `--keep-weekly` and
+  `--keep-monthly`. They may be 0 one at a time, never all three.
+- **What it touches.** Only regular files named exactly `cairnbook-YYYYMMDDTHHMMSSZ.db`, the
+  name the cron line above makes. The time is read from the name, not from the file's
+  modification time. A symbolic link, a folder (the `.cairnbook-backup-*` staging folders
+  included), a `-wal` or `-shm` file and any other name are left alone and counted in the
+  summary. **`pre-upgrade-*` copies are not pruned.** Remove them by hand when an upgrade has
+  checked out.
+- **Before it deletes anything.** It opens the newest copy and runs `PRAGMA integrity_check`
+  on it. If that fails it deletes nothing, names the file and exits 1, in a dry run too. It
+  also refuses a folder that the running user does not own, or that group or others can write
+  to, because a delete by name in such a folder can be redirected: keep the folder 0700, as
+  above. Each delete is checked again just before it is made, and a copy that has changed in
+  the meantime is left alone.
+- **Exit codes.** 0 when it ran, 1 when it refused or a delete failed, 2 for a usage error.
+
+The prune only judges the newest copy. It does not prove that an older copy restores, so keep
+the restore check above.
 
 ## Restore
 

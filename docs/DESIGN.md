@@ -248,11 +248,12 @@ reviews
 
 Events are append-only. There is no update or delete tool.
 
-> *Note, 2026-12-22 (proposal, awaiting the operator; not built): PLAN D51 and D53 propose
+> *Note, 2026-12-23 (adopted, not built): PLAN D51 and D53 were adopted on 2026-12-23 with
 > two exceptions to the line above. D53: an admin password session may redact an event's
 > text, which updates an event row (§10.2). D51: an opt-in retention rule may delete the
-> journal `events` of long-closed tasks, after an export (§10.1). Neither is adopted, no tool
-> for an agent changes, and the line above stands as built.*
+> journal `events` of long-closed tasks, after an export (§10.1). Neither exception is built.
+> The line above stands as built until the item that uses each one is built: D51's opt-in
+> rules, and M6.7 item 3's redact. No tool for an agent changes.*
 
 **Cut from the v1 agent surface.** The `reviews` table is built in the store
 today. M1's tool consolidation removes `review_record` from the MCP surface,
@@ -3074,7 +3075,7 @@ status; they only recommend.
 
 ### 8.1 Proposed security additions: AI provider, secrets and redaction (not built)
 
-*Proposed 2026-12-22, awaiting the operator; not built. See PLAN D47, D48 and D53.*
+*D53 adopted 2026-12-23, not built. D47 and D48 proposed 2026-12-22, awaiting the operator; not built. See PLAN D47, D48 and D53.*
 
 Nothing in this section is built, and nothing above it is changed by it. It adds the
 rules that the scheduled AI review (§10.4) and the redact action (§10.2) would need.
@@ -3190,12 +3191,13 @@ covers it, and the sweep is on now, pending that check; §4.1 says what it reads
 and `task_close` sees `transcript_path`, whether `Stop` and `PreCompact` have a time limit like `SessionEnd`'s, and the
 count of lines the reader skips for size, which is not logged yet.
 
-## 10. Proposed work after M6.6 (2026-12-22, not built)
+## 10. Work after M6.6 (adopted and proposed, 2026-12-22)
 
-*D45 and D46 were adopted by the operator on 2026-12-22. The designs in §10 (D47 to D53) remain proposed, awaiting the operator, and none is built. See PLAN D45 to D53.*
+*D45 and D46 were adopted by the operator on 2026-12-22, and D50, D51 and D53 on 2026-12-23, as written. The designs of D47, D48, D49 and D52 remain proposed, awaiting the operator. Of what is adopted, only `backup prune` (§10.1) is built. See PLAN D45 to D53.*
 
-D45 and D46 were adopted on 2026-12-22, and the order of work is PLAN §2. The designs
-in §10 (D47 to D53) remain proposed and unbuilt, and nothing in §10 changes what the rest of this
+D45 and D46 were adopted on 2026-12-22, and the order of work is PLAN §2. D50, D51 and D53 were
+adopted on 2026-12-23. The designs of D47, D48, D49 and D52 remain proposed and unbuilt. Of the
+rest of §10, `backup prune` is built and nothing else is. Nothing in §10 changes what the rest of this
 document describes. Each subsection is an outline: the shape, the rules and the open
 choices, with the detail in the milestone sections of PLAN §3. Where a proposal would
 change text above, that text stays and carries a dated note (§3.3, §7, §5.5). The facts
@@ -3206,27 +3208,27 @@ compaction and retention) and M9 (§10.6). The place of After the pilot is still
 
 ### 10.1 Database care (M6.7, and After the pilot)
 
-*Proposed 2026-12-22, awaiting the operator; not built. See PLAN D50 and D51.*
+*D50 and D51 adopted 2026-12-23, as written. `backup prune` (D50) is built (PR #364, M6.7 item 1); the rest of §10.1 is not built. See PLAN D50 and D51.*
 
-**Backup prune (M6.7, D50).** `cairnbook backup` writes to any new path and imposes no
+**Backup prune (M6.7, D50; built).** `cairnbook backup` writes to any new path and imposes no
 name; the names are a convention in `docs/DEPLOY.md` (`cairnbook-<UTC stamp>.db`, and
-`pre-upgrade-<stamp>.db` before an upgrade). Nothing deletes old copies today
-(`docs/DEPLOY.md`: "Nothing deletes old copies. Prune them yourself"). The proposal is a
-CLI command, `cairnbook backup prune`, run by cron or a systemd timer, never inside
+`pre-upgrade-<stamp>.db` before an upgrade). `cairnbook backup prune` deletes old copies. It is a
+CLI command, run by cron or a systemd timer, never inside
 `serve`: the unit has `ProtectSystem=strict` and `ReadWritePaths=/var/lib/cairnbook`
 (`docs/deploy/cairnbook.service`), and `internal/server/backup.go` says a backup is
 never made from `serve`.
 
 - **Pattern.** The command defines the name it trusts, and touches only files that match
-  it. The working position is `cairnbook-<stamp>.db` with the stamp form the documentation
+  it: a regular file named `cairnbook-<stamp>.db`, with the stamp form the documentation
   already uses. A file that does not match,
   and the hidden `.cairnbook-backup-*` staging folders a killed backup can leave, are left
-  alone. Whether `pre-upgrade-*` copies are in the pattern is open.
-- **Keep policy.** A dry run by default; a keep rule such as 7 daily, 4 weekly and 6
-  monthly; an apply flag to delete.
-- **Verify before delete.** The newest copy is opened and passes an integrity check
-  first; if it fails, nothing is deleted. The newest good copy is never removed.
-- **Open:** the exact keep numbers, and the `pre-upgrade-` question above.
+  alone. `pre-upgrade-*` copies are not in the pattern, and are removed by hand (decided
+  2026-12-23).
+- **Keep policy.** A dry run by default; 7 daily, 4 weekly and 6 monthly by default, set
+  with `--keep-daily`, `--keep-weekly` and `--keep-monthly`; `--apply` to delete.
+- **Verify before delete.** The newest copy is opened read-only and passes an integrity
+  check first; if it fails, nothing is deleted. The newest good copy is never removed. The
+  folder must belong to the user running the command and not be writable by group or others.
 
 **`cairnbook db status` (M6.7).** Read-only: file size, WAL size, free pages, rows per
 table and the oldest row. It never compacts or writes.
@@ -3261,7 +3263,7 @@ the file shrinks only after a checkpoint; moving an existing database to
 It also runs `PRAGMA optimize` and the FTS5 `optimize` command, with the umask and
 exclusive-open care that `backup` takes.
 
-**Retention (After the pilot, D51).** The default is to keep everything; this product is
+**Retention (After the pilot, D51; adopted 2026-12-23, not built).** The default is to keep everything; this product is
 a memory, and automatic deletion is the risky part. A rule per table says whether it may
 be pruned, after how long, what is lost and what references it. Starting position:
 
@@ -3284,7 +3286,7 @@ index for large runs. Open: which rules to turn on (PLAN §10, question 5).
 
 ### 10.2 Redaction and project archive (M6.7)
 
-*Proposed 2026-12-22, awaiting the operator; not built. See PLAN D53.*
+*D53 adopted 2026-12-23, as written; not built. Questions 12 and 13 are settled when M6.7 item 3 is built. See PLAN D53.*
 
 Nothing can remove a leaked secret or an unwanted project today. The only deletes in
 non-test code are of `ui_sessions`, pending `steps`, and the rows rewritten when a task is

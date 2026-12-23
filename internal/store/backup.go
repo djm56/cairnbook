@@ -43,12 +43,38 @@ const (
 //
 // Read function: call it on the returned Store, outside a transaction.
 func OpenExisting(path string) (*Store, error) {
+	return openExisting(path, path+"?"+readDSNOptions)
+}
+
+// OpenExistingReadOnly is OpenExisting for a file that must not be changed at all, such as a backup
+// copy that is only being checked. It opens a file: URI with mode=ro and immutable=1.
+//
+// mode=ro opens the file read-only, so nothing can write to it. immutable=1 tells SQLite the file
+// cannot change under it: it takes no locks and does not use the -wal or -shm beside the file. So
+// the open creates no -wal, -shm or -journal file, replays no -wal that happens to sit beside the
+// copy, and the close checkpoints nothing into it, whatever journal mode the file's header names.
+// The cost of immutable is that commits held only in a -wal beside the file are not seen, which is
+// right for a copy: it is meant to be complete in itself.
+//
+// The path is escaped with uriPath before it goes into the URI. The driver reads a DSN that does
+// not start with file: as a name up to the first "?", so a path with a "?" in it would open a
+// different file (see newConn in modernc.org/sqlite, conn.go); a file: URI is passed to SQLite,
+// which reads the name up to the first unescaped "?" and decodes %XX in it.
+//
+// Read function: call it on the returned Store, outside a transaction.
+func OpenExistingReadOnly(path string) (*Store, error) {
+	return openExisting(path, "file:"+uriPath(path)+"?mode=ro&immutable=1&"+readDSNOptions)
+}
+
+// openExisting is the body of OpenExisting and OpenExistingReadOnly: it opens dsn, which names the
+// file at path, and applies the checks documented on OpenExisting.
+func openExisting(path, dsn string) (*Store, error) {
 	migrations, err := loadMigrations(migrationFiles)
 	if err != nil {
 		return nil, fmt.Errorf("store: load migrations: %w", err)
 	}
 	latest := migrations[len(migrations)-1].version
-	db, err := sql.Open("sqlite", path+"?"+readDSNOptions)
+	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("store: open %s: %w", path, err)
 	}
