@@ -202,7 +202,9 @@ func TestDBStatusServerRunningSeesWALRows(t *testing.T) {
 
 // TestDBStatusHalfLeftWALStates checks the two states a crashed server can leave: a -wal with no -shm,
 // and a -shm with no -wal. Either way the WAL path is used (never immutable), the .db is unchanged, and
-// the only files beside it are the database's own -wal and -shm. What each run leaves is logged.
+// the run creates the one of the two that was missing and leaves it behind. That is the behaviour of
+// SQLite's read-only open and it is allowed here, since a -wal or -shm already existed. The test asserts
+// exactly which file is created, and that the file that was there is not changed.
 func TestDBStatusHalfLeftWALStates(t *testing.T) {
 	src, srcPath := newStatusDB(t, "cairnbook.db")
 	holdWAL(t, srcPath, 3)
@@ -210,11 +212,14 @@ func TestDBStatusHalfLeftWALStates(t *testing.T) {
 		name     string
 		copy     []string
 		wantRows int64
+		// created is the file the run leaves that was not there before; kept is the one that was, and
+		// whose bytes must not change ("" for none: a -shm holds the readers' marks and may).
+		created, kept string
 	}{
 		// The -wal's commits are read, so the 3 rows are counted.
-		{"a -wal with no -shm", []string{"cairnbook.db", "cairnbook.db-wal"}, 3},
+		{"a -wal with no -shm", []string{"cairnbook.db", "cairnbook.db-wal"}, 3, "cairnbook.db-shm", "cairnbook.db-wal"},
 		// No -wal, so there is nothing to read but the file.
-		{"a -shm with no -wal", []string{"cairnbook.db", "cairnbook.db-shm"}, 0},
+		{"a -shm with no -wal", []string{"cairnbook.db", "cairnbook.db-shm"}, 0, "cairnbook.db-wal", ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -237,12 +242,18 @@ func TestDBStatusHalfLeftWALStates(t *testing.T) {
 			if before["cairnbook.db"] != after["cairnbook.db"] {
 				t.Errorf("the database changed")
 			}
+			if c.kept != "" && before[c.kept] != after[c.kept] {
+				t.Errorf("%s changed", c.kept)
+			}
+			// Exactly the missing one of the two is created, and nothing else.
+			var created []string
 			for _, name := range names(after) {
-				switch name {
-				case "cairnbook.db", "cairnbook.db-wal", "cairnbook.db-shm":
-				default:
-					t.Errorf("an unexpected file %s was left", name)
+				if _, was := before[name]; !was {
+					created = append(created, name)
 				}
+			}
+			if len(created) != 1 || created[0] != c.created {
+				t.Errorf("the run created %v, want only %s", created, c.created)
 			}
 			if rep.Mode != statusModeWAL {
 				t.Errorf("mode %q, want the WAL path, never the immutable one", rep.Mode)

@@ -3244,12 +3244,28 @@ rows and its oldest row, as plain text. It never compacts, checkpoints, vacuums 
   reads through the WAL and sees commits not yet checkpointed. With neither, it opens read-only
   and immutable (`store.OpenExistingReadOnly`): SQLite's read-only open of a WAL database
   creates an empty `-wal` and a `-shm` and leaves them, and the immutable open creates
-  nothing. Immutable is never used when a `-wal` exists, since it would hide that WAL's commits.
+  nothing. Immutable is never used when a `-wal` or `-shm` exists, since a `-wal` would hide commits.
+  What it leaves: with neither file, nothing; with both, nothing, the `.db` and `-wal` unchanged
+  and the `-shm` (the readers' marks) possibly changed; with only one of the two (a crashed
+  server's leftover), SQLite creates the other and leaves it, and the `.db` is unchanged.
   Because an immutable read takes no locks, both names are looked at again after the read, and a
-  `-wal` or `-shm` that has appeared (a server started) discards the results and exits 1.
+  `-wal` or `-shm` that has appeared (a server started) discards the results and exits 1. So does
+  a `.db` that is no longer the same file, or whose size or modification time changed: a
+  short-lived command that opens the database, writes, and on closing checkpoints and removes
+  the `-wal` and `-shm` leaves no name to find. On the WAL path only the same-file and owner
+  checks apply, since a live server checkpoints into the file as it runs.
+- **Links.** A symbolic link at `--db`, or at its `-wal` or `-shm`, is refused (exit 1), as
+  restore refuses it: SQLite resolves a link in the last element of the path before it names the
+  `-wal` and `-shm`, so a server's files sit beside the link's target and a look beside the link
+  would find none and choose the immutable open on a live database. A link in a parent folder
+  is harmless, since both names then lead to the same folder.
 - **Owner.** On Unix it refuses a file the running user does not own, so a run as root cannot
   leave a root-owned `-shm` or `-wal` beside the file the service user must open. Run it as the
-  service user.
+  service user. **A gap that stays open:** the owner check and the open are both by name, and
+  SQLite opens the path afresh, not through a descriptor the command holds. A file swapped in
+  between the check and the open is opened before its owner is known. The same-file and owner
+  look after the read refuses a swap that is still in place, which narrows the gap and cannot
+  close it.
 - **Exit codes.** 0 done, 1 refused or failed, 2 usage.
 
 **Readiness and warnings (M6.7).** `/healthz` stays the liveness check: a fixed

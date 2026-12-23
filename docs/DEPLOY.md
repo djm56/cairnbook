@@ -685,7 +685,13 @@ time; `—` for a table with none). FTS5 tables, their shadow tables and `sqlite
 left out, and the last line says so. It never checkpoints, vacuums or changes the file. With
 the server running it reads through the `-wal`, so it counts commits not yet checkpointed.
 With the server stopped, so that no `-wal` or `-shm` sits beside the file, it reads the file
-alone and leaves nothing behind. Exit codes: 0 done, 1 refused or failed, 2 usage.
+alone and creates nothing. With the server running, a run creates no file and changes neither
+the `.db` nor the `-wal` (the `-shm` holds the readers' marks and may change). Only if one of
+the `-wal` and `-shm` is there without the other, as a crashed server can leave it, does the run
+create the missing one and leave it behind; the `.db` is still unchanged. Point `--db` at the
+database file itself: a symbolic link is refused. If a server starts while it reads the file
+alone, it prints nothing about the tables and exits 1; run it again. Exit codes: 0 done, 1
+refused or failed, 2 usage.
 
 ## Restore
 

@@ -95,17 +95,39 @@ const (
 // cannot create a -wal or -shm the server could not then open. A missing file, a file that is not a
 // Cairnbook database, and one at a newer schema than this build are refused with an error that names
 // the path.
+//
+// A symbolic link is refused at --db and at the -wal and -shm names, as restore refuses them. SQLite
+// resolves a link in the last element of the path before it names the -wal and -shm, so a server's
+// files sit beside the link's target, and looking beside the link would find none and wrongly pick the
+// immutable open on a live database. A link in a parent folder is harmless: it leads to the same
+// folder for the name Lstat sees and the name SQLite builds (TestDBStatusThroughALinkedFolder).
+//
+// After the read the database is looked at again, by name. It must be the same file (os.SameFile)
+// that was checked and opened, and still owned by the running user, on both paths. On the immutable
+// path its size and modification time must also be unchanged, since nothing else may write it: a
+// short-lived command that opened it, wrote, and on closing checkpointed and removed the -wal and -shm
+// would leave no -wal or -shm to find, but would have changed the file. On the WAL path a changed
+// size or time is a checkpoint by the live server and is not refused.
+//
+// What stays open: the owner check and the open are both by name, and SQLite opens the path afresh
+// by name, not through a descriptor this function holds. A file swapped in between the check and the
+// open is opened before its owner is known. The look after the read refuses a swap that is still in
+// place, so it narrows the gap and cannot close it.
 func DBStatus(ctx context.Context, db string) (DBStatusReport, error) {
 	var rep DBStatusReport
 	if err := checkDBPath(db); err != nil {
 		return rep, err
 	}
-	fi, err := os.Stat(db)
+	// Lstat, not Stat: a link is refused below and never followed.
+	fi, err := os.Lstat(db)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return rep, fmt.Errorf("no database at %s: db status reads a database that exists", db)
 		}
 		return rep, fmt.Errorf("the database %s: %w", db, err)
+	}
+	if fi.Mode()&fs.ModeSymlink != 0 {
+		return rep, errLinked(db)
 	}
 	if !fi.Mode().IsRegular() {
 		return rep, fmt.Errorf("%s is not a regular file", db)
@@ -121,9 +143,18 @@ func DBStatus(ctx context.Context, db string) (DBStatusReport, error) {
 	if err != nil {
 		return DBStatusReport{}, err
 	}
-	_, hasSHM, err := lstatIfExists(db + "-shm")
+	shmInfo, hasSHM, err := lstatIfExists(db + "-shm")
 	if err != nil {
 		return DBStatusReport{}, err
+	}
+	for _, l := range []struct {
+		fi  os.FileInfo
+		has bool
+		sfx string
+	}{{walInfo, hasWAL, "-wal"}, {shmInfo, hasSHM, "-shm"}} {
+		if l.has && l.fi.Mode()&fs.ModeSymlink != 0 {
+			return DBStatusReport{}, errLinked(db + l.sfx)
+		}
 	}
 	if hasWAL {
 		rep.HasWAL, rep.WALSize = true, walInfo.Size()
@@ -146,7 +177,18 @@ func DBStatus(ctx context.Context, db string) (DBStatusReport, error) {
 		return DBStatusReport{}, fmt.Errorf("read %s: %w", db, err)
 	}
 	afterStatusRead(db)
+	// The database must still be the file that was checked and opened, owned as before.
+	now, err := os.Lstat(db)
+	if err != nil || now.Mode()&fs.ModeSymlink != 0 || !os.SameFile(fi, now) {
+		return DBStatusReport{}, fmt.Errorf("the database %s was replaced during the run: run it again", db)
+	}
+	if err := checkStatusOwner(db, now); err != nil {
+		return DBStatusReport{}, fmt.Errorf("the database %s was replaced during the run and is no longer owned by you: %w", db, err)
+	}
 	if mode == statusModeFile {
+		if now.Size() != fi.Size() || !now.ModTime().Equal(fi.ModTime()) {
+			return DBStatusReport{}, fmt.Errorf("the database changed during the run (%s was written, so something opened it): run it again", db)
+		}
 		for _, suffix := range []string{"-wal", "-shm"} {
 			if _, now, err := lstatIfExists(db + suffix); err != nil {
 				return DBStatusReport{}, err
@@ -157,6 +199,11 @@ func DBStatus(ctx context.Context, db string) (DBStatusReport, error) {
 	}
 	rep.DBSnapshot = snap
 	return rep, nil
+}
+
+// errLinked is the refusal for a symbolic link at the database name or at its -wal or -shm name.
+func errLinked(name string) error {
+	return fmt.Errorf("%s is a symbolic link: point --db at the database file itself", name)
 }
 
 // lstatIfExists returns the Lstat of path and true, or false and no error when it does not exist.

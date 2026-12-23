@@ -1704,12 +1704,21 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     `cairnbook db status` reports file size, WAL size, free pages, rows per table and the oldest row. It writes
     nothing: no row, no compaction, and it leaves the database as it found it. Checked by comparing a database before
     and after a run.
-    With the server stopped, no `-wal` or `-shm` beside the file, it reads the file alone (read-only and immutable) and
-    leaves no new file beside it. With the server running, or either file present, it reads through the WAL (read-only, not
-    immutable), so it counts commits not yet checkpointed, and creates no file and changes neither the `.db` nor the
-    `-wal`; the `-shm`, which holds the readers' marks, may change. If a `-wal` or `-shm` appears during a read of the
-    file alone, the results are discarded and the command exits 1. It refuses a database file the running user does not own.
-    Checked in each state by hashing the `.db`, `-wal` and `-shm` and listing the folder before and after a run.
+    What it leaves depends on what sits beside the file, in three states:
+    - Neither a `-wal` nor a `-shm` (server stopped). It reads the file alone, read-only and immutable, and creates nothing:
+      the folder and the `.db` are the same after the run.
+    - Both present (server running). It reads through the WAL, read-only and not immutable, so it counts commits not yet
+      checkpointed. It creates no file, and the `.db` and the `-wal` are unchanged; the `-shm`, which holds the readers'
+      marks, may change.
+    - Only one present (a crashed server's leftover). It reads through the WAL, and SQLite creates the missing one of the
+      two and leaves it behind. The `.db` is unchanged, and so is a `-wal` that was there.
+    Immutable is never used when a `-wal` or `-shm` exists. A `-wal` or `-shm` that appears during a read of the file alone,
+    or a `.db` that is replaced, or written (a changed size or modification time), during it, discards the results and the
+    command exits 1. A symbolic link at `--db`, or at its `-wal` or `-shm`, is refused (exit 1), since SQLite names the
+    `-wal` and `-shm` from the link's target. It refuses a database file the running user does not own. The owner check and
+    the open are both by name, so a swap between them is narrowed by the look after the read and not closed.
+    Checked in each state by hashing the `.db`, `-wal` and `-shm` and listing the folder before and after a run, with the
+    created file asserted by name in the third state.
 104. **Redact needs an admin password session.** *Adopted 2026-12-23; not built. See PLAN D53 and D44.*
     The redact action is an admin action in the sense of item 81: a key of any scope is `session_required`, a password
     session that is not an admin's is `admin_only`, before any other check. Checked by the table of item 81, run over
