@@ -42,7 +42,7 @@ jobs:
       - name: go test -race
         run: make test
 
-      - name: Cross-compile and vet for Windows, macOS, FreeBSD and OpenBSD
+      - name: Cross-compile and vet for Windows, macOS, FreeBSD, OpenBSD and NetBSD
         # A compile check only, so a platform break is caught on the pull request. None of these
         # is run here, and Windows is not a supported target. The targets are in the Makefile
         # (cross), where go vet compiles the _test.go files as well.

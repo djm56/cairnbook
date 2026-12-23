@@ -3073,7 +3073,7 @@ status; they only recommend.
   - Not covered in v1: a second factor, a breached-password check, email, and a sub-domain that can set cookies
     for the host (§5.6.13).
 
-### 8.1 Proposed security additions: AI provider, secrets and redaction (not built)
+### 8.1 Security additions: AI provider, secrets and redaction (redaction adopted, not built; the rest proposed)
 
 *D53 adopted 2026-12-23, not built. D47 and D48 proposed 2026-12-22, awaiting the operator; not built. See PLAN D47, D48 and D53.*
 
@@ -3191,13 +3191,13 @@ covers it, and the sweep is on now, pending that check; §4.1 says what it reads
 and `task_close` sees `transcript_path`, whether `Stop` and `PreCompact` have a time limit like `SessionEnd`'s, and the
 count of lines the reader skips for size, which is not logged yet.
 
-## 10. Work after M6.6 (adopted and proposed, 2026-12-22)
+## 10. Work after M6.6 (adopted and proposed)
 
-*D45 and D46 were adopted by the operator on 2026-12-22, and D50, D51 and D53 on 2026-12-23, as written. The designs of D47, D48, D49 and D52 remain proposed, awaiting the operator. Of what is adopted, only `backup prune` (§10.1) is built. See PLAN D45 to D53.*
+*D45 and D46 were adopted by the operator on 2026-12-22, and D50, D51 and D53 on 2026-12-23, as written. The designs of D47, D48, D49 and D52 remain proposed, awaiting the operator. Of what is adopted, `backup prune` (D50, §10.1) is built (PR #364), and `cairnbook db status` (§10.1) is built in a draft PR (issue #365); nothing else is. See PLAN D45 to D53.*
 
 D45 and D46 were adopted on 2026-12-22, and the order of work is PLAN §2. D50, D51 and D53 were
 adopted on 2026-12-23. The designs of D47, D48, D49 and D52 remain proposed and unbuilt. Of the
-rest of §10, `backup prune` is built and nothing else is. Nothing in §10 changes what the rest of this
+rest of §10, `backup prune` is built, `db status` is built in a draft PR (issue #365), and nothing else is. Nothing in §10 changes what the rest of this
 document describes. Each subsection is an outline: the shape, the rules and the open
 choices, with the detail in the milestone sections of PLAN §3. Where a proposal would
 change text above, that text stays and carries a dated note (§3.3, §7, §5.5). The facts
@@ -3208,7 +3208,7 @@ compaction and retention) and M9 (§10.6). The place of After the pilot is still
 
 ### 10.1 Database care (M6.7, and After the pilot)
 
-*D50 and D51 adopted 2026-12-23, as written. `backup prune` (D50) is built (PR #364, M6.7 item 1); the rest of §10.1 is not built. See PLAN D50 and D51.*
+*D50 and D51 adopted 2026-12-23, as written. `backup prune` (D50) is built (PR #364, M6.7 item 1) and `db status` is built in a draft PR (M6.7 item 2, issue #365); the rest of §10.1 is not built. See PLAN D50 and D51.*
 
 **Backup prune (M6.7, D50; built).** `cairnbook backup` writes to any new path and imposes no
 name; the names are a convention in `docs/DEPLOY.md` (`cairnbook-<UTC stamp>.db`, and
@@ -3230,8 +3230,52 @@ never made from `serve`.
   check first; if it fails, nothing is deleted. The newest good copy is never removed. The
   folder must belong to the user running the command and not be writable by group or others.
 
-**`cairnbook db status` (M6.7).** Read-only: file size, WAL size, free pages, rows per
-table and the oldest row. It never compacts or writes.
+**`cairnbook db status` (M6.7, item 2; built in a draft PR, issue #365).** Read-only: file size,
+WAL size, page size, page count, free pages, schema version, and for every ordinary table its
+rows and its oldest row, as plain text. It never compacts, checkpoints, vacuums or writes.
+`internal/server/dbstatus.go` holds the logic, so the command package names no store.
+
+- **Oldest row.** The earliest value of the table's creation-time column, chosen table by
+  table (`statusTimeColumns`); a table with none shows `—`. FTS5 tables, their shadow tables
+  and `sqlite_` tables are left out, and the output says so. A test fails when a migration
+  adds a table with no entry.
+- **How it opens the file.** It is run against the live database. With a `-wal` or `-shm`
+  beside the file it opens read-only without `immutable` (`store.OpenExistingLive`), so it
+  reads through the WAL and sees commits not yet checkpointed. With neither, it opens read-only
+  and immutable (`store.OpenExistingReadOnly`): SQLite's read-only open of a WAL database
+  creates an empty `-wal` and a `-shm` and leaves them, and the immutable open creates
+  nothing. Immutable is never used when a `-wal` or `-shm` exists, since a `-wal` would hide commits.
+  What it leaves: with neither file, nothing; with both, nothing, the `.db` and `-wal` unchanged
+  and the `-shm` (the readers' marks) possibly changed; with only one of the two (a crashed
+  server's leftover), SQLite creates the other and leaves it, and the `.db` is unchanged.
+  Because an immutable read takes no locks, both names are looked at again after the read, and a
+  `-wal` or `-shm` that has appeared (a server started) discards the results and exits 1. So does
+  a `.db` that is no longer the same file, or that looks written (its size, modification time or,
+  on Unix, change time differ): a short-lived command that opens the database, writes, and on
+  closing checkpoints and removes the `-wal` and `-shm` leaves no name to find. The checks run
+  when the read failed too, since a file written during a read without locks can give a torn
+  page and a "malformed" error: that is reported as "changed during the run, run it again", with
+  the read error as detail, and not as a corrupt database. On the WAL path only the same-file,
+  owner and link-count checks apply, since a live server checkpoints into the file as it runs.
+  **A limit that stays open:** "looks written" depends on the resolution of the file system's
+  timestamps. A write in the same tick as the one before it (about 1 to 10 ms on Linux, 1 s on
+  some file systems), or a stale attribute cache on a network file system, can go unseen. Off
+  Unix there is no change time. It is a check, not a proof.
+- **Links.** A symbolic link at `--db`, or at its `-wal` or `-shm`, is refused (exit 1), as
+  restore refuses it: SQLite resolves a link in the last element of the path before it names the
+  `-wal` and `-shm`, so a server's files sit beside the link's target and a look beside the link
+  would find none and choose the immutable open on a live database. A link in a parent folder
+  is harmless, since both names then lead to the same folder. On Unix a file with more than one
+  hard link is refused for the same reason (a second name for a live database has no `-wal`
+  beside it; SQLite only logs a warning), before the open and again after the read.
+- **Owner.** On Unix it refuses a file the running user does not own, so a run as root cannot
+  leave a root-owned `-shm` or `-wal` beside the file the service user must open. Run it as the
+  service user. **A gap that stays open:** the owner check and the open are both by name, and
+  SQLite opens the path afresh, not through a descriptor the command holds. A file swapped in
+  between the check and the open is opened before its owner is known. The same-file and owner
+  look after the read refuses a swap that is still in place, which narrows the gap and cannot
+  close it.
+- **Exit codes.** 0 done, 1 refused or failed, 2 usage.
 
 **Readiness and warnings (M6.7).** `/healthz` stays the liveness check: a fixed
 `{"status":"ok"}` that does not touch the database. A new readiness URL reads the database

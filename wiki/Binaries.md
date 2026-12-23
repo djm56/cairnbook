@@ -20,7 +20,7 @@ Run `make <target>` from the root of the repository. `make` with no target runs 
 | `vet` | `go vet ./...` | none |
 | `fmt` | `gofmt -w .`, which rewrites files in place | none |
 | `fmt-check` | `gofmt -l .`, and fails if any file is listed | none |
-| `cross` | `go build` and `go vet` for Windows, macOS, FreeBSD and OpenBSD. A compile check: nothing runs | none |
+| `cross` | `go build` and `go vet` for Windows, macOS, FreeBSD, OpenBSD and NetBSD. A compile check: nothing runs | none |
 | `scan-invisible` | `git grep` for bidirectional, invisible and tag characters, and a byte-order mark; for `*.go` files, also typographic quotes | none |
 | `scan-local-paths` | `git grep` for local user or machine paths, such as a home folder path on macOS or Linux, except the placeholder `you` | none |
 | `run` | `go run` with the version stamped, passing `ARGS` to the binary | none |
@@ -60,7 +60,7 @@ The repository has **no tags yet**, so today every `make build` prints a short c
 | Test machine | Linux, in CI (`ubuntu-latest`) | macOS is used by the developers, and CI does not run it |
 | Server | Linux, `amd64` or `arm64` | `make build-linux`, with `LINUX_ARCH=arm64` for `aarch64` |
 | Client | The client's own operating system and CPU | A Linux binary does not run on macOS, and the other way round |
-| Cross-compile check | Windows, macOS, FreeBSD and OpenBSD | `make cross` only compiles and vets. Windows is not a supported target |
+| Cross-compile check | Windows, macOS, FreeBSD, OpenBSD and NetBSD | `make cross` only compiles and vets. Windows is not a supported target |
 
 The SQLite driver is pure Go, so no C compiler is needed on any of them. The server's check that a database file is in use is built for `darwin`, `linux`, `freebsd` and `openbsd`. On other Unix systems the check reports that it cannot be done, and `restore` is weaker there. [DEPLOY.md](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md) covers the server's requirements.
 

@@ -120,7 +120,7 @@ func contains(list []string, s string) bool {
 var bannedImports = map[string]string{
 	storePath:    "opens a database",
 	httptestPath: "starts an in-process HTTP listener",
-	serverPath:   "opens the server's database and starts its listener: only cairnbook serve, key, user, backup and restore may import it",
+	serverPath:   "opens the server's database and starts its listener: only cairnbook serve, key, user, backup, restore and db may import it",
 }
 
 // serverImportAllowed are the only guarded files that may import internal/server, each with
@@ -133,6 +133,7 @@ var serverImportAllowed = map[string]string{
 	"cmd/cairnbook/user.go":    "cairnbook user: parses the flags and calls server.AddUser, ListUsers, UnlockUser and ResetPassword, which open the store",
 	"cmd/cairnbook/backup.go":  "cairnbook backup: parses the flags and calls server.Backup, which opens the store to copy it",
 	"cmd/cairnbook/restore.go": "cairnbook restore: parses the flags and calls server.Restore, which opens the store to check, lock and migrate it",
+	"cmd/cairnbook/db.go":      "cairnbook db status: parses the flags and calls server.DBStatus, which opens the store read-only to report on it",
 }
 
 // listenerPkgs are the standard packages whose functions and types start or configure
@@ -333,11 +334,11 @@ func importsPath(f *ast.File, p string) bool {
 // TestServerImportIsOnlyInTheNamedFiles is the exact-set half of the rule in bannedImports,
 // which bans internal/server outside the files serverImportAllowed names. The guarded
 // packages import internal/server in exactly those files, and no others. The set is the
-// five files serve, key, user, backup and restore; a sixth file that imports the server, or one
+// six files serve, key, user, backup, restore and db; a seventh file that imports the server, or one
 // of the five that stops importing it, fails the test and names it.
 func TestServerImportIsOnlyInTheNamedFiles(t *testing.T) {
-	if len(serverImportAllowed) != 5 {
-		t.Errorf("serverImportAllowed names %d files, want exactly the five: serve, key, user, backup and restore (M2 #74, M6.6 B)", len(serverImportAllowed))
+	if len(serverImportAllowed) != 6 {
+		t.Errorf("serverImportAllowed names %d files, want exactly the six: serve, key, user, backup, restore and db (M2 #74, M6.6 B, M6.7 #365)", len(serverImportAllowed))
 	}
 	importers := map[string]bool{}
 	for _, dir := range guardedDirs(t) {

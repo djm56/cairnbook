@@ -669,6 +669,50 @@ and says how many files `--apply` would delete.
 The prune only judges the newest copy. It does not prove that an older copy restores, so keep
 the restore check above.
 
+### Looking at the database
+
+`cairnbook db status` reports on the live database and never changes the database file. Run it as the service
+user, so that any file SQLite makes beside the database belongs to the user the server runs
+as; it refuses a database file the running user does not own, so a run as root is refused:
+
+```bash
+sudo -u cairnbook /usr/local/bin/cairnbook db status --db /var/lib/cairnbook/cairnbook.db
+```
+
+It shows the file size, the `-wal` size (or `none`), the page size, page count and free pages,
+the schema version, and for every table its row count and oldest row (the earliest creation
+time; `—` for a table with none). FTS5 tables, their shadow tables and `sqlite_` tables are
+left out, and the last line says so. It never checkpoints, vacuums or changes the file. With
+the server running it reads through the `-wal`, so it counts commits not yet checkpointed.
+With the server stopped, so that no `-wal` or `-shm` sits beside the file, it reads the file
+alone and creates nothing. With the server running, a run creates no file and changes neither
+the `.db` nor the `-wal` (the `-shm` holds the readers' marks and may change). Only if one of
+the `-wal` and `-shm` is there without the other, as a crashed server can leave it, does the run
+create the missing one and leave it behind; the `.db` is still unchanged. Point `--db` at the
+database file itself.
+
+It exits 1 on a refusal or a failure, and then prints no table report. The common reasons:
+
+- `--db`, or its `-wal` or `-shm`, is a symbolic link, or `--db` is not a regular file.
+- the file has more than one hard link. It is refused at every name, since the count belongs to
+  the file, the server's own path included. Keep the path the server is started with (the `--db`
+  in its unit or service file) and remove the other names; never remove the server's own path,
+  or the running server loses its database. `find <folder> -samefile <db>` lists the names in a
+  folder.
+- the file is not owned by the running user (run it as the service user, not as root).
+- the file is missing, is not a Cairnbook database, or has a newer schema than this build.
+- the path is one `db status` does not take: it holds a `?`, or is `:memory:` or a `file:` URI.
+- the run was disturbed, and the message says "changed during the run" or "replaced during the
+  run": a server started and made a `-wal` or `-shm` while it read the file alone, the file looked
+  written (a different size, modification time or change time), the file was replaced, or a hard
+  link appeared. Run it again.
+- any other failure to open or read the file: a malformed database, an I/O error, a busy lock.
+
+It also exits 1 if the report cannot be written to its output, in which case part of it may
+already have been printed.
+
+Exit codes: 0 done, 1 refused or failed, 2 usage.
+
 ## Restore
 
 `cairnbook restore` replaces the database. It is confirmed at a terminal, by typing the
