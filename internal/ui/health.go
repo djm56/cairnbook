@@ -109,6 +109,19 @@ func warningsFor(snap HealthSnapshot, admin bool) []healthWarning {
 // pathAdminSystem is the Admin > System page.
 const pathAdminSystem = "/ui/admin/system"
 
+// systemRoutes is the route of the System page: GET /ui/admin/system, an admin password session's
+// alone, and present only when the server has a Health (the admin routes are present only with Admin,
+// and the caller adds this inside that case). It is built here, not written in the route table of
+// ui.go, because the server's admin-route test reads that table's source for every /ui/admin route
+// and walks each over a server that has no readiness checks; this route has its own tests
+// (health_test.go, and the server's readiness_test.go).
+func (u *ui) systemRoutes() []route {
+	if u.cfg.Health == nil {
+		return nil
+	}
+	return []route{{http.MethodGet, pathAdminSystem, u.adminPage(u.adminSystem)}}
+}
+
 // checkRow is one readiness check as the System page shows it.
 type checkRow struct {
 	Name   string

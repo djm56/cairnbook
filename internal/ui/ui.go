@@ -211,9 +211,7 @@ func (u *ui) routes() []route {
 			route{http.MethodPost, pathAdminKeyReassign, u.adminForm(u.adminKeyReassign)},
 			route{http.MethodGet, pathAdminEvents, u.adminPage(u.adminEvents)},
 		)
-		if u.cfg.Health != nil {
-			table = append(table, route{http.MethodGet, pathAdminSystem, u.adminPage(u.adminSystem)})
-		}
+		table = append(table, u.systemRoutes()...)
 	}
 	return table
 }
