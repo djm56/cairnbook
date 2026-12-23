@@ -116,6 +116,16 @@ Then add this line to `/etc/cron.d/cairnbook-backup`, after the backup line, to 
 
 [DEPLOY.md, Pruning old copies](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#pruning-old-copies) has the full rules.
 
+## Database status
+
+`cairnbook db status` shows how big the database is and what is in it, and writes nothing. Run it as the service user, while the server runs or stopped:
+
+```bash
+sudo -u cairnbook /usr/local/bin/cairnbook db status --db /var/lib/cairnbook/cairnbook.db
+```
+
+It prints the file size, the `-wal` size, the page and free-page counts, the schema version, and for each table its row count and oldest row (`—` where a table has no creation time). Use it to see which table is growing, and before and after you clear something out. Do not run it as root: it refuses a database file the running user does not own, so it cannot leave a root-owned file beside the live database. [CLI reference](CLI-Reference#db-status) has the details.
+
 ## Restore
 
 `cairnbook restore` replaces the database, and never deletes anything. The steps are in [Upgrade](Upgrade), where it is the rollback, and in full in [DEPLOY.md, Restore](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#restore). The points that matter most:

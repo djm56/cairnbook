@@ -50,6 +50,7 @@ func init() {
 		"key":       {summary: "Make, list and revoke API keys: key add|list|revoke --db <file>", run: runKey},
 		"user":      {summary: "Make, list, unlock and reset users: user add|list|unlock|reset-password --db <file>", run: runUser},
 		"backup":    {summary: "Copy the server's database to a new file: backup --db <file> <out>; delete old copies: backup prune <dir>", run: runBackup},
+		"db":        {summary: "Report on the server's database, read-only: db status --db <file>", run: runDB},
 		"restore":   {summary: "Replace the server's database from a backup, after a typed confirmation: restore --db <file> <backup>", run: runRestore},
 	}
 }

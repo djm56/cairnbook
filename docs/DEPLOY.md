@@ -669,6 +669,24 @@ and says how many files `--apply` would delete.
 The prune only judges the newest copy. It does not prove that an older copy restores, so keep
 the restore check above.
 
+### Looking at the database
+
+`cairnbook db status` reports on the live database and writes nothing. Run it as the service
+user, so that any file SQLite makes beside the database belongs to the user the server runs
+as; it refuses a database file the running user does not own, so a run as root is refused:
+
+```bash
+sudo -u cairnbook /usr/local/bin/cairnbook db status --db /var/lib/cairnbook/cairnbook.db
+```
+
+It shows the file size, the `-wal` size (or `none`), the page size, page count and free pages,
+the schema version, and for every table its row count and oldest row (the earliest creation
+time; `—` for a table with none). FTS5 tables, their shadow tables and `sqlite_` tables are
+left out, and the last line says so. It never checkpoints, vacuums or changes the file. With
+the server running it reads through the `-wal`, so it counts commits not yet checkpointed.
+With the server stopped, so that no `-wal` or `-shm` sits beside the file, it reads the file
+alone and leaves nothing behind. Exit codes: 0 done, 1 refused or failed, 2 usage.
+
 ## Restore
 
 `cairnbook restore` replaces the database. It is confirmed at a terminal, by typing the

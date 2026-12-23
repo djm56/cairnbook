@@ -205,7 +205,7 @@ the only thing that moves the status line (§9).
 | M6.5 Token usage | New (#325, D43, operator-approved 2026-12-15) | **Operator-approved 2026-12-15 (D43). 8b (store, core and HTTP), 8c (the plugin collector) and 8d (the web UI) are built; the operator's check of the three pages of 8d is still to do, so 8d's exit check is not fully met yet.** Three phases, built in order, detailed under Token usage milestone below: 8b the store, API and core (migration 0011 with `token_usage`, `model_prices` and `task_price_locks`; `usage_report`, `ModelPriceSet`, `model_price_list` and `usage_summary`; CONTRACT §9 items 64 to 79 and DESIGN §3.8); 8c the plugin collector (`cairnbook hook usage` on five registrations, the `usage` setting, offset files); 8d the web UI (the `tokens` tab, the dashboard card, `/ui/prices`). Prices are locked per task (item 78). Outside M6's exit check | The conformance suite passes in process and over HTTP with the cases of 8b, including the price lock; the hook tests of 8c pass, and a live run on `cairnbook-test` gives server totals for one session equal to `tokenscan`'s for the same transcript and its subagents, to the token, with a real resumed session checked for repeated message ids; the UI tests of 8d pass and the operator checks the three pages at desktop and 320 wide, with JavaScript on and off. The price-lock test: a price added after a task's lock leaves that task's cost unchanged, and a task that locks after it uses it; a future `effective_from` is refused (a v1 limit, operator-approved 2026-12-15); a backdated row older than the model's latest is refused; a first price for an unpriced model with a past date is accepted and locks. Migration 0011 is tried on a copy of the live database, after a backup, with the server stopped; `go test -race` is clean |
 | M6.6 Accounts | New (#330, D44, operator-approved 2026-12-15) | **Operator-approved 2026-12-15 (D44); phase B built (#341, merged as #348), phase C built (#342, merged as #349), phase D built (#343, merged as #350) and phase E built (#351, merged 2026-12-22 as 0dce707). M6.6 is closed by operator decision on 2026-12-22; the exit check was not fully met: step 7 (the upgrade and rollback of a copy of a real database) was not run, the JavaScript-on page checks were run by an agent QA pass, not the operator, JavaScript off was a shortened set, no `200` was recorded for 3.3 (the agent key against the old server) or for 6.5 (the agent key after the rollback), and 4.12 was not run (row E has the record).** Users with passwords, an admin role, keys each owned by a person, and self-service keys, in five phases A to E, detailed under Accounts milestone below: A design and sign-off, B store and core, C UI sign-in and self-service keys, D admin pages, E migration and operator check. API-key sign-in stays for a transition and is retired at M8. Phase A may run alongside M6.5's build | Each phase's exit check passes (below): the design signed off in writing; users, roles, owned keys and the audit trail in the store; sign-in, session and self-service keys in the UI, with CSRF and origin checks on every form; admin pages; an API key of any scope refused on every admin route; the upgrade run on a copy of a real database and rolled back from the backup; and the operator's own run of the check guide, with JavaScript on and off |
 | M6.6b UI fit and finish | New (D45, D46; **operator-approved 2026-12-22; items 1 to 5 built, exit check met with operator decisions on 2026-12-23: items 1, 2, 3 and 5 merged (PR #357, e4684ca, and PR #359, 634556a, both 2026-12-23), item 4 merged in PR #361 (merge eeb305e, issue #360); the evidence and the operator's decisions are in the M6.6b section below; M6.6b closed 2026-12-23**) | Form spacing, Admin pages in cards with a section nav, the M6.6 QA follow-ups, and no horizontal scrolling on any page. Detail: M6.6b section below | At 1440, 1024, 768 and 320 px, with long real data, no page under `/ui` has a sideways scroll bar; the gap from the last field to its button is at least `--cb-space-4`; every Admin page's content is in a card; the current Admin section is visible |
-| M6.7 Database care | New (D46; **order adopted 2026-12-22; not built**; D50, D51 and D53 adopted 2026-12-23; item 1, `backup prune`, is in a draft PR, issue #363) | Backup rotation, `db status`, redact and archive, a readiness check with dashboard warnings, Admin > System, and an off-site backup and restore drill. Detail: M6.7 section below | Backup prune leaves exactly the expected set in a fixture folder and a restore of the newest copy works; a redacted secret is found by no page, search, export or API call; a stopped backup job, a full disk and an unreadable database each raise a warning |
+| M6.7 Database care | New (D46; **order adopted 2026-12-22; not built**; D50, D51 and D53 adopted 2026-12-23; item 1, `backup prune`, is merged (PR #364); item 2, `db status`, is in a draft PR, issue #365) | Backup rotation, `db status`, redact and archive, a readiness check with dashboard warnings, Admin > System, and an off-site backup and restore drill. Detail: M6.7 section below | Backup prune leaves exactly the expected set in a fixture folder and a restore of the newest copy works; a redacted secret is found by no page, search, export or API call; a stopped backup job, a full disk and an unreadable database each raise a warning |
 | M6.8 Add-ons and AI review | New (D46; **order adopted 2026-12-22; not built**; D47 to D49 are still proposed) | A built-in add-on registry switched on in Admin; the scheduled per-project AI review of learnings and directives as its first add-on, suggestions only. Detail: M6.8 section below | With a fake provider in CI, a run over three projects gives every eligible learning one valid suggestion and changes no status; with the add-on off no outbound call is made; an API key of any scope is refused on every add-on route; a live run on `cairnbook-test` that the operator works through |
 | M7 Pilot | New | One pilot project, two developers, one operator; daily review of findings; weekly look at the dashboard with a teammate | Two weeks of real tasks; every finding decided within 48 hours; five directives ratified; a teammate can answer 'what is running' from the dashboard alone |
 | M8 Roll-out | Cut-over (§5.3) | `.cairnbook.toml` in every active project; operator keys to the people who rule on findings, viewer keys to the people who only read; harnesses move between tasks; bishop-memory read-only, then archived, with its history left there (D42) | No harness writes to bishop-memory; backups verified by a restore to a scratch server |
@@ -509,8 +509,8 @@ come before the pilot.
   rotate, a leaked secret can be removed, and someone is told when something stops
   working.
 - **Status (2026-12-23).** Its place in the order is adopted (D46); not built as a
-  milestone. D50, D51 and D53 are adopted (2026-12-23). Item 1, `backup prune`, is in a
-  draft PR (issue #363), awaiting the operator's merge.
+  milestone. D50, D51 and D53 are adopted (2026-12-23). Item 1, `backup prune`, is merged
+  (PR #364, issue #363, 2026-12-23). Item 2, `db status`, is in a draft PR (issue #365).
 - **Exit check.**
   - `cairnbook backup prune` leaves exactly the expected set in a fixture folder
     (files that do not match its name pattern, and the hidden `.cairnbook-backup-*`
@@ -522,13 +522,13 @@ come before the pilot.
     once question 13 is decided.
   - A stopped backup job, a full disk and an unreadable database each raise a
     warning.
-- **Next action.** Merge the draft PR for item 1 (`backup prune`, issue #363), then
-  build item 2 (`cairnbook db status`). The outstanding exit checks of earlier milestones
+- **Next action.** Merge item 2, then build item 3 (redact and archive), which first needs
+  Q12 and Q13 settled with the operator. The outstanding exit checks of earlier milestones
   run alongside, not as a gate (question 10, answered 2026-12-23).
 
 **Items, each about one pull request.**
 
-1. **Backup rotation.** *Built in the draft PR for issue #363 (2026-12-23): the
+1. **Backup rotation.** *Built and merged (PR #364, issue #363, 2026-12-23): the
    pattern is exactly `cairnbook-YYYYMMDDTHHMMSSZ.db`, `pre-upgrade-*` copies are not in it,
    and `docs/DEPLOY.md` no longer says "Nothing deletes old copies"; the facts below are
    those read before it was built.* `cairnbook backup prune`: a dry run by default; a
@@ -550,8 +550,12 @@ come before the pilot.
    failure table, `internal/core/signin_budget.go:14`, is unrelated; the `os.Remove`
    calls clean temporary and staging files), and DEPLOY.md says "Nothing deletes old
    copies. Prune them yourself" (`docs/DEPLOY.md:627-628`).
-2. **`cairnbook db status`.** Read-only: file size, WAL size, free
-   pages, rows per table, oldest row. No compaction here.
+2. **`cairnbook db status`.** *Built in a draft PR (issue #365, 2026-12-23).* Read-only: file size,
+   WAL size, free pages, rows per table, oldest row. No compaction here. It reads through
+   the WAL when a `-wal` or `-shm` sits beside the file, and as the file alone, immutable,
+   when neither does, because SQLite's read-only open of a WAL database with no `-wal`
+   creates an empty `-wal` and a `-shm` and leaves them (operator decision, 2026-12-23).
+   It refuses a file the running user does not own. DESIGN §10.1 and CONTRACT item 103 have the rules.
 3. **Redact and archive.** Nothing can remove a leaked secret or an unwanted
    project today. The only deletes in non-test code are `ui_sessions`, pending
    `steps`, and the replace-on-write rows `task_criteria`, `task_files`,

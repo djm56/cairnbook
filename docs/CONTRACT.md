@@ -14,7 +14,7 @@ collector (8c); the web UI (8d) is built too, with the operator's check of its t
 price lock, and the collector's reserved agent name. Items 80–92 (M6.6 Accounts, phase A,
 D44) were **approved by the operator on 2026-12-15 (M6.6 phase A)** and are **built** in M6.6
 phases B to E (B merged as #348, C as #349, D as #350, E as #351); the tests are named in the phase-E paragraph before item 80.
-Items 93–107 were proposed on 2026-12-22. Items 100–107 were adopted on 2026-12-23 (with D50, D51 and D53), and items 100–102 are built (PR #364); items 93–99 await the operator and are not built.
+Items 93–107 were proposed on 2026-12-22. Items 100–107 were adopted on 2026-12-23 (with D50, D51 and D53), and items 100–102 are built (PR #364) and item 103 in the draft PR for issue #365; items 93–99 await the operator and are not built.
 *Corrected 2026-12-22: the sentence on items 80–92 read "nothing in them is built"; the rest
 of this header is as of 2026-12-15.*
 `core.Local` passes every case in `internal/conformance` (117 as of
@@ -1635,7 +1635,7 @@ counter), while **a refused forced change is silent**
 Items 93 to 107 were proposed 2026-12-22. They come from PLAN D47 to D53 and the milestones M6.6b to M9,
 and DESIGN §8.1 and §10. Each is the rule a conformance case, or a core, store or CLI test, would check once it is built.
 **Items 100 to 107 were adopted 2026-12-23**, when the operator adopted PLAN D50, D51 and D53 as written; items 100 to 102
-are built (PR #364, M6.7 item 1). **Items 93 to 99 are still proposed and not adopted**: they come from D47, D48, D49 and D52,
+are built (PR #364, M6.7 item 1), and item 103 is built in the draft PR for issue #365 (M6.7 item 2). **Items 93 to 99 are still proposed and not adopted**: they come from D47, D48, D49 and D52,
 and are marked *Proposed 2026-12-22, awaiting the operator; not built.* Until they are
 adopted they change no item. If items 93 to 99 are adopted, these would be amended: §1.1, Agent (its "one named exception", a second one, item 96), item 79 (a second named exception, item 96),
 item 80 (a second reserved name, item 96). Item 81 (its closed list of admin actions) is widened by item 93, which is proposed, and by item 104,
@@ -1700,10 +1700,16 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
 102. **`backup prune` is a dry run by default.** *Adopted 2026-12-23; built in PR #364. See PLAN D50.*
     Without the apply flag it reports what it would delete and changes nothing. It is a command run by cron or a timer and
     never runs inside `serve`. Checked by a fixture folder and a run without the flag, which leaves every file.
-103. **`db status` is read-only.** *Adopted 2026-12-23; not built. See PLAN M6.7 item 2.*
+103. **`db status` is read-only.** *Adopted 2026-12-23; built in the draft PR for issue #365. See PLAN M6.7 item 2.*
     `cairnbook db status` reports file size, WAL size, free pages, rows per table and the oldest row. It writes
     nothing: no row, no compaction, and it leaves the database as it found it. Checked by comparing a database before
     and after a run.
+    With the server stopped, no `-wal` or `-shm` beside the file, it reads the file alone (read-only and immutable) and
+    leaves no new file beside it. With the server running, or either file present, it reads through the WAL (read-only, not
+    immutable), so it counts commits not yet checkpointed, and creates no file and changes neither the `.db` nor the
+    `-wal`; the `-shm`, which holds the readers' marks, may change. If a `-wal` or `-shm` appears during a read of the
+    file alone, the results are discarded and the command exits 1. It refuses a database file the running user does not own.
+    Checked in each state by hashing the `.db`, `-wal` and `-shm` and listing the folder before and after a run.
 104. **Redact needs an admin password session.** *Adopted 2026-12-23; not built. See PLAN D53 and D44.*
     The redact action is an admin action in the sense of item 81: a key of any scope is `session_required`, a password
     session that is not an admin's is `admin_only`, before any other check. Checked by the table of item 81, run over

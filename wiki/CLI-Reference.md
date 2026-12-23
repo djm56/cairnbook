@@ -29,10 +29,11 @@ The verbs of the `cairnbook` binary, one line each, as `cairnbook help` lists th
 | `key` | Make, list and revoke API keys: key add\|list\|revoke --db <file> |
 | `user` | Make, list, unlock and reset users: user add\|list\|unlock\|reset-password --db <file> |
 | `backup` | Copy the server's database to a new file: backup --db <file> <out> |
+| `db` | Report on the server's database, read-only: db status --db <file> |
 | `restore` | Replace the server's database from a backup, after a typed confirmation: restore --db <file> <backup> |
 <!-- cairnbook-cli-verbs:end -->
 
-The table has 21 rows, one for each entry in the binary's dispatch table: 19 verbs, plus `help` and `version`. `import` is deferred to Later (D42) and is not a verb: `cairnbook import` is an unknown command.
+The table has 23 rows, one for each entry in the binary's dispatch table: 21 verbs, plus `help` and `version`. `import` is deferred to Later (D42) and is not a verb: `cairnbook import` is an unknown command.
 
 ## Conventions
 
@@ -457,6 +458,22 @@ Applies a keep policy to the backup copies in `<dir>`. Without `--apply` it is a
 - Exit codes: 0 done, 1 refused or a delete failed, 2 usage.
 
 `cairnbook backup --db <file> prune` still writes a backup to a file named `prune`: the sub-command is the first word only.
+
+### `db status`
+
+```bash
+cairnbook db status --db <file>
+```
+
+Reports on the server's database and writes nothing to it, so it is safe to run while `cairnbook serve` runs. Run it as the user that owns the file, for example `sudo -u cairnbook cairnbook db status --db /var/lib/cairnbook/cairnbook.db`. It prints plain text, no JSON:
+
+- **The file.** Its path and size, the size of its `-wal` (or `none`), the page size, the page count, the free pages, and the schema version.
+- **Every table.** The row count and the oldest row: the earliest value of the table's creation-time column (`created_at`, `occurred_at`, `opened_at` and so on). A table with no such column shows `—`. FTS5 virtual tables, their shadow tables and `sqlite_` tables are left out, and the last line of the output names them.
+- **How it reads.** With a `-wal` or `-shm` beside the file, it reads through the WAL, so commits the server has not yet checkpointed are counted. With neither, it reads the file alone, and leaves nothing beside it. It never checkpoints, vacuums or changes the file. If a `-wal` or `-shm` appears during a file-alone read, a server has started: it prints nothing about the tables, exits 1 and asks you to run it again.
+- **Refusals.** A missing file, a file that is not a Cairnbook database, a schema newer than this build, and a file the running user does not own (run it as the service user, not as root).
+- Exit codes: 0 done, 1 refused or failed, 2 usage (no `--db`, an unknown sub-command, or an extra argument).
+
+[Operations](Operations) shows when to run it.
 
 ### `restore`
 
