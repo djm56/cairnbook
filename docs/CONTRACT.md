@@ -1758,5 +1758,7 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     a password session that is not an admin's is `admin_only`, and no session is the redirect to sign-in. The page names the
     backend (`sqlite`) as configuration, never as a switch. The server only reads the backup folder and never writes to it.
     Checked by a server over each state of each check (the body and status), by the body of a failing server searched for
-    any path, time, size and version, by the table of item 81 over the System route, and by the dashboard of an admin, an
+    any path, time, size and version, by the table of item 81, which walks every `/ui/admin` route including the System route (in the UI's own walk, over a fake
+    readiness source, and in the server's walk over the real core and store: no session, an `Authorization` header alone, key
+    sessions, a session row naming an agent key, an operator's and a viewer's session, a forced-change session and an admin's), and by the dashboard of an admin, an
     operator, a viewer and a key session.

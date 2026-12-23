@@ -54,6 +54,9 @@ func allGood() HealthSnapshot {
 // forced-change session goes to the password page. The admin reads the snapshot and nothing else.
 func TestSystemRouteNeedsHealthAndAnAdmin(t *testing.T) {
 	bare, _ := adminHarness(t)
+	bare.cfg.Health = nil
+	bare.h = New(bare.cfg)
+	bare.u = newUI(bare.cfg)
 	c, _ := bare.userSession("boss", "admin", false)
 	if rec := bare.do(http.MethodGet, pathAdminSystem, "", c, nil); rec.status() != http.StatusNotFound {
 		t.Errorf("a UI with no Health answers the System page with %d, want 404", rec.status())
@@ -182,6 +185,9 @@ func TestDashboardWarnings(t *testing.T) {
 		t.Error("a snapshot with no failed check drew a warning")
 	}
 	none, _ := adminHarness(t)
+	none.cfg.Health = nil
+	none.h = New(none.cfg)
+	none.u = newUI(none.cfg)
 	if d := none.do(http.MethodGet, pathRoot, "", adminSession(none), nil).body.String(); strings.Contains(d, `id="warnings"`) {
 		t.Error("a UI with no Health drew a warning")
 	}
@@ -195,8 +201,8 @@ func TestByteSizeAndAge(t *testing.T) {
 		}
 	}
 	for in, want := range map[time.Duration]string{
-		-time.Hour: "just now", 30 * time.Second: "just now", 5 * time.Minute: "5 minutes ago", 90 * time.Minute: "1 hours 30 minutes ago",
-		49 * time.Hour: "2 days 1 hours ago",
+		-time.Hour: "just now", 30 * time.Second: "just now", 5 * time.Minute: "5 minutes ago", 90 * time.Minute: "1 hour 30 minutes ago",
+		49 * time.Hour: "2 days 1 hour ago", 61 * time.Minute: "1 hour 1 minute ago", 24 * time.Hour: "1 day 0 hours ago",
 	} {
 		if got := ageOf(in); got != want {
 			t.Errorf("ageOf(%v) = %q, want %q", in, got, want)

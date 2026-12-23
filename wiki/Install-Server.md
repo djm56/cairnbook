@@ -306,7 +306,7 @@ Run these after the server starts.
 
    **You should see** `active (running)`.
 
-2. **The log names the setup.** The listening line shows the address, `tls=`, `behind_proxy=` and `active_keys=`:
+2. **The log names the setup.** The listening line shows the address, `tls=`, `behind_proxy=`, `active_keys=` and `backup_dir=` (empty unless you give `--backup-dir`):
 
    ```bash
    sudo journalctl -u cairnbook -n 20

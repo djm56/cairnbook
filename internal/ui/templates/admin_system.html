@@ -8,7 +8,7 @@
 <dt>Database file</dt><dd class="num">{{.DBSize}}</dd>
 <dt>WAL file</dt><dd class="num">{{.WALSize}}</dd>
 <dt>Last backup</dt><dd>{{template "stamp" .LastBackup}}{{with .BackupAge}} <span class="muted">({{.}})</span>{{end}}</dd>
-<dt>Disk free</dt><dd class="num">{{.DiskFree}} <span class="muted">(fails below {{.DiskMin}})</span></dd>
+<dt>Disk free</dt><dd class="num">{{.DiskFree}}{{with .DiskMin}} <span class="muted">(fails below {{.}})</span>{{end}}</dd>
 </dl>
 <p class="muted">The backend is server configuration. This page changes nothing. Figures are as of <span class="id">{{.Taken}}</span> and are read again at most every 30 seconds.</p>
 </section>

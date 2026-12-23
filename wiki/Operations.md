@@ -147,7 +147,7 @@ sudo journalctl -u cairnbook -f
 
 | Line | Meaning |
 |---|---|
-| `msg=listening addr=... tls=... behind_proxy=... active_keys=N` | The server started. `active_keys` counts the keys active at start. A key added later is not in it. `cairnbook key list` shows the keys as they are now |
+| `msg=listening addr=... tls=... behind_proxy=... active_keys=N backup_dir=...` | The server started. `backup_dir` is the `--backup-dir` value, empty when the backup is not watched. `active_keys` counts the keys active at start. A key added later is not in it. `cairnbook key list` shows the keys as they are now |
 | `no active API key: every call will be refused with 401 until a key exists` | A loopback server started with no key |
 | `msg=stopped` | The server stopped cleanly |
 

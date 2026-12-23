@@ -106,22 +106,6 @@ func warningsFor(snap HealthSnapshot, admin bool) []healthWarning {
 	return out
 }
 
-// pathAdminSystem is the Admin > System page.
-const pathAdminSystem = "/ui/admin/system"
-
-// systemRoutes is the route of the System page: GET /ui/admin/system, an admin password session's
-// alone, and present only when the server has a Health (the admin routes are present only with Admin,
-// and the caller adds this inside that case). It is built here, not written in the route table of
-// ui.go, because the server's admin-route test reads that table's source for every /ui/admin route
-// and walks each over a server that has no readiness checks; this route has its own tests
-// (health_test.go, and the server's readiness_test.go).
-func (u *ui) systemRoutes() []route {
-	if u.cfg.Health == nil {
-		return nil
-	}
-	return []route{{http.MethodGet, pathAdminSystem, u.adminPage(u.adminSystem)}}
-}
-
 // checkRow is one readiness check as the System page shows it.
 type checkRow struct {
 	Name   string
@@ -152,7 +136,11 @@ func (u *ui) adminSystem(w http.ResponseWriter, r *http.Request, s signedIn) {
 	page := adminSystemPage{
 		Version: "cairnbook " + snap.Version, Backend: snap.Backend,
 		DBSize: "unknown", WALSize: "unknown", LastBackup: "not configured", BackupAge: "",
-		DiskFree: "unknown", DiskMin: byteSize(snap.DiskMinFree), Taken: stampSeconds(snap.Taken),
+		DiskFree: "unknown", Taken: stampSeconds(snap.Taken),
+	}
+	// A floor of 0 means the disk check is off, so no floor is shown.
+	if snap.DiskMinFree > 0 {
+		page.DiskMin = byteSize(snap.DiskMinFree)
 	}
 	if snap.SizeKnown {
 		page.DBSize = byteSize(uint64(max(snap.DBSize, 0)))
@@ -205,9 +193,17 @@ func ageOf(d time.Duration) string {
 	hours := int(d.Hours())
 	switch {
 	case hours >= 24:
-		return fmt.Sprintf("%d days %d hours ago", hours/24, hours%24)
+		return fmt.Sprintf("%s %s ago", plural(hours/24, "day"), plural(hours%24, "hour"))
 	case hours >= 1:
-		return fmt.Sprintf("%d hours %d minutes ago", hours, int(d.Minutes())%60)
+		return fmt.Sprintf("%s %s ago", plural(hours, "hour"), plural(int(d.Minutes())%60, "minute"))
 	}
-	return fmt.Sprintf("%d minutes ago", int(d.Minutes()))
+	return plural(int(d.Minutes()), "minute") + " ago"
+}
+
+// plural writes n and unit, with an s when n is not 1: "1 hour", "5 hours".
+func plural(n int, unit string) string {
+	if n == 1 {
+		return fmt.Sprintf("%d %s", n, unit)
+	}
+	return fmt.Sprintf("%d %ss", n, unit)
 }

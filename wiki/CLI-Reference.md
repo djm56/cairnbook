@@ -385,7 +385,7 @@ cairnbook serve --db <file> [--addr <host:port>] [--tls-cert <pem> --tls-key <pe
 | `--behind-proxy` | off | A proxy in front terminates TLS, so a non-loopback address needs no certificate files |
 | `--backup-dir <folder>` | none | The folder that holds the backup copies. The server reads it to find the newest `cairnbook-<UTC stamp>.db`, and never writes to it. With it, `/readyz` and the dashboard warn when that copy is too old or missing. Without it, the backup is not monitored |
 | `--backup-max-age <time>` | `36h` | How old the newest copy may be before the backup check fails, such as `36h` or `48h`. It must be positive. Used only with `--backup-dir` |
-| `--disk-min-free <size>` | `1GiB` | The free space on the database's disk under which the disk check fails, such as `1GiB` or `512MiB`. `0` turns the check off. Free space is read on Linux, macOS, FreeBSD and OpenBSD; elsewhere the check is `unknown` and never fails |
+| `--disk-min-free <size>` | `1GiB` | The free space on the database's disk under which the disk check fails, such as `1GiB` or `512MiB`. `0` turns the check off (it then shows `not_configured`). Free space is read on Linux, macOS, FreeBSD and OpenBSD; elsewhere the check is `unknown` and never fails |
 
 The server refuses a non-loopback address unless it has TLS files or `--behind-proxy`, and unless it has at least one active key. A loopback server with no key starts, and refuses every call with 401 until a key exists. The server runs the migrations on start. `GET /healthz` says the process is alive; `GET /readyz` says it is ready, and needs no key ([Operations](Operations#health-checks)). [Install-Server](Install-Server) gives the steps, and [Upgrade](Upgrade) gives the schema rules.
 

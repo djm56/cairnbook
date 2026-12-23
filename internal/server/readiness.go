@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/djm56/cairnbook/internal/store"
@@ -61,37 +62,75 @@ type Readiness struct {
 
 	// now, free and ttl are seams: a test sets them to move the clock, to fake the disk and to
 	// shorten the cache.
-	now  func() time.Time
-	free func(path string) (uint64, bool, error)
-	ttl  time.Duration
+	now     func() time.Time
+	free    func(path string) (uint64, bool, error)
+	readDir func(string) ([]os.DirEntry, error)
+	ttl     time.Duration
+	timeout time.Duration
 
-	mu   sync.Mutex
-	snap ui.HealthSnapshot
-	at   time.Time
-	have bool
+	// backupBusy and diskBusy are set while a probe of the backup folder or the disk is running. A
+	// probe stuck in a system call (a dead network mount) cannot be cancelled and holds an OS thread,
+	// so while one is still out no other is started: the check reports a failure instead, and the
+	// threads held stay at one for each probe however long the mount hangs.
+	backupBusy atomic.Bool
+	diskBusy   atomic.Bool
+
+	mu       sync.Mutex
+	snap     ui.HealthSnapshot
+	at       time.Time
+	have     bool
+	inflight chan struct{} // non-nil while a run is going; closed when it ends
 }
 
 // NewReadiness returns the checks over st. A zero BackupMaxAge or DiskMinFree is not defaulted: the
 // command passes the flag values, which carry the defaults.
 func NewReadiness(st store.Querier, cfg ReadinessConfig) *Readiness {
-	return &Readiness{cfg: cfg, st: st, now: time.Now, free: diskFree, ttl: readinessTTL}
+	return &Readiness{cfg: cfg, st: st, now: time.Now, free: diskFree, readDir: os.ReadDir, ttl: readinessTTL, timeout: checkTimeout}
 }
 
 // Snapshot returns the results of the checks, from the cache when they are younger than the cache
-// time and otherwise by running them. The lock is held while they run, so callers who arrive during
-// a run wait for it and share its result.
+// time and otherwise by running them in the caller's goroutine. The lock is never held while the
+// checks run. A caller who arrives during a run is given the last result at once, so a slow or hung
+// backup mount cannot hold up a dashboard; only the very first caller, who has no earlier result,
+// waits for the run (or for its own request to end).
 func (r *Readiness) Snapshot(ctx context.Context) ui.HealthSnapshot {
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	// A clock that went back counts as stale, so a bad step cannot pin an old result.
 	if now := r.now(); r.have && !now.Before(r.at) && now.Sub(r.at) < r.ttl {
+		s := r.snap
+		r.mu.Unlock()
+		return s
+	}
+	if done := r.inflight; done != nil {
+		if r.have {
+			s := r.snap
+			r.mu.Unlock()
+			return s
+		}
+		r.mu.Unlock()
+		select {
+		case <-done:
+		case <-ctx.Done():
+			return ui.HealthSnapshot{}
+		}
+		r.mu.Lock()
+		defer r.mu.Unlock()
 		return r.snap
 	}
-	// The result is shared by every caller for the cache time, so it must not depend on the first
+	done := make(chan struct{})
+	r.inflight = done
+	r.mu.Unlock()
+
+	// The result is shared by every caller for the cache time, so it must not depend on this
 	// caller's request: a browser that hangs up would otherwise cache a failed database read.
-	r.snap = r.run(context.WithoutCancel(ctx))
-	r.at, r.have = r.snap.Taken, true
-	return r.snap
+	snap := r.run(context.WithoutCancel(ctx))
+
+	r.mu.Lock()
+	// The cache time counts from the end of the run, so a slow run does not eat into it.
+	r.snap, r.at, r.have, r.inflight = snap, r.now(), true, nil
+	r.mu.Unlock()
+	close(done)
+	return snap
 }
 
 // Ready reports whether no check failed.
@@ -111,14 +150,23 @@ func (r *Readiness) run(ctx context.Context) ui.HealthSnapshot {
 		Version: r.cfg.Version, Backend: "sqlite", Taken: now,
 		BackupConfigured: r.cfg.BackupDir != "", BackupMaxAge: r.cfg.BackupMaxAge, DiskMinFree: r.cfg.DiskMinFree,
 	}
-	snap.Checks = []ui.HealthCheck{r.databaseCheck(ctx)}
-
-	backup, last := r.backupCheck(now)
-	snap.Checks = append(snap.Checks, backup)
+	// The three checks run together, so a run takes as long as the slowest, at most the timeout.
+	var (
+		wg       sync.WaitGroup
+		database ui.HealthCheck
+		backup   ui.HealthCheck
+		last     time.Time
+		disk     ui.HealthCheck
+		free     uint64
+		known    bool
+	)
+	wg.Add(3)
+	go func() { defer wg.Done(); database = r.databaseCheck(ctx) }()
+	go func() { defer wg.Done(); backup, last = r.backupCheck(now) }()
+	go func() { defer wg.Done(); disk, free, known = r.diskCheck() }()
+	wg.Wait()
+	snap.Checks = []ui.HealthCheck{database, backup, disk}
 	snap.LastBackup = last
-
-	disk, free, known := r.diskCheck()
-	snap.Checks = append(snap.Checks, disk)
 	snap.DiskFree, snap.DiskFreeKnown = free, known
 
 	// The sizes are for the System page. A file that cannot be looked at only leaves them unknown: the
@@ -136,7 +184,7 @@ func (r *Readiness) run(ctx context.Context) ui.HealthSnapshot {
 // it fails when the file is unreadable, locked past the busy timeout or corrupt in the pages it
 // touches.
 func (r *Readiness) databaseCheck(ctx context.Context) ui.HealthCheck {
-	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
+	ctx, cancel := context.WithTimeout(ctx, r.timeout)
 	defer cancel()
 	var n int
 	if err := r.st.QueryRowContext(ctx, "SELECT count(*) FROM schema_migrations").Scan(&n); err != nil {
@@ -162,8 +210,8 @@ func (r *Readiness) backupCheck(now time.Time) (check ui.HealthCheck, last time.
 		name  string
 		err   error
 	}
-	res, ok := withTimeout(checkTimeout, func() found {
-		entries, err := os.ReadDir(r.cfg.BackupDir)
+	res, out := guarded(&r.backupBusy, r.timeout, func() found {
+		entries, err := r.readDir(r.cfg.BackupDir)
 		if err != nil {
 			return found{err: err}
 		}
@@ -185,8 +233,10 @@ func (r *Readiness) backupCheck(now time.Time) (check ui.HealthCheck, last time.
 		return best
 	})
 	switch {
-	case !ok:
-		check.State, check.Reason = ui.StateFail, "the backup folder did not answer within "+checkTimeout.String()
+	case out == probeTimedOut:
+		check.State, check.Reason = ui.StateFail, "the backup folder did not answer within "+r.timeout.String()
+	case out == probeStuck:
+		check.State, check.Reason = ui.StateFail, "the backup folder did not answer, and the earlier look at it has not returned"
 	case res.err != nil:
 		check.State, check.Reason = ui.StateFail, "the backup folder could not be read: "+reasonOf(res.err)
 	case res.name == "":
@@ -208,18 +258,25 @@ func (r *Readiness) backupCheck(now time.Time) (check ui.HealthCheck, last time.
 // fail readiness.
 func (r *Readiness) diskCheck() (check ui.HealthCheck, free uint64, known bool) {
 	check = ui.HealthCheck{Name: ui.CheckDisk, State: ui.StateUnknown}
+	// A floor of 0 is the operator turning the check off: nothing is read.
+	if r.cfg.DiskMinFree == 0 {
+		check.State = ui.StateNotConfigured
+		return check, 0, false
+	}
 	type space struct {
 		free  uint64
 		known bool
 		err   error
 	}
-	res, ok := withTimeout(checkTimeout, func() space {
+	res, out := guarded(&r.diskBusy, r.timeout, func() space {
 		f, k, err := r.free(r.cfg.DB)
 		return space{f, k, err}
 	})
 	switch {
-	case !ok:
-		check.State, check.Reason = ui.StateFail, "the disk did not answer within "+checkTimeout.String()
+	case out == probeTimedOut:
+		check.State, check.Reason = ui.StateFail, "the disk did not answer within "+r.timeout.String()
+	case out == probeStuck:
+		check.State, check.Reason = ui.StateFail, "the disk did not answer, and the earlier look at it has not returned"
 	case res.err != nil:
 		check.State, check.Reason = ui.StateFail, "the free space could not be read: "+reasonOf(res.err)
 	case !res.known:
@@ -235,17 +292,34 @@ func (r *Readiness) diskCheck() (check ui.HealthCheck, free uint64, known bool) 
 	return check, free, known
 }
 
-// withTimeout runs f and returns its result, or ok false if it has not finished after d. A call
-// that never returns (a dead network mount) is left running in its goroutine; the buffered channel
-// lets it exit if it ever does.
-func withTimeout[T any](d time.Duration, f func() T) (res T, ok bool) {
+// probeOutcome is how a guarded probe ended.
+type probeOutcome int
+
+const (
+	probeDone     probeOutcome = iota // it returned in time
+	probeTimedOut                     // it did not return within the timeout, and is still running
+	probeStuck                        // an earlier probe has still not returned, so none was started
+)
+
+// guarded runs f in its own goroutine and waits up to d for it. busy is the flag of the probe: while
+// an earlier run of it has not returned, f is not started and the outcome is probeStuck. A call that
+// never returns (a dead network mount) is left in its goroutine, which holds an OS thread, so this
+// bounds the threads held to one for each probe: the next run is refused until it ends, and clears
+// the flag when it does.
+func guarded[T any](busy *atomic.Bool, d time.Duration, f func() T) (res T, out probeOutcome) {
+	if !busy.CompareAndSwap(false, true) {
+		return res, probeStuck
+	}
 	done := make(chan T, 1)
-	go func() { done <- f() }()
+	go func() {
+		defer busy.Store(false)
+		done <- f()
+	}()
 	select {
 	case res = <-done:
-		return res, true
+		return res, probeDone
 	case <-time.After(d):
-		return res, false
+		return res, probeTimedOut
 	}
 }
 
@@ -263,9 +337,17 @@ func reasonOf(err error) string {
 func roundHours(d time.Duration) string {
 	h := int(d.Round(time.Hour) / time.Hour)
 	if h >= 48 {
-		return fmt.Sprintf("%d days %d hours", h/24, h%24)
+		return fmt.Sprintf("%d days %s", h/24, plural(h%24, "hour"))
 	}
-	return strconv.Itoa(h) + " hours"
+	return plural(h, "hour")
+}
+
+// plural writes n and unit, with an s when n is not 1: "1 hour", "5 hours".
+func plural(n int, unit string) string {
+	if n == 1 {
+		return strconv.Itoa(n) + " " + unit
+	}
+	return strconv.Itoa(n) + " " + unit + "s"
 }
 
 // readyBody is the answer of /readyz. It carries the state of each check and nothing else: no path,

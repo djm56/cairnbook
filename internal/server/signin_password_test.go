@@ -32,7 +32,9 @@ func signinCSRFValue(cookie string) string {
 // so every test of the password path that is not about the served server goes through here.
 func signInHandler(t *testing.T, st *store.Store, logger *slog.Logger, tr Transport) http.Handler {
 	t.Helper()
-	h, stop := buildHandler(st, logger, tr, true, nil)
+	// With readiness checks (a fake disk, no backup folder), as the served server has, so the System
+	// page is routed and the admin route walks reach it.
+	h, stop := buildHandler(st, logger, tr, true, newReadinessOver(t, st, ""))
 	t.Cleanup(stop)
 	return h
 }

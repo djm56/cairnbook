@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -279,6 +281,108 @@ func TestReadinessCacheSurvivesACancelledCaller(t *testing.T) {
 	cancel()
 	if got := checkOf(t, r.Snapshot(ctx), ui.CheckDatabase); got.State != ui.StateOK {
 		t.Errorf("a cancelled first caller cached database state %q (%s)", got.State, got.Reason)
+	}
+}
+
+// TestHungProbesFailOnceAndStartNoMore: a backup folder and a disk that never answer fail their checks
+// at the timeout, and while the first probe of each is still out, a later run starts no other: it
+// reports the earlier look as not returned. So a dead mount holds one goroutine for each probe, not
+// one for each cache expiry.
+func TestHungProbesFailOnceAndStartNoMore(t *testing.T) {
+	release := make(chan struct{})
+	var once sync.Once
+	free := func() { once.Do(func() { close(release) }) }
+	t.Cleanup(free)
+
+	d := t.TempDir()
+	m := readyNow.Add(-time.Hour)
+	copyAt(t, d, m, m)
+	r := newReadiness(t, d)
+	r.timeout, r.ttl = 50*time.Millisecond, 0
+	var dirCalls, diskCalls atomic.Int32
+	r.readDir = func(string) ([]os.DirEntry, error) { dirCalls.Add(1); <-release; return nil, nil }
+	r.free = func(string) (uint64, bool, error) { diskCalls.Add(1); <-release; return 10 << 30, true, nil }
+
+	ctx := context.Background()
+	first := r.Snapshot(ctx)
+	for _, name := range []string{ui.CheckBackup, ui.CheckDisk} {
+		if c := checkOf(t, first, name); c.State != ui.StateFail || !strings.Contains(c.Reason, "did not answer within 50ms") {
+			t.Errorf("%s after a hang: %+v, want fail at the timeout", name, c)
+		}
+	}
+	if Ready(first) {
+		t.Error("a hung backup folder and disk left the server ready")
+	}
+	second := r.Snapshot(ctx)
+	for _, name := range []string{ui.CheckBackup, ui.CheckDisk} {
+		if c := checkOf(t, second, name); c.State != ui.StateFail || !strings.Contains(c.Reason, "has not returned") {
+			t.Errorf("%s on the next run: %+v, want fail with the earlier look not returned", name, c)
+		}
+	}
+	if dirCalls.Load() != 1 || diskCalls.Load() != 1 {
+		t.Errorf("probes started: folder %d, disk %d; want 1 and 1 while the first is out", dirCalls.Load(), diskCalls.Load())
+	}
+	free()
+	deadline := time.Now().Add(5 * time.Second)
+	for r.backupBusy.Load() || r.diskBusy.Load() {
+		if time.Now().After(deadline) {
+			t.Fatal("the probes' flags were not cleared after they returned")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if c := checkOf(t, r.Snapshot(ctx), ui.CheckDisk); c.State != ui.StateOK {
+		t.Errorf("disk after the hang ended: %+v, want ok", c)
+	}
+}
+
+// TestSlowRefreshDoesNotHoldCallers: while one caller is refreshing a stale result, another is given
+// the last result at once, so a slow probe never holds up a dashboard.
+func TestSlowRefreshDoesNotHoldCallers(t *testing.T) {
+	r := newReadiness(t, "")
+	r.ttl = 0
+	ctx := context.Background()
+	if !Ready(r.Snapshot(ctx)) {
+		t.Fatal("the first snapshot is not ready")
+	}
+	entered, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	t.Cleanup(func() { once.Do(func() { close(release) }) })
+	r.free = func(string) (uint64, bool, error) { close(entered); <-release; return 1 << 20, true, nil }
+	done := make(chan ui.HealthSnapshot, 1)
+	go func() { done <- r.Snapshot(ctx) }()
+	<-entered
+
+	start := time.Now()
+	during := r.Snapshot(ctx)
+	if took := time.Since(start); took > time.Second {
+		t.Errorf("a caller during a refresh waited %v", took)
+	}
+	if !Ready(during) {
+		t.Error("a caller during a refresh was not given the last result")
+	}
+	once.Do(func() { close(release) })
+	if after := <-done; Ready(after) {
+		t.Error("the refresh did not see the low disk")
+	}
+}
+
+// TestDiskFloorOfZeroTurnsTheCheckOff: --disk-min-free 0 reads nothing and is not_configured.
+func TestDiskFloorOfZeroTurnsTheCheckOff(t *testing.T) {
+	r := newReadiness(t, "")
+	r.cfg.DiskMinFree = 0
+	called := false
+	r.free = func(string) (uint64, bool, error) { called = true; return 0, true, nil }
+	if c := checkOf(t, r.Snapshot(context.Background()), ui.CheckDisk); c.State != ui.StateNotConfigured || called {
+		t.Errorf("disk check %+v, probe called %v; want not_configured and no probe", c, called)
+	}
+}
+
+// TestRoundHours checks the singular and plural of an age in a reason.
+func TestRoundHours(t *testing.T) {
+	for in, want := range map[time.Duration]string{time.Hour: "1 hour", 5 * time.Hour: "5 hours", 49 * time.Hour: "2 days 1 hour", 60 * time.Hour: "2 days 12 hours"} {
+		if got := roundHours(in); got != want {
+			t.Errorf("roundHours(%v) = %q, want %q", in, got, want)
+		}
 	}
 }
 

@@ -211,7 +211,13 @@ func (u *ui) routes() []route {
 			route{http.MethodPost, pathAdminKeyReassign, u.adminForm(u.adminKeyReassign)},
 			route{http.MethodGet, pathAdminEvents, u.adminPage(u.adminEvents)},
 		)
-		table = append(table, u.systemRoutes()...)
+		// The System page needs the server's readiness checks, so it is routed with them. It is written
+		// out here, like the other admin routes, so the route walks of the tests (item 81) reach it.
+		if u.cfg.Health != nil {
+			table = append(table,
+				route{http.MethodGet, pathAdminSystem, u.adminPage(u.adminSystem)},
+			)
+		}
 	}
 	return table
 }

@@ -205,8 +205,8 @@ func uiAdminRoutes(t *testing.T) []adminRoute {
 		}
 		out = append(out, adminRoute{strings.ToUpper(m[1]), pattern})
 	}
-	if len(out) != 12 {
-		t.Fatalf("read %d /ui/admin routes from the UI's route table, want 12: a route was added or removed, or the table changed shape", len(out))
+	if len(out) != 13 {
+		t.Fatalf("read %d /ui/admin routes from the UI's route table, want 13: a route was added or removed, or the table changed shape", len(out))
 	}
 	return out
 }
