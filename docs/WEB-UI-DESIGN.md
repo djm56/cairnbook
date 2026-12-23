@@ -107,9 +107,15 @@ now says so. The rule is "No horizontal scrolling at any width" below.
 *Operator-approved 2026-12-22 (D45, D46). Built in M6.6b: the no-scroll rule in item 3 (merged, PR #357), the form,
 card and section-nav rules in items 1 and 2 (draft PR, awaiting review and merge). A browser check of this PR in Chromium,
 at 1440, 1024, 768 and 320px, found the Admin cards, section nav and audit detail as written and the form spacing as written
-except the row gap of a wrapped row form, which was 8 to 12px; the row-gap rule below is the fix, and its re-check in a
-browser is pending. Firefox and Safari were not checked, and no run with JavaScript off was done. The tests below read the
-templates and the stylesheet and drive no browser.*
+except the row gap of a wrapped row form, which was 8 to 12px (build 518a1e4); the row-gap rule below is the fix. A re-check
+of the fix in Chromium (build 63e019e, same four widths) found the row gap of wrapped or stacked row forms at 16px: the Tasks,
+Learnings and project learnings filters (Learnings at 1440px too), a user's Disable and Reset forms, the Keys Move form at 416px
+and narrower, and Directives Decline. The `.dir-actions` gap is 16px too, but its Reaffirm to Retire boundary was not shown,
+since no active or expired directive existed in the test data. One-line layouts keep their column gaps and alignment, the Move
+form stays on one line from 417px, and no page checked scrolls sideways (Tasks, Learnings, Directives, Admin users, a user and
+Keys); sign-in, Make a user, Change password, Settings and Prices still have gaps of 16px or more. Firefox and Safari were
+not checked, and no run with JavaScript off was done. The tests below read the templates and the stylesheet and drive no
+browser.*
 
 - **Forms: one spacing rule, set by how the label is written.** All of it is in the "Forms" block of `app.css`; no page sets its
   own label margin.
