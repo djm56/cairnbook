@@ -7,7 +7,7 @@
 {{if .Projects}}<div class="fit"><table class="stack">
 <thead><tr><th>Project</th><th>State</th><th>Action</th></tr></thead>
 <tbody>
-{{range $p := .Projects}}<tr><td class="id lead">{{$p.Name}}</td><td data-label="State"><div class="cell-items">{{if $p.Archived}}<span class="pill pill-off">archived</span> {{template "stamp" $p.Archived}}{{else}}<span class="pill pill-on">active</span>{{end}}</div></td><td data-label="Action"><div class="cell-items">{{if $p.Archived}}<form method="post" action="/ui/admin/projects/{{$p.Name}}/unarchive" class="inline-form">
+{{range $p := .Projects}}<tr><td class="id lead"><a href="/ui/projects/{{$p.Name}}/settings">{{$p.Name}}</a></td><td data-label="State"><div class="cell-items">{{if $p.Archived}}<span class="pill pill-off">archived</span> {{template "stamp" $p.Archived}}{{else}}<span class="pill pill-on">active</span>{{end}}</div></td><td data-label="Action"><div class="cell-items">{{if $p.Archived}}<form method="post" action="/ui/admin/projects/{{$p.Name}}/unarchive" class="inline-form">
 <input type="hidden" name="csrf" value="{{$.Page.CSRF}}">
 <button type="submit" class="quiet">Unarchive<span class="visually-hidden"> {{$p.Name}}</span></button>
 </form>{{else}}<form method="post" action="/ui/admin/projects/{{$p.Name}}/archive" class="inline-form">

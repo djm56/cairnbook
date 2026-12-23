@@ -745,10 +745,14 @@ What it changes, so that nothing surprises you:
 - **Event data and other JSON.** Text inside an event's `data` is replaced inside the JSON, and the
   value is written out again: object keys come out in sorted order, spaces between tokens are
   dropped, an invalid UTF-8 byte becomes U+FFFD, and a number, `true`, `false` or `null` that holds
-  the text becomes the string `[redacted]`. A field whose JSON names one key twice, or where the text
-  runs across a quote, a bracket or a colon, is refused with its table, row and column named, and
-  nothing is written; leave it out of the ticks, or redact a shorter piece of the text that sits
-  inside one value.
+  the text becomes the string `[redacted]`. A field whose JSON names one key twice is written out
+  token by token instead: both keys stay, in the order written (nothing is sorted), so a secret in
+  either of them is replaced. A field where the text runs across a quote, a bracket or a colon is
+  refused with its table, row and column named, and nothing is written; the page then shows the
+  search again with your boxes as you left them and the refused field unticked, so press the
+  button again for the rest. For the refused field, redact a shorter piece of the text that sits
+  inside one value (for a text that ends in the middle of a quote, the part before or after it).
+  The text may be several lines (a private key): the box is a textarea of up to 4096 bytes.
 - **Old backups still hold the text.** A backup made before the redact, and every
   `pre-upgrade-*` copy, holds the secret. Retire them: delete them, and see the section on old
   backups and redaction in the off-site copy documentation once PR #368 is merged. A restore of

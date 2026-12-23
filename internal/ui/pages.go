@@ -176,6 +176,30 @@ type option struct {
 	Selected     bool
 }
 
+// markArchived labels the option of the archived project current "(archived)", so a filter that shows
+// a project the project lists leave out says why it is there. The value stays the plain name.
+func markArchived(opts []option, current string, archived bool) []option {
+	if !archived {
+		return opts
+	}
+	for i := range opts {
+		if opts[i].Value == current {
+			opts[i].Label = current + " (archived)"
+		}
+	}
+	return opts
+}
+
+// archivedProject reports whether the project named name exists and is archived. A failed read is
+// false: the mark is a courtesy and the page does not depend on it.
+func (u *ui) archivedProject(ctx context.Context, name string) bool {
+	if name == "" {
+		return false
+	}
+	p, err := u.project(ctx, name)
+	return err == nil && p.Archived
+}
+
 // optionsOf returns one option per value, with current selected. The empty value's label is
 // label, so a filter can say what "no filter" means.
 func optionsOf(current, label string, values ...string) []option {
@@ -491,15 +515,18 @@ func (u *ui) tasks(w http.ResponseWriter, r *http.Request, s signedIn) {
 	offset := (page - 1) * pageSize
 	req := core.TaskBrowseRequest{Query: search, Offset: &offset, Limit: pageSize}
 	project := q.Get("project")
+	archived := false // the filtered project is archived: its tasks still list, marked
 	if project != "" {
 		if !core.ValidProjectName(project) {
 			u.pageFail(ctx, w, s, http.StatusNotFound, msgNotFound)
 			return
 		}
-		if _, err := u.project(ctx, project); err != nil {
+		p, err := u.project(ctx, project)
+		if err != nil {
 			u.pageError(ctx, w, r, s, err)
 			return
 		}
+		archived = p.Archived
 		req.Project = project
 	}
 	// status repeats (DESIGN §5.5): every value is a filter. The select shows the first one,
@@ -526,7 +553,7 @@ func (u *ui) tasks(w http.ResponseWriter, r *http.Request, s signedIn) {
 		return
 	}
 	if project != "" && !slices.Contains(names, project) {
-		names = append(names, project) // past the bound, but it has a row: the select still shows it
+		names = append(names, project) // an archived project, or one past the bound: it has a row, the select still shows it
 	}
 	// The links of the pager carry the filters as the page read them, not as they were typed.
 	links := url.Values{}
@@ -542,7 +569,7 @@ func (u *ui) tasks(w http.ResponseWriter, r *http.Request, s signedIn) {
 	href := pageHrefFunc("/ui/tasks", links)
 	out := tasksPage{
 		Project:        project,
-		ProjectOptions: optionsOf(project, "All projects", append([]string{""}, names...)...),
+		ProjectOptions: markArchived(optionsOf(project, "All projects", append([]string{""}, names...)...), project, archived),
 		StatusOptions: optionsOf(status, "any status", "", "open", "active", "blocked",
 			"done", "failed", "abandoned"),
 		Query:     search,
@@ -565,7 +592,7 @@ func (u *ui) tasks(w http.ResponseWriter, r *http.Request, s signedIn) {
 			countOf(len(u.taskLearnings(r, s, t.Project, t.ID)), "learning", "learnings"), "#learnings")
 		out.Tasks = append(out.Tasks, row)
 	}
-	u.render(w, http.StatusOK, "tasks", view{Title: "Tasks", Nav: u.navFor(ctx, s), Refresh: refreshOf(r), Page: out})
+	u.render(w, http.StatusOK, "tasks", view{Title: "Tasks", Nav: u.navFor(ctx, s), Refresh: refreshOf(r), Archived: archived, Page: out})
 }
 
 // ---- one task ----
@@ -662,7 +689,8 @@ func (u *ui) task(w http.ResponseWriter, r *http.Request, s signedIn) {
 		return
 	}
 	pctx := readerCtx(r, s, project)
-	if _, err := u.project(pctx, project); err != nil {
+	proj, err := u.project(pctx, project)
+	if err != nil {
 		u.pageError(ctx, w, r, s, err)
 		return
 	}
@@ -688,7 +716,7 @@ func (u *ui) task(w http.ResponseWriter, r *http.Request, s signedIn) {
 	}
 	out.LearningsCount = countOf(len(out.Learnings), "learning", "learnings")
 	out.Tokens = u.tokensTab(r, s, project, id)
-	u.render(w, http.StatusOK, "task", view{Title: id, Nav: u.navFor(pctx, s), Refresh: refreshOf(r), Page: out})
+	u.render(w, http.StatusOK, "task", view{Title: id, Nav: u.navFor(pctx, s), Refresh: refreshOf(r), Archived: proj.Archived, Page: out})
 }
 
 // taskPageOf converts a task's detail, and its journal page, to the page.
@@ -1228,9 +1256,10 @@ func (u *ui) learningsList(ctx context.Context, w http.ResponseWriter, r *http.R
 			return
 		}
 		if filterProject != "" && !slices.Contains(names, filterProject) {
-			names = append(names, filterProject) // past the bound, but it has a row: the select still shows it
+			names = append(names, filterProject) // an archived project, or one past the bound: it has a row, the select still shows it
 		}
-		out.ProjectOptions = optionsOf(filterProject, "All projects", append([]string{""}, names...)...)
+		out.ProjectOptions = markArchived(optionsOf(filterProject, "All projects", append([]string{""}, names...)...),
+			filterProject, u.archivedProject(readerCtx(r, s, ""), filterProject))
 	}
 	// A failed decision re-renders this page, so each form's action carries the filter and the page.
 	formQuery := pageHrefFunc("", links)(page)
@@ -1258,7 +1287,12 @@ func (u *ui) learningsList(ctx context.Context, w http.ResponseWriter, r *http.R
 	if f.active() {
 		code = f.Status
 	}
-	u.render(w, code, "learnings", view{Title: "Learnings", Nav: nav, Notice: f.Message, Page: out})
+	shownProject := project
+	if all {
+		shownProject = filterProject
+	}
+	u.render(w, code, "learnings", view{Title: "Learnings", Nav: nav, Notice: f.Message, Page: out,
+		Archived: u.archivedProject(readerCtx(r, s, ""), shownProject)})
 }
 
 // msgBadLearning is the fixed message of a learning address whose number is not a whole number
@@ -2025,5 +2059,5 @@ func (u *ui) renderSettings(w http.ResponseWriter, r *http.Request, s signedIn, 
 	if f.active() {
 		code = f.Status
 	}
-	u.render(w, code, "project", view{Title: p.Name, Nav: u.navFor(ctx, s), Notice: f.Message, Page: out})
+	u.render(w, code, "project", view{Title: p.Name, Nav: u.navFor(ctx, s), Notice: f.Message, Archived: p.Archived, Page: out})
 }

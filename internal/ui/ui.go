@@ -296,7 +296,10 @@ type view struct {
 	// data-refresh attribute (#324). It is set only by the dashboard, the tasks list and the task
 	// page, and only when the browser's cookie asks for it; "" draws no attribute.
 	Refresh string
-	Page    any
+	// Archived marks a page of one archived project (its tasks, learnings and settings): the layout
+	// shows a note under the header, since the project is left out of the project lists and the menu.
+	Archived bool
+	Page     any
 }
 
 // sections maps each page to the nav item it sits under. A page not listed marks none.

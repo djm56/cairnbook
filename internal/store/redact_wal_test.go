@@ -104,3 +104,39 @@ func TestOpenAfterUpgradeEmptiesTheWAL(t *testing.T) {
 		t.Errorf("after Open upgraded the file the -wal is %d bytes, want 0", n)
 	}
 }
+
+// TestSearchIndexedTablesMatchTheTriggers ties searchIndexedTables, which decides what counts toward the
+// row cap, to the schema: a redact table is in the map exactly when an update trigger of the search
+// index (search_<name>_au) follows it. A migration that indexes another table, or drops a trigger, fails
+// here until the map is changed.
+func TestSearchIndexedTablesMatchTheTriggers(t *testing.T) {
+	s := openTemp(t)
+	rows, err := s.QueryContext(context.Background(), `SELECT tbl_name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'search%_au'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	followed := map[string]bool{}
+	for rows.Next() {
+		var table string
+		if err := rows.Scan(&table); err != nil {
+			t.Fatal(err)
+		}
+		if _, covered := lookupRedactTable(table); covered {
+			followed[table] = true
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	for table := range followed {
+		if !searchIndexedTables[table] {
+			t.Errorf("%s has a search update trigger but is not in searchIndexedTables", table)
+		}
+	}
+	for table := range searchIndexedTables {
+		if !followed[table] {
+			t.Errorf("%s is in searchIndexedTables but no search update trigger follows it", table)
+		}
+	}
+}

@@ -671,21 +671,32 @@ func TestRedactRefusalNamesTheField(t *testing.T) {
 		return []RedactTarget{{Table: "events", Row: row, Column: "data"}}
 	}
 
-	_, err := r.l.RedactApply(ctx, RedactApplyRequest{Text: rdSecret, Targets: target("1")})
-	wantKind(t, err, KindRefused, "a key written twice")
-	msg := err.Error()
-	if !strings.Contains(msg, "events 1, column data") || !strings.Contains(msg, "names one key twice") || strings.Contains(msg, rdSecret) {
-		t.Errorf("message %q does not name the field and the reason, or holds the text", msg)
-	}
 	r.rdExec(`INSERT INTO events (task_id, project, agent, kind, text, data, occurred_at)
 		VALUES ('task-1', 'p1', 'main', 'note', 'plain', ?, ?)`, `{"k":"`+rdSecret+`"}`, rdStamp)
-	_, err = r.l.RedactApply(ctx, RedactApplyRequest{Text: `"k":"` + rdSecret[:6], Targets: target("3")})
+	_, err := r.l.RedactApply(ctx, RedactApplyRequest{Text: `"k":"` + rdSecret[:6], Targets: target("3")})
 	wantKind(t, err, KindRefused, "a text across the syntax")
-	if msg := err.Error(); !strings.Contains(msg, "events 3, column data") || strings.Contains(msg, "names one key twice") || !strings.Contains(msg, "structure of the JSON") {
+	if msg := err.Error(); !strings.Contains(msg, "events 3, column data") || !strings.Contains(msg, "structure of the JSON") {
 		t.Errorf("message %q", msg)
+	}
+	// The refusal carries the field, for a page to untick it, and still reads as a plain refusal.
+	if f, ok := RedactRefusedField(err); !ok || f != (RedactTarget{Table: "events", Row: "3", Column: "data"}) {
+		t.Errorf("RedactRefusedField = %+v, %v", f, ok)
+	}
+	if _, ok := RedactRefusedField(Invalid("x")); ok {
+		t.Error("RedactRefusedField found a field in an error that names none")
 	}
 	if n := len(r.acctEvents("")); n != 0 {
 		t.Errorf("refused calls wrote %d events", n)
+	}
+
+	// A key written twice is redacted, not refused: both keys stay, and no audit row holds the text.
+	res0, err := r.l.RedactApply(ctx, RedactApplyRequest{Text: rdSecret, Targets: target("1")})
+	if err != nil || res0.Changed != 1 {
+		t.Fatalf("a key written twice: %+v, %v", res0, err)
+	}
+	var data string
+	if err := r.st.QueryRowContext(context.Background(), `SELECT data FROM events WHERE id = 1`).Scan(&data); err != nil || data != `{"k":"[redacted]","k":"two"}` {
+		t.Errorf("data = %q, %v", data, err)
 	}
 
 	res, err := r.l.RedactApply(ctx, RedactApplyRequest{Text: "98765432101", Targets: target("2")})

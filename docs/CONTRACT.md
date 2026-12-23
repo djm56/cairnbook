@@ -1752,8 +1752,10 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     (PLAN §10, question 14, open). In a JSON column (`events.data`) the text is replaced inside the strings and keys,
     and the value is written out again, which also sorts its object keys, drops spaces between tokens, turns an invalid
     UTF-8 byte into U+FFFD and turns a number, `true`, `false` or `null` that holds the text into the string
-    `[redacted]`; a text that runs across the JSON syntax, and an object that names a key twice, are refused with the
-    field named and nothing written. The file claim is narrower than the application claim and holds under these
+    `[redacted]` (an object that names a key twice keeps both keys, in the order written, and nothing is sorted); a
+    text that runs across the JSON syntax is refused with the field named and nothing written (a secret made only of
+    syntax characters then has no route in the application: a direct edit with the server stopped, which is stated and
+    not solved, DESIGN §10.2). The file claim is narrower than the application claim and holds under these
     conditions (PLAN §10, question 13, answered 2026-12-23): the old text is in neither the `.db`, the `-wal` nor a
     backup made after the redact, for a database made by this version, and for one upgraded from an earlier version
     **after the compaction of DEPLOY "Redacting a secret"**; before that compaction, free pages of a file that was in

@@ -219,20 +219,49 @@ const redactBudget = 3 * time.Second
 func redactRefusal(err error) error {
 	where := ""
 	var fe *store.RedactFieldError
-	if errors.As(err, &fe) {
+	field := errors.As(err, &fe)
+	if field {
 		where = fmt.Sprintf(" (%s %s, column %s)", fe.Field.Table, fe.Field.Row, fe.Field.Column)
 	}
-	switch {
+	var refused *Error
+	switch { // a JSON field that names a key twice is rewritten (both keys stay), so it has no case here
 	case errors.Is(err, store.ErrRedactLeftText):
-		return Refused("that text cannot be redacted%s: the marker would leave it in place", where)
+		refused = Refused("that text cannot be redacted%s: the marker would leave it in place", where)
 	case errors.Is(err, store.ErrRedactTooManyRows):
 		return Invalid("choose fields of at most %d rows of the searched tables at a time, and apply again for the rest", store.MaxRedactRows)
-	case errors.Is(err, store.ErrRedactDuplicateKey):
-		return Refused("that text cannot be redacted%s: the field is JSON that names one key twice, and rewriting it would drop one of them. Leave this field out", where)
 	case errors.Is(err, store.ErrRedactCrossesJSON):
-		return Refused("that text cannot be redacted%s: it runs across the structure of the JSON (a quote, a bracket or a colon), so replacing it would break the record. Redact a part that sits inside one value, or leave this field out", where)
+		refused = Refused("that text cannot be redacted%s: it runs across the structure of the JSON (a quote, a bracket or a colon), so replacing it would break the record. Redact a part that sits inside one value, or leave this field out", where)
+	default:
+		return err
 	}
-	return err
+	if !field {
+		return refused
+	}
+	return &RedactFieldRefusal{Refusal: refused, Field: RedactTarget{Table: fe.Field.Table, Row: fe.Field.Row, Column: fe.Field.Column}}
+}
+
+// RedactFieldRefusal is a refusal that stopped at one field. It is a *Error to every caller (KindOf and
+// errors.As see Refusal), and RedactRefusedField reads the field, so a page can untick it. RedactApply
+// returns it; it is exported so that a test of a caller can build one.
+type RedactFieldRefusal struct {
+	Refusal *Error
+	Field   RedactTarget
+}
+
+// Error is the message of the refusal, which names the field and never the text.
+func (e *RedactFieldRefusal) Error() string { return e.Refusal.Error() }
+
+// Unwrap returns the *Error, so KindOf sees its kind.
+func (e *RedactFieldRefusal) Unwrap() error { return e.Refusal }
+
+// RedactRefusedField returns the field a RedactApply refusal stopped at: the one the admin has to leave
+// out. ok is false for any other error, and for a refusal that names no field.
+func RedactRefusedField(err error) (f RedactTarget, ok bool) {
+	var r *RedactFieldRefusal
+	if errors.As(err, &r) {
+		return r.Field, true
+	}
+	return RedactTarget{}, false
 }
 
 // checkpointTruncate runs the TRUNCATE checkpoint and returns one of the Checkpoint values.

@@ -23,7 +23,7 @@
 <form method="post" action="/ui/admin/redact/find">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <label for="redact-text">Text to find</label>
-<input type="text" id="redact-text" name="text" value="{{.Text}}" maxlength="1000" autocomplete="off" spellcheck="false" required>
+<textarea id="redact-text" name="text" rows="3" maxlength="{{.TextCap}}" autocomplete="off" spellcheck="false" required>{{.Text}}</textarea>
 <button type="submit">Find</button>
 </form>
 </section>

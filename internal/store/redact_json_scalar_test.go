@@ -12,8 +12,8 @@ import (
 
 // TestRedactJSONScalarsAndDuplicateKeys checks the JSON shapes a redact must handle without breaking
 // the value: a secret that is a whole number, boolean or null; a secret in a nested array of objects;
-// in a whole key; in a top-level string; beside non-BMP characters; and the refusals that name the
-// field (a key written twice, a text across the syntax).
+// in a whole key; in a top-level string; beside non-BMP characters; an object that names a key twice,
+// which keeps both keys; and the refusal that names the field (a text across the syntax).
 func TestRedactJSONScalarsAndDuplicateKeys(t *testing.T) {
 	ctx := context.Background()
 	apply := func(s *Store, text, id string) error {
@@ -61,25 +61,38 @@ func TestRedactJSONScalarsAndDuplicateKeys(t *testing.T) {
 		})
 	}
 
-	t.Run("a key written twice is refused and names the field", func(t *testing.T) {
-		s, add := jsonEventDB(t)
-		raw := `{"k":"first-secret-value","k":"second"}`
-		id := add(raw)
-		err := apply(s, "first-secret-value", id)
-		var fe *RedactFieldError
-		if !errors.Is(err, ErrRedactDuplicateKey) || !errors.As(err, &fe) {
-			t.Fatalf("err = %v, want ErrRedactDuplicateKey naming a field", err)
-		}
-		if fe.Field != (RedactField{"events", id, "data"}) {
-			t.Errorf("field = %+v", fe.Field)
-		}
-		if strings.Contains(err.Error(), "first-secret-value") {
-			t.Error("the error holds the text")
-		}
-		if d := dataOf(s, id); d != raw {
-			t.Errorf("data = %s, want it unchanged", d)
-		}
-	})
+	// A key written twice is rewritten token by token: both keys and their order stay, so a secret that
+	// sits only in the earlier of the two is found and removed (W2 of the review of PR #371).
+	dups := []struct {
+		name, raw, text, want string
+	}{
+		{"the earlier of two equal keys holds it", `{"k":"first-secret-value","k":"second"}`, "first-secret-value", `{"k":"[redacted]","k":"second"}`},
+		{"the later of two equal keys holds it", `{"k": "one", "k": "a-secret-zz"}`, "a-secret-zz", `{"k":"one","k":"[redacted]"}`},
+		{"both hold it", `{"k":"s-zz","k":"s-zz"}`, "s-zz", `{"k":"[redacted]","k":"[redacted]"}`},
+		{"a nested object with a key twice, in an array, order kept", `{"z":[{"a":1,"a":"pw-zz-1","b":null}],"y":2}`, "pw-zz-1", `{"z":[{"a":1,"a":"[redacted]","b":null}],"y":2}`},
+		{"a key that holds it, twice", `{"pw-zz-2":1,"pw-zz-2":2}`, "pw-zz-2", `{"[redacted]":1,"[redacted]":2}`},
+		{"a number beside a duplicate", `{"n":4111222233,"n":1}`, "4111222233", `{"n":"[redacted]","n":1}`},
+		{"escapes and html characters are not rewritten", `{"k":"<a&b> s3-zz","k":"\u00e9"}`, "s3-zz", `{"k":"<a&b> [redacted]","k":"é"}`},
+	}
+	for _, c := range dups {
+		t.Run("a key written twice: "+c.name, func(t *testing.T) {
+			s, add := jsonEventDB(t)
+			id := add(c.raw)
+			if m, _, err := FindRedactMatches(ctx, s, c.text); err != nil || len(m) != 1 {
+				t.Fatalf("find before the redact: %d matches, err %v, want 1", len(m), err)
+			}
+			if err := apply(s, c.text, id); err != nil {
+				t.Fatal(err)
+			}
+			d := dataOf(s, id)
+			if d != c.want || !json.Valid([]byte(d)) {
+				t.Errorf("data = %s, want %s", d, c.want)
+			}
+			if m, _, err := FindRedactMatches(ctx, s, c.text); err != nil || len(m) != 0 {
+				t.Errorf("find after the redact: %d matches, err %v", len(m), err)
+			}
+		})
+	}
 	t.Run("a key written twice without the text is left alone", func(t *testing.T) {
 		s, add := jsonEventDB(t)
 		id := add(`{"k":1,"k":2}`)
@@ -89,16 +102,18 @@ func TestRedactJSONScalarsAndDuplicateKeys(t *testing.T) {
 	})
 	t.Run("one refused field stops the call and names which", func(t *testing.T) {
 		s, add := jsonEventDB(t)
-		good, bad := add(`{"a":"zz-secret-zz"}`), add(`{"zz-secret-zz":1,"zz-secret-zz":2}`)
+		// The text is quote, b, quote: inside one string of the good row (decoded, written escaped), and
+		// across the syntax of the bad one.
+		good, bad := add(`{"n":"say \"b\" now"}`), add(`{"a":"b"}`)
 		err := s.WithTx(ctx, func(q Querier) error {
-			_, _, err := ApplyRedact(ctx, q, "zz-secret-zz", []RedactField{{"events", good, "data"}, {"events", bad, "data"}})
+			_, _, err := ApplyRedact(ctx, q, `"b"`, []RedactField{{"events", good, "data"}, {"events", bad, "data"}})
 			return err
 		})
 		var fe *RedactFieldError
-		if !errors.As(err, &fe) || fe.Field.Row != bad {
-			t.Fatalf("err = %v, want the field of event %s", err, bad)
+		if !errors.As(err, &fe) || fe.Field.Row != bad || !errors.Is(err, ErrRedactCrossesJSON) {
+			t.Fatalf("err = %v, want ErrRedactCrossesJSON at the field of event %s", err, bad)
 		}
-		if d := dataOf(s, good); !strings.Contains(d, "zz-secret-zz") {
+		if d := dataOf(s, good); !strings.Contains(d, `say \"b\" now`) {
 			t.Error("the first field changed although the call failed")
 		}
 	})

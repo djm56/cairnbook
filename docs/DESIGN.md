@@ -3431,9 +3431,16 @@ trigger, the index option and the rebuild; migration 0014 the `archived_at` colu
   again, and that changes more than the text: object keys come out in sorted order, spaces
   between tokens are dropped, an invalid UTF-8 byte becomes U+FFFD, and a number, `true`,
   `false` or `null` that holds the text becomes the string `[redacted]` (its type changes).
-  Two keys that would become one, a key written twice in the original, and a text that runs
-  across the syntax (a quote, a bracket, a colon) are refused, with the table, row and column
-  named in the message and no text in it; the call writes nothing.
+  An object that names a key twice (which Go's decode into a map would collapse, dropping the
+  earlier value, where a secret may sit) is written out from the token stream instead, with
+  both keys and their order kept (`replaceInJSONTokens`); the search walks the same tokens, so
+  a secret only in the earlier value is found. A text that runs across the syntax (a quote, a
+  bracket, a colon) is refused, with the table, row and column named in the message and no text
+  in it; the call writes nothing, and the page shows the search again with the admin's own boxes
+  and the refused field unticked. For that case the way out is a shorter piece of the text that
+  sits inside one value; a secret that cannot be split so (it is made of syntax characters) has
+  no route in the application, and a direct edit of the database with the server stopped is
+  then the only one. That limit is stated, not solved.
 - **Project archive (migration 0014, Admin > Projects).** An archived project is hidden from the
   nav and from every list of projects (the project switcher, the Projects page, `project_list`
   of the API and the CLI) and is kept in the data: one column (`archived_at`) changes, nothing
@@ -3441,9 +3448,15 @@ trigger, the index option and the rebuild; migration 0014 the `archived_at` colu
   change writes an account event (`project.archive`, `project.unarchive`) naming the project.
   **Built as an assumption, awaiting the operator:** an archived project still accepts writes
   from an agent (the project's row is found, `last_seen_at` moves on, claims work as before), a
-  direct address (`/ui/p/<project>/...`, or `project_list` with its name) still opens it, marked
-  archived, and its tasks and learnings still show in the cross-project lists and in search.
-  Only the lists of projects leave it out. The other answers (refuse writes to an archived
+  direct address (`/ui/p/<project>/...`, or `project_list` with its name) still opens it, and
+  its tasks and learnings still show in the cross-project lists and in search. Only the lists of
+  projects leave it out. The marks: `project_list` with its name returns `archived: true`, and
+  the pages of that project (its task page, its learnings, its settings, and the task list or
+  learnings list filtered to it) carry a note under the header, "This project is archived". The
+  project filter of the task and learnings lists is built from the project lists, so an archived
+  project is not an option in the menu; one reached by a link or an address stays selected,
+  labelled "(archived)". That is a known gap, not a decision: to filter by an archived project
+  from the menu, the filter would have to list it. The other answers (refuse writes to an archived
   project; hide its tasks from the cross-project lists) are each a small change to build.
 - **Why delete needs its own decision.** Export and delete of a project is not proposed
   here. A delete would meet the four tables whose triggers refuse deletion:

@@ -22,6 +22,13 @@ import (
 // chosen field as well as the text; this keeps one text from filling it.
 const redactTextCap = 4096
 
+// postedText returns the text of the form. A browser sends a line break of a textarea as CRLF, and the
+// stored text of an agent has LF, so the pair is made one LF here: a secret that spans lines (a private
+// key) is searched for as it is stored.
+func postedText(r *http.Request) string {
+	return strings.ReplaceAll(r.PostForm.Get("text"), "\r\n", "\n")
+}
+
 // The fixed messages of the Redact page. None repeats what was typed.
 const (
 	msgRedactNoTargets = "Tick at least one field to redact."
@@ -62,7 +69,9 @@ type adminRedactPage struct {
 	Checkpoint string
 	MaxRows    int
 	MinRunes   int
-	CSRF       string
+	// TextCap is the longest text the form takes, in bytes: the textarea's limit is the server's.
+	TextCap int
+	CSRF    string
 }
 
 // adminRedactGet is GET /ui/admin/redact: the empty search form.
@@ -75,6 +84,7 @@ func (u *ui) renderRedact(w http.ResponseWriter, r *http.Request, s signedIn, st
 	page.CSRF = csrfToken(s.token)
 	page.MaxRows = core.MaxRedactRows
 	page.MinRunes = core.RedactMinRunes
+	page.TextCap = redactTextCap
 	w.Header().Set("Cache-Control", "no-store")
 	u.render(w, status, "admin_redact", view{Title: "Redact", Nav: u.navFor(readerCtx(r, s, ""), s), Notice: notice, Page: page})
 }
@@ -102,7 +112,12 @@ func (u *ui) redactFound(r *http.Request, s signedIn, text string) (page adminRe
 // redactFail answers a failed core call of the Redact page: invalid is 400 and refused 409, each with
 // core's message and, when text is still held, the search shown again so the admin can choose again;
 // anything else is adminFail's. The message is core's fixed one and never holds the text.
-func (u *ui) redactFail(w http.ResponseWriter, r *http.Request, s signedIn, err error, text string) {
+//
+// posted is the set of boxes the admin had ticked ("table|row|column"), or nil. After a refusal the
+// search is shown with exactly those boxes ticked, less the field the refusal names, so the admin's own
+// choices stay and the next press does not stop at the same field again. With nil (a find, or a call
+// refused before any field was judged) the first fields up to one call's limit start ticked.
+func (u *ui) redactFail(w http.ResponseWriter, r *http.Request, s signedIn, err error, text string, posted map[string]bool) {
 	status := 0
 	switch core.KindOf(err) {
 	case core.KindInvalid:
@@ -116,6 +131,16 @@ func (u *ui) redactFail(w http.ResponseWriter, r *http.Request, s signedIn, err 
 	page := adminRedactPage{Text: text}
 	if again, ferr := u.redactFound(r, s, text); ferr == nil {
 		page = again
+		if posted != nil && status == http.StatusConflict {
+			refused := ""
+			if f, ok := core.RedactRefusedField(err); ok {
+				refused = f.Table + "|" + f.Row + "|" + f.Column
+			}
+			for i := range page.Matches {
+				m := &page.Matches[i]
+				m.Checked = posted[m.Value] && m.Value != refused
+			}
+		}
 	}
 	u.renderRedact(w, r, s, status, coreMessage(err), page)
 }
@@ -123,14 +148,14 @@ func (u *ui) redactFail(w http.ResponseWriter, r *http.Request, s signedIn, err 
 // adminRedactFind is POST /ui/admin/redact/find, after adminForm's checks: it searches for the text in
 // the body and shows the fields that hold it, each with a checkbox. The search writes nothing.
 func (u *ui) adminRedactFind(w http.ResponseWriter, r *http.Request, s signedIn) {
-	text := r.PostForm.Get("text")
+	text := postedText(r)
 	if len(text) > redactTextCap {
 		u.renderRedact(w, r, s, http.StatusBadRequest, msgRedactTextLong, adminRedactPage{})
 		return
 	}
 	page, err := u.redactFound(r, s, text)
 	if err != nil {
-		u.redactFail(w, r, s, err, "")
+		u.redactFail(w, r, s, err, "", nil)
 		return
 	}
 	u.renderRedact(w, r, s, http.StatusOK, "", page)
@@ -142,27 +167,29 @@ func (u *ui) adminRedactFind(w http.ResponseWriter, r *http.Request, s signedIn)
 // fields a time-limited call did not reach, or any the apply skipped. A refusal names the field it
 // stopped at (core's message), and nothing was written.
 func (u *ui) adminRedactApply(w http.ResponseWriter, r *http.Request, s signedIn) {
-	text := r.PostForm.Get("text")
+	text := postedText(r)
 	if len(text) > redactTextCap {
 		u.renderRedact(w, r, s, http.StatusBadRequest, msgRedactTextLong, adminRedactPage{})
 		return
 	}
 	var targets []core.RedactTarget
+	posted := map[string]bool{}
 	for _, v := range r.PostForm["target"] {
 		parts := strings.Split(v, "|")
 		if len(parts) != 3 {
-			u.redactFail(w, r, s, core.Invalid("%s", msgRedactBadTarget), text)
+			u.redactFail(w, r, s, core.Invalid("%s", msgRedactBadTarget), text, nil)
 			return
 		}
 		targets = append(targets, core.RedactTarget{Table: parts[0], Row: parts[1], Column: parts[2]})
+		posted[v] = true
 	}
 	if len(targets) == 0 {
-		u.redactFail(w, r, s, core.Invalid("%s", msgRedactNoTargets), text)
+		u.redactFail(w, r, s, core.Invalid("%s", msgRedactNoTargets), text, nil)
 		return
 	}
 	res, err := u.cfg.Admin.RedactApply(readerCtx(r, s, ""), core.RedactApplyRequest{Text: text, Targets: targets, RemoteAddr: u.clientAddr(r)})
 	if err != nil {
-		u.redactFail(w, r, s, err, text)
+		u.redactFail(w, r, s, err, text, posted)
 		return
 	}
 	// Search again: what still holds the text is what the admin has left to do.

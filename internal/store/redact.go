@@ -292,37 +292,33 @@ func CheckRedactField(f RedactField) error {
 // The scalars are walked too, since a secret may be a number (an account number in an event's data):
 // replaceInJSON turns such a scalar into the marker string.
 func jsonStrings(value string, fn func(string) bool) (found, valid bool) {
-	v, ok := decodeJSON(value)
-	if !ok {
+	if !json.Valid([]byte(value)) {
 		return false, false
 	}
-	var walk func(any) bool
-	walk = func(v any) bool {
-		switch x := v.(type) {
-		case string:
-			return fn(x)
-		case json.Number:
-			return fn(x.String())
-		case bool:
-			return fn(strconv.FormatBool(x))
-		case nil:
-			return fn("null")
-		case []any:
-			for _, e := range x {
-				if walk(e) {
-					return true
-				}
-			}
-		case map[string]any:
-			for k, e := range x {
-				if fn(k) || walk(e) {
-					return true
-				}
-			}
+	// A token walk, not a decode into a map: an object that names a key twice keeps both values here,
+	// so a secret held only by the earlier one is still seen.
+	dec := json.NewDecoder(strings.NewReader(value))
+	dec.UseNumber()
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			return false, true // io.EOF: the whole value was walked
 		}
-		return false
+		hit := false
+		switch x := tok.(type) {
+		case string:
+			hit = fn(x)
+		case json.Number:
+			hit = fn(x.String())
+		case bool:
+			hit = fn(strconv.FormatBool(x))
+		case nil:
+			hit = fn("null")
+		}
+		if hit {
+			return true, true
+		}
 	}
-	return walk(v), true
 }
 
 // decodeJSON decodes value as exactly one JSON value, keeping numbers as written. ok is false for
@@ -409,10 +405,90 @@ func replaceInJSON(value, text string) (out string, ok bool) {
 	return strings.TrimRight(b.String(), "\n"), true
 }
 
+// replaceInJSONTokens is replaceInJSON for a value whose objects may name a key twice. It writes the
+// token stream out again, so every key and value stays, in the order written, with the text replaced by
+// the marker in each string and key and a scalar that holds it turned into the marker string. Only the
+// spacing between tokens, and the escapes of the strings (written as Go writes them, without HTML
+// escaping), change. ok is false when value is not valid JSON.
+func replaceInJSONTokens(value, text string) (out string, ok bool) {
+	if !json.Valid([]byte(value)) {
+		return "", false
+	}
+	dec := json.NewDecoder(strings.NewReader(value))
+	dec.UseNumber()
+	var b bytes.Buffer
+	str := func(s string) {
+		enc := json.NewEncoder(&b)
+		enc.SetEscapeHTML(false)
+		_ = enc.Encode(strings.ReplaceAll(s, text, RedactMarker)) // a string always encodes
+		b.Truncate(b.Len() - 1)                                   // the encoder's newline
+	}
+	var walk func() bool
+	walk = func() bool {
+		tok, err := dec.Token()
+		if err != nil {
+			return false
+		}
+		switch x := tok.(type) {
+		case json.Delim:
+			closer := byte('}')
+			if x == '[' {
+				closer = ']'
+			}
+			b.WriteByte(byte(x))
+			for first := true; dec.More(); first = false {
+				if !first {
+					b.WriteByte(',')
+				}
+				if x == '{' {
+					k, err := dec.Token()
+					ks, isStr := k.(string)
+					if err != nil || !isStr {
+						return false
+					}
+					str(ks)
+					b.WriteByte(':')
+				}
+				if !walk() {
+					return false
+				}
+			}
+			if _, err := dec.Token(); err != nil {
+				return false
+			}
+			b.WriteByte(closer)
+		case string:
+			str(x)
+		case json.Number:
+			if strings.Contains(x.String(), text) {
+				str(RedactMarker)
+			} else {
+				b.WriteString(x.String())
+			}
+		case bool:
+			if strings.Contains(strconv.FormatBool(x), text) {
+				str(RedactMarker)
+			} else {
+				b.WriteString(strconv.FormatBool(x))
+			}
+		case nil:
+			if strings.Contains("null", text) {
+				str(RedactMarker)
+			} else {
+				b.WriteString("null")
+			}
+		}
+		return true
+	}
+	if !walk() {
+		return "", false
+	}
+	return b.String(), true
+}
+
 // hasDuplicateKeys reports whether any object in the valid JSON of value names a key twice. Decoding
-// into a map keeps only the last of two equal keys, so re-encoding such a value would silently drop
-// the earlier one (and a secret that sits only there could not be found again to be removed): the
-// redact refuses it instead and says which field it is.
+// into a map keeps only the last of two equal keys, so replaceInJSON would silently drop the earlier
+// one: redactedValue uses replaceInJSONTokens for such a value, which keeps both.
 func hasDuplicateKeys(value string) bool {
 	dec := json.NewDecoder(strings.NewReader(value))
 	// stack holds, per open container, the keys seen so far of an object, or nil for an array.
@@ -728,12 +804,14 @@ func redactedValue(t redactTable, column string, old sql.NullString, text string
 			switch {
 			case !raw && !decoded:
 				return "", false, nil
-			case hasDuplicateKeys(old.String):
-				return "", false, ErrRedactDuplicateKey
 			case !decoded:
 				return "", false, ErrRedactCrossesJSON
 			}
-			nv, ok := replaceInJSON(old.String, text)
+			rewrite := replaceInJSON
+			if hasDuplicateKeys(old.String) {
+				rewrite = replaceInJSONTokens // keeps both of a key written twice, in order
+			}
+			nv, ok := rewrite(old.String, text)
 			if !ok {
 				return "", false, ErrRedactCrossesJSON
 			}
@@ -765,13 +843,9 @@ func redactedValue(t redactTable, column string, old sql.NullString, text string
 // admin redacts the part of the text that sits inside one value.
 var ErrRedactCrossesJSON = fmt.Errorf("store: the text sits in the structure of a JSON value")
 
-// ErrRedactDuplicateKey is returned by ApplyRedact when the JSON of a field names one key twice and
-// holds the text: a re-encode would keep only one of the two, so the field is refused, not rewritten.
-var ErrRedactDuplicateKey = fmt.Errorf("store: the JSON of the field names a key twice")
-
 // RedactFieldError is an ApplyRedact refusal that names the field it stopped at: Field is the table,
 // the row reference and the column (never the text, and never a value), and Err is one of
-// ErrRedactLeftText, ErrRedactCrossesJSON or ErrRedactDuplicateKey. errors.Is sees Err.
+// ErrRedactLeftText or ErrRedactCrossesJSON. errors.Is sees Err.
 type RedactFieldError struct {
 	Field RedactField
 	Err   error

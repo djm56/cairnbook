@@ -88,12 +88,72 @@ func TestRedactPageFindAndApply(t *testing.T) {
 	}
 
 	// Core refuses a field: 409 with core's message, which names the field; the search is shown again.
-	fa.applyErr = core.Refused("that text cannot be redacted (events 7, column data): the field is JSON that names one key twice. Leave this field out")
+	fa.applyErr = core.Refused("that text cannot be redacted (events 7, column data): it runs across the structure of the JSON. Leave this field out")
 	rec = postAdmin(hr, pathAdminRedactApply, admin, csrfForm(admin, "text", secretText, "target", "events|7|data"), nil)
 	if rec.status() != http.StatusConflict || !strings.Contains(rec.body.String(), "events 7, column data") {
 		t.Errorf("a refusal: status %d: %s", rec.status(), rec.body.String())
 	}
 	fa.applyErr = nil
+
+	// After a refusal that names a field, the boxes are the admin's own, less the refused field: the
+	// one just refused is unticked, one the admin had unticked stays unticked, and one ticked stays ticked.
+	fa.found = &core.RedactFindResult{Matches: []core.RedactMatch{
+		{Table: "tasks", Row: "task-1", Column: "goal", Snippet: secretText},
+		{Table: "events", Row: "7", Column: "data", Snippet: secretText},
+		{Table: "notes", Row: "3", Column: "text", Snippet: secretText},
+	}}
+	fa.applyErr = &core.RedactFieldRefusal{
+		Refusal: core.Refused("that text cannot be redacted (events 7, column data): it runs across the structure of the JSON"),
+		Field:   core.RedactTarget{Table: "events", Row: "7", Column: "data"},
+	}
+	both := csrfForm(admin, "text", secretText, "target", "tasks|task-1|goal")
+	both.Add("target", "events|7|data") // notes 3 is left unticked, as the admin chose
+	rec = postAdmin(hr, pathAdminRedactApply, admin, both, nil)
+	pg := rec.body.String()
+	if rec.status() != http.StatusConflict {
+		t.Fatalf("a refusal naming a field: status %d", rec.status())
+	}
+	for want, label := range map[string]string{
+		`value="tasks|task-1|goal" checked>`: "the ticked field stays ticked",
+		`value="events|7|data">`:             "the refused field is unticked",
+		`value="notes|3|text">`:              "the field the admin left unticked stays unticked",
+	} {
+		if !strings.Contains(pg, want) {
+			t.Errorf("after the refusal: %s: want %q", label, want)
+		}
+	}
+	// A press with the boxes as they now are goes through.
+	fa.applyErr = nil
+	applies := len(fa.applies)
+	rec = postAdmin(hr, pathAdminRedactApply, admin, csrfForm(admin, "text", secretText, "target", "tasks|task-1|goal"), nil)
+	if rec.status() != http.StatusOK || len(fa.applies) != applies+1 || len(fa.applies[applies].Targets) != 1 {
+		t.Errorf("the next press: status %d", rec.status())
+	}
+	// A refusal that names no field (or an invalid call) shows the default ticks: the first fields.
+	fa.applyErr = core.Invalid("choose fields of at most %d rows of the searched tables at a time, and apply again for the rest", core.MaxRedactRows)
+	rec = postAdmin(hr, pathAdminRedactApply, admin, csrfForm(admin, "text", secretText, "target", "events|7|data"), nil)
+	if pg = rec.body.String(); rec.status() != http.StatusBadRequest || !strings.Contains(pg, `value="events|7|data" checked>`) {
+		t.Errorf("an invalid call: status %d, the default ticks are not shown", rec.status())
+	}
+	fa.applyErr = nil
+
+	// A text of several lines: the textarea sends CRLF, core is asked with LF, and the page carries the
+	// text back, line break and all, in the apply form. The form takes a textarea of the same cap.
+	fa.found = &core.RedactFindResult{Matches: []core.RedactMatch{{Table: "notes", Row: "3", Column: "text", Snippet: "-----BEGIN"}}}
+	nFinds := len(fa.finds)
+	key := "-----BEGIN KEY-----\nabc123\n-----END KEY-----"
+	rec = postAdmin(hr, pathAdminRedactFind, admin, csrfForm(admin, "text", strings.ReplaceAll(key, "\n", "\r\n")), nil)
+	if rec.status() != http.StatusOK || len(fa.finds) != nFinds+1 || fa.finds[nFinds].Text != key {
+		t.Fatalf("a multi-line find: status %d, text %q", rec.status(), fa.finds[len(fa.finds)-1].Text)
+	}
+	if pg = rec.body.String(); !strings.Contains(pg, `<textarea id="redact-text"`) || !strings.Contains(pg, `maxlength="4096"`) ||
+		!strings.Contains(pg, `name="text" value="-----BEGIN KEY-----`+"\n"+`abc123`) {
+		t.Errorf("the multi-line find page does not carry the text with its line breaks: %s", pg)
+	}
+	rec = postAdmin(hr, pathAdminRedactApply, admin, csrfForm(admin, "text", strings.ReplaceAll(key, "\n", "\r\n"), "target", "notes|3|text"), nil)
+	if got := fa.applies[len(fa.applies)-1].Text; rec.status() != http.StatusOK || got != key {
+		t.Errorf("a multi-line apply: status %d, text %q", rec.status(), got)
+	}
 
 	// A time-limited apply says how many are left; a busy checkpoint offers the retry.
 	fa.applied = &core.RedactApplyResult{Changed: 3, Deferred: 2, Checkpoint: core.CheckpointBusy}
