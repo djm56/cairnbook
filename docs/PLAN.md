@@ -321,8 +321,9 @@ M6.6 and before M6.7 (D45, D46). The facts below were read from `main` at `60dc4
 - **Status (2026-12-23).** Operator-approved on 2026-12-22; partly built. Item 3 (no
   horizontal scrolling) is merged: PR #357, merge e4684ca, 2026-12-23. Items 1, 2 and 5 are
   built in a draft pull request (issue #358), not yet merged. Item 4 is not built. The exit
-  check is not passed: it needs a browser run at the four widths, and none has been
-  recorded for items 1 and 2 (the tests for them read the templates and the stylesheet).
+  check is not passed. Chromium runs at the four widths are recorded for items 1 and 2, on
+  builds 518a1e4 and 63e019e. The check still needs a run with JavaScript off, Firefox and
+  Safari, and item 4, which is not built.
   Nothing here changes core, the store or the API.
 - **Exit check.**
   - On every page with a form, the gap from the last field to its button is at
