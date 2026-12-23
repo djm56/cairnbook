@@ -3,14 +3,14 @@
 {{with .Done}}<p class="muted" role="status">{{.}}</p>
 {{end}}{{with .Reset}}<section class="card" aria-labelledby="reset-title" role="status">
 <h2 id="reset-title">New one-time password</h2>
-<p>{{with .Username}}For <span class="id">{{.}}</span>. {{end}}Nothing sends it: pass it on in a way you choose, such as in person. It is shown this once and cannot be shown again. It works for one sign-in, before {{.Expires}}, and at that sign-in they must choose a new password. The old password no longer works, and {{.SessionsEnded}} of their sessions ended.{{if .HoldLifted}} The account was on hold, and the reset lifted the hold.{{end}} Their keys were not revoked.</p>
+<p>{{with .Username}}For <span class="id">{{.}}</span>. {{end}}Nothing sends it: pass it on in a way you choose, such as in person. It is shown this once and cannot be shown again. It works for one sign-in, before {{template "stamp" .Expires}}, and at that sign-in they must choose a new password. The old password no longer works, and {{.SessionsEnded}} of their sessions ended.{{if .HoldLifted}} The account was on hold, and the reset lifted the hold.{{end}} Their keys were not revoked.</p>
 <p><code class="id" id="one-time-password">{{.Password}}</code></p>
 <p class="muted">Do not reload this page: that would reset the password again. <a href="{{.Href}}">Open the user's page</a> to come back.</p>
 </section>
 {{end}}{{if .ListFailed}}<p class="muted">The user could not be read just now. <a href="/ui/admin/users">Open the user list</a> to see them.</p>
 {{else}}<dl class="facts">
 <dt>Role</dt><dd class="id">{{.User.Role}}</dd>
-<dt>State</dt><dd>{{if .User.Disabled}}<span class="pill pill-off">disabled</span>{{else}}<span class="pill pill-on">enabled</span>{{end}}{{if .User.Held}} <span class="pill pill-blocked">on hold</span>{{end}}{{with .User.Locked}} <span class="pill pill-blocked">locked until {{.}}</span>{{end}}{{if .User.MustChange}} <span class="pill pill-proposed">must set a new password</span>{{end}}</dd>
+<dt>State</dt><dd>{{if .User.Disabled}}<span class="pill pill-off">disabled</span>{{else}}<span class="pill pill-on">enabled</span>{{end}}{{if .User.Held}} <span class="pill pill-blocked">on hold</span>{{end}}{{with .User.Locked}} <span class="pill pill-blocked">locked until {{template "stamp" .}}</span>{{end}}{{if .User.MustChange}} <span class="pill pill-proposed">must set a new password</span>{{end}}</dd>
 <dt>Made</dt><dd class="id">{{.User.Created}}{{with .CreatedBy}} by {{.}}{{end}}</dd>
 </dl>
 

@@ -106,7 +106,9 @@ func TestTokensTabShowsBothTablesWithTheirFigures(t *testing.T) {
 	byStep, byModel := fixtureTaskSummaries()
 	sec := tokensSection(t, byStep, byModel, "viewer")
 	for _, want := range []string{
-		"<h3>By step</h3>", "<h3>By model</h3>", `<table class="stack">`, `class="scroll"`,
+		"<h3>By step</h3>", "<h3>By model</h3>", `<div class="fit wide"><table class="stack">`,
+		// A figure's cell holds the line (td.num is nowrap); the label's cell is a plain id cell, so it wraps (D45).
+		`<td class="num" data-label="Cache read">5,600,000</td>`, `<td class="id lead">1 · Plan &lt;it&gt;</td>`,
 		"<th>Step</th>", "<th>Model</th>", "<th>Cache write 5m</th>",
 		"1 · Plan &lt;it&gt;", "2 · Build", noStepLabel, "5,600,000", "1,200",
 		"$0.0004", "$412.3188", "+ 1 with no price",
@@ -123,6 +125,9 @@ func TestTokensTabShowsBothTablesWithTheirFigures(t *testing.T) {
 	}
 	if n := strings.Count(sec, `<table class="stack">`); n != 2 {
 		t.Errorf("%d tables, want 2", n)
+	}
+	if strings.Contains(sec, "scroll") {
+		t.Error("the tokens section holds a scroll wrapper (D45)")
 	}
 	// The row with no step has no price at all: it says so in place of a cost and shows no dollar sign.
 	row := sec[strings.Index(sec, noStepLabel):]

@@ -12,7 +12,7 @@
 {{if .Filtered}}<a class="button quiet" href="{{.ClearHref}}">Clear filters</a>{{end}}
 </form>
 {{range .Learnings}}<article class="card entry" aria-labelledby="l-{{.ID}}">
-<p class="meta"><span class="pill pill-{{.Status}}">{{.Status}}</span><span class="pill pill-kind">{{.Kind}}</span>{{with .DeferredUntil}}<span class="pill pill-deferred">deferred until {{.}}</span>{{end}}{{if .Category}}{{if .CategoryHref}}<a class="pill pill-category" href="{{.CategoryHref}}">{{.Category}}</a>{{else}}<span class="pill pill-category">{{.Category}}</span>{{end}}{{end}}<span class="id">#{{.ID}}</span>{{if .Project}}<span class="id">{{if .ProjectHref}}<a href="{{.ProjectHref}}">{{.Project}}</a>{{else}}{{.Project}}{{end}}</span>{{end}}</p>
+<p class="meta"><span class="pill pill-{{.Status}}">{{.Status}}</span><span class="pill pill-kind">{{.Kind}}</span>{{with .DeferredUntil}}<span class="pill pill-deferred">deferred until {{template "stamp" .}}</span>{{end}}{{if .Category}}{{if .CategoryHref}}<a class="pill pill-category" href="{{.CategoryHref}}">{{.Category}}</a>{{else}}<span class="pill pill-category">{{.Category}}</span>{{end}}{{end}}<span class="id">#{{.ID}}</span>{{if .Project}}<span class="id">{{if .ProjectHref}}<a href="{{.ProjectHref}}">{{.Project}}</a>{{else}}{{.Project}}{{end}}</span>{{end}}</p>
 <h2 id="l-{{.ID}}">{{if .PageHref}}<a href="{{.PageHref}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</h2>
 <div class="pre entry-body">{{.Body}}</div>
 <dl class="facts">
@@ -20,11 +20,11 @@
 {{with .Rationale}}<dt>Rationale</dt><dd><div class="pre">{{.}}</div></dd>{{end}}
 {{with .Example}}<dt>Example</dt><dd><div class="pre example">{{.}}</div></dd>{{end}}
 {{if .TaskID}}<dt>Task</dt><dd class="id">{{if .TaskHref}}<a href="{{.TaskHref}}">{{.TaskID}}</a>{{else}}{{.TaskID}}{{end}}</dd>{{end}}
-{{if .DecidedBy}}<dt>Decided</dt><dd><span class="id">{{.DecidedBy}}</span> · <span class="id">{{.DecidedAt}}</span></dd>{{end}}
+{{if .DecidedBy}}<dt>Decided</dt><dd><span class="id">{{.DecidedBy}}</span> · <span class="id">{{template "stamp" .DecidedAt}}</span></dd>{{end}}
 {{with .DecisionNote}}<dt>Decision note</dt><dd><div class="pre">{{.}}</div></dd>{{end}}
 </dl>
 {{with .Suggestion}}<aside class="suggestion" aria-label="Suggested decision">
-<p class="suggestion-head"><span class="pill pill-suggest-{{.Verdict}}">suggests {{.Verdict}}</span>{{if .SupersededBy}} by {{if .SupersededHref}}<a class="id" href="{{.SupersededHref}}">{{.SupersededBy}}</a>{{else}}<span class="id">{{.SupersededBy}}</span>{{end}}{{end}} · <span class="id">{{.Agent}}</span> · <span class="id">{{.At}}</span></p>
+<p class="suggestion-head"><span class="pill pill-suggest-{{.Verdict}}">suggests {{.Verdict}}</span>{{if .SupersededBy}} by {{if .SupersededHref}}<a class="id" href="{{.SupersededHref}}">{{.SupersededBy}}</a>{{else}}<span class="id">{{.SupersededBy}}</span>{{end}}{{end}} · <span class="id">{{.Agent}}</span> · <span class="id">{{template "stamp" .At}}</span></p>
 <div class="pre">{{.Reason}}</div>
 {{with .Cites}}<p class="cites">Cites {{range $i, $c := .}}{{if $i}}, {{end}}{{if $c.Href}}<a class="id" href="{{$c.Href}}">{{$c.Label}}</a>{{else}}<span class="id">{{$c.Label}}</span>{{end}}{{end}}</p>{{end}}
 </aside>{{end}}

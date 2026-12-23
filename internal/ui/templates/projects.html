@@ -5,7 +5,7 @@
 <h2 class="project-name">{{if .Href}}<a href="{{.Href}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</h2>
 <p class="project-sub">{{with .DisplayName}}{{.}}{{else}}No display name{{end}}</p>
 <dl class="facts">
-<dt>Last seen</dt><dd class="id">{{.LastSeenAt}}</dd>
+<dt>Last seen</dt><dd class="id">{{template "stamp" .LastSeenAt}}</dd>
 <dt>Parallel tasks</dt><dd><span class="pill pill-{{.Parallel}}">{{.Parallel}}</span></dd>
 <dt>Close switches on</dt><dd class="id">{{.CloseOn}}</dd>
 </dl>

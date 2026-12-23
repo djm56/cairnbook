@@ -27,11 +27,11 @@ section shows (D40). */}}
 {{with .Context}}<h3>Context</h3><div class="pre">{{.}}</div>{{end}}
 {{with .Constraints}}<h3>Constraints</h3><div class="pre">{{.}}</div>{{end}}
 {{if .Criteria}}<h3>Criteria</h3>
-<table class="stack">
+<div class="fit"><table class="stack">
 <thead><tr><th>#</th><th>Criterion</th><th>Result</th><th>Evidence</th></tr></thead>
-<tbody>{{range .Criteria}}<tr><td class="id" data-label="#">{{.Ord}}</td><td class="lead"><div class="pre">{{.Criterion}}</div></td><td data-label="Result">{{with .Result}}<span class="pill pill-{{.}}">{{.}}</span>{{end}}</td><td data-label="Evidence"><div class="pre">{{.Evidence}}</div></td></tr>
+<tbody>{{range .Criteria}}<tr><td class="num" data-label="#">{{.Ord}}</td><td class="lead"><div class="pre">{{.Criterion}}</div></td><td data-label="Result">{{with .Result}}<span class="pill pill-{{.}}">{{.}}</span>{{end}}</td><td data-label="Evidence"><div class="pre">{{.Evidence}}</div></td></tr>
 {{end}}</tbody>
-</table>{{end}}
+</table></div>{{end}}
 </div>
 </div>
 
@@ -45,10 +45,10 @@ section shows (D40). */}}
 <dt>Status</dt><dd>{{.Status}}</dd>
 <dt>Priority</dt><dd>{{.Priority}}</dd>
 {{with .Owner}}<dt>Owner</dt><dd class="id">{{.}}</dd>{{end}}
-<dt>Opened</dt><dd class="id">{{.OpenedAt}}</dd>
-{{with .StartedAt}}<dt>Started</dt><dd class="id">{{.}}</dd>{{end}}
-{{with .ClosedAt}}<dt>Closed</dt><dd class="id">{{.}}</dd>{{end}}
-<dt>Updated</dt><dd class="id">{{.UpdatedAt}}</dd>
+<dt>Opened</dt><dd class="id">{{template "stamp" .OpenedAt}}</dd>
+{{with .StartedAt}}<dt>Started</dt><dd class="id">{{template "stamp" .}}</dd>{{end}}
+{{with .ClosedAt}}<dt>Closed</dt><dd class="id">{{template "stamp" .}}</dd>{{end}}
+<dt>Updated</dt><dd class="id">{{template "stamp" .UpdatedAt}}</dd>
 </dl>
 </section>
 {{if .KeyFiles}}<section class="card"><h3 class="label">Key files</h3>
@@ -80,7 +80,7 @@ section shows (D40). */}}
 <div class="card">
 {{if .Events}}<ol class="journal">
 {{range .Events}}<li>
-<p class="journal-head"><span class="id">{{.At}}</span> <span class="pill">{{.Kind}}</span> <span class="id">{{.Agent}}{{with .Step}} · {{.}}{{end}}</span></p>
+<p class="journal-head"><span class="id">{{template "stamp" .At}}</span> <span class="pill">{{.Kind}}</span> <span class="id">{{.Agent}}{{with .Step}} · {{.}}{{end}}</span></p>
 {{if .IsReview}}<p>Verdict: {{.Verdict}}{{with .Counts}} ({{.}}){{end}}</p>{{end}}
 <div class="pre">{{.Text}}</div>
 </li>
@@ -142,20 +142,20 @@ section shows (D40). */}}
 {{else}}<p class="muted">Cost is in US dollars, from the price this task locked for each model.</p>
 <p>Total cost: <strong class="id">{{if .Total.NoPrice}}no price{{else}}${{.Total.Cost}}{{end}}</strong>{{with .UnpricedText}} <span class="muted">{{.}} messages have no price, so the total cost counts only the priced ones.</span>{{end}}</p>
 <h3>By step</h3>
-<div class="scroll"><table class="stack">
+<div class="fit wide"><table class="stack">
 <thead><tr><th>Step</th><th>Messages</th><th>Input</th><th>Output</th><th>Cache read</th><th>Cache write 5m</th><th>Cache write 1h</th><th>Cost</th></tr></thead>
 <tbody>
-{{range .Steps}}<tr><td class="id lead">{{.Label}}</td><td class="id" data-label="Messages">{{.Messages}}</td><td class="id" data-label="Input">{{.Input}}</td><td class="id" data-label="Output">{{.Output}}</td><td class="id" data-label="Cache read">{{.CacheRead}}</td><td class="id" data-label="Cache write 5m">{{.Write5m}}</td><td class="id" data-label="Cache write 1h">{{.Write1h}}</td><td class="id" data-label="Cost">{{template "tokcost" .}}</td></tr>
-{{end}}<tr class="total"><td class="id lead"><strong>{{.Total.Label}}</strong></td><td class="id" data-label="Messages">{{.Total.Messages}}</td><td class="id" data-label="Input">{{.Total.Input}}</td><td class="id" data-label="Output">{{.Total.Output}}</td><td class="id" data-label="Cache read">{{.Total.CacheRead}}</td><td class="id" data-label="Cache write 5m">{{.Total.Write5m}}</td><td class="id" data-label="Cache write 1h">{{.Total.Write1h}}</td><td class="id" data-label="Cost">{{if .Total.NoPrice}}no price{{else}}${{.Total.Cost}}{{end}}</td></tr>
+{{range .Steps}}<tr><td class="id lead">{{.Label}}</td><td class="num" data-label="Messages">{{.Messages}}</td><td class="num" data-label="Input">{{.Input}}</td><td class="num" data-label="Output">{{.Output}}</td><td class="num" data-label="Cache read">{{.CacheRead}}</td><td class="num" data-label="Cache write 5m">{{.Write5m}}</td><td class="num" data-label="Cache write 1h">{{.Write1h}}</td><td class="num" data-label="Cost">{{template "tokcost" .}}</td></tr>
+{{end}}<tr class="total"><td class="id lead"><strong>{{.Total.Label}}</strong></td><td class="num" data-label="Messages">{{.Total.Messages}}</td><td class="num" data-label="Input">{{.Total.Input}}</td><td class="num" data-label="Output">{{.Total.Output}}</td><td class="num" data-label="Cache read">{{.Total.CacheRead}}</td><td class="num" data-label="Cache write 5m">{{.Total.Write5m}}</td><td class="num" data-label="Cache write 1h">{{.Total.Write1h}}</td><td class="num" data-label="Cost">{{if .Total.NoPrice}}no price{{else}}${{.Total.Cost}}{{end}}</td></tr>
 </tbody>
 </table></div>
 {{if .StepsCut}}<p class="muted">The first {{.StepsShown}} of {{.StepsGroups}} steps. The total row counts every step.</p>{{end}}
 <h3>By model</h3>
-<div class="scroll"><table class="stack">
+<div class="fit wider"><table class="stack">
 <thead><tr><th>Model</th><th>Messages</th><th>Input</th><th>Output</th><th>Cache read</th><th>Cache write 5m</th><th>Cache write 1h</th><th>Cost</th><th>Locked price, USD per million tokens</th><th>Locked on</th></tr></thead>
 <tbody>
-{{range .Models}}<tr><td class="id lead">{{.Label}}</td><td class="id" data-label="Messages">{{.Messages}}</td><td class="id" data-label="Input">{{.Input}}</td><td class="id" data-label="Output">{{.Output}}</td><td class="id" data-label="Cache read">{{.CacheRead}}</td><td class="id" data-label="Cache write 5m">{{.Write5m}}</td><td class="id" data-label="Cache write 1h">{{.Write1h}}</td><td class="id" data-label="Cost">{{template "tokcost" .}}</td>{{with .Lock}}<td class="id" data-label="Locked price">input {{.Input}}, output {{.Output}}, cache read {{.CacheRead}}, cache write 5m {{.Write5m}}, cache write 1h {{.Write1h}}</td><td class="id" data-label="Locked on">{{.On}}</td>{{else}}<td class="id" data-label="Locked price">no price</td><td class="id" data-label="Locked on"></td>{{end}}</tr>
-{{end}}<tr class="total"><td class="id lead"><strong>{{.Total.Label}}</strong></td><td class="id" data-label="Messages">{{.Total.Messages}}</td><td class="id" data-label="Input">{{.Total.Input}}</td><td class="id" data-label="Output">{{.Total.Output}}</td><td class="id" data-label="Cache read">{{.Total.CacheRead}}</td><td class="id" data-label="Cache write 5m">{{.Total.Write5m}}</td><td class="id" data-label="Cache write 1h">{{.Total.Write1h}}</td><td class="id" data-label="Cost">{{if .Total.NoPrice}}no price{{else}}${{.Total.Cost}}{{end}}</td><td></td><td></td></tr>
+{{range .Models}}<tr><td class="id lead">{{.Label}}</td><td class="num" data-label="Messages">{{.Messages}}</td><td class="num" data-label="Input">{{.Input}}</td><td class="num" data-label="Output">{{.Output}}</td><td class="num" data-label="Cache read">{{.CacheRead}}</td><td class="num" data-label="Cache write 5m">{{.Write5m}}</td><td class="num" data-label="Cache write 1h">{{.Write1h}}</td><td class="num" data-label="Cost">{{template "tokcost" .}}</td>{{with .Lock}}<td class="id" data-label="Locked price">input {{.Input}}, output {{.Output}}, cache read {{.CacheRead}}, cache write 5m {{.Write5m}}, cache write 1h {{.Write1h}}</td><td class="id when" data-label="Locked on">{{template "stamp" .On}}</td>{{else}}<td class="id" data-label="Locked price">no price</td><td class="id when" data-label="Locked on"></td>{{end}}</tr>
+{{end}}<tr class="total"><td class="id lead"><strong>{{.Total.Label}}</strong></td><td class="num" data-label="Messages">{{.Total.Messages}}</td><td class="num" data-label="Input">{{.Total.Input}}</td><td class="num" data-label="Output">{{.Total.Output}}</td><td class="num" data-label="Cache read">{{.Total.CacheRead}}</td><td class="num" data-label="Cache write 5m">{{.Total.Write5m}}</td><td class="num" data-label="Cache write 1h">{{.Total.Write1h}}</td><td class="num" data-label="Cost">{{if .Total.NoPrice}}no price{{else}}${{.Total.Cost}}{{end}}</td><td data-label="Locked price"></td><td data-label="Locked on"></td></tr>
 </tbody>
 </table></div>
 {{if .ModelsCut}}<p class="muted">The first {{.ModelsShown}} of {{.ModelsGroups}} models. The total row counts every model.</p>{{end}}
@@ -165,6 +165,7 @@ section shows (D40). */}}
 </div>
 {{end}}{{end}}
 {{/* The cost of one tokens row: "no price" (a link to the price page for an operator) where no message
-has a price, else the cost, with how many messages had none when the row is only partly priced. */}}
-{{define "tokcost"}}{{if .NoPrice}}{{if .Href}}<a href="{{.Href}}">no price</a>{{else}}no price{{end}}{{else}}${{.Cost}}{{with .Unpriced}} <span class="muted">+ {{.}} with no price</span>{{end}}{{end}}{{end}}
+has a price, else the cost, with how many messages had none when the row is only partly priced. The
+figure and its note sit in one .cell-items box, so a stacked cell keeps them in its value column. */}}
+{{define "tokcost"}}<span class="cell-items">{{if .NoPrice}}{{if .Href}}<a href="{{.Href}}">no price</a>{{else}}no price{{end}}{{else}}<span>${{.Cost}}</span>{{with .Unpriced}}<span class="muted">+ {{.}} with no price</span>{{end}}{{end}}</span>{{end}}
 {{define "help"}}<p>One task in six sections: the overview, its steps as a trail with the current step marked, the journal newest first, the learnings, the close record once closed and the tokens it used.</p><p>Learnings from this task are what its agents proposed to keep. Decide on each one on the learnings page.</p>{{end}}

@@ -73,8 +73,8 @@ func TestDirectivesListIsCompactWithOneTemplateAndOneDialog(t *testing.T) {
 		{`<a class="dir-link" href="/ui/directives/D-0001" data-code="D-0001">First rule</a>`, 1},
 		{`<a class="dir-link" href="/ui/directives/D-0001" data-code="D-0001">D-0001</a>`, 1},
 		{`<a class="dir-link" href="/ui/directives/D-0002" data-code="D-0002">Second rule</a>`, 1},
-		{`<td data-label="Scope"><span class="pill pill-kind">project acme-api</span></td>`, 1},
-		{`<td class="id" data-label="Review by">2026-12-10</td>`, 1},
+		{`<td data-label="Scope"><span class="pill pill-kind">project <span class="name">acme-api</span></span></td>`, 1},
+		{`<td class="id when" data-label="Review by"><span class="stamp"><span class="date">2026-12-10</span></span></td>`, 1},
 		{`<td data-label="Status"><span class="pill pill-expired">expired</span></td>`, 1},
 		{`<template data-directive="D-0001"><h2 class="dir-heading">First rule</h2>`, 1},
 		{`<template data-directive="D-0002"><h2 class="dir-heading">Second rule</h2>`, 1},
@@ -276,8 +276,8 @@ func TestDirectivePageShowsEveryFieldAndTheOperatorsForms(t *testing.T) {
 		{`<div class="pre rule">Rule one.</div>`, 1},
 		{`<dt>Applies when</dt><dd><div class="pre">Always.</div></dd>`, 1},
 		{`<dt>Rationale</dt><dd><div class="pre">Because.</div></dd>`, 1},
-		{`<dt>Review by</dt><dd class="id">2027-03-01</dd>`, 1},
-		{`<span class="id">ops</span> · <span class="id">2026-12-01 09:30 UTC</span>`, 1},
+		{`<dt>Review by</dt><dd class="id"><span class="stamp"><span class="date">2027-03-01</span></span></dd>`, 1},
+		{`<span class="id">ops</span> · <span class="id"><span class="stamp"><span class="date">2026-12-01</span> 09:30 UTC</span></span>`, 1},
 		{`from learning <a class="id" href="/ui/learnings/7">#7</a>`, 1},
 		{`<a href="/ui/directives">Directives</a>`, 1},
 		{`action="/ui/directives/D-0001/reaffirm"`, 1},
@@ -316,7 +316,7 @@ func TestDirectivePageSourcesAndRetiredState(t *testing.T) {
 	body = renderPage(t, "directive", view{Title: "Directive D-0001", Nav: &navView{CSRF: "tok", Operator: true},
 		Page: directivePage{Directive: gone, ListHref: "/ui/directives?state=retired"}})
 	for _, want := range []string{
-		`<span class="pill pill-retired">retired</span>`, `<dt>Retired</dt><dd class="id">2026-12-09 10:00 UTC</dd>`,
+		`<span class="pill pill-retired">retired</span>`, `<dt>Retired</dt><dd class="id"><span class="stamp"><span class="date">2026-12-09</span> 10:00 UTC</span></dd>`,
 		`<a href="/ui/directives?state=retired">retired</a>`, `class="card dir dir-retired"`,
 	} {
 		if !strings.Contains(body, want) {

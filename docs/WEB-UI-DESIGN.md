@@ -96,17 +96,17 @@ The script never fetches, never writes storage, and never sends a request a form
 ## Layout
 
 - **Desktop:** a nav column, then content in one width system. Content fills the width beside the nav; free text keeps `--cb-measure`.
-- **Phone:** the nav becomes a top bar, and tables become stacked rows with their labels (`table.stack`, a `data-label` on each cell). No sideways scroll at 320px.
+- **Phone:** the nav becomes a top bar. A table becomes stacked rows with their labels (`table.stack`, a `data-label` on each cell) when its own box is too narrow, on a phone or not (see "No horizontal scrolling at any width" below). No sideways scroll at any width.
 - **One primary action per screen.** The viewer sees the same layout with no action forms (D24).
 
-*Note, 2026-12-22 (adopted, operator-approved 2026-12-22; not built):* PLAN D45 widens "No sideways scroll at 320px" above to every
-width, in the rule "No horizontal scrolling at any width" below. The Phone line stays as written until M6.6b is built.
+*Note, 2026-12-22 (built, M6.6b item 3):* PLAN D45 widened "No sideways scroll at 320px" to every width, and the Phone line above
+now says so. The rule is "No horizontal scrolling at any width" below.
 
 ## Proposed rules for forms, Admin pages and wide data (M6.6b)
 
 *In the scope of M6.6b, operator-approved 2026-12-22; not built. See PLAN D45 / M6.6b.* The form, Admin-card and section-nav rules
 below are in the scope of M6.6b, and their final wording is written by M6.6b item 5. The rule
-"No horizontal scrolling at any width (D45)" is adopted. Nothing in the
+"No horizontal scrolling at any width (D45)" is built (M6.6b item 3). Nothing else in the
 sections above changes until M6.6b is built. The facts are those of PLAN M6.6b, read from `internal/ui/static/app.css`
 and the templates on `main` at `60dc436`; "not measured" means the check needs a browser.
 
@@ -118,23 +118,101 @@ and the templates on `main` at `60dc436`; "not measured" means the check needs a
   with a form the gap from the last field to its button is at least `--cb-space-4`, at desktop and at 320px, with and without the script.
 - **Admin cards: each table, facts list and form sits in a card.** *In the scope of M6.6b, operator-approved 2026-12-22; final wording written by M6.6b item 5; not built. See PLAN D45 / M6.6b.*
   Every Admin table, facts list and form is inside a card (`main > section, .card`, `app.css:91`), as the "Your keys" section of
-  the account page is. Today the Admin tables sit in a bare `div.scroll` under `main`, and the facts list of `admin_user.html` and
+  the account page is. Today the Admin tables sit in a bare `div.fit` under `main`, and the facts list of `admin_user.html` and
   the form of `account_password.html` have no card.
 - **Admin section nav: the current page is marked from `aria-current`.** *In the scope of M6.6b, operator-approved 2026-12-22; final wording written by M6.6b item 5; not built. See PLAN D45 / M6.6b.*
   The Admin links are a section nav in a white block, and the current page shows the blaze or an equivalent mark, drawn from
   `aria-current` so it needs no script (see Wayfinding). The template already sets `aria-current` (`layout.html:174-178`); no CSS
   rule styles it for `.admin-nav` (`app.css:417`). Leave room for further pages.
-- **No horizontal scrolling at any width (D45).** *Adopted 2026-12-22 (operator-approved); not built. See PLAN D45 / M6.6b.*
-  - Text wraps onto more lines.
-  - A table that cannot fit at its width stacks, or drops its low-value columns. It does not scroll. No table sits in an
-    `overflow-x: auto` wrapper, and a rule never sets `overflow-x: auto` on a table.
-  - Number columns stay on one line each and never force a scroll.
+- **No horizontal scrolling at any width (D45).** *Adopted 2026-12-22 (operator-approved); built in M6.6b item 3. The browser check at 1440, 1024, 768 and 320px is still to do. Two known limits, listed under "Known limits" below, are the exceptions to "no page scrolls sideways".*
+  - **Text wraps onto more lines.** `main` and the nav column set `overflow-wrap: anywhere`, so a long unbroken token (a
+    120-character step name, a key, a long model name) breaks instead of widening its box. A name or id cell (`td.id`) wraps like
+    any text, above a 12-character floor (below). A status pill (`.pill`) wraps too ("locked until 2026-11-03 10:00 UTC" on two lines), never wider than its box.
+    A pill, a date cell (`td.when`) and a cell that holds one fixed word (`td.short`: the dashboard's Priority, a key's
+    scope on the Account and Admin keys pages, a user's role on Admin users) use
+    `overflow-wrap: break-word`, not `anywhere`: with `anywhere` a cell's narrowest width is one character, so a long task
+    title squeezed the Status and Priority columns until "active" showed as "acti" / "ve". With `break-word` the narrowest
+    width is the longest word. A pill is an inline-block, so outside a table a token wider than the pill breaks at the
+    pill's edge; as an inline-flex box its text was a flex item that could not shrink below its longest word, and
+    overflowed. Inside a table cell a long token in a pill would not break: a percentage `max-width` does not limit what
+    the pill adds to its column's narrowest width, so the column would widen instead. So a pill in a table holds only a
+    short fixed word (a status, a priority, a state, met or unmet), or a date or a scope through its template, and free
+    text goes in a `span.name`; `TestATablePillHoldsAFixedWord` fails on any other value in a table pill. A name of any
+    length inside a pill (a directive's agent or project, printed by the `scope` template in `layout.html`) sits in a
+    `span.name` that breaks anywhere, so in a table it never sets the column's narrowest width, while "agent" and "project"
+    stay whole. The title, name and id cells keep `anywhere`, so a long token in them cannot widen the table.
+    *Short words never split (operator decision, 2026-12-23).* `anywhere` alone let automatic table layout squeeze a
+    name or id cell to one character: on the Account keys table, for boxes of about 577 to 660px, "operator" showed as
+    "operat" / "or" and the key name "qaagent" split too (QA re-verify 1 of M6.6b item 3). Two rules close it. A cell
+    that prints a fixed word is `td.short`; `TestShortWordCellsAreMarked` lists those values (scope, role, priority)
+    and fails if one is printed in a cell without the class. A name or id cell (`td.id` that is neither `.when` nor
+    `.short`) carries a floor, `min-width: 12ch` on its content box (about 101px), so a name, or a piece of one between
+    hyphens, of up to 12 characters is never split ("qaagent", "donovan-" / "laptop"); a longer unbroken piece may
+    still break. The floor is on the content box so a flush card's 24px edge padding does not eat into it.
+    `TestUnstackedTablesFitTheirBox` counts the floor and each fixed word, so a table that could fit only by splitting
+    one fails. The title and free-text cells have no floor: a long text has the most room to give.
+  - **Figures and days keep their shape.** A figure or cost (`td.num`) holds one line (`white-space: nowrap`, tabular
+    figures); only its muted note ("+ 2 with no price") may wrap. A date or time is printed by the `stamp` template in
+    `layout.html`, which puts the day ("2026-12-22") in a `span.date` held on one line, so it never splits at a hyphen, and
+    lets the time and "UTC" wrap after it. The whole stamp sits in one `span.stamp`, so a stacked cell keeps one value.
+    Only the day is held, about 84px in the mono cells: holding the whole "2026-12-22 10:00 UTC" (about 190px) on one line
+    made the Account keys table, with two of them, wider than its box for boxes of about 577 to 606px. The `stamp` template
+    prints every date a page shows as text, in a table or not: every date cell, the "locked until", "deferred until",
+    "until" and "revoked" texts, and the dates in the facts lists, journals and notes (a task's Opened to Updated, a
+    directive's Ratified, Review by and Retired, a decision's or suggestion's time, a project's Created and Last seen,
+    a one-time password's expiry). A date in a form field's value is not printed text and is left as it is. A header (`th`) never
+    splits a word. A table whose kept-whole pieces cannot fit stacks.
+    *Why the day is held:* Chromium breaks after a hyphen that sits between a letter or digit and a digit, as in
+    "1234-5678", so a long URL can wrap. Its source says so (`text_break_iterator.cc`, `ShouldBreakFast`); the default of
+    Unicode line breaking (UAX #14, rule LB25) does not break there. QA saw "2026-" / "12-22" in HeadlessChrome 159, in a
+    `td.when` cell whose `overflow-wrap: normal` did apply. Firefox and Safari were not checked; holding the day costs
+    nothing in a browser that does not break there.
+  - **An unstacked table is never wider than its box.** A table that is still a table is at least as wide as the sum of
+    what its cells keep whole. `TestUnstackedTablesFitTheirBox` adds that up for every table from the templates (the
+    wider of each header's longest word and each cell's widest kept-whole piece, plus padding) and checks it against the
+    width at which the table's box stacks. The widths are estimates from the fonts, set on the high side; the browser
+    run measures. A figure is budgeted 11 characters ("123,456,789"), except in the price rows, whose figures are
+    prices of at most 8 ("10000.00", the store's cap).
+  - **A table stacks by the width of its own box, not the viewport.** Every table sits in a `div.fit`, which is a CSS
+    container, and carries `class="stack"` and a `data-label` on each cell except the lead one (`td.lead`, the row's name). When the box is 36rem
+    (576px) wide or less, each row becomes a block with its cells under their labels. A table of six to nine columns that carry
+    figures or forms (Tokens by step, the dashboard's token table, prices, keys, the audit trail) sits in
+    `div.fit.wide` and stacks at 64rem (1024px) or less. The ten-column Tokens by-model table, which also holds a model name
+    of any length and a locked-price text, sits in `div.fit.wider` and stacks at 80rem (1280px) or less (operator decision,
+    2026-12-23). Its seven figure columns need about 700px, its date about 110px, and a name and a price text about 190px
+    each; at 64rem the name got about 110px and ran to 16 lines. Only that table uses `.fit.wider`. The stacking rules are
+    written four times in `app.css` (the three `@container` blocks and the fallback below), the same declarations with a
+    different box prefix; `TestStackingBlocksMatch` fails when they drift apart. The same table has
+    different room beside the nav at 1024px, full width at 1440px, and in the dashboard's narrow column, which is why the
+    query is on the box.
+  - **No column is dropped.** Stacking keeps every column on the page, so nothing needs a second place to be reached. A new
+    table follows the same shape; a table that would rather drop a column must say here where that column stays reachable.
+  - **Never a scroll.** No table sits in an `overflow-x: auto` wrapper (the `.scroll` class is gone), and no rule sets
+    `overflow-x: auto` or `scroll` on a table, a table part or a `.fit` box. Browsers without container queries (before
+    Safari 16, Chrome 105 or Firefox 110) cannot measure the box, so a `@supports not (container-type: inline-size)` block
+    gives them a fallback: every `.stack` table stacks at a viewport of 52rem (832px) or less, and shows as
+    a table above that. This is not the behaviour from before D45, because the `.scroll` wrapper is gone (see "Known limits").
+  - **A cell with several items.** A stacked cell is a grid of the label and the value, so a cell that holds more than one
+    element (a figure and its note, several pills, a form and another) wraps them in one `.cell-items` box; the box stays
+    one grid item. Without it the second item falls under the label column.
+  - **Side padding in a flush card.** A stacked cell in a flush card carries the card's side padding above the phone width
+    only; on a phone the card is padded already. The rule is scoped to "not a phone" inside the stacking block, never a
+    reset under "a phone": a reset would apply to a table that has not stacked and would outrank the red inset of an expired
+    directive row.
+  - **Known limits.** Two cases can still widen the page, and the rule does not claim otherwise:
+    1. In a browser without container queries (before Safari 16, Chrome 105 or Firefox 110), above 52rem, a `.fit.wide` or
+       `.fit.wider` table can be wider than its card and widen the page. The worst case is the ten-column by-model table,
+       which needs about 80rem. Below 52rem the fallback stacks it.
+    2. With JavaScript off, an open tooltip near the right edge can widen the page while it is open. `.tip` is `left: 0` and
+       `width: max-content`, and only `app.js` sets `tip-left`.
   - Acceptance: at 1440, 1024, 768 and 320px, with long real data (a 120-character step name, a long task title, a long model
-    name and the locked-price text), no page under `/ui` scrolls sideways, on the page or inside a card. A UI test fails on
-    `class="scroll"` or on `overflow-x: auto` on a table.
-  - Where it applies today: `.scroll { overflow-x: auto; }` (`app.css:220`), `td.id { white-space: nowrap; }` (`app.css:265`),
-    and `table:not(.stack) { display: block; overflow-x: auto; }` at or under 52rem (`app.css:534`), and `.stack` changes a table
-    only at or under 52rem (832px). The build decides what a table does between 832px and its natural width.
+    name and the locked-price text), in a browser with container queries and with JavaScript on, no page under `/ui` scrolls sideways, on the page or inside a card. Tests in
+    `internal/ui/no_scroll_test.go` fail on `class="scroll"`, on a `<table>` outside a `.fit` box, on `overflow-x: auto` or
+    `scroll` on a table rule, on `white-space: nowrap` anywhere but `td.num` and `.date`, on a date printed without the
+    `stamp` template, on a pill that uses `overflow-wrap: anywhere` or is not an inline-block, on a scope pill without the
+    `scope` template, on stacking blocks that differ, on an unstacked table whose kept-whole pieces add up to more than
+    its stacking width, on a fixed word printed in a cell that is not `td.short`, on a missing name-cell floor, and on a
+    by-model table outside `.fit.wider`; a browser run is the rest.
 
 ## Not in this design
 

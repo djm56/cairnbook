@@ -127,7 +127,7 @@ func TestPricesPageForAViewerHasTheTableAndNoForm(t *testing.T) {
 		t.Errorf("the rows are not newest first: 2026-12-10 at %d, 2026-11-01 at %d", newest, older)
 	}
 	for _, want := range []string{
-		`<table class="stack">`, ">25.00<", ">0.50<", ">6.25<", ">10.00<", "2026-12-10 08:30 UTC",
+		`<table class="stack">`, ">25.00<", ">0.50<", ">6.25<", ">10.00<", `<span class="date">2026-12-10</span> 08:30 UTC`,
 		"new-model&lt;b&gt;", "5,678,901", "1,234", "Models with no price",
 	} {
 		if !strings.Contains(body, want) {

@@ -82,6 +82,11 @@ a.brand:hover { color: var(--cb-ink); }
 
 .bare .top { padding: var(--cb-space-4) max(5vw, var(--cb-space-4)); }
 main { min-width: 0; width: 100%; padding: var(--cb-space-8) max(4vw, var(--cb-space-4)) var(--cb-space-16); }
+/* Text in the page wraps onto more lines, and a long unbroken token (a 120-character name, a key, a path)
+   breaks rather than widen its box (D45). `anywhere`, not `break-word`, so a flex or grid item may shrink
+   below it. Inherited, so headings, titles, spans and list items need no rule each. */
+main, .side { overflow-wrap: anywhere; }
+button, .button, .pager-num, .tab-nav a { overflow-wrap: normal; }
 .bare main { max-width: var(--cb-page); margin: 0 auto; }
 /* main fills the width beside the nav column (#318); free text blocks keep a readable line. */
 .card .pre, .item .pre { max-width: var(--cb-measure); }
@@ -127,6 +132,46 @@ th:first-child { border-top-left-radius: var(--cb-radius); }
 th:last-child { border-top-right-radius: var(--cb-radius); }
 td { padding: var(--cb-space-3); border-bottom: 1px solid var(--cb-line); vertical-align: top; overflow-wrap: anywhere; }
 tbody tr:last-child td { border-bottom: 0; }
+/* No page scrolls sideways (D45). Text cells wrap, and a long unbroken name breaks (the `anywhere` above).
+   Some text is kept whole so it never breaks mid-token, and a table that cannot fit it stacks instead
+   (see "Tables that stack" below). An unstacked table is never narrower than the sum of what its cells
+   keep whole, so each kept-whole piece is as small as it can be; TestUnstackedTablesFitTheirBox adds
+   them up against each box's stacking width.
+   - td.num holds a figure or a cost: one line, in tabular figures. Its muted note ("+ 2 with no price")
+     may still wrap, at its spaces.
+   - .date holds the day of a date or a time, "2026-12-22" (the "stamp" template in layout.html prints it):
+     one line, so it is never split at a hyphen. Only the day is held, about 84px in the mono cells:
+     a whole "2026-12-22 10:00 UTC" held on one line was about 190px, and two of them made the Account
+     keys table wider than its box (review of M6.6b item 3, C1). The time and "UTC" wrap after it. The
+     template wraps the stamp in one span.stamp, so a stacked cell (a grid) still holds one value item.
+     Why it is needed: Chromium breaks after a hyphen that sits between a letter or digit and a digit
+     ("1234-5678", so a long URL can wrap). Its source says so (text_break_iterator.cc, ShouldBreakFast),
+     against the default of Unicode line breaking (UAX #14, LB25), which keeps a hyphen before a digit.
+     QA saw it in HeadlessChrome 159: "2026-" / "12-22", in a td.when whose `overflow-wrap: normal`
+     did apply (td.when outranks td), at the column's narrowest width with hyphen breaks. Firefox and
+     Safari were not checked; the rule costs nothing where they do not break there.
+   - td.when cells (dates, "never", "not set") and td.short cells (a fixed word: the dashboard's
+     Priority, a key's scope, a user's role) use `break-word`: their narrowest width is their longest
+     word, so a table never squeezes "never", "normal" or "operator" to one letter, and a token wider
+     than the box still breaks. TestShortWordCellsAreMarked lists the fixed words and fails if one is
+     printed in a cell that is not td.short.
+   - td.id cells that hold a name or an id (a key's name, a username, a project, a model, an action)
+     keep `anywhere`, so a long token in them cannot widen the table, but carry a floor of 12ch
+     (about 101px in the mono font), so a name or a piece of one up to 12 characters ("qaagent",
+     "donovan-" / "laptop") is never split (QA re-verify 1 of M6.6b item 3: the Account keys table
+     squeezed "operator" and "qaagent" for boxes of about 577 to 660px). The floor is on the content
+     box, so a flush card's wider edge padding does not eat into it. A longer unbroken piece may still
+     break, at 12 characters or more. TestUnstackedTablesFitTheirBox counts the floor.
+   - th wraps at spaces only, so a header never splits a word.
+   Why not `anywhere` there: with `anywhere` a cell's narrowest width is one character, so automatic table
+   layout squeezed the Status and Priority columns to give the room to a long title ("acti" / "ve").
+   The title cells keep `anywhere` with no floor: a long text has the most room to give. */
+th { overflow-wrap: normal; }
+td.num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+td.num .muted { white-space: normal; }
+.date { white-space: nowrap; }
+td.when, td.short { overflow-wrap: break-word; }
+td.id:not(.when, .short) { box-sizing: content-box; min-width: 12ch; }
 
 /* ---- Forms ---- */
 label { display: block; margin: 0 0 var(--cb-space-4); font-size: var(--cb-size-14); font-weight: 500; }
@@ -217,7 +262,6 @@ a.figure:hover { color: var(--cb-ink); box-shadow: var(--cb-shadow-2); transform
 .big-figure { margin: 0 0 var(--cb-space-1); font-size: var(--cb-size-56); }
 .num, td.id, .id { font-family: var(--font-mono); font-size: var(--cb-size-14); }
 .table-title { margin-top: var(--cb-space-6); font-size: var(--cb-size-14); color: var(--cb-graphite); font-weight: 500; }
-.scroll { overflow-x: auto; }
 
 /* The elevation profile: one line on a flat wash, cairns on the points that matter. */
 .profile { display: block; width: 100%; height: auto; margin-top: var(--cb-space-4); }
@@ -232,10 +276,26 @@ a.figure:hover { color: var(--cb-ink); box-shadow: var(--cb-shadow-2); transform
 
 /* ---- Status pills: always a word; the tint only repeats it ---- */
 .pill {
-  display: inline-flex; align-items: center; min-height: 1.375rem; padding: 0 var(--cb-space-2);
+  /* The padding makes a one-line pill 1.375rem high, as the old inline-flex box with min-height did. */
+  display: inline-block; padding: calc((1.375rem - 1.25em) / 2) var(--cb-space-2);
   border-radius: var(--cb-radius-pill); background: var(--cb-paper-sunk); color: var(--cb-ink-soft);
-  font: 500 var(--cb-size-12)/1 var(--font-head); white-space: nowrap; vertical-align: 1px;
+  font: 500 var(--cb-size-12)/1.25 var(--font-head); vertical-align: 1px;
+  /* A pill used to be nowrap, so "locked until 2026-11-03 10:00 UTC" was wider than a stacked cell (D45).
+     It wraps now, between words, and is never wider than its box (max-width; in a flex row that also caps
+     its automatic minimum). `break-word`, not `anywhere`: its narrowest width is its longest word, so a
+     table never squeezes "active" into "acti" / "ve". Outside a table, a token wider than the box breaks
+     at the box. Inside a table cell it does not: a percentage max-width does not limit what a pill adds
+     to its column's narrowest width, so a long token would widen the column instead. So a pill in a
+     table holds only a short fixed word (a status, a priority, a state, met or unmet), or a date or
+     scope through its template; TestATablePillHoldsAFixedWord holds the list. Free text goes in a .name
+     span. An inline-block, not an inline-flex: in a flex pill the text is an anonymous flex item whose
+     minimum width is its longest word, so a long token overflowed the pill instead of breaking (review
+     of M6.6b item 3, W1). A name of any length inside a pill (a directive's agent or project, from the
+     "scope" template) sits in a .name span that breaks anywhere, so in a table it never sets the
+     column's narrowest width; the words around it ("agent", "project") stay whole. */
+  max-width: 100%; white-space: normal; overflow-wrap: break-word;
 }
+.pill .name { overflow-wrap: anywhere; }
 .pill-active, .pill-met { background: var(--cb-carbon-wash); color: var(--cb-carbon-deep); }
 .pill-proposed { background: var(--cb-lilac-wash); color: var(--cb-lilac-ink); }
 .pill-blocked, .pill-expired { background: var(--cb-margin-wash); color: var(--cb-margin-deep); }
@@ -262,7 +322,8 @@ main > section.flush { padding: var(--cb-space-2) 0; }
 .row-title a { color: var(--cb-ink); text-decoration: none; }
 .row-title a:hover { color: var(--cb-carbon); text-decoration: underline; }
 .row-id { display: block; margin-top: 2px; font-family: var(--font-mono); font-size: var(--cb-size-12); color: var(--cb-graphite); }
-td.id { color: var(--cb-ink-soft); white-space: nowrap; }
+/* A name or id wraps like any text; it no longer holds the line (D45). A long unbroken one breaks. */
+td.id { color: var(--cb-ink-soft); }
 
 /* ---- One task: six sections (#323). Stacked, with a row of in-page links, until app.js makes
    them tabs (D40). The selected tab is marked from aria-selected, as the nav's blaze is from
@@ -512,6 +573,94 @@ tr.dir-expired > td:first-child { box-shadow: inset 4px 0 0 var(--cb-margin); }
 .directive-modal .decide-buttons { margin-top: var(--cb-space-4); }
 .directive-modal input { max-width: none; }
 
+/* ---- Tables that stack (D45: a table never scrolls) ----
+   Every table sits in a `.fit` box, and a table.stack turns into stacked rows (each cell under its label,
+   from its data-label) when its own box is too narrow, not when the viewport is: the same table has a
+   different room in a full-width card, beside the nav at 1024px, and in the dashboard's narrower column.
+   Nothing scrolls, and nothing is dropped, so every column stays on the page.
+   A `.fit` box stacks its table at 36rem (576px). A `.fit.wide` box, which holds a table of six to nine
+   columns that carry figures (tokens, prices) or forms (keys), stacks at 64rem (1024px). A `.fit.wider`
+   box, used only by the ten-column Tokens by-model table, stacks at 80rem (1280px). That table holds a
+   model name of any length, a locked-price text of five figures and a date. At 64rem its name cell got
+   about 110px and ran to 16 lines, its price cell 13 lines, and its date broke at the hyphen. At 80rem
+   the figures (seven columns of about 100px, one line each, 700px), the date (about 110px, one line),
+   and a name and a price text of about 190px each fit, so the name takes 5 or 6 lines at most. A wider
+   box than that keeps the table, so a narrower one never reads as a cramped table.
+   The stacking rules are written four times, the same declarations each time: the three @container
+   blocks below (.fit at 36rem, .fit.wide at 64rem, .fit.wider at 80rem) and the @supports fallback after
+   them. Only the selector prefix differs, and the fallback has no flush-padding rule (see its comment).
+   Change all four together; TestStackingBlocksMatch fails when they drift apart.
+   A browser with no container queries (before Safari 16, Chrome 105, Firefox 110) gets the fallback:
+   every .stack table stacks at a viewport of 52rem or less, and shows as a table above that. It cannot
+   measure the box, so that is the best it can do. Two known limits: (1) in such a browser, above 52rem,
+   a .fit.wide or .fit.wider table (the ten-column by-model one needs about 80rem) can be wider than its
+   card and widen the page, because the old .scroll wrapper is gone; (2) with JavaScript off, an open
+   tooltip near the right edge can widen the page while it is open, because only app.js sets .tip-left. */
+.fit { container-type: inline-size; }
+@container (max-width: 36rem) {
+  .fit > table.stack, .fit > .stack tbody, .fit > .stack tr, .fit > .stack td { display: block; }
+  .fit > .stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .fit > .stack tr { padding: var(--cb-space-3) 0; border-bottom: 1px solid var(--cb-line); }
+  .fit > .stack tbody tr:last-child { border-bottom: 0; }
+  .fit > .stack td { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: var(--cb-space-2); padding: var(--cb-space-1) 0; border: 0; }
+  .fit > .stack td::before { content: attr(data-label); color: var(--cb-graphite); font: 400 var(--cb-size-12)/1.8 var(--font-head); }
+  .fit > .stack td > .pill { justify-self: start; }
+  .fit > .stack td.lead { display: block; padding-bottom: var(--cb-space-2); }
+  .fit > .stack td.lead::before { content: none; }
+  /* In a flush card the cells carry the card's side padding, so a stacked cell keeps it (and the red edge
+     of an expired row, which is drawn on the first cell, stays at the card's edge). On a phone the card
+     is padded already, so there a stacked cell adds none. This is "not a phone" rather than a reset
+     under "a phone": a reset would sit above the expired row's inset (below) in specificity, and it
+     would apply to a table that has not stacked. */
+  @media not all and (max-width: 52rem) {
+    .flush .fit > .stack td { padding-left: var(--cb-space-6); padding-right: var(--cb-space-6); }
+  }
+}
+@container (max-width: 64rem) {
+  .fit.wide > table.stack, .fit.wide > .stack tbody, .fit.wide > .stack tr, .fit.wide > .stack td { display: block; }
+  .fit.wide > .stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .fit.wide > .stack tr { padding: var(--cb-space-3) 0; border-bottom: 1px solid var(--cb-line); }
+  .fit.wide > .stack tbody tr:last-child { border-bottom: 0; }
+  .fit.wide > .stack td { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: var(--cb-space-2); padding: var(--cb-space-1) 0; border: 0; }
+  .fit.wide > .stack td::before { content: attr(data-label); color: var(--cb-graphite); font: 400 var(--cb-size-12)/1.8 var(--font-head); }
+  .fit.wide > .stack td > .pill { justify-self: start; }
+  .fit.wide > .stack td.lead { display: block; padding-bottom: var(--cb-space-2); }
+  .fit.wide > .stack td.lead::before { content: none; }
+  @media not all and (max-width: 52rem) {
+    .flush .fit.wide > .stack td { padding-left: var(--cb-space-6); padding-right: var(--cb-space-6); }
+  }
+}
+@container (max-width: 80rem) {
+  .fit.wider > table.stack, .fit.wider > .stack tbody, .fit.wider > .stack tr, .fit.wider > .stack td { display: block; }
+  .fit.wider > .stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .fit.wider > .stack tr { padding: var(--cb-space-3) 0; border-bottom: 1px solid var(--cb-line); }
+  .fit.wider > .stack tbody tr:last-child { border-bottom: 0; }
+  .fit.wider > .stack td { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: var(--cb-space-2); padding: var(--cb-space-1) 0; border: 0; }
+  .fit.wider > .stack td::before { content: attr(data-label); color: var(--cb-graphite); font: 400 var(--cb-size-12)/1.8 var(--font-head); }
+  .fit.wider > .stack td > .pill { justify-self: start; }
+  .fit.wider > .stack td.lead { display: block; padding-bottom: var(--cb-space-2); }
+  .fit.wider > .stack td.lead::before { content: none; }
+  @media not all and (max-width: 52rem) {
+    .flush .fit.wider > .stack td { padding-left: var(--cb-space-6); padding-right: var(--cb-space-6); }
+  }
+}
+/* No container queries: stack every .stack table by the viewport, as before D45. The same rules as above
+   (the fourth copy), one block for all three box kinds, and no flush padding (it applies at 52rem or
+   less, where the card is padded). */
+@supports not (container-type: inline-size) {
+  @media (max-width: 52rem) {
+    .fit > table.stack, .fit > .stack tbody, .fit > .stack tr, .fit > .stack td { display: block; }
+    .fit > .stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .fit > .stack tr { padding: var(--cb-space-3) 0; border-bottom: 1px solid var(--cb-line); }
+    .fit > .stack tbody tr:last-child { border-bottom: 0; }
+    .fit > .stack td { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: var(--cb-space-2); padding: var(--cb-space-1) 0; border: 0; }
+    .fit > .stack td::before { content: attr(data-label); color: var(--cb-graphite); font: 400 var(--cb-size-12)/1.8 var(--font-head); }
+    .fit > .stack td > .pill { justify-self: start; }
+    .fit > .stack td.lead { display: block; padding-bottom: var(--cb-space-2); }
+    .fit > .stack td.lead::before { content: none; }
+  }
+}
+
 /* ---- Phone: the nav becomes a top bar ---- */
 @media (max-width: 52rem) {
   .shell { display: block; }
@@ -530,20 +679,7 @@ tr.dir-expired > td:first-child { box-shadow: inset 4px 0 0 var(--cb-margin); }
   h1 { font-size: var(--cb-size-28); }
   main { padding-top: var(--cb-space-6); }
   main > section, .card { padding: var(--cb-space-4); }
-  /* A table that has not been made to stack scrolls inside its card. */
-  table:not(.stack) { display: block; overflow-x: auto; }
-  table:not(.stack) th, table:not(.stack) td { white-space: nowrap; overflow-wrap: normal; }
-  /* A stacked table: each row a block, each cell under its label. */
-  table.stack, .stack tbody, .stack tr, .stack td { display: block; }
-  .stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .stack tr { padding: var(--cb-space-3) 0; border-bottom: 1px solid var(--cb-line); }
-  .stack tbody tr:last-child { border-bottom: 0; }
-  .stack td { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: var(--cb-space-2); padding: var(--cb-space-1) 0; border: 0; }
-  .stack td::before { content: attr(data-label); color: var(--cb-graphite); font: 400 var(--cb-size-12)/1.8 var(--font-head); }
-  .stack td > .pill { justify-self: start; }
-  .stack td.id { white-space: normal; overflow-wrap: anywhere; }
-  .stack td.lead { display: block; padding-bottom: var(--cb-space-2); }
-  .stack td.lead::before { content: none; }
+  /* Tables no longer scroll or change here: they stack by the width of their own box ("Tables that stack"). */
   .flush th:first-child, .flush td:first-child, .flush th:last-child, .flush td:last-child { padding-left: 0; padding-right: 0; }
   /* The red edge of an expired row is 4px wide; keep the title and code clear of it. */
   .stack tr.dir-expired > td:first-child { padding-left: var(--cb-space-2); }

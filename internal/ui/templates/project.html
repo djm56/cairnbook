@@ -37,6 +37,6 @@
 {{end}}</dl>
 </section>
 {{end}}
-<p class="muted">Created <span class="id">{{.CreatedAt}}</span>. Last seen <span class="id">{{.LastSeenAt}}</span>.</p>
+<p class="muted">Created <span class="id">{{template "stamp" .CreatedAt}}</span>. Last seen <span class="id">{{template "stamp" .LastSeenAt}}</span>.</p>
 {{end}}{{end}}
 {{define "help"}}<p>Parallel tasks lets an agent keep more than one task active. The close policy decides what task_close accepts from every agent in the project.</p>{{end}}

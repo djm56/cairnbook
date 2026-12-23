@@ -1,10 +1,10 @@
 {{define "body"}}<h1>Users</h1>
 {{template "admin-nav" "users"}}
 {{with .Page}}<p class="lede">Every user, disabled ones too. <a class="button quiet" href="/ui/admin/users/new">Make a user</a></p>
-{{if .Users}}<div class="scroll"><table class="stack">
+{{if .Users}}<div class="fit"><table class="stack">
 <thead><tr><th>Name</th><th>Role</th><th>State</th><th>Made</th></tr></thead>
 <tbody>
-{{range .Users}}<tr><td class="id lead"><a href="{{.Href}}">{{.Name}}</a></td><td class="id" data-label="Role">{{.Role}}</td><td data-label="State"><div class="cell-items">{{if .Disabled}}<span class="pill pill-off">disabled</span>{{else}}<span class="pill pill-on">enabled</span>{{end}}{{if .Held}} <span class="pill pill-blocked">on hold</span>{{end}}{{with .Locked}} <span class="pill pill-blocked">locked until {{.}}</span>{{end}}{{if .MustChange}} <span class="pill pill-proposed">must set a new password</span>{{end}}</div></td><td class="id" data-label="Made">{{.Created}}</td></tr>
+{{range .Users}}<tr><td class="id lead"><a href="{{.Href}}">{{.Name}}</a></td><td class="id short" data-label="Role">{{.Role}}</td><td data-label="State"><div class="cell-items">{{if .Disabled}}<span class="pill pill-off">disabled</span>{{else}}<span class="pill pill-on">enabled</span>{{end}}{{if .Held}} <span class="pill pill-blocked">on hold</span>{{end}}{{with .Locked}} <span class="pill pill-blocked">locked until {{template "stamp" .}}</span>{{end}}{{if .MustChange}} <span class="pill pill-proposed">must set a new password</span>{{end}}</div></td><td class="id when" data-label="Made">{{template "stamp" .Created}}</td></tr>
 {{end}}</tbody>
 </table></div>
 {{else}}<p class="muted">There are no users.</p>{{end}}

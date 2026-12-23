@@ -84,7 +84,7 @@ func TestDeferFromTheLearningsPage(t *testing.T) {
 		t.Error("the proposed list still shows the deferred learning")
 	}
 	_, body = readPage(t, noRedirect(), s.base+"/ui/p/acme-api/learnings?status=deferred", s.ops)
-	if !strings.Contains(body, plainText.body) || !strings.Contains(body, "deferred until "+until) {
+	if !strings.Contains(body, plainText.body) || !strings.Contains(body, `deferred until <span class="stamp"><span class="date">`+until+`</span></span>`) {
 		t.Error("the deferred list lacks the learning or its day")
 	}
 

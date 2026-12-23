@@ -161,10 +161,10 @@ func TestDashboardRunningProjectLink(t *testing.T) {
 		{ID: "task-20261205-02", Project: "bad name", Title: "B", Priority: "low"},
 	}}
 	body := renderPage(t, "dashboard", view{Title: "Dashboard", Nav: &navView{Name: "ops", Role: "operator"}, Page: page})
-	if want := `<td class="id"><a href="/ui/tasks?project=acme-api">acme-api</a></td>`; !strings.Contains(body, want) {
+	if want := `<td class="id" data-label="Project"><a href="/ui/tasks?project=acme-api">acme-api</a></td>`; !strings.Contains(body, want) {
 		t.Errorf("the dashboard lacks %q", want)
 	}
-	if want := `<td class="id">bad name</td>`; !strings.Contains(body, want) {
+	if want := `<td class="id" data-label="Project">bad name</td>`; !strings.Contains(body, want) {
 		t.Errorf("the dashboard lacks plain text %q", want)
 	}
 }

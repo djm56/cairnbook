@@ -1680,10 +1680,9 @@ form is named.
   without JavaScript; `app.js` opens one decision dialog instead. A viewer sees
   none of them and no dialog (D24).
 
-  > *Note, 2026-12-22 (adopted, operator-approved 2026-12-22; not built): "no sideways scroll at
-  > 320 px" above is built behaviour for a phone only. PLAN D45 widens it to every
-  > width (1440, 1024, 768 and 320 px), with text wrapping instead of scrolling. The sentence
-  > stays as written until M6.6b is built.*
+  > *Note, 2026-12-22 (D45, built in M6.6b item 3): "no sideways scroll at 320 px" above now
+  > holds at every width (1440, 1024, 768 and 320 px): text wraps and a table stacks instead of
+  > scrolling. The rule is in WEB-UI-DESIGN.md, "No horizontal scrolling at any width".*
 - **Learning** (`/ui/learnings/{id}`, #320). The learning's title, kind, category,
   status as a word in a pill, project, task link, body, rationale, example and
   target; then **Decisions**, every decision made on it oldest first, each with
@@ -1721,8 +1720,9 @@ form is named.
   pager. `directive_browse` has no offset, so the page reads the whole list a page
   at a time through its cursor (up to 100 reads of 100) and pages it here; it
   needs no change to CONTRACT. A Clear link, shown only when a filter is set (a
-  state other than `active`), leads back to the plain list. On a phone the table
-  stacks, each cell under its label, with no sideways scroll at 320 px. Each
+  state other than `active`), leads back to the plain list. When its box is too
+  narrow (a phone, or a narrow card) the table stacks, each cell under its label,
+  with no sideways scroll at any width. Each
   row's detail, the same as the directive's page shows, is already in the page, in
   a `<template data-directive="{code}">`; with `app.js` a click on the code or the
   title copies it into the page's one `<dialog>` instead of leaving the page (D40).
@@ -1733,10 +1733,8 @@ form is named.
   and the oldest `review_by`, from the dashboard figures. A button leads to the
   ratify form.
 
-  > *Note, 2026-12-22 (adopted, operator-approved 2026-12-22; not built): "with no sideways scroll
-  > at 320 px" above is built behaviour for a phone only. PLAN D45 widens it to
-  > every width, and a table that cannot fit stacks or drops low-value columns instead of
-  > scrolling. The sentence stays as written until M6.6b is built.*
+  > *Note, 2026-12-22 (D45, built in M6.6b item 3): the table stacks by the width of its own
+  > box, not only on a phone, and no page scrolls sideways at any width.*
 - **Directive** (`/ui/directives/{code}`, #322). The one directive: its code, title,
   scope and target, state, rule, applies when, rationale, reviewer check, example,
   review by, who ratified it and when, and where it came from (a learning, linked
@@ -1792,15 +1790,13 @@ form is named.
 **Token usage pages (operator-approved 2026-12-15 (D43); built (M6.5), phase 8d; the operator's check of the three pages is still to do).** Three additions, and a "Prices" item in the top nav (operator decision, 2026-12-16), shown to operators and viewers, that links to `/ui/prices`. They read `usage_summary`
 and `model_price_list` (CONTRACT §8.1) and call `ModelPriceSet` (CONTRACT §8). Every rule of §5.5 holds for them
 as it does for the other pages: D40 (no fetch, no inline script, no `style=`), every link and form works with
-`app.js` off, and no sideways scroll at 320 px. A table on these pages carries the `stack` class, so on a phone
-each row stacks under its labels. Counts, ids, times and money are set in Geist Mono (WEB-UI-DESIGN.md, Type).
+`app.js` off, and no sideways scroll at any width. A table on these pages carries the `stack` class, so when its
+box is too narrow (64rem or less for the wide ones, such as the Tokens tab's tables) each row stacks under its labels. Counts, ids, times and money are set in Geist Mono (WEB-UI-DESIGN.md, Type).
 There is no chart: WEB-UI-DESIGN.md bars bar charts and donuts, and a table states every figure.
 
-> *Note, 2026-12-22 (adopted, operator-approved 2026-12-22; not built): "no sideways scroll at 320 px"
-> above is built behaviour for a phone only, and today the Tokens tab's tables sit in a
-> scrolling wrapper at wider widths. PLAN D45 adopts no sideways scroll at every width
-> (1440, 1024, 768 and 320 px): text wraps, and a table that cannot fit stacks or drops
-> low-value columns. The sentence stays as written until M6.6b is built.*
+> *Note, 2026-12-22 (D45, built in M6.6b item 3): the Tokens tab's tables no longer sit in a
+> scrolling wrapper. At 1440, 1024, 768 and 320 px text wraps, and a table that cannot fit
+> stacks. See WEB-UI-DESIGN.md, "No horizontal scrolling at any width".*
 
 - **Tokens tab.** The task page's sixth section, id `tokens`, after `close`. The order of the six is `overview`,
   `steps`, `journal`, `learnings`, `close`, `tokens`, and the tab list and the hash rules of #323 cover it as
@@ -2632,9 +2628,9 @@ Every page and form works with JavaScript off, and at 320 px wide, as the rest o
 Errors, with two new rows: `session_required` and `admin_only` are `403`, with the messages "This needs a signed-in password
 session." and "This needs an admin."
 
-> *Note, 2026-12-22 (D45 adopted, operator-approved 2026-12-22; not built): "at 320 px wide" above is a
-> phone-width rule. PLAN D45 adopts no sideways scroll at every width, and M6.6b would also
-> put each Admin table in a card. The paragraph stays as written until M6.6b is built.*
+> *Note, 2026-12-22 (D45, built in M6.6b item 3): "at 320 px wide" above is now a rule for every width: no
+> admin table scrolls sideways, and each stacks by the width of its box. The browser check is still to do.
+> Putting each Admin table in a card is M6.6b item 2, not yet built.*
 
 #### 5.6.13 Limits stated
 

@@ -198,7 +198,8 @@ func TestAccountPageForAPasswordSession(t *testing.T) {
 		}
 		for _, want := range []string{
 			`<span class="id">ana</span>`, `<span class="id">` + role + `</span>`, `href="/ui/account/password"`,
-			`ana-laptop`, `ana-old`, `2026-10-01 08:30 UTC`, `revoked 2026-10-02 09:00 UTC`, `never`,
+			`ana-laptop`, `ana-old`, `<span class="stamp"><span class="date">2026-10-01</span> 08:30 UTC</span>`,
+			`revoked <span class="stamp"><span class="date">2026-10-02</span> 09:00 UTC</span>`, `never`,
 			`action="/ui/account/keys/11/revoke"`, `action="/ui/account/keys"`, `name="label"`,
 			`<a href="/ui/account" aria-current="page">Account</a>`,
 		} {
