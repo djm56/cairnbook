@@ -1745,3 +1745,18 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     data: nothing is deleted, and its tasks, learnings and directives are unchanged. Whether an archived project still accepts
     writes from an agent is open (DESIGN §10.2) and is not stated here. Checked by archiving a project with data and
     reading `project_list`, the navigation and the row counts before and after.
+108. **`/readyz` is open, tells no secret, and fails with 503; Admin > System is for an admin.** *Proposed 2026-12-23 with the build; awaits the operator. Built in the draft PR for M6.7 items 4 and 5. See item 99 and PLAN M6.7 items 4 and 5.*
+    This settles the three points item 99 left to the build. The readiness URL is `GET /readyz`. It needs no key and no
+    session, like `/healthz`, so a monitor can poll it. A POST is 405. Its body is `{"status":"ready"|"not_ready","checks":
+    {"database":S,"backup":S,"disk":S}}`, where each S is `ok`, `fail`, `not_configured` (the backup, when no backup folder
+    is set) or `unknown` (the disk, where free space is not read). The status is 200 when no check is `fail` and 503
+    otherwise; `not_configured` and `unknown` never fail it. The anonymous body holds no path, size, time, version or error
+    text, and the response is `Cache-Control: no-store`. The results are cached for 30 seconds, so the URL cannot be used to
+    read the disk or the database at will. The reason a check failed is shown only on the dashboard and Admin > System, and
+    only to an admin; every signed-in user sees the fixed title of a failed check on the dashboard and nothing else.
+    **Admin > System** (`GET /ui/admin/system`) is read-only and follows item 81: a key of any scope is `session_required`,
+    a password session that is not an admin's is `admin_only`, and no session is the redirect to sign-in. The page names the
+    backend (`sqlite`) as configuration, never as a switch. The server only reads the backup folder and never writes to it.
+    Checked by a server over each state of each check (the body and status), by the body of a failing server searched for
+    any path, time, size and version, by the table of item 81 over the System route, and by the dashboard of an admin, an
+    operator, a viewer and a key session.

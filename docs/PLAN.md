@@ -584,7 +584,7 @@ come before the pilot.
      `model_prices`, `task_price_locks`, `account_events`; migrations 0010 to
      0012), so it needs its own decision first (open question in §10).
    - A written procedure for old backups that still hold the secret.
-4. **Readiness and warnings.** `/healthz` stays the liveness check: a fixed
+4. **Readiness and warnings.** *Built in a draft PR (issue #369, 2026-12-23).* `/healthz` stays the liveness check: a fixed
    `{"status":"ok"}` that does not touch the database (`internal/server/handler.go:143-153`).
    Add a readiness check that reads the database, and dashboard warnings for: last
    good backup too old and disk space low. ("Last review failed or overdue" and
@@ -599,7 +599,13 @@ come before the pilot.
    if the folder's permissions allow it. `ProtectHome=yes` (line 34) matters only if
    the folder is under `/home`. The build checks this on a real unit and adds a note
    to DEPLOY.md about the folder's permissions (not tested here).
-5. **Admin > System.** A read-only page: version, backend, database size, last
+   As built: `GET /readyz`, open without a key, 200 or 503, with the states of three
+   checks (`database`, `backup`, `disk`) and nothing else in the body (CONTRACT item 108);
+   `--backup-dir`, `--backup-max-age` (36h) and `--disk-min-free` (1GiB) are the new `serve`
+   flags; the results are cached for 30 seconds; a failed check is a dashboard warning for
+   every signed-in user, with its reason for an admin. The folder note is in DEPLOY.md and
+   says the permissions reasoning is **not tested on a real unit**.
+5. **Admin > System.** *Built in a draft PR (issue #369, 2026-12-23).* A read-only page: version, backend, database size, last
    backup, readiness. Later items add the last review run and the retention
    summary. The backend is server configuration shown here, never a switch (D49,
    D52).

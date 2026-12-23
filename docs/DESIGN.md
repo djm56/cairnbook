@@ -3208,7 +3208,7 @@ compaction and retention) and M9 (§10.6). The place of After the pilot is still
 
 ### 10.1 Database care (M6.7, and After the pilot)
 
-*D50 and D51 adopted 2026-12-23, as written. `backup prune` (D50) is built (PR #364, M6.7 item 1) and `db status` is built in a draft PR (M6.7 item 2, issue #365); the rest of §10.1 is not built. See PLAN D50 and D51.*
+*D50 and D51 adopted 2026-12-23, as written. `backup prune` (D50) is built (PR #364, M6.7 item 1) and `db status` is built in a draft PR (M6.7 item 2, issue #365), and readiness and Admin > System are built in a draft PR (M6.7 items 4 and 5, issue #369); the rest of §10.1 is not built. See PLAN D50 and D51.*
 
 **Backup prune (M6.7, D50; built).** `cairnbook backup` writes to any new path and imposes no
 name; the names are a convention in `docs/DEPLOY.md` (`cairnbook-<UTC stamp>.db`, and
@@ -3277,7 +3277,7 @@ rows and its oldest row, as plain text. It never compacts, checkpoints, vacuums 
   close it.
 - **Exit codes.** 0 done, 1 refused or failed, 2 usage.
 
-**Readiness and warnings (M6.7).** `/healthz` stays the liveness check: a fixed
+**Readiness and warnings (M6.7, items 4 and 5; built in a draft PR, issue #369).** `/healthz` stays the liveness check: a fixed
 `{"status":"ok"}` that does not touch the database. A new readiness URL reads the database
 and fails when something is wrong, so a monitor such as Uptime Kuma can watch it. The
 dashboard shows warnings for: last good backup too old, disk space low, and an unreadable
@@ -3293,6 +3293,40 @@ database. ("Last review failed or overdue" and "budget reached" come with §10.4
 - **Admin > System** is a read-only page: version, backend (server configuration, never a
   switch), database size, last backup, readiness. Later milestones add the last review run
   and the retention summary.
+
+*As built (draft PR, issue #369; CONTRACT item 108 is proposed and awaits the operator).*
+`internal/server/readiness.go` holds the checks, so the command package names no store, and
+`internal/ui/health.go` holds the interface the UI draws from (the UI imports no store or server).
+
+- **The URL.** `GET /readyz`, open without a key, registered on the same mux as `/healthz`. It
+  answers 200 `{"status":"ready","checks":{"database":S,"backup":S,"disk":S}}` or 503 with
+  `"status":"not_ready"`, each S being `ok`, `fail`, `not_configured` or `unknown`. Only `fail` makes it
+  503. The anonymous body has no path, size, time, version or error text, and is `no-store`.
+- **database.** `SELECT count(*) FROM schema_migrations` through the pool, under a 5 second timeout.
+- **backup.** `--backup-dir` (empty: `not_configured`). The newest regular file whose name
+  `ParseCopyName` accepts, the matcher `backup prune` uses; the newest by the stamp in the name, aged by
+  its modification time. It fails when that is older than `--backup-max-age`, when no file matches and
+  when the folder cannot be read. The server only reads the folder.
+- **disk.** statfs of the database's file system (available blocks, so the root reserve is not
+  counted) against `--disk-min-free`. Read on Linux, macOS, FreeBSD and OpenBSD; on any other system the
+  state is `unknown` and never fails (NetBSD's `syscall` has no `Statfs`, Windows has none).
+- **Defaults chosen.** `--backup-max-age 36h`: the DEPLOY cron makes a copy a day, so a healthy copy is
+  at most about 24 hours old, and 12 hours of slack covers a late run; a missed night alarms by the
+  middle of the next day. `--disk-min-free 1GiB`: a flat floor that is easy to state, with room for the
+  `-wal` and a backup copy; a percentage would be lax on a large disk and strict on a small one.
+- **Cache.** Results are held for 30 seconds under one lock, and are taken from a context that does not
+  end with the first caller's request, so the URL, the dashboard and the System page cost one read of
+  each source per half minute.
+- **Dashboard.** One warning for each failed check, for every signed-in user, with a fixed title
+  ("The last good backup is too old or missing.", "Disk space is low.", "The database could not be
+  read."). An admin password session also sees the reason and a link to Admin > System.
+- **Admin > System** (`GET /ui/admin/system`) is guarded as the other Admin pages (a key is
+  `session_required`, a non-admin is `admin_only`, no session is the redirect to sign-in) and is
+  routed only when the server has the readiness checks. It shows the version as `cairnbook version`
+  prints it, the backend (`sqlite`), the database and `-wal` sizes, the last backup with its age, the
+  free disk space and the floor, and each check with its reason.
+- **Not tested.** That a service under `ProtectSystem=strict` reads a folder such as
+  `/var/backups/cairnbook` was reasoned from the unit and not run on a real unit.
 
 **Off-site copy and restore drill (M6.7).** `cairnbook restore --db <file> <backup>`
 exists. The proposal writes an encrypted off-site copy and a restore drill in DEPLOY.md

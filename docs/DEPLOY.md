@@ -458,6 +458,9 @@ Type=simple
 User=cairnbook
 Group=cairnbook
 ExecStart=/usr/local/bin/cairnbook serve --db /var/lib/cairnbook/cairnbook.db --addr 127.0.0.1:8788
+# Once the backup folder exists and the backup cron has run (DEPLOY.md, Backup), use this line
+# instead, so /readyz and the dashboard watch the newest copy (DEPLOY.md, "Readiness and warnings"):
+# ExecStart=/usr/local/bin/cairnbook serve --db /var/lib/cairnbook/cairnbook.db --addr 127.0.0.1:8788 --backup-dir /var/backups/cairnbook
 Restart=on-failure
 RestartSec=5
 
@@ -712,6 +715,72 @@ It also exits 1 if the report cannot be written to its output, in which case par
 already have been printed.
 
 Exit codes: 0 done, 1 refused or failed, 2 usage.
+
+### Readiness and warnings
+
+`/healthz` answers whether the process is alive and touches nothing. `/readyz` answers whether the
+server can do its job, and a monitor such as Uptime Kuma can watch it. It needs no key and is read
+only. It runs three checks and caches the result for 30 seconds, so a monitor that polls often costs
+one database read, one folder listing and one disk check each half minute:
+
+| Check | Fails when | Flag |
+|-------|------------|------|
+| `database` | a short read of the database fails or takes over 5 seconds | none |
+| `backup` | the newest `cairnbook-YYYYMMDDTHHMMSSZ.db` in the backup folder is older than the limit, there is none, or the folder cannot be read | `--backup-dir <folder>`, `--backup-max-age` (default `36h`) |
+| `disk` | the free space on the database's disk is under the floor | `--disk-min-free` (default `1GiB`; `0` turns it off) |
+
+The `backup` check is `not_configured` unless `--backup-dir` is given, and then it does not fail
+readiness. The `disk` check is `unknown` on a system where free space is not read (Windows, NetBSD),
+and then it does not fail readiness either. The server only reads the backup folder. It never writes
+to it. The defaults: 36 hours is a daily backup plus half a day of slack for a late run, so a
+night that is missed raises the alarm by the middle of the next day; 1 GiB is a flat floor that leaves room for the `-wal` and for a backup copy,
+and is easy to read in an alert. A larger database may want a larger floor, for example
+`--disk-min-free 5GiB`.
+
+`/readyz` answers 200 `{"status":"ready","checks":{"database":"ok","backup":"ok","disk":"ok"}}`, or 503
+with `"status":"not_ready"` and `fail` against the check that failed. Each state is `ok`, `fail`,
+`not_configured` or `unknown`. The body holds no path, size, time, version or error text: only an
+admin sees the reason, on the dashboard and on Admin > System. The path is open to anyone who can
+reach the server, so behind a proxy it is public unless the proxy hides it. Hide it (for example, a
+`location = /readyz { return 404; }` in nginx) and poll the loopback address `127.0.0.1:8788` from the
+same host if you want it private.
+
+To watch the newest backup, add `--backup-dir /var/backups/cairnbook` to the unit's `ExecStart` once
+the folder exists and the cron line above has run once. In the shipped unit it is a commented line:
+change which `ExecStart` line is active. An override such as the setup (a) or (b) one **replaces**
+`ExecStart`, so it must carry the flag too, or the backup check goes back to `not_configured` without
+a warning:
+
+```ini
+[Service]
+ExecStart=
+ExecStart=/usr/local/bin/cairnbook serve --db /var/lib/cairnbook/cairnbook.db --addr 127.0.0.1:8788 --behind-proxy --backup-dir /var/backups/cairnbook
+```
+
+Then `systemctl daemon-reload` and `systemctl restart cairnbook`.
+
+**The folder's permissions.** The service user (`cairnbook`) must be able to list the folder and read
+the modification time of a copy. The 0700 folder owned by `cairnbook` that the Backup section makes is
+enough. `ProtectSystem=strict` makes the file system read-only for the service but does not hide it, so
+no `ReadWritePaths=` or other unit change is needed, and none is made for a folder outside `/home`.
+`ProtectHome=yes` does hide `/home`, so a backup folder under `/home` is unreadable to the service and
+the check fails with "could not be read". Keep the folder under `/var/backups`. This reasoning is from
+the unit's settings; it was **not tested on a real unit in this build**, so after you add the flag,
+check that `systemctl restart cairnbook` is followed by `curl -s http://127.0.0.1:8788/readyz` showing
+`"backup":"ok"`.
+
+**Uptime Kuma.** Add an HTTP(s) monitor for `https://<host>/readyz` (or the loopback address from the
+host). The default accepted status codes, 200 to 299, are right: a failed check answers 503 and marks
+the monitor down. To make a stricter check, add the keyword `"status":"ready"`. A polling interval of
+60 seconds is enough, since the server holds a result for 30. Keep a monitor on `/healthz` as well: it
+tells you the process is up when `/readyz` says it is not ready.
+
+**On the dashboard and Admin > System.** Every signed-in user sees one warning for each failed check:
+"The last good backup is too old or missing.", "Disk space is low." and "The database could not be
+read." An admin also sees the reason and a link to **Admin > System**, a read-only page that shows the
+version, the backend (`sqlite`, which is server configuration and not a switch), the sizes of the
+database file and its `-wal`, the time and age of the last backup, the free disk space and each
+check with its reason. The page and the warnings are as old as the cached result, up to 30 seconds.
 
 ## Restore
 
