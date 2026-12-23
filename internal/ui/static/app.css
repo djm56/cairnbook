@@ -137,12 +137,22 @@ tbody tr:last-child td { border-bottom: 0; }
    stacks instead (see "Tables that stack" below):
    - td.num holds a figure or a cost: one line, in tabular figures. Its muted note ("+ 2 with no price")
      may still wrap, at its spaces.
-   - td.when holds a date or a time: it wraps only between words ("2026-12-10" / "08:30" / "UTC"), never inside one.
-   - th wraps at spaces only, so a header never splits a word. */
+   - td.when holds a date or a time: one line while its table is a table, so a browser never breaks inside
+     "2026-12-22" at a hyphen (a hyphen is a break point, and no other CSS switches it off). Once the table
+     stacks the cell may wrap again, between the date, the time and "UTC" (the stacking blocks reset it),
+     so a narrow phone does not scroll. A long date that still did not fit would break at a hyphen
+     rather than widen the page.
+   - th wraps at spaces only, so a header never splits a word.
+   A short word in a pill or a `td.short` cell is not broken either (`break-word`, not `anywhere`): with
+   `anywhere` a cell's minimum width is one character, so automatic table layout squeezed the Status and
+   Priority columns to give the room to a long title ("acti" / "ve"). `break-word` makes the minimum the
+   longest word, and a token wider than its box still breaks. The title and name cells keep `anywhere`
+   so a long token in them cannot widen the table. */
 th { overflow-wrap: normal; }
 td.num { white-space: nowrap; font-variant-numeric: tabular-nums; }
 td.num .muted { white-space: normal; }
-td.when { overflow-wrap: normal; }
+td.when { overflow-wrap: normal; white-space: nowrap; }
+td.short { overflow-wrap: break-word; }
 
 /* ---- Forms ---- */
 label { display: block; margin: 0 0 var(--cb-space-4); font-size: var(--cb-size-14); font-weight: 500; }
@@ -251,8 +261,10 @@ a.figure:hover { color: var(--cb-ink); box-shadow: var(--cb-shadow-2); transform
   border-radius: var(--cb-radius-pill); background: var(--cb-paper-sunk); color: var(--cb-ink-soft);
   font: 500 var(--cb-size-12)/1.25 var(--font-head); vertical-align: 1px;
   /* A pill used to be nowrap, so "locked until 2026-11-03 10:00 UTC" was wider than a stacked cell (D45).
-     It wraps now, and never wider than its box. */
-  max-width: 100%; white-space: normal; overflow-wrap: anywhere;
+     It wraps now, between words, and never wider than its box. `break-word`, not `anywhere`: its minimum
+     width is its longest word, so a table never squeezes "active" into "acti" / "ve"; a token wider
+     than the box still breaks. */
+  max-width: 100%; white-space: normal; overflow-wrap: break-word;
 }
 .pill-active, .pill-met { background: var(--cb-carbon-wash); color: var(--cb-carbon-deep); }
 .pill-proposed { background: var(--cb-lilac-wash); color: var(--cb-lilac-ink); }
@@ -536,16 +548,22 @@ tr.dir-expired > td:first-child { box-shadow: inset 4px 0 0 var(--cb-margin); }
    from its data-label) when its own box is too narrow, not when the viewport is: the same table has a
    different room in a full-width card, beside the nav at 1024px, and in the dashboard's narrower column.
    Nothing scrolls, and nothing is dropped, so every column stays on the page.
-   A `.fit` box stacks its table at 36rem (576px). A `.fit.wide` box, which holds a table of six to ten
-   columns that carry figures (tokens, prices) or forms (keys), stacks at 64rem (1024px), the room the
-   widest of them (by model, ten columns) needs with its figures held on one line. The two blocks below
-   are the same rules at the two widths; change both together. A browser with no container queries
-   (before Safari 16, Chrome 105, Firefox 110) gets the @supports block after them: every .stack table
-   stacks at a viewport of 52rem or less, and shows as a table above that. It cannot measure the box, so
-   that is the best it can do. Two known limits: (1) in such a browser, above 52rem, a .fit.wide table
-   (the ten-column by-model one needs about 64rem) can be wider than its card and widen the page, because
-   the old .scroll wrapper is gone; (2) with JavaScript off, an open tooltip near the right edge can
-   widen the page while it is open, because only app.js sets .tip-left. */
+   A `.fit` box stacks its table at 36rem (576px). A `.fit.wide` box, which holds a table of six to eight
+   columns that carry figures (tokens, prices) or forms (keys), stacks at 64rem (1024px). A `.fit.wider`
+   box, used only by the ten-column Tokens by-model table, stacks at 80rem (1280px). That table holds a
+   model name of any length, a locked-price text of five figures and a date. At 64rem its name cell got
+   about 110px and ran to 16 lines, its price cell 13 lines, and its date broke at the hyphen. At 80rem
+   the figures (seven columns of about 100px, one line each, 700px), the date (about 170px, one line),
+   and a name and a price text of about 190px each fit, so the name takes 5 or 6 lines at most. A wider
+   box than that keeps the table, so a narrower one never reads as a cramped table. The three blocks
+   below are the same rules at the three widths; change all three together. A browser with no container
+   queries (before Safari 16, Chrome 105, Firefox 110) gets the @supports block after them: every .stack
+   table stacks at a viewport of 52rem or less, and shows as a table above that. It cannot measure the
+   box, so that is the best it can do. Two known limits: (1) in such a browser, above 52rem, a .fit.wide
+   or .fit.wider table (the ten-column by-model one needs about 80rem) can be wider than its card and
+   widen the page, because the old .scroll wrapper is gone; (2) with JavaScript off, an open tooltip
+   near the right edge can widen the page while it is open, because only app.js sets .tip-left.
+   Each block also lets a td.when wrap again (white-space: normal), because a stacked cell is narrow. */
 .fit { container-type: inline-size; }
 @container (max-width: 36rem) {
   .fit > table.stack, .fit > .stack tbody, .fit > .stack tr, .fit > .stack td { display: block; }
@@ -557,6 +575,7 @@ tr.dir-expired > td:first-child { box-shadow: inset 4px 0 0 var(--cb-margin); }
   .fit > .stack td > .pill { justify-self: start; }
   .fit > .stack td.lead { display: block; padding-bottom: var(--cb-space-2); }
   .fit > .stack td.lead::before { content: none; }
+  .fit > .stack td.when { white-space: normal; }
   /* In a flush card the cells carry the card's side padding, so a stacked cell keeps it (and the red edge
      of an expired row, which is drawn on the first cell, stays at the card's edge). On a phone the card
      is padded already, so there a stacked cell adds none. This is "not a phone" rather than a reset
@@ -576,8 +595,24 @@ tr.dir-expired > td:first-child { box-shadow: inset 4px 0 0 var(--cb-margin); }
   .fit.wide > .stack td > .pill { justify-self: start; }
   .fit.wide > .stack td.lead { display: block; padding-bottom: var(--cb-space-2); }
   .fit.wide > .stack td.lead::before { content: none; }
+  .fit.wide > .stack td.when { white-space: normal; }
   @media not all and (max-width: 52rem) {
     .flush .fit.wide > .stack td { padding-left: var(--cb-space-6); padding-right: var(--cb-space-6); }
+  }
+}
+@container (max-width: 80rem) {
+  .fit.wider > table.stack, .fit.wider > .stack tbody, .fit.wider > .stack tr, .fit.wider > .stack td { display: block; }
+  .fit.wider > .stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .fit.wider > .stack tr { padding: var(--cb-space-3) 0; border-bottom: 1px solid var(--cb-line); }
+  .fit.wider > .stack tbody tr:last-child { border-bottom: 0; }
+  .fit.wider > .stack td { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: var(--cb-space-2); padding: var(--cb-space-1) 0; border: 0; }
+  .fit.wider > .stack td::before { content: attr(data-label); color: var(--cb-graphite); font: 400 var(--cb-size-12)/1.8 var(--font-head); }
+  .fit.wider > .stack td > .pill { justify-self: start; }
+  .fit.wider > .stack td.lead { display: block; padding-bottom: var(--cb-space-2); }
+  .fit.wider > .stack td.lead::before { content: none; }
+  .fit.wider > .stack td.when { white-space: normal; }
+  @media not all and (max-width: 52rem) {
+    .flush .fit.wider > .stack td { padding-left: var(--cb-space-6); padding-right: var(--cb-space-6); }
   }
 }
 /* No container queries: stack every .stack table by the viewport, as before D45. The same rules as above,
@@ -593,6 +628,7 @@ tr.dir-expired > td:first-child { box-shadow: inset 4px 0 0 var(--cb-margin); }
     .fit > .stack td > .pill { justify-self: start; }
     .fit > .stack td.lead { display: block; padding-bottom: var(--cb-space-2); }
     .fit > .stack td.lead::before { content: none; }
+    .fit > .stack td.when { white-space: normal; }
   }
 }
 

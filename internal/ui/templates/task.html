@@ -151,7 +151,7 @@ section shows (D40). */}}
 </table></div>
 {{if .StepsCut}}<p class="muted">The first {{.StepsShown}} of {{.StepsGroups}} steps. The total row counts every step.</p>{{end}}
 <h3>By model</h3>
-<div class="fit wide"><table class="stack">
+<div class="fit wider"><table class="stack">
 <thead><tr><th>Model</th><th>Messages</th><th>Input</th><th>Output</th><th>Cache read</th><th>Cache write 5m</th><th>Cache write 1h</th><th>Cost</th><th>Locked price, USD per million tokens</th><th>Locked on</th></tr></thead>
 <tbody>
 {{range .Models}}<tr><td class="id lead">{{.Label}}</td><td class="num" data-label="Messages">{{.Messages}}</td><td class="num" data-label="Input">{{.Input}}</td><td class="num" data-label="Output">{{.Output}}</td><td class="num" data-label="Cache read">{{.CacheRead}}</td><td class="num" data-label="Cache write 5m">{{.Write5m}}</td><td class="num" data-label="Cache write 1h">{{.Write1h}}</td><td class="num" data-label="Cost">{{template "tokcost" .}}</td>{{with .Lock}}<td class="id" data-label="Locked price">input {{.Input}}, output {{.Output}}, cache read {{.CacheRead}}, cache write 5m {{.Write5m}}, cache write 1h {{.Write1h}}</td><td class="id when" data-label="Locked on">{{.On}}</td>{{else}}<td class="id" data-label="Locked price">no price</td><td class="id when" data-label="Locked on"></td>{{end}}</tr>

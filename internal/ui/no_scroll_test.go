@@ -16,8 +16,8 @@ import (
 var scrollClass = regexp.MustCompile(`class="[^"]*\bscroll\b`)
 
 // fitBox matches the end of the wrapper every table must sit in (the box a table's stacking is
-// measured against: a `.fit` or `.fit.wide` div).
-var fitBox = regexp.MustCompile(`<div class="fit(?: wide)?">$`)
+// measured against: a `.fit`, `.fit.wide` or `.fit.wider` div).
+var fitBox = regexp.MustCompile(`<div class="fit(?: wider?)?">$`)
 
 // readTemplates returns each embedded template's name and text.
 func readTemplates(t *testing.T) map[string]string {
@@ -285,10 +285,10 @@ func TestStylesheetNeverScrollsATable(t *testing.T) {
 	}
 }
 
-// TestOnlyFigureCellsAreKeptOnOneLine fails if a rule other than td.num (and the visually hidden
-// helper) sets white-space: nowrap on a table cell, a name or id, a pill or a table (D45: text wraps,
-// only a figure holds the line), and checks that td.num does set it, which is what lets a number
-// column keep one line while its table stacks rather than scrolls.
+// TestOnlyFigureCellsAreKeptOnOneLine fails if a rule other than td.num and td.when (and the visually
+// hidden helper) sets white-space: nowrap on a table cell, a name or id, a pill or a table (D45: text
+// wraps, only a figure or a date holds the line), and checks that td.num does set it, which is what lets
+// a number column keep one line while its table stacks rather than scrolls.
 func TestOnlyFigureCellsAreKeptOnOneLine(t *testing.T) {
 	nowrap := regexp.MustCompile(`white-space\s*:\s*nowrap`)
 	idOrPill := regexp.MustCompile(`\.(id|pill|lead|when)\b`)
@@ -300,14 +300,115 @@ func TestOnlyFigureCellsAreKeptOnOneLine(t *testing.T) {
 		switch {
 		case r.selector == "td.num":
 			figureRule = true
+		case r.selector == "td.when": // a date never breaks at a hyphen; see TestDatesAreNotBrokenAtAHyphen
 		case r.selector == ".visually-hidden":
 		case tableSelector.MatchString(r.selector) || idOrPill.MatchString(r.selector):
-			t.Errorf("app.css holds a line with nowrap on %s (D45: only td.num may)", r.selector)
+			t.Errorf("app.css holds a line with nowrap on %s (D45: only td.num and td.when may)", r.selector)
 		}
 	}
 	if !figureRule {
 		t.Error("app.css has no `td.num { white-space: nowrap }` rule, so a number column may break")
 	}
+}
+
+// TestPillsAndShortCellsNeverBreakAWord fails if a pill, or a cell that holds only short words, can be
+// broken inside an ordinary word. With `overflow-wrap: anywhere` a cell's minimum width is one
+// character, so automatic table layout squeezed the Status and Priority columns to give the room to a
+// long task title, and "active" showed as "acti" / "ve" (QA, M6.6b item 3). `break-word` keeps the
+// longest word as the minimum and still breaks a token wider than its box. Also checks that the
+// long-token cells keep `anywhere`, so a 130-character title cannot widen its table.
+func TestPillsAndShortCellsNeverBreakAWord(t *testing.T) {
+	wrap := regexp.MustCompile(`overflow-wrap\s*:\s*([\w-]+)`)
+	got := map[string]string{}
+	for _, r := range readCSSRules(t) {
+		if m := wrap.FindStringSubmatch(r.body); m != nil {
+			got[r.selector] = m[1]
+		}
+	}
+	for _, sel := range []string{".pill", "td.short"} {
+		if got[sel] != "break-word" {
+			t.Errorf("%s has overflow-wrap %q, want break-word: `anywhere` would let a table squeeze it to one letter wide", sel, got[sel])
+		}
+	}
+	if got["td"] != "anywhere" {
+		t.Errorf("td has overflow-wrap %q, want anywhere: a long title or name must break rather than widen its table", got["td"])
+	}
+}
+
+// TestDatesAreNotBrokenAtAHyphen pins the td.when rule: one line while the table is a table, so a date
+// is never split at its hyphen ("2026-" / "12-22"), and a reset to normal wrapping in every stacking
+// block, so a stacked cell on a phone may wrap between the date, the time and "UTC" instead of
+// overflowing. A block that stacked cells without the reset would let a long date widen the page.
+func TestDatesAreNotBrokenAtAHyphen(t *testing.T) {
+	base := false
+	resets := map[string]bool{}
+	stackers := map[string]bool{}
+	for _, r := range readCSSRulesWithContext(t) {
+		ctx := strings.Join(r.context, " | ")
+		if r.selector == "td.when" && len(r.context) == 0 {
+			base = regexp.MustCompile(`white-space\s*:\s*nowrap`).MatchString(r.body) &&
+				regexp.MustCompile(`overflow-wrap\s*:\s*normal`).MatchString(r.body)
+		}
+		if strings.HasSuffix(r.selector, "td::before") {
+			stackers[ctx] = true // a block that stacks cells
+		}
+		if strings.HasSuffix(r.selector, "td.when") && strings.Contains(r.body, "white-space: normal") {
+			resets[ctx] = true
+		}
+	}
+	if !base {
+		t.Error("app.css has no `td.when { overflow-wrap: normal; white-space: nowrap }` rule, so a date may break at its hyphen")
+	}
+	if len(stackers) < 4 {
+		t.Errorf("found %d blocks that stack cells, want 4 (36rem, 64rem, 80rem, the @supports fallback): the scan is not reading them", len(stackers))
+	}
+	for ctx := range stackers {
+		if !resets[ctx] {
+			t.Errorf("the stacking block [%s] does not reset td.when to white-space: normal, so a stacked date could overflow a phone", ctx)
+		}
+	}
+}
+
+// TestByModelTableStacksSooner fails if the Tokens by-model table (ten columns, a model name of any
+// length, a locked-price text) is not in a `.fit.wider` box, or app.css does not stack that box at a
+// larger width than `.fit.wide` (QA, M6.6b item 3: at 1427 to 1440 px the name got about 110px and ran
+// to 16 lines). The other tables stay in `.fit` or `.fit.wide`.
+func TestByModelTableStacksSooner(t *testing.T) {
+	task := readTemplates(t)["templates/task.html"]
+	i := strings.Index(task, "<h3>By model</h3>")
+	if i < 0 {
+		t.Fatal("task.html has no By model heading")
+	}
+	if !strings.HasPrefix(task[i:], "<h3>By model</h3>\n<div class=\"fit wider\"><table class=\"stack\">") {
+		t.Error("the by-model table is not in <div class=\"fit wider\">")
+	}
+	if n := strings.Count(strings.Join(mapValues(readTemplates(t)), "\n"), `class="fit wider"`); n != 1 {
+		t.Errorf("%d tables use .fit.wider, want only the by-model one", n)
+	}
+	widths := map[string]string{}
+	for _, r := range readCSSRulesWithContext(t) {
+		for _, kind := range []string{"wide", "wider"} {
+			if r.selector == ".fit."+kind+" > .stack td" {
+				m := regexp.MustCompile(`@container \(max-width: (\d+)rem\)`).FindStringSubmatch(strings.Join(r.context, " | "))
+				if m == nil {
+					t.Fatalf("the .fit.%s stacking rule is not in a @container block", kind)
+				}
+				widths[kind] = m[1]
+			}
+		}
+	}
+	if widths["wide"] != "64" || widths["wider"] != "80" {
+		t.Errorf("stacking widths wide=%srem wider=%srem, want 64 and 80", widths["wide"], widths["wider"])
+	}
+}
+
+// mapValues returns the values of m, in no order.
+func mapValues(m map[string]string) []string {
+	out := make([]string, 0, len(m))
+	for _, v := range m {
+		out = append(out, v)
+	}
+	return out
 }
 
 // TestLongNamesWrapInTheTokensTables renders the Tokens tab with a 120-character step name and
