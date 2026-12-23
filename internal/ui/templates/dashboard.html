@@ -16,7 +16,7 @@
 {{if .Failed}}<p class="muted">The token figures could not be read just now. Load the page again to retry.</p>
 {{else if .Empty}}<p class="muted">No token usage was reported from <span class="id">{{.From}}</span> to <span class="id">{{.To}}</span> (UTC).</p>
 {{else}}<p class="muted">By model, the 30 UTC days from <span class="id">{{.From}}</span> to <span class="id">{{.To}}</span>. Cost is in US dollars.</p>
-<div class="fit wider"><table class="stack">
+<div class="fit wide"><table class="stack">
 <thead><tr><th>Model</th><th>Messages</th><th>Input</th><th>Output</th><th>Cache read</th><th>Cache write 5m</th><th>Cache write 1h</th><th>Cost</th></tr></thead>
 <tbody>
 {{range .Rows}}<tr><td class="id lead">{{.Label}}</td><td class="num" data-label="Messages">{{.Messages}}</td><td class="num" data-label="Input">{{.Input}}</td><td class="num" data-label="Output">{{.Output}}</td><td class="num" data-label="Cache read">{{.CacheRead}}</td><td class="num" data-label="Cache write 5m">{{.Write5m}}</td><td class="num" data-label="Cache write 1h">{{.Write1h}}</td><td class="num" data-label="Cost"><span class="cell-items">{{if .NoPrice}}no price{{else}}<span>${{.Cost}}</span>{{with .Unpriced}}<span class="muted">+ {{.}} with no price</span>{{end}}{{end}}</span></td></tr>

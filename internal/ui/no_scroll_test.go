@@ -25,8 +25,8 @@ var scrollClass = regexp.MustCompile(`class="[^"]*\bscroll\b`)
 // measured against: a `.fit`, `.fit.wide` or `.fit.wider` div).
 var fitBox = regexp.MustCompile(`<div class="fit(?: wider?)?">$`)
 
-// fitWider matches the end of a `.fit.wider` wrapper, the box of the two by-model tables.
-var fitWider = regexp.MustCompile(`<div class="fit wider">$`)
+// fitWide matches the end of a `.fit.wide` wrapper, the box of the dashboard's "Tokens, last 30 days" table.
+var fitWide = regexp.MustCompile(`<div class="fit wide">$`)
 
 // readTemplates returns each embedded template's name and text.
 func readTemplates(t *testing.T) map[string]string {
@@ -512,11 +512,12 @@ func isDateField(name string) bool {
 	return strings.HasSuffix(name, "At") || strings.HasSuffix(name, "Until")
 }
 
-// TestByModelTableStacksSooner fails if a by-model table (a model name of any length, a locked-price
-// text, seven figure columns) is not in a `.fit.wider` box, or app.css does not stack that box at a
-// larger width than `.fit.wide` (QA, M6.6b item 3: at 1427 to 1440 px the name got about 110px and ran
-// to 16 lines). There are two: the ten-column table of a task's Tokens tab, and the dashboard's "Tokens,
-// last 30 days" table, which holds the same cells and was left in `.fit.wide` by item 3. Every other
+// TestByModelTableStacksSooner fails if the task's by-model table (a model name of any length, a
+// locked-price text, seven figure columns, ten in all) is not in a `.fit.wider` box, or app.css does not
+// stack that box at a larger width than `.fit.wide` (QA, M6.6b item 3: at 1427 to 1440 px the name got
+// about 110px and ran to 16 lines). Only that table uses `.fit.wider`. The dashboard's "Tokens, last 30
+// days" table has eight columns and no price text or date, so it is in `.fit.wide` (operator decision of
+// 2026-12-23, from a laptop screenshot, after PR #361; it had been put in `.fit.wider`). Every other
 // table stays in `.fit` or `.fit.wide`.
 func TestByModelTableStacksSooner(t *testing.T) {
 	tpls := readTemplates(t)
@@ -533,11 +534,11 @@ func TestByModelTableStacksSooner(t *testing.T) {
 	if j < 0 {
 		t.Fatal("dashboard.html has no \"Tokens, last 30 days\" heading")
 	}
-	if k := strings.Index(dash[j:], "<table"); k < 0 || !fitWider.MatchString(dash[j:j+k]) {
-		t.Error("the dashboard's by-model table is not in <div class=\"fit wider\">")
+	if k := strings.Index(dash[j:], "<table"); k < 0 || !fitWide.MatchString(dash[j:j+k]) {
+		t.Error("the dashboard's tokens table is not in <div class=\"fit wide\">")
 	}
-	if n := strings.Count(strings.Join(mapValues(tpls), "\n"), `class="fit wider"`); n != 2 {
-		t.Errorf("%d tables use .fit.wider, want the two by-model ones", n)
+	if n := strings.Count(strings.Join(mapValues(tpls), "\n"), `class="fit wider"`); n != 1 {
+		t.Errorf("%d tables use .fit.wider, want the task's by-model one only", n)
 	}
 	widths := map[string]string{}
 	for _, r := range readCSSRulesWithContext(t) {

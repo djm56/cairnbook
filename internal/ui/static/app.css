@@ -647,13 +647,21 @@ tr.dir-expired > td:first-child { box-shadow: inset 4px 0 0 var(--cb-margin); }
    Nothing scrolls, and nothing is dropped, so every column stays on the page.
    A `.fit` box stacks its table at 36rem (576px). A `.fit.wide` box, which holds a table of six to nine
    columns that carry figures (tokens, prices) or forms (keys), stacks at 64rem (1024px). A `.fit.wider`
-   box, used by the two by-model tables (the ten-column one on a task's Tokens tab, and the dashboard's
-   "Tokens, last 30 days" table, which holds the same kind of cells), stacks at 80rem (1280px). The task's
+   box, used by the task's ten-column by-model table (Tokens tab) only, stacks at 80rem (1280px). That
    table holds a model name of any length, a locked-price text of five figures and a date. At 64rem its name cell got
    about 110px and ran to 16 lines, its price cell 13 lines, and its date broke at the hyphen. At 80rem
    the figures (seven columns of about 100px, one line each, 700px), the date (about 110px, one line),
    and a name and a price text of about 190px each fit, so the name takes 5 or 6 lines at most. A wider
    box than that keeps the table, so a narrower one never reads as a cramped table.
+   The dashboard's "Tokens, last 30 days" table has eight columns (the model, Messages, Input, Output,
+   Cache read, Cache write 5m, Cache write 1h, Cost) and no price text or date, so it is `.fit.wide`
+   (operator decision, 2026-12-23, after PR #361, from a laptop screenshot: the card's box was about 1250px,
+   under 80rem, so it had stacked). Its needs at 14px mono (8.4px a character) with 12px of padding a side:
+   Messages 7 characters, 83px; Input and Output 11, 116px each; Cache read 15 (the total row can reach
+   that; a row is 13, "3,755,520,389"), 150px; Cache write 5m and 1h 13, 133px each; Cost 9 ("$1,234.56"; a
+   "+ N with no price" note wraps), 100px; the model cell at its 12-character floor, 125px (a longer name
+   wraps). That is about 956px, under 1024px with 68px to spare. Five token columns of 14 characters each
+   would still fit (about 1016px), so a box above 64rem keeps the table.
    The stacking rules are written four times, the same declarations each time: the three @container
    blocks below (.fit at 36rem, .fit.wide at 64rem, .fit.wider at 80rem) and the @supports fallback after
    them. Only the selector prefix differs, and the fallback has no flush-padding rule (see its comment).
