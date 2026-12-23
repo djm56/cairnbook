@@ -1,0 +1,345 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net/http"
+	"os"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/djm56/cairnbook/internal/store"
+	"github.com/djm56/cairnbook/internal/ui"
+)
+
+// Readiness (DESIGN §10.1, M6.7 items 4 and 5). /healthz answers whether the process is alive and
+// touches nothing. /readyz answers whether the server can do its job: the database reads, the newest
+// backup is recent, and the disk has room. The same checks feed the dashboard's warnings and the
+// Admin > System page.
+
+const (
+	// DefaultBackupMaxAge is how old the newest backup copy may be before the backup check fails. The
+	// DEPLOY cron line makes one copy a day, so a healthy copy is at most about 24 hours old. 36
+	// hours leaves half a day of slack for a late run, and a night that is missed fails the check by
+	// the middle of the next day.
+	DefaultBackupMaxAge = 36 * time.Hour
+	// DefaultDiskMinFree is the free space under which the disk check fails: 1 GiB. A flat floor is
+	// easy to explain and to monitor. The database is small, and a full disk stops SQLite writing its
+	// WAL and a backup writing its copy, so the alarm should come while there is still room to act.
+	DefaultDiskMinFree uint64 = 1 << 30
+
+	// readinessTTL is how long a set of results is reused. A monitor that polls every few seconds, or
+	// a page that is loaded often, then costs one database read, one folder listing and one statfs
+	// each half minute, however often the address is called.
+	readinessTTL = 30 * time.Second
+	// checkTimeout bounds each check, so a stuck database or a dead network mount fails the check
+	// rather than holding every caller.
+	checkTimeout = 5 * time.Second
+)
+
+// ReadinessConfig is what the readiness checks are set up with. BackupDir empty means the backup is
+// not monitored. DB is the database file, whose file system the disk check reads.
+type ReadinessConfig struct {
+	DB           string
+	BackupDir    string
+	BackupMaxAge time.Duration
+	DiskMinFree  uint64
+	// Version is the build's version string, shown on Admin > System.
+	Version string
+}
+
+// Readiness runs the checks and caches their results for readinessTTL. It is safe for concurrent
+// use. It writes nothing: the backup folder and the database are only read.
+type Readiness struct {
+	cfg ReadinessConfig
+	st  store.Querier
+
+	// now, free and ttl are seams: a test sets them to move the clock, to fake the disk and to
+	// shorten the cache.
+	now  func() time.Time
+	free func(path string) (uint64, bool, error)
+	ttl  time.Duration
+
+	mu   sync.Mutex
+	snap ui.HealthSnapshot
+	at   time.Time
+	have bool
+}
+
+// NewReadiness returns the checks over st. A zero BackupMaxAge or DiskMinFree is not defaulted: the
+// command passes the flag values, which carry the defaults.
+func NewReadiness(st store.Querier, cfg ReadinessConfig) *Readiness {
+	return &Readiness{cfg: cfg, st: st, now: time.Now, free: diskFree, ttl: readinessTTL}
+}
+
+// Snapshot returns the results of the checks, from the cache when they are younger than the cache
+// time and otherwise by running them. The lock is held while they run, so callers who arrive during
+// a run wait for it and share its result.
+func (r *Readiness) Snapshot(ctx context.Context) ui.HealthSnapshot {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	// A clock that went back counts as stale, so a bad step cannot pin an old result.
+	if now := r.now(); r.have && !now.Before(r.at) && now.Sub(r.at) < r.ttl {
+		return r.snap
+	}
+	// The result is shared by every caller for the cache time, so it must not depend on the first
+	// caller's request: a browser that hangs up would otherwise cache a failed database read.
+	r.snap = r.run(context.WithoutCancel(ctx))
+	r.at, r.have = r.snap.Taken, true
+	return r.snap
+}
+
+// Ready reports whether no check failed.
+func Ready(s ui.HealthSnapshot) bool {
+	for _, c := range s.Checks {
+		if c.State == ui.StateFail {
+			return false
+		}
+	}
+	return true
+}
+
+// run runs every check once and builds the snapshot.
+func (r *Readiness) run(ctx context.Context) ui.HealthSnapshot {
+	now := r.now()
+	snap := ui.HealthSnapshot{
+		Version: r.cfg.Version, Backend: "sqlite", Taken: now,
+		BackupConfigured: r.cfg.BackupDir != "", BackupMaxAge: r.cfg.BackupMaxAge, DiskMinFree: r.cfg.DiskMinFree,
+	}
+	snap.Checks = []ui.HealthCheck{r.databaseCheck(ctx)}
+
+	backup, last := r.backupCheck(now)
+	snap.Checks = append(snap.Checks, backup)
+	snap.LastBackup = last
+
+	disk, free, known := r.diskCheck()
+	snap.Checks = append(snap.Checks, disk)
+	snap.DiskFree, snap.DiskFreeKnown = free, known
+
+	// The sizes are for the System page. A file that cannot be looked at only leaves them unknown: the
+	// database check is the one that says the database is unreadable.
+	if fi, err := os.Stat(r.cfg.DB); err == nil {
+		snap.DBSize, snap.SizeKnown = fi.Size(), true
+		if wi, err := os.Stat(r.cfg.DB + "-wal"); err == nil {
+			snap.WALSize, snap.HasWAL = wi.Size(), true
+		}
+	}
+	return snap
+}
+
+// databaseCheck reads one row under a timeout. The read goes through the pool like any request, so
+// it fails when the file is unreadable, locked past the busy timeout or corrupt in the pages it
+// touches.
+func (r *Readiness) databaseCheck(ctx context.Context) ui.HealthCheck {
+	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
+	defer cancel()
+	var n int
+	if err := r.st.QueryRowContext(ctx, "SELECT count(*) FROM schema_migrations").Scan(&n); err != nil {
+		return ui.HealthCheck{Name: ui.CheckDatabase, State: ui.StateFail, Reason: "the database could not be read: " + reasonOf(err)}
+	}
+	return ui.HealthCheck{Name: ui.CheckDatabase, State: ui.StateOK}
+}
+
+// backupCheck finds the newest backup copy in the backup folder and compares its modification time
+// with the limit. A copy is a regular file whose name ParseCopyName accepts, the matcher cairnbook
+// backup prune uses, so the two agree on what a copy is. The newest is the one with the latest stamp
+// in its name, as prune and restore choose it; its age is read from its modification time, which is
+// when the copy was finished. last is that time, or the zero time when none was found. The folder is
+// only read.
+func (r *Readiness) backupCheck(now time.Time) (check ui.HealthCheck, last time.Time) {
+	check = ui.HealthCheck{Name: ui.CheckBackup, State: ui.StateNotConfigured}
+	if r.cfg.BackupDir == "" {
+		return check, time.Time{}
+	}
+	type found struct {
+		stamp time.Time
+		mod   time.Time
+		name  string
+		err   error
+	}
+	res, ok := withTimeout(checkTimeout, func() found {
+		entries, err := os.ReadDir(r.cfg.BackupDir)
+		if err != nil {
+			return found{err: err}
+		}
+		var best found
+		for _, e := range entries {
+			stamp, match := ParseCopyName(e.Name())
+			if !match {
+				continue
+			}
+			// DirEntry.Info is an Lstat: a link or a folder with a copy's name is not a copy.
+			fi, err := e.Info()
+			if err != nil || !fi.Mode().IsRegular() {
+				continue
+			}
+			if best.name == "" || stamp.After(best.stamp) || (stamp.Equal(best.stamp) && e.Name() > best.name) {
+				best = found{stamp: stamp, mod: fi.ModTime(), name: e.Name()}
+			}
+		}
+		return best
+	})
+	switch {
+	case !ok:
+		check.State, check.Reason = ui.StateFail, "the backup folder did not answer within "+checkTimeout.String()
+	case res.err != nil:
+		check.State, check.Reason = ui.StateFail, "the backup folder could not be read: "+reasonOf(res.err)
+	case res.name == "":
+		check.State, check.Reason = ui.StateFail, "no backup copy (cairnbook-<UTC stamp>.db) was found in the backup folder"
+	default:
+		last = res.mod
+		if age := now.Sub(res.mod); age > r.cfg.BackupMaxAge {
+			check.State = ui.StateFail
+			check.Reason = fmt.Sprintf("the newest backup copy, %s, is %s old, over the limit of %s", res.name, roundHours(age), roundHours(r.cfg.BackupMaxAge))
+		} else {
+			check.State = ui.StateOK
+		}
+	}
+	return check, last
+}
+
+// diskCheck reads the free space on the database's file system and fails below the floor. Where the
+// space cannot be read at all (diskFree reports it unknown) the state is "unknown", which does not
+// fail readiness.
+func (r *Readiness) diskCheck() (check ui.HealthCheck, free uint64, known bool) {
+	check = ui.HealthCheck{Name: ui.CheckDisk, State: ui.StateUnknown}
+	type space struct {
+		free  uint64
+		known bool
+		err   error
+	}
+	res, ok := withTimeout(checkTimeout, func() space {
+		f, k, err := r.free(r.cfg.DB)
+		return space{f, k, err}
+	})
+	switch {
+	case !ok:
+		check.State, check.Reason = ui.StateFail, "the disk did not answer within "+checkTimeout.String()
+	case res.err != nil:
+		check.State, check.Reason = ui.StateFail, "the free space could not be read: "+reasonOf(res.err)
+	case !res.known:
+		check.Reason = "free space is not read on this system"
+	case res.free < r.cfg.DiskMinFree:
+		check.State = ui.StateFail
+		check.Reason = fmt.Sprintf("%d MiB are free, under the floor of %d MiB", res.free>>20, r.cfg.DiskMinFree>>20)
+		free, known = res.free, true
+	default:
+		check.State = ui.StateOK
+		free, known = res.free, true
+	}
+	return check, free, known
+}
+
+// withTimeout runs f and returns its result, or ok false if it has not finished after d. A call
+// that never returns (a dead network mount) is left running in its goroutine; the buffered channel
+// lets it exit if it ever does.
+func withTimeout[T any](d time.Duration, f func() T) (res T, ok bool) {
+	done := make(chan T, 1)
+	go func() { done <- f() }()
+	select {
+	case res = <-done:
+		return res, true
+	case <-time.After(d):
+		return res, false
+	}
+}
+
+// reasonOf is the text of err for an admin: a file error is cut to its cause, so the path (already
+// known to the admin) is not repeated and no more of the system than needed is named.
+func reasonOf(err error) string {
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		err = pe.Err
+	}
+	return err.Error()
+}
+
+// roundHours writes d in whole hours, or in whole days and hours above two days.
+func roundHours(d time.Duration) string {
+	h := int(d.Round(time.Hour) / time.Hour)
+	if h >= 48 {
+		return fmt.Sprintf("%d days %d hours", h/24, h%24)
+	}
+	return strconv.Itoa(h) + " hours"
+}
+
+// readyBody is the answer of /readyz. It carries the state of each check and nothing else: no path,
+// size, time, version or error text, since the address is open to anyone who can reach the server.
+type readyBody struct {
+	Status string      `json:"status"`
+	Checks readyChecks `json:"checks"`
+}
+
+// readyChecks are the check states of the anonymous answer, in a fixed order.
+type readyChecks struct {
+	Database string `json:"database"`
+	Backup   string `json:"backup"`
+	Disk     string `json:"disk"`
+}
+
+// readyz answers the readiness probe: 200 with "ready" when no check failed, 503 with "not_ready"
+// when one did. It is GET only and needs no key, like /healthz, so a monitor can poll it. The answer
+// is never cached by a client or a proxy.
+func readyz(ready *Readiness) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			w.Header().Set("Allow", http.MethodGet)
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		snap := ready.Snapshot(r.Context())
+		body := readyBody{Status: "ready"}
+		for _, c := range snap.Checks {
+			switch c.Name {
+			case ui.CheckDatabase:
+				body.Checks.Database = c.State
+			case ui.CheckBackup:
+				body.Checks.Backup = c.State
+			case ui.CheckDisk:
+				body.Checks.Disk = c.State
+			}
+		}
+		status := http.StatusOK
+		if !Ready(snap) {
+			body.Status, status = "not_ready", http.StatusServiceUnavailable
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(status)
+		_ = json.NewEncoder(w).Encode(body)
+	}
+}
+
+// ParseByteSize reads a size such as 1GiB, 512MiB, 100M or 4096. A bare number is bytes. The units
+// are binary (K, M, G, T, with or without iB), and the case does not matter. It is the reader of
+// --disk-min-free.
+func ParseByteSize(s string) (uint64, error) {
+	t := strings.ToLower(strings.TrimSpace(s))
+	if t == "" {
+		return 0, errors.New("empty size")
+	}
+	units := []struct {
+		suffix string
+		mult   uint64
+	}{{"tib", 1 << 40}, {"gib", 1 << 30}, {"mib", 1 << 20}, {"kib", 1 << 10}, {"t", 1 << 40}, {"g", 1 << 30}, {"m", 1 << 20}, {"k", 1 << 10}, {"b", 1}}
+	mult := uint64(1)
+	for _, u := range units {
+		if strings.HasSuffix(t, u.suffix) {
+			t, mult = strings.TrimSpace(strings.TrimSuffix(t, u.suffix)), u.mult
+			break
+		}
+	}
+	n, err := strconv.ParseUint(t, 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("%q is not a size: use a whole number with an optional unit, such as 1GiB or 512MiB", s)
+	}
+	if n > ^uint64(0)/mult {
+		return 0, fmt.Errorf("%q is too large", s)
+	}
+	return n * mult, nil
+}

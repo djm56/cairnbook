@@ -23,6 +23,9 @@ func TestServeUsageRefusals(t *testing.T) {
 		{"a key without a certificate", []string{"serve", "--db", db, "--tls-key", "k.pem"}, 2, "go together"},
 		{"a positional argument", []string{"serve", "--db", db, "extra"}, 2, "takes flags only"},
 		{"an unknown flag", []string{"serve", "--db", db, "--nope"}, 2, "run cairnbook serve --help"},
+		{"a backup age of zero", []string{"serve", "--db", db, "--backup-max-age", "0s"}, 2, "--backup-max-age must be a positive time"},
+		{"a negative backup age", []string{"serve", "--db", db, "--backup-max-age", "-1h"}, 2, "--backup-max-age must be a positive time"},
+		{"a disk floor that is not a size", []string{"serve", "--db", db, "--disk-min-free", "plenty"}, 2, "--disk-min-free"},
 		{"all interfaces without TLS or a proxy", []string{"serve", "--db", db, "--addr", "0.0.0.0:0"}, 1, "needs TLS"},
 	}
 	for _, c := range cases {
@@ -44,7 +47,7 @@ func TestServeHelpAndListing(t *testing.T) {
 	if code := run([]string{"serve", "--help"}, &out, &errb); code != 0 {
 		t.Fatalf("serve --help: exit %d, stderr %q", code, errb.String())
 	}
-	for _, flag := range []string{"-addr", "-db", "-tls-cert", "-tls-key", "-behind-proxy"} {
+	for _, flag := range []string{"-addr", "-db", "-tls-cert", "-tls-key", "-behind-proxy", "-backup-dir", "-backup-max-age", "-disk-min-free"} {
 		if !strings.Contains(out.String(), flag) {
 			t.Errorf("serve --help does not name %s: %q", flag, out.String())
 		}

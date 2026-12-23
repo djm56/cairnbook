@@ -32,7 +32,7 @@ func signinCSRFValue(cookie string) string {
 // so every test of the password path that is not about the served server goes through here.
 func signInHandler(t *testing.T, st *store.Store, logger *slog.Logger, tr Transport) http.Handler {
 	t.Helper()
-	h, stop := buildHandler(st, logger, tr, true)
+	h, stop := buildHandler(st, logger, tr, true, nil)
 	t.Cleanup(stop)
 	return h
 }
@@ -48,7 +48,7 @@ func TestProductionHandlerHasSignInOn(t *testing.T) {
 	addPasswordUser(t, st, "ana", "operator", "a long enough password")
 	op := addKey(t, st, "ops", auth.ScopeOperator)
 
-	prod, stop := productionHandler(st, testLogger(&syncBuffer{}), Transport{})
+	prod, stop := productionHandler(st, testLogger(&syncBuffer{}), Transport{}, nil)
 	t.Cleanup(stop)
 	base := startServer(t, prod, nil)
 	c := noRedirect()

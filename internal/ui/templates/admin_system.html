@@ -1,0 +1,27 @@
+{{define "body"}}<h1>System</h1>
+{{template "admin-nav" "system"}}
+{{with .Page}}<section class="card" aria-labelledby="server-title">
+<h2 id="server-title">Server</h2>
+<dl class="facts">
+<dt>Version</dt><dd class="id">{{.Version}}</dd>
+<dt>Backend</dt><dd class="id">{{.Backend}}</dd>
+<dt>Database file</dt><dd class="num">{{.DBSize}}</dd>
+<dt>WAL file</dt><dd class="num">{{.WALSize}}</dd>
+<dt>Last backup</dt><dd>{{template "stamp" .LastBackup}}{{with .BackupAge}} <span class="muted">({{.}})</span>{{end}}</dd>
+<dt>Disk free</dt><dd class="num">{{.DiskFree}} <span class="muted">(fails below {{.DiskMin}})</span></dd>
+</dl>
+<p class="muted">The backend is server configuration. This page changes nothing. Figures are as of <span class="id">{{.Taken}}</span> and are read again at most every 30 seconds.</p>
+</section>
+
+<section class="card" aria-labelledby="checks-title">
+<h2 id="checks-title">Readiness checks</h2>
+<p class="muted">The same checks as the readiness address, <span class="id">/readyz</span>, which answers 503 when one fails.</p>
+<div class="fit"><table class="stack">
+<thead><tr><th>Check</th><th>State</th><th>Reason</th></tr></thead>
+<tbody>
+{{range .Checks}}<tr><td class="id lead">{{.Name}}</td><td data-label="State"><span class="pill {{if eq .State "ok"}}pill-on{{else if eq .State "fail"}}pill-blocked{{else}}pill-off{{end}}">{{.State}}</span></td><td data-label="Reason">{{if .Reason}}{{.Reason}}{{else}}none{{end}}</td></tr>
+{{end}}</tbody>
+</table></div>
+</section>
+{{end}}{{end}}
+{{define "help"}}<p>The server's own health, for an admin. A check that is "not_configured" or "unknown" does not fail readiness: the backup check needs the server started with <span class="id">--backup-dir</span>, and the disk check is read on Unix only.</p>{{end}}

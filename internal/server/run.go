@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/djm56/cairnbook/internal/store"
 )
@@ -26,6 +27,17 @@ type Options struct {
 	TLSKey      string    // PEM key file, or empty for no TLS
 	BehindProxy bool      // a proxy in front terminates TLS
 	Log         io.Writer // where log lines go; nil means stderr
+
+	// BackupDir is the folder the readiness check reads to find the newest backup copy. Empty leaves
+	// the backup unmonitored (state not_configured). The server only reads it.
+	BackupDir string
+	// BackupMaxAge is how old the newest copy may be before readiness fails. Zero means
+	// DefaultBackupMaxAge; a negative value is refused.
+	BackupMaxAge time.Duration
+	// DiskMinFree is the free space, in bytes, under which readiness fails. Zero means no floor.
+	DiskMinFree uint64
+	// Version is the build's version string, shown on Admin > System.
+	Version string
 }
 
 // Run serves the API until ctx is done or a SIGINT or SIGTERM arrives, then shuts down
@@ -91,7 +103,7 @@ func Run(ctx context.Context, o Options) error {
 
 	logger := newLogger(o.Log)
 	logger.Info("listening", "addr", ln.Addr().String(), "db", o.DB,
-		"tls", tlsOn, "behind_proxy", o.BehindProxy, "active_keys", keys)
+		"tls", tlsOn, "behind_proxy", o.BehindProxy, "active_keys", keys, "backup_dir", o.BackupDir)
 
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -102,7 +114,14 @@ func Run(ctx context.Context, o Options) error {
 		stop()
 	}()
 	transport := Transport{TLS: tlsOn, BehindProxy: o.BehindProxy, Loopback: loopback}
-	h, stopSignIn := productionHandler(st, logger, transport)
+	maxAge := o.BackupMaxAge
+	if maxAge == 0 {
+		maxAge = DefaultBackupMaxAge
+	}
+	ready := NewReadiness(st, ReadinessConfig{
+		DB: o.DB, BackupDir: o.BackupDir, BackupMaxAge: maxAge, DiskMinFree: o.DiskMinFree, Version: o.Version,
+	})
+	h, stopSignIn := productionHandler(st, logger, transport, ready)
 	// Deferred after st.Close, so it runs first: the sign-in timer's last write needs the store.
 	defer stopSignIn()
 	if err := Serve(ctx, ln, h, tlsCfg, logger); err != nil {
@@ -124,6 +143,9 @@ func checkOptions(o Options) error {
 	}
 	if (o.TLSCert == "") != (o.TLSKey == "") {
 		return errors.New("cairnbook serve: --tls-cert and --tls-key go together: give both, or neither")
+	}
+	if o.BackupMaxAge < 0 {
+		return errors.New("cairnbook serve: --backup-max-age must be a positive time, such as 36h")
 	}
 	return nil
 }

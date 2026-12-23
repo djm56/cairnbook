@@ -1,5 +1,15 @@
 {{define "body"}}{{with .Page}}<h1>Dashboard</h1>
 
+{{if .Warnings}}<section aria-labelledby="warnings">
+<h2 id="warnings" class="visually-hidden">Warnings</h2>
+{{range .Warnings}}<div class="card blocked" role="note">
+<p><strong>{{.Title}}</strong></p>
+{{with .Reason}}<p class="muted">{{.}}</p>
+{{end}}</div>
+{{end}}{{if .WarningsAdmin}}<p class="muted"><a href="/ui/admin/system">System page</a></p>
+{{end}}</section>
+{{end}}
+
 <section class="band" aria-labelledby="waiting">
 <h2 id="waiting" class="visually-hidden">Waiting</h2>
 <ul class="figures">
