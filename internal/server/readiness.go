@@ -60,8 +60,9 @@ type Readiness struct {
 	cfg ReadinessConfig
 	st  store.Querier
 
-	// now, free and ttl are seams: a test sets them to move the clock, to fake the disk and to
-	// shorten the cache.
+	// now, free, readDir, stat, probeDB, ttl and timeout are seams: a test sets them to move the
+	// clock, to fake the disk, the backup folder, the file sizes and the database read, and to shorten
+	// the cache and the probe limit.
 	now     func() time.Time
 	free    func(path string) (uint64, bool, error)
 	readDir func(string) ([]os.DirEntry, error)
@@ -120,8 +121,8 @@ func (r *Readiness) Snapshot(ctx context.Context) ui.HealthSnapshot {
 			s := r.snap
 			age := now.Sub(r.at)
 			r.mu.Unlock()
-			if age > r.ttl+2*r.timeout {
-				return overdue(s, age)
+			if age < 0 || age > r.ttl+2*r.timeout {
+				return r.overdue(s, age)
 			}
 			return s
 		}
@@ -129,7 +130,7 @@ func (r *Readiness) Snapshot(ctx context.Context) ui.HealthSnapshot {
 		select {
 		case <-done:
 		case <-ctx.Done():
-			return overdue(ui.HealthSnapshot{}, 0)
+			return r.overdue(ui.HealthSnapshot{}, 0)
 		}
 		r.mu.Lock()
 		defer r.mu.Unlock()
@@ -141,7 +142,9 @@ func (r *Readiness) Snapshot(ctx context.Context) ui.HealthSnapshot {
 
 	var snap ui.HealthSnapshot
 	ran := false
-	// Cleared in a defer, so a panic in a probe cannot leave the run marked as going for ever.
+	// Cleared in a defer, so a panic in the run's own code cannot leave it marked as going for ever.
+	// A panic inside a probe never gets here: guarded recovers it in the probe's goroutine and the
+	// check fails.
 	defer func() {
 		r.mu.Lock()
 		if ran {
@@ -160,17 +163,40 @@ func (r *Readiness) Snapshot(ctx context.Context) ui.HealthSnapshot {
 }
 
 // overdue is the answer when the results are too old to trust and no fresh ones have come: the last
-// figures with every check failed, and the reason says why. With no earlier results (the zero
-// snapshot) it carries the three checks, failed, so Ready is false.
-func overdue(last ui.HealthSnapshot, age time.Duration) ui.HealthSnapshot {
+// figures, with the database check failed, and every other check failed too, since nothing is known
+// of it now. The exception is a check that is not a measurement: one that was `not_configured` or
+// `unknown` stays so, so a server with no backup folder never shows a backup warning. With no earlier
+// result, `not_configured` is read from the configuration. The reason says why. A negative age (the
+// clock went back) counts as overdue, since the last result cannot be placed in time.
+func (r *Readiness) overdue(last ui.HealthSnapshot, age time.Duration) ui.HealthSnapshot {
 	reason := "the checks have not finished and no recent result is held"
 	if age > 0 {
 		reason = fmt.Sprintf("the checks have not finished, and the last result is %s old", age.Round(time.Second))
+	} else if age < 0 {
+		reason = "the checks have not finished, and the clock went back, so the last result cannot be dated"
+	}
+	kept := func(name, configured string) ui.HealthCheck {
+		for _, c := range last.Checks {
+			if c.Name == name && (c.State == ui.StateNotConfigured || c.State == ui.StateUnknown) {
+				return c
+			}
+		}
+		if configured != "" {
+			return ui.HealthCheck{Name: name, State: configured}
+		}
+		return ui.HealthCheck{Name: name, State: ui.StateFail, Reason: reason}
+	}
+	backup, disk := "", ""
+	if r.cfg.BackupDir == "" {
+		backup = ui.StateNotConfigured
+	}
+	if r.cfg.DiskMinFree == 0 {
+		disk = ui.StateNotConfigured
 	}
 	last.Checks = []ui.HealthCheck{
 		{Name: ui.CheckDatabase, State: ui.StateFail, Reason: reason},
-		{Name: ui.CheckBackup, State: ui.StateFail, Reason: reason},
-		{Name: ui.CheckDisk, State: ui.StateFail, Reason: reason},
+		kept(ui.CheckBackup, backup),
+		kept(ui.CheckDisk, disk),
 	}
 	return last
 }
@@ -255,6 +281,12 @@ func (r *Readiness) databaseCheck(ctx context.Context) ui.HealthCheck {
 		check.Reason = "the database did not answer within " + r.timeout.String()
 	case out == probeStuck:
 		check.Reason = "the database did not answer, and the earlier read of it has not returned"
+	case out == probePanicked:
+		check.Reason = reasonPanicked
+	// The query's own deadline is the timeout too, so it can end just before the guard does: it is the
+	// same answer, and gets the same words.
+	case errors.Is(err, context.DeadlineExceeded):
+		check.Reason = "the database did not answer within " + r.timeout.String()
 	case err != nil:
 		check.Reason = "the database could not be read: " + reasonOf(err)
 	default:
@@ -313,6 +345,8 @@ func (r *Readiness) backupCheck(now time.Time) (check ui.HealthCheck, last time.
 		check.State, check.Reason = ui.StateFail, "the backup folder did not answer within "+r.timeout.String()
 	case out == probeStuck:
 		check.State, check.Reason = ui.StateFail, "the backup folder did not answer, and the earlier look at it has not returned"
+	case out == probePanicked:
+		check.State, check.Reason = ui.StateFail, reasonPanicked
 	case res.err != nil:
 		check.State, check.Reason = ui.StateFail, "the backup folder could not be read: "+reasonOf(res.err)
 	case res.name == "":
@@ -353,6 +387,8 @@ func (r *Readiness) diskCheck() (check ui.HealthCheck, free uint64, known bool) 
 		check.State, check.Reason = ui.StateFail, "the disk did not answer within "+r.timeout.String()
 	case out == probeStuck:
 		check.State, check.Reason = ui.StateFail, "the disk did not answer, and the earlier look at it has not returned"
+	case out == probePanicked:
+		check.State, check.Reason = ui.StateFail, reasonPanicked
 	case res.err != nil:
 		check.State, check.Reason = ui.StateFail, "the free space could not be read: "+reasonOf(res.err)
 	case !res.known:
@@ -375,28 +411,50 @@ const (
 	probeDone     probeOutcome = iota // it returned in time
 	probeTimedOut                     // it did not return within the timeout, and is still running
 	probeStuck                        // an earlier probe has still not returned, so none was started
+	probePanicked                     // it panicked; the panic was recovered and its value is dropped
 )
+
+// reasonPanicked is the reason of a check whose probe panicked. The panic value is not kept: it could
+// name a path or other text, and the reason is shown to an admin.
+const reasonPanicked = "the check failed unexpectedly (a panic in its probe was recovered)"
 
 // guarded runs f in its own goroutine and waits up to d for it. busy is the flag of the probe: while
 // an earlier run of it has not returned, f is not started and the outcome is probeStuck. A call that
 // never returns (a dead network mount) is left in its goroutine, which holds an OS thread, so this
 // bounds the threads held to one for each probe: the next run is refused until it ends, and clears
-// the flag when it does.
+// the flag when it does. A panic in f is recovered in that goroutine, since nothing above it could
+// recover one: it clears the flag and gives probePanicked, so a bug in a probe fails its check and
+// does not end the process.
 func guarded[T any](busy *atomic.Bool, d time.Duration, f func() T) (res T, out probeOutcome) {
 	if !busy.CompareAndSwap(false, true) {
 		return res, probeStuck
 	}
-	done := make(chan T, 1)
+	type result struct {
+		v        T
+		panicked bool
+	}
+	done := make(chan result, 1)
 	go func() {
-		v := f()
+		var r result
+		func() {
+			defer func() {
+				if recover() != nil {
+					r.panicked = true
+				}
+			}()
+			r.v = f()
+		}()
 		// The flag is cleared before the result is sent, so a caller who gets the result and starts
 		// the next run at once never finds the probe still marked as out.
 		busy.Store(false)
-		done <- v
+		done <- r
 	}()
 	select {
-	case res = <-done:
-		return res, probeDone
+	case r := <-done:
+		if r.panicked {
+			return res, probePanicked
+		}
+		return r.v, probeDone
 	case <-time.After(d):
 		return res, probeTimedOut
 	}

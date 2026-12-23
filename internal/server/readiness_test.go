@@ -298,7 +298,7 @@ func TestHungProbesFailOnceAndStartNoMore(t *testing.T) {
 	m := readyNow.Add(-time.Hour)
 	copyAt(t, d, m, m)
 	r := newReadiness(t, d)
-	r.timeout, r.ttl = 50*time.Millisecond, 0
+	r.timeout, r.ttl = 200*time.Millisecond, 0
 	var dirCalls, diskCalls atomic.Int32
 	r.readDir = func(string) ([]os.DirEntry, error) { dirCalls.Add(1); <-release; return nil, nil }
 	r.free = func(string) (uint64, bool, error) { diskCalls.Add(1); <-release; return 10 << 30, true, nil }
@@ -306,7 +306,7 @@ func TestHungProbesFailOnceAndStartNoMore(t *testing.T) {
 	ctx := context.Background()
 	first := r.Snapshot(ctx)
 	for _, name := range []string{ui.CheckBackup, ui.CheckDisk} {
-		if c := checkOf(t, first, name); c.State != ui.StateFail || !strings.Contains(c.Reason, "did not answer within 50ms") {
+		if c := checkOf(t, first, name); c.State != ui.StateFail || !strings.Contains(c.Reason, "did not answer within 200ms") {
 			t.Errorf("%s after a hang: %+v, want fail at the timeout", name, c)
 		}
 	}
@@ -342,7 +342,7 @@ func TestHungProbesFailOnceAndStartNoMore(t *testing.T) {
 func TestHungDatabaseProbeTurnsReadyzTo503(t *testing.T) {
 	st := openStore(t)
 	r := newReadinessOver(t, st, "")
-	r.timeout, r.ttl = 50*time.Millisecond, 0
+	r.timeout, r.ttl = 200*time.Millisecond, 0
 	release := make(chan struct{})
 	var once sync.Once
 	t.Cleanup(func() { once.Do(func() { close(release) }) })
@@ -369,7 +369,7 @@ func TestHungDatabaseProbeTurnsReadyzTo503(t *testing.T) {
 // unknown and does not hold the run or fail readiness.
 func TestHungStatDoesNotHoldTheRun(t *testing.T) {
 	r := newReadiness(t, "")
-	r.timeout = 50 * time.Millisecond
+	r.timeout = 200 * time.Millisecond
 	release := make(chan struct{})
 	var once sync.Once
 	t.Cleanup(func() { once.Do(func() { close(release) }) })
@@ -413,6 +413,112 @@ func TestAnOverdueRunIsNotServedAsReady(t *testing.T) {
 	cancel()
 	if Ready(fresh.Snapshot(ctx)) {
 		t.Error("a first caller whose request ended got a ready answer")
+	}
+}
+
+// TestOverdueKeepsNotConfiguredAndUnknown: an overdue answer fails the database and the checks that
+// were measured, and leaves a check that is not configured or unknown as it was, so a server with no
+// backup folder, a disk check turned off, or a system that does not read free space never shows a
+// warning for them. With no earlier result the states come from the configuration.
+func TestOverdueKeepsNotConfiguredAndUnknown(t *testing.T) {
+	state := func(s ui.HealthSnapshot, name string) string { return checkOf(t, s, name).State }
+
+	// Earlier result held: no backup folder, disk unknown.
+	r := newReadiness(t, "")
+	r.free = func(string) (uint64, bool, error) { return 0, false, nil }
+	r.Snapshot(context.Background())
+	r.mu.Lock()
+	r.inflight = make(chan struct{})
+	r.at = readyNow.Add(-time.Hour)
+	r.mu.Unlock()
+	over := r.Snapshot(context.Background())
+	if Ready(over) || state(over, ui.CheckDatabase) != ui.StateFail || state(over, ui.CheckBackup) != ui.StateNotConfigured || state(over, ui.CheckDisk) != ui.StateUnknown {
+		t.Errorf("overdue with no backup folder and an unknown disk: %+v", over.Checks)
+	}
+	if w := checkOf(t, over, ui.CheckBackup).Reason; w != "" {
+		t.Errorf("the kept backup check carries the reason %q", w)
+	}
+
+	// Measured checks fail: a configured backup folder and a disk with a floor.
+	d := t.TempDir()
+	m := readyNow.Add(-time.Hour)
+	copyAt(t, d, m, m)
+	r = newReadiness(t, d)
+	r.Snapshot(context.Background())
+	r.mu.Lock()
+	r.inflight = make(chan struct{})
+	r.at = readyNow.Add(-time.Hour)
+	r.mu.Unlock()
+	over = r.Snapshot(context.Background())
+	if state(over, ui.CheckBackup) != ui.StateFail || state(over, ui.CheckDisk) != ui.StateFail {
+		t.Errorf("overdue with a backup folder and a disk floor: %+v", over.Checks)
+	}
+
+	// No earlier result: the states come from the configuration.
+	for _, c := range []struct {
+		dir          string
+		floor        uint64
+		backup, disk string
+	}{
+		{"", 0, ui.StateNotConfigured, ui.StateNotConfigured},
+		{"", 1 << 30, ui.StateNotConfigured, ui.StateFail},
+		{"somewhere", 0, ui.StateFail, ui.StateNotConfigured},
+	} {
+		r := newReadiness(t, c.dir)
+		r.cfg.DiskMinFree = c.floor
+		r.inflight = make(chan struct{})
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		first := r.Snapshot(ctx)
+		if Ready(first) || state(first, ui.CheckBackup) != c.backup || state(first, ui.CheckDisk) != c.disk {
+			t.Errorf("first caller, dir %q floor %d: %+v, want backup %s and disk %s", c.dir, c.floor, first.Checks, c.backup, c.disk)
+		}
+	}
+
+	// A clock that went back while a run is going is overdue too.
+	r = newReadiness(t, "")
+	r.Snapshot(context.Background())
+	r.mu.Lock()
+	r.inflight = make(chan struct{})
+	r.at = readyNow.Add(time.Hour)
+	r.mu.Unlock()
+	if Ready(r.Snapshot(context.Background())) {
+		t.Error("a result dated in the future was served as ready during a run")
+	}
+}
+
+// TestAPanickingProbeFailsItsCheck: a probe that panics is recovered in its goroutine, fails its check
+// with a fixed reason that holds no panic text, clears its flag, and does not end the process; the
+// next run works once the probe does.
+func TestAPanickingProbeFailsItsCheck(t *testing.T) {
+	d := t.TempDir()
+	m := readyNow.Add(-time.Hour)
+	copyAt(t, d, m, m)
+	r := newReadiness(t, d)
+	r.ttl = 0
+	const secret = "secret-path-in-a-panic"
+	r.probeDB = func(context.Context) error { panic(secret) }
+	r.readDir = func(string) ([]os.DirEntry, error) { panic(secret) }
+	r.free = func(string) (uint64, bool, error) { panic(secret) }
+	r.stat = func(string) (os.FileInfo, error) { panic(secret) }
+
+	snap := r.Snapshot(context.Background())
+	for _, name := range []string{ui.CheckDatabase, ui.CheckBackup, ui.CheckDisk} {
+		c := checkOf(t, snap, name)
+		if c.State != ui.StateFail || c.Reason != reasonPanicked || strings.Contains(c.Reason, secret) {
+			t.Errorf("%s after a panic: %+v, want fail with the fixed reason", name, c)
+		}
+	}
+	if snap.SizeKnown {
+		t.Error("a panicking stat left the sizes known")
+	}
+	if r.dbBusy.Load() || r.backupBusy.Load() || r.diskBusy.Load() || r.statBusy.Load() {
+		t.Error("a panic left a probe flag set")
+	}
+
+	r.probeDB, r.readDir, r.free, r.stat = r.readDatabase, os.ReadDir, goodFree, os.Stat
+	if after := r.Snapshot(context.Background()); !Ready(after) {
+		t.Errorf("the probes work again but the next run is not ready: %+v", after.Checks)
 	}
 }
 

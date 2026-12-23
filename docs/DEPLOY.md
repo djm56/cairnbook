@@ -731,12 +731,16 @@ one database read, one folder listing and one disk check each half minute:
 
 Each probe (the database read, the backup folder, the disk, and the sizes of the database files) is
 given 5 seconds. Storage that has stalled, or a folder on a dead network mount, can hang for longer and
-cannot be cancelled, so a probe that does not answer fails its check at 5 seconds, and while it is still
-out the server starts no other and reports the check as failed. `/readyz` then answers 503, so a monitor
-sees it. The request that starts a refresh waits for it, up to about 5 seconds. A page or `/readyz` that
+cannot be cancelled, so a probe of a check (the first three) that does not answer fails its check at
+5 seconds, and while it is still out the server starts no other and reports the check as failed.
+`/readyz` then answers 503, so a monitor sees it. The sizes are not a check: a stat that hangs only
+leaves the sizes on Admin > System unknown, and does not fail readiness. A probe that panics is
+recovered, and fails its check. The request that starts a refresh waits for it, up to about 5 seconds. A page or `/readyz` that
 arrives during the refresh is given the last results, as long as they are under about 45 seconds old,
 and "not ready" after that, so a slow mount does not hold up every dashboard and an old "ready" is
-never served for a stuck run.
+never served for a stuck run. That "not ready" answer fails the `database` check, and fails `backup`
+and `disk` too when they were measured; a check that is `not_configured` or `unknown` keeps that state,
+so a server with no backup folder never shows a backup warning.
 
 The `backup` check is `not_configured` unless `--backup-dir` is given, and then it does not fail
 readiness. The `disk` check is `unknown` on a system where free space is not read (Windows, NetBSD),
@@ -747,7 +751,8 @@ and is easy to read in an alert. A larger database may want a larger floor, for 
 `--disk-min-free 5GiB`.
 
 `/readyz` answers 200 `{"status":"ready","checks":{"database":"ok","backup":"ok","disk":"ok"}}`, or 503
-with `"status":"not_ready"` and `fail` against the check that failed. Each state is `ok`, `fail`,
+with `"status":"not_ready"` and `fail` against each check that failed (when the results are overdue,
+the database and every measured check). Each state is `ok`, `fail`,
 `not_configured` or `unknown`. The body holds no path, size, time, version or error text: only an
 admin sees the reason, on the dashboard and on Admin > System. The path is open to anyone who can
 reach the server, so behind a proxy it is public unless the proxy hides it. Hide it (for example, a
