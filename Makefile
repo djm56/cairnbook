@@ -73,6 +73,7 @@ fmt-check:
 # compiles the _test.go files too, which go build skips, so a break in a test file is caught.
 # This is a compile check only: nothing here runs the binaries. Linux is the test target, and
 # the other systems are compiled, not run. CI runs it on every pull request.
+# NetBSD is pinned to amd64 because modernc.org/sqlite v1.61.0 ships only lib/sqlite_netbsd_amd64.go.
 cross:
 	GOOS=windows go build ./... && GOOS=windows go vet ./... && GOOS=darwin go build ./... && GOOS=darwin go vet ./... && GOOS=freebsd go build ./... && GOOS=freebsd go vet ./... && GOOS=openbsd go build ./... && GOOS=openbsd go vet ./... && GOOS=netbsd GOARCH=amd64 go build ./... && GOOS=netbsd GOARCH=amd64 go vet ./...
 

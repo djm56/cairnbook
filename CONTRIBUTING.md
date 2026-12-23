@@ -14,7 +14,7 @@ make test        # go test -race ./...
 make vet         # go vet ./...
 make fmt         # gofmt -w .
 make fmt-check   # fails if any file is not gofmt-formatted
-make cross       # compile and vet for Windows, macOS, FreeBSD and OpenBSD (compile only, nothing is run)
+make cross       # compile and vet for Windows, macOS, FreeBSD, OpenBSD and NetBSD (compile only, nothing is run)
 make scan-invisible  # fails if a tracked file holds a bidirectional or invisible character, or a Go file holds a typographic quote
 make scan-local-paths  # fails if a tracked file names a local user or machine path, other than the placeholder "you"
 ```

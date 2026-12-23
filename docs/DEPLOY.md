@@ -691,18 +691,25 @@ the `-wal` and `-shm` is there without the other, as a crashed server can leave 
 create the missing one and leave it behind; the `.db` is still unchanged. Point `--db` at the
 database file itself.
 
-It exits 1, and prints nothing about the tables, when:
+It exits 1 on a refusal or a failure, and then prints no table report. The common reasons:
 
-- `--db` is a symbolic link, or the file has more than one hard link. A hard link is refused
-  even at the database's own name, since the count belongs to the file. Find the other name and
-  remove it: a killed `cairnbook backup` can leave one inside a `.cairnbook-backup-*` folder, and
-  `find <folder> -samefile <db>` lists it.
+- `--db`, or its `-wal` or `-shm`, is a symbolic link, or `--db` is not a regular file.
+- the file has more than one hard link. It is refused at every name, since the count belongs to
+  the file, the server's own path included. Keep the path the server is started with (the `--db`
+  in its unit or service file) and remove the other names; never remove the server's own path,
+  or the running server loses its database. `find <folder> -samefile <db>` lists the names in a
+  folder.
 - the file is not owned by the running user (run it as the service user, not as root).
 - the file is missing, is not a Cairnbook database, or has a newer schema than this build.
+- the path is one `db status` does not take: it holds a `?`, or is `:memory:` or a `file:` URI.
 - the run was disturbed, and the message says "changed during the run" or "replaced during the
   run": a server started and made a `-wal` or `-shm` while it read the file alone, the file looked
   written (a different size, modification time or change time), the file was replaced, or a hard
   link appeared. Run it again.
+- any other failure to open or read the file: a malformed database, an I/O error, a busy lock.
+
+It also exits 1 if the report cannot be written to its output, in which case part of it may
+already have been printed.
 
 Exit codes: 0 done, 1 refused or failed, 2 usage.
 

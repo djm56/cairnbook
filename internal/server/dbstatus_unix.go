@@ -26,9 +26,11 @@ func checkStatusLinks(db string, fi os.FileInfo) error {
 		return nil
 	}
 	if n := uint64(st.Nlink); n > 1 {
-		// The count belongs to the file, not to a name, so the database's own name is refused too. What
-		// fixes it is removing the other name, so the message says where one comes from and how to find it.
-		return fmt.Errorf("%s has %d hard links, and is refused even at the database's own name: find the other name and remove it (a killed cairnbook backup can leave one in a .cairnbook-backup-* folder; find <folder> -samefile %s lists it)", db, n, db)
+		// The count belongs to the file, not to a name, so every name for it is refused, the server's own
+		// included. What fixes it is removing the other names. The message says which name to keep, since
+		// the run may have been given an alias, and removing the server's own path would take the live
+		// database away from the running server.
+		return fmt.Errorf("%s has %d hard links and is refused at every name: keep the path the server is started with (its --db) and remove the other names; never remove the server's own path. find <folder> -samefile %s lists them", db, n, db)
 	}
 	return nil
 }
