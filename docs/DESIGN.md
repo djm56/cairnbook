@@ -3386,7 +3386,10 @@ secret therefore stays in its table, in the search index and in every backup.
   exists to keep the history honest, or leaving rows behind. That choice is the operator's
   (PLAN §10, question 11).
 - **Old backups.** Redaction does not reach them. A written procedure says which backups
-  hold the secret and how to retire them (the prune of §10.1, then the off-site copy).
+  hold the secret and how to retire them (the prune of §10.1, then the off-site copy). It
+  starts only after the live-file cleanup above, since a backup made before that cleanup
+  holds the text too; `docs/DEPLOY.md` "Old backups and redaction" says so and gives a byte
+  check (documented in a draft PR, issue #367).
 
 ### 10.3 Add-ons (M6.8)
 
