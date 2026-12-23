@@ -149,7 +149,7 @@ func TestDirectivePageShowsTheDirectiveToEveryRole(t *testing.T) {
 		for _, want := range []string{
 			`<h1>Ship the reads</h1>`, `<span class="id">D-0001</span>`, `<span class="pill pill-active">active</span>`,
 			`<span class="pill pill-kind">global</span>`, `<div class="pre rule">A directive rule</div>`,
-			`<dt>Rationale</dt><dd><div class="pre">the why</div></dd>`, `<dt>Review by</dt><dd class="id">2028-01-01</dd>`,
+			`<dt>Rationale</dt><dd><div class="pre">the why</div></dd>`, `<dt>Review by</dt><dd class="id"><span class="stamp"><span class="date">2028-01-01</span></span></dd>`,
 			`<span class="id">ops</span> · <span class="id">`, `<a href="/ui/directives">Directives</a>`,
 		} {
 			if !strings.Contains(body, want) {
@@ -286,7 +286,7 @@ func TestDirectiveActionsReturnToThePageTheyCameFrom(t *testing.T) {
 		t.Errorf("review_by after the reaffirm = %s, want 2100-06-30", got)
 	}
 	_, body = readPage(t, noRedirect(), s.base+page, s.ops)
-	if !strings.Contains(body, `<dt>Review by</dt><dd class="id">2100-06-30</dd>`) {
+	if !strings.Contains(body, `<dt>Review by</dt><dd class="id"><span class="stamp"><span class="date">2100-06-30</span></span></dd>`) {
 		t.Error("the directive's page does not show the new review day")
 	}
 

@@ -97,7 +97,7 @@ func TestLearningPageDeferralEntry(t *testing.T) {
 		t.Fatalf("defer: status %d: %s", resp.StatusCode, body)
 	}
 	_, body = readPage(t, noRedirect(), s.base+path, s.viewers)
-	for _, want := range []string{`<span class="pill pill-deferred">deferred</span>`, `until <span class="id">2099-01-02</span>`, "Wait for the release."} {
+	for _, want := range []string{`<span class="pill pill-deferred">deferred</span>`, `until <span class="id"><span class="stamp"><span class="date">2099-01-02</span></span></span>`, "Wait for the release."} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the deferral's entry lacks %q", want)
 		}

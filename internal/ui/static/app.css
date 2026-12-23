@@ -273,8 +273,12 @@ a.figure:hover { color: var(--cb-ink); box-shadow: var(--cb-shadow-2); transform
   /* A pill used to be nowrap, so "locked until 2026-11-03 10:00 UTC" was wider than a stacked cell (D45).
      It wraps now, between words, and is never wider than its box (max-width; in a flex row that also caps
      its automatic minimum). `break-word`, not `anywhere`: its narrowest width is its longest word, so a
-     table never squeezes "active" into "acti" / "ve", and a token wider than the box breaks at the box.
-     An inline-block, not an inline-flex: in a flex pill the text is an anonymous flex item whose
+     table never squeezes "active" into "acti" / "ve". Outside a table, a token wider than the box breaks
+     at the box. Inside a table cell it does not: a percentage max-width does not limit what a pill adds
+     to its column's narrowest width, so a long token would widen the column instead. So a pill in a
+     table holds only a short fixed word (a status, a priority, a state, met or unmet), or a date or
+     scope through its template; TestATablePillHoldsAFixedWord holds the list. Free text goes in a .name
+     span. An inline-block, not an inline-flex: in a flex pill the text is an anonymous flex item whose
      minimum width is its longest word, so a long token overflowed the pill instead of breaking (review
      of M6.6b item 3, W1). A name of any length inside a pill (a directive's agent or project, from the
      "scope" template) sits in a .name span that breaks anywhere, so in a table it never sets the

@@ -506,7 +506,7 @@ func TestDirectivePageShowsTheReviewDay(t *testing.T) {
 	seedPages(t, st, plainText)
 	s := startPages(t, st)
 	_, body := readPage(t, noRedirect(), s.base+"/ui/directives", s.viewers)
-	for _, want := range []string{"D-0001", "A directive rule", `<dt>Review by</dt><dd class="id">2028-01-01</dd>`, `<span class="pill pill-kind">global</span>`} {
+	for _, want := range []string{"D-0001", "A directive rule", `<dt>Review by</dt><dd class="id"><span class="stamp"><span class="date">2028-01-01</span></span></dd>`, `<span class="pill pill-kind">global</span>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("directives page lacks %q", want)
 		}

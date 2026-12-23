@@ -345,7 +345,9 @@ func overflowWraps(t *testing.T) map[string]string {
 // as "acti" / "ve" (QA, M6.6b item 3). `break-word` keeps the longest word as the narrowest width and
 // still breaks a token wider than the box, but only in a block container: in an inline-flex pill the
 // text is a flex item whose minimum width is its longest word, so the token overflowed (review W1).
-// A name of any length in a pill sits in a .name span that breaks anywhere. Also checks that the
+// In a table cell the token widens the column instead of breaking, so a table pill holds only a short
+// fixed word (TestATablePillHoldsAFixedWord). A name of any length in a pill sits in a .name span that
+// breaks anywhere. Also checks that the
 // long-token cells keep `anywhere`, so a 130-character title cannot widen its table.
 func TestPillsAndShortCellsNeverBreakAWord(t *testing.T) {
 	got := overflowWraps(t)
@@ -405,8 +407,9 @@ func renderDefine(t *testing.T, name string, data any) string {
 
 // TestADateKeepsItsDayOnOneLine pins how a date or a time is printed: the "stamp" template puts the day
 // ("2026-12-22") in a span.date that app.css keeps on one line, and the rest ("10:00 UTC") after it, all
-// in one span.stamp so a stacked cell (a grid) holds one value. Every date cell and every "until" or
-// "revoked" date in a template goes through it.
+// in one span.stamp so a stacked cell (a grid) holds one value. Every date a template prints as text goes
+// through it, in a table or not: every date cell, every "until" or "revoked" date, and every field that
+// isDateField names. A date in a form field's value="…" is not printed text and is left as it is.
 //
 // What is known about the hyphen: Chromium breaks after a hyphen between a letter or digit and a digit,
 // as in "1234-5678" (text_break_iterator.cc, ShouldBreakFast), which the default of UAX #14 (LB25) does
@@ -433,10 +436,17 @@ func TestADateKeepsItsDayOnOneLine(t *testing.T) {
 			t.Errorf("app.css sets white-space on a date cell (%s { %s }): only the day is held on one line", r.selector, strings.TrimSpace(r.body))
 		}
 	}
-	// A value printed bare in a date cell, or after "until" or "revoked", bypasses the stamp template.
+	// A value printed bare bypasses the stamp template. Three scans, each a different way to find a date:
+	// by the cell it is in (td.when), by the word before it ("until", "revoked", with or without tags
+	// between, as in `until <span class="id">{{.}}`), and by the name of the field (isDateField), in or
+	// out of a table, printed directly ({{.OpenedAt}}) or inside a with block ({{with .StartedAt}}…{{.}}).
 	cell := regexp.MustCompile(`(?s)<td class="[^"]*\bwhen\b[^"]*"[^>]*>(.*?)</td>`)
 	bare := regexp.MustCompile(`\{\{\s*[.$][\w.]*\s*\}\}`) // {{.X}}, {{.}}, {{$k.X}}: a value printed as it is
-	cells := 0
+	afterWord := regexp.MustCompile(`\b(?:until|revoked) (?:<[^>]*>)*\{\{([^}]*)\}\}`)
+	field := regexp.MustCompile(`\{\{\s*[.$][\w.]*?(\w*)\s*\}\}`) // group 1: the last field name, "" for {{.}}
+	withField := regexp.MustCompile(`\{\{with [.$][\w.]*?(\w+)\}\}`)
+	blockEnd := regexp.MustCompile(`\{\{(?:end|else)\}\}`)
+	cells, fields := 0, 0
 	for name, body := range readTemplates(t) {
 		for _, m := range cell.FindAllStringSubmatch(body, -1) {
 			cells++
@@ -444,22 +454,51 @@ func TestADateKeepsItsDayOnOneLine(t *testing.T) {
 				t.Errorf("%s: a date cell prints a value without the stamp template: %s", name, m[1])
 			}
 		}
-		for _, word := range []string{"until {{", "revoked {{"} {
-			for at := 0; ; {
-				i := strings.Index(body[at:], word)
-				if i < 0 {
-					break
-				}
-				at += i + len(word)
-				if !strings.HasPrefix(body[at:], `template "stamp"`) {
-					t.Errorf("%s: %q is followed by a value printed without the stamp template", name, word)
-				}
+		for _, m := range afterWord.FindAllStringSubmatch(body, -1) {
+			if !strings.HasPrefix(m[1], `template "stamp"`) {
+				t.Errorf("%s: %q prints a value without the stamp template", name, m[0])
 			}
 		}
+		for _, m := range field.FindAllStringSubmatchIndex(body, -1) {
+			if !isDateField(body[m[2]:m[3]]) || strings.HasSuffix(body[:m[0]], `="`) {
+				continue // not a date, or a form field's value="…", which is not printed text
+			}
+			fields++
+			t.Errorf("%s: %s prints a date without the stamp template", name, body[m[0]:m[1]])
+		}
+		for _, m := range withField.FindAllStringSubmatchIndex(body, -1) {
+			if !isDateField(body[m[2]:m[3]]) {
+				continue
+			}
+			fields++
+			inner := body[m[1]:]
+			if e := blockEnd.FindStringIndex(inner); e != nil {
+				inner = inner[:e[0]]
+			}
+			if bare.MatchString(inner) {
+				t.Errorf("%s: %s…%s prints a date without the stamp template", name, body[m[0]:m[1]], inner)
+			}
+		}
+		fields += strings.Count(body, `{{template "stamp" .`)
 	}
 	if cells < 12 {
 		t.Errorf("found %d date cells, want at least 12: the scan is not reading the templates", cells)
 	}
+	if fields < 30 {
+		t.Errorf("found %d dates in the templates, want at least 30: the scan is not reading them", fields)
+	}
+}
+
+// isDateField reports whether a template field of this name holds a date or a time, by the names the
+// page structs use: a name ending in "At" (OpenedAt, At), an "until" (DeferredUntil, LockedUntil), a
+// directive's ReviewBy or ReaffirmBy, a one-time password's Expires, or an audit event's When.
+// AppliesWhen ends in "When" but is a directive's text, so it is matched by its whole name, not a suffix.
+func isDateField(name string) bool {
+	switch name {
+	case "ReviewBy", "ReaffirmBy", "Expires", "When":
+		return true
+	}
+	return strings.HasSuffix(name, "At") || strings.HasSuffix(name, "Until")
 }
 
 // TestByModelTableStacksSooner fails if the Tokens by-model table (ten columns, a model name of any
@@ -925,4 +964,52 @@ func TestUnstackedTablesFitTheirBox(t *testing.T) {
 	if tables < 14 {
 		t.Errorf("measured %d tables, want 14: the scan is not reading the templates", tables)
 	}
+}
+
+// tablePillValues lists every value a template may print inside a pill in a table cell, with what it
+// holds. Each is a fixed word of at most wordChars characters, or goes through a template that keeps
+// only a short piece whole ("stamp": the day; "scope": "agent" or "project", the name breaking anywhere).
+// A key is the action as written, or "file: action" where the action alone ({{.}}) says nothing.
+var tablePillValues = map[string]string{
+	`{{.Status}}`:                 "a task's or learning's status word",
+	`{{.Priority}}`:               "a task's priority word",
+	`{{.State}}`:                  "a directive's state word",
+	`{{template "stamp" .}}`:      "a date: only its day is kept whole",
+	`{{template "scope" .Scope}}`: "a directive's scope: the name is in a span.name that breaks anywhere",
+	`templates/task.html: {{.}}`:  "a criterion's .Result, met or unmet",
+}
+
+// TestATablePillHoldsAFixedWord fails if a pill inside a table cell prints a value not in
+// tablePillValues (review of M6.6b item 3, W2). A pill uses `overflow-wrap: break-word`, so in a table
+// its longest word sets the column's narrowest width: a percentage max-width does not limit that. A
+// pill in a table therefore holds a short fixed word, and TestUnstackedTablesFitTheirBox budgets
+// wordChars for it. Free text (a name, a title, an agent) belongs in a .name span or a cell that
+// breaks anywhere. Adding a value here is a claim that it is such a word.
+func TestATablePillHoldsAFixedWord(t *testing.T) {
+	pills, used := 0, map[string]bool{}
+	for name, body := range readTemplates(t) {
+		for _, m := range tableBox.FindAllStringSubmatch(body, -1) {
+			for _, c := range tdCell.FindAllStringSubmatch(m[2], -1) {
+				for _, p := range pillTexts(c[2]) {
+					pills++
+					for _, v := range valuePrint.FindAllString(control.ReplaceAllString(p, ""), -1) {
+						switch {
+						case tablePillValues[name+": "+v] != "":
+							used[name+": "+v] = true
+						case tablePillValues[v] != "":
+							used[v] = true
+						default:
+							t.Errorf("%s: a pill in a table prints %s, which is not a fixed short word in tablePillValues: put free text in a .name span, or outside the pill", name, v)
+						}
+					}
+				}
+			}
+		}
+	}
+	for v := range tablePillValues {
+		if !used[v] {
+			t.Errorf("tablePillValues lists %s, which no pill in a table prints: remove it, or the scan is not reading the templates", v)
+		}
+	}
+	t.Logf("checked %d pills in tables", pills)
 }

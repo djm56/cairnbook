@@ -20,11 +20,11 @@
 {{with .Rationale}}<dt>Rationale</dt><dd><div class="pre">{{.}}</div></dd>{{end}}
 {{with .Example}}<dt>Example</dt><dd><div class="pre example">{{.}}</div></dd>{{end}}
 {{if .TaskID}}<dt>Task</dt><dd class="id">{{if .TaskHref}}<a href="{{.TaskHref}}">{{.TaskID}}</a>{{else}}{{.TaskID}}{{end}}</dd>{{end}}
-{{if .DecidedBy}}<dt>Decided</dt><dd><span class="id">{{.DecidedBy}}</span> · <span class="id">{{.DecidedAt}}</span></dd>{{end}}
+{{if .DecidedBy}}<dt>Decided</dt><dd><span class="id">{{.DecidedBy}}</span> · <span class="id">{{template "stamp" .DecidedAt}}</span></dd>{{end}}
 {{with .DecisionNote}}<dt>Decision note</dt><dd><div class="pre">{{.}}</div></dd>{{end}}
 </dl>
 {{with .Suggestion}}<aside class="suggestion" aria-label="Suggested decision">
-<p class="suggestion-head"><span class="pill pill-suggest-{{.Verdict}}">suggests {{.Verdict}}</span>{{if .SupersededBy}} by {{if .SupersededHref}}<a class="id" href="{{.SupersededHref}}">{{.SupersededBy}}</a>{{else}}<span class="id">{{.SupersededBy}}</span>{{end}}{{end}} · <span class="id">{{.Agent}}</span> · <span class="id">{{.At}}</span></p>
+<p class="suggestion-head"><span class="pill pill-suggest-{{.Verdict}}">suggests {{.Verdict}}</span>{{if .SupersededBy}} by {{if .SupersededHref}}<a class="id" href="{{.SupersededHref}}">{{.SupersededBy}}</a>{{else}}<span class="id">{{.SupersededBy}}</span>{{end}}{{end}} · <span class="id">{{.Agent}}</span> · <span class="id">{{template "stamp" .At}}</span></p>
 <div class="pre">{{.Reason}}</div>
 {{with .Cites}}<p class="cites">Cites {{range $i, $c := .}}{{if $i}}, {{end}}{{if $c.Href}}<a class="id" href="{{$c.Href}}">{{$c.Label}}</a>{{else}}<span class="id">{{$c.Label}}</span>{{end}}{{end}}</p>{{end}}
 </aside>{{end}}

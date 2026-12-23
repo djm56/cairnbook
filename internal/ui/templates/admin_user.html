@@ -3,7 +3,7 @@
 {{with .Done}}<p class="muted" role="status">{{.}}</p>
 {{end}}{{with .Reset}}<section class="card" aria-labelledby="reset-title" role="status">
 <h2 id="reset-title">New one-time password</h2>
-<p>{{with .Username}}For <span class="id">{{.}}</span>. {{end}}Nothing sends it: pass it on in a way you choose, such as in person. It is shown this once and cannot be shown again. It works for one sign-in, before {{.Expires}}, and at that sign-in they must choose a new password. The old password no longer works, and {{.SessionsEnded}} of their sessions ended.{{if .HoldLifted}} The account was on hold, and the reset lifted the hold.{{end}} Their keys were not revoked.</p>
+<p>{{with .Username}}For <span class="id">{{.}}</span>. {{end}}Nothing sends it: pass it on in a way you choose, such as in person. It is shown this once and cannot be shown again. It works for one sign-in, before {{template "stamp" .Expires}}, and at that sign-in they must choose a new password. The old password no longer works, and {{.SessionsEnded}} of their sessions ended.{{if .HoldLifted}} The account was on hold, and the reset lifted the hold.{{end}} Their keys were not revoked.</p>
 <p><code class="id" id="one-time-password">{{.Password}}</code></p>
 <p class="muted">Do not reload this page: that would reset the password again. <a href="{{.Href}}">Open the user's page</a> to come back.</p>
 </section>

@@ -131,8 +131,12 @@ and the templates on `main` at `60dc436`; "not measured" means the check needs a
     A pill, a date cell (`td.when`) and a cell that holds only short words (`td.short`, the dashboard's Priority) use
     `overflow-wrap: break-word`, not `anywhere`: with `anywhere` a cell's narrowest width is one character, so a long task
     title squeezed the Status and Priority columns until "active" showed as "acti" / "ve". With `break-word` the narrowest
-    width is the longest word. A pill is an inline-block, so a token wider than the pill breaks at the pill's edge; as an
-    inline-flex box its text was a flex item that could not shrink below its longest word, and overflowed. A name of any
+    width is the longest word. A pill is an inline-block, so outside a table a token wider than the pill breaks at the
+    pill's edge; as an inline-flex box its text was a flex item that could not shrink below its longest word, and
+    overflowed. Inside a table cell a long token in a pill would not break: a percentage `max-width` does not limit what
+    the pill adds to its column's narrowest width, so the column would widen instead. So a pill in a table holds only a
+    short fixed word (a status, a priority, a state, met or unmet), or a date or a scope through its template, and free
+    text goes in a `span.name`; `TestATablePillHoldsAFixedWord` fails on any other value in a table pill. A name of any
     length inside a pill (a directive's agent or project, printed by the `scope` template in `layout.html`) sits in a
     `span.name` that breaks anywhere, so in a table it never sets the column's narrowest width, while "agent" and "project"
     stay whole. The title, name and id cells keep `anywhere`, so a long token in them cannot widen the table.
@@ -142,7 +146,10 @@ and the templates on `main` at `60dc436`; "not measured" means the check needs a
     lets the time and "UTC" wrap after it. The whole stamp sits in one `span.stamp`, so a stacked cell keeps one value.
     Only the day is held, about 84px in the mono cells: holding the whole "2026-12-22 10:00 UTC" (about 190px) on one line
     made the Account keys table, with two of them, wider than its box for boxes of about 577 to 606px. The `stamp` template
-    is used in every date cell and in the "locked until", "deferred until" and "revoked" texts. A header (`th`) never
+    prints every date a page shows as text, in a table or not: every date cell, the "locked until", "deferred until",
+    "until" and "revoked" texts, and the dates in the facts lists, journals and notes (a task's Opened to Updated, a
+    directive's Ratified, Review by and Retired, a decision's or suggestion's time, a project's Created and Last seen,
+    a one-time password's expiry). A date in a form field's value is not printed text and is left as it is. A header (`th`) never
     splits a word. A table whose kept-whole pieces cannot fit stacks.
     *Why the day is held:* Chromium breaks after a hyphen that sits between a letter or digit and a digit, as in
     "1234-5678", so a long URL can wrap. Its source says so (`text_break_iterator.cc`, `ShouldBreakFast`); the default of

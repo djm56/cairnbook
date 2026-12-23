@@ -45,10 +45,10 @@ section shows (D40). */}}
 <dt>Status</dt><dd>{{.Status}}</dd>
 <dt>Priority</dt><dd>{{.Priority}}</dd>
 {{with .Owner}}<dt>Owner</dt><dd class="id">{{.}}</dd>{{end}}
-<dt>Opened</dt><dd class="id">{{.OpenedAt}}</dd>
-{{with .StartedAt}}<dt>Started</dt><dd class="id">{{.}}</dd>{{end}}
-{{with .ClosedAt}}<dt>Closed</dt><dd class="id">{{.}}</dd>{{end}}
-<dt>Updated</dt><dd class="id">{{.UpdatedAt}}</dd>
+<dt>Opened</dt><dd class="id">{{template "stamp" .OpenedAt}}</dd>
+{{with .StartedAt}}<dt>Started</dt><dd class="id">{{template "stamp" .}}</dd>{{end}}
+{{with .ClosedAt}}<dt>Closed</dt><dd class="id">{{template "stamp" .}}</dd>{{end}}
+<dt>Updated</dt><dd class="id">{{template "stamp" .UpdatedAt}}</dd>
 </dl>
 </section>
 {{if .KeyFiles}}<section class="card"><h3 class="label">Key files</h3>
@@ -80,7 +80,7 @@ section shows (D40). */}}
 <div class="card">
 {{if .Events}}<ol class="journal">
 {{range .Events}}<li>
-<p class="journal-head"><span class="id">{{.At}}</span> <span class="pill">{{.Kind}}</span> <span class="id">{{.Agent}}{{with .Step}} · {{.}}{{end}}</span></p>
+<p class="journal-head"><span class="id">{{template "stamp" .At}}</span> <span class="pill">{{.Kind}}</span> <span class="id">{{.Agent}}{{with .Step}} · {{.}}{{end}}</span></p>
 {{if .IsReview}}<p>Verdict: {{.Verdict}}{{with .Counts}} ({{.}}){{end}}</p>{{end}}
 <div class="pre">{{.Text}}</div>
 </li>

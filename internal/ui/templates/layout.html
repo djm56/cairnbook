@@ -139,11 +139,11 @@ and no csrf field (D24). */}}
 {{with .Rationale}}<dt>Rationale</dt><dd><div class="pre">{{.}}</div></dd>{{end}}
 {{with .ReviewerCheck}}<dt>Reviewer check</dt><dd><div class="pre">{{.}}</div></dd>{{end}}
 {{with .Example}}<dt>Example</dt><dd><div class="pre example">{{.}}</div></dd>{{end}}
-<dt>Ratified</dt><dd><span class="id">{{.RatifiedBy}}</span> · <span class="id">{{.RatifiedAt}}</span></dd>
+<dt>Ratified</dt><dd><span class="id">{{.RatifiedBy}}</span> · <span class="id">{{template "stamp" .RatifiedAt}}</span></dd>
 {{with .SourceLearning}}<dt>Source</dt><dd>from learning <a class="id" href="{{$.SourceLearningHref}}">#{{.}}</a></dd>{{end}}
 {{with .SourceProposal}}<dt>Source</dt><dd>from proposal {{.}}</dd>{{end}}
-{{with .ReviewBy}}<dt>Review by</dt><dd class="id">{{.}}</dd>{{end}}
-{{with .RetiredAt}}<dt>Retired</dt><dd class="id">{{.}}</dd>{{end}}
+{{with .ReviewBy}}<dt>Review by</dt><dd class="id">{{template "stamp" .}}</dd>{{end}}
+{{with .RetiredAt}}<dt>Retired</dt><dd class="id">{{template "stamp" .}}</dd>{{end}}
 </dl>
 {{if .Actions}}<div class="dir-actions">
 <form method="post" action="/ui/directives/{{.Code}}/reaffirm" class="inline-form">
