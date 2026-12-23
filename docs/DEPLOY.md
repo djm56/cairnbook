@@ -713,6 +713,77 @@ already have been printed.
 
 Exit codes: 0 done, 1 refused or failed, 2 usage.
 
+## Redacting a secret
+
+An admin can replace a leaked secret, such as a key or a password an agent wrote into a task, a
+note or an event, with `[redacted]`. It is a page of the web UI, **Admin > Redact**
+(`/ui/admin/redact`), for an admin signed in with a password; a key of any scope is refused.
+Nothing in the CLI does it.
+
+1. **Find.** Type the text and press Find. The search is exact (capital letters count), at least 4
+   characters, over what agents and operators wrote: tasks, events, learnings and their decision
+   notes, notes, directives, lessons, mistakes, steps, criteria, key files, recommendations and
+   directive proposals. Each place that holds it is listed with the project and a few words
+   around the text. The text goes in the body of a POST: it is in no address, and the page is not
+   kept by the browser. The review summary of a task review (`reviews.summary`) is **not** searched
+   (PLAN §10, question 14, is open).
+2. **Redact.** Tick the places and press the button. In each, the text becomes `[redacted]`; a
+   learning's decision note becomes `[redacted]` whole. The row and its id stay. One apply takes
+   the rows of at most 100 of the searched tables, and stops writing after about 3 seconds (a
+   large file is slower, because each changed row of an indexed table rescans the search
+   index); the page then says how many places it did not reach, and lists them again: press
+   the button again until none is left. At 35 MB, a changed row took about 17 to 20 ms; at 111 MB
+   about three times that.
+3. **Read the answer.** It says how many fields changed, and whether the write-ahead log was
+   emptied. If it says the database was in use, press *Empty the log again* when the server is
+   quiet: until then the old text may still be in the `-wal` file.
+
+What it changes, so that nothing surprises you:
+
+- The audit trail (Admin > Audit trail) gets one `text.redact` row for each changed field. It
+  names the table, the row and the column, never the text.
+- **Event data and other JSON.** Text inside an event's `data` is replaced inside the JSON, and the
+  value is written out again: object keys come out in sorted order, spaces between tokens are
+  dropped, an invalid UTF-8 byte becomes U+FFFD, and a number, `true`, `false` or `null` that holds
+  the text becomes the string `[redacted]`. A field whose JSON names one key twice, or where the text
+  runs across a quote, a bracket or a colon, is refused with its table, row and column named, and
+  nothing is written; leave it out of the ticks, or redact a shorter piece of the text that sits
+  inside one value.
+- **Old backups still hold the text.** A backup made before the redact, and every
+  `pre-upgrade-*` copy, holds the secret. Retire them: delete them, and see the section on old
+  backups and redaction in the off-site copy documentation once PR #368 is merged. A restore of
+  such a backup brings the text back, and it is not redacted again until you run the redact again.
+- **The file itself.** From migration 0013 on, deletes and updates overwrite what they free
+  (`PRAGMA secure_delete` on every connection, and the search index's own `secure-delete`
+  option), and the upgrade rebuilds the search index and empties the `-wal`. A database that
+  was in use before the upgrade can still hold the secret in free pages that it left behind,
+  which only a compaction removes (below).
+
+### Compacting a database that was in use before the upgrade
+
+The redact, the index and the log are clean after the upgrade. What is not clean is free space
+in the file that held text from before the upgrade: no setting can overwrite what was freed
+before it was on. A backup (it is written with `VACUUM INTO`, which copies no free pages),
+restored as the live file, replaces that file by one with none. It was measured in
+`internal/store/redact_upgrade_test.go` on a v12 file upgraded to this version: without the
+step the live `.db` still held the secret after a redact (the test logs it, and the backup made
+after it was clean); with the step, neither the `.db`, the `-wal` nor a backup made afterwards held
+it. Run it once, after the upgrade, before the first redact:
+
+```bash
+STAMP=$(date -u +%Y%m%dT%H%M%SZ)
+systemctl stop cairnbook
+sudo -u cairnbook /usr/local/bin/cairnbook backup --db /var/lib/cairnbook/cairnbook.db /var/backups/cairnbook/compact-$STAMP.db
+sudo -u cairnbook /usr/local/bin/cairnbook restore --db /var/lib/cairnbook/cairnbook.db /var/backups/cairnbook/compact-$STAMP.db
+systemctl start cairnbook
+```
+
+The restore moves the old file aside as `cairnbook.db.pre-restore-<UTC time>`. **That file holds the
+old text. Delete it, and `compact-$STAMP.db` too**, once the server runs cleanly. Free space for
+the step: the size of the database, twice (the backup and the restored copy), until you delete the
+two. Deleting a file does not overwrite its blocks on the disk: that is the file system's business,
+and this procedure does not reach it. Run the restore from an interactive shell, as above.
+
 ## Restore
 
 `cairnbook restore` replaces the database. It is confirmed at a terminal, by typing the
@@ -884,3 +955,27 @@ keys.** The wiki's [Upgrade page](https://github.com/djm56/cairnbook/wiki/Upgrad
   server that still mints ownerless keys unless you mean to.
 - Key names and user names now compare without regard to case. A new key whose name differs
   from an existing key's or user's only in case is refused.
+
+**Upgrade note: Redact and project archive (M6.7 item 3, migrations 0013 and 0014).** The two
+migrations run at the first start. They are **one-way**: the previous binary refuses the database
+(`database is at schema version 14, newer than this build`), and the search index is written in a
+format that SQLite older than 3.42 cannot read. Use the upgrade block above, which backs up first.
+
+- **Rollback is a restore of the pre-upgrade backup**, as above, and it brings back every secret
+  that was redacted after the upgrade. Redact again after a rollback and a second upgrade.
+- **Migration 0013 rebuilds the search index** (so that the index forgets text it kept from before)
+  and replaces one trigger (a decision note may become `[redacted]`, nothing else about it may
+  change). Measured on a test database, the rebuild took 211 ms for 44,000 rows in a 35 MB file
+  and 675 ms for a 111 MB file. It writes into the `-wal`: 6.1 MB for a 61.7 MB file (40,000 notes),
+  about a tenth of the file, and the server then empties the `-wal` at the end of the start. **Keep
+  free disk space of at least the size of the database** (the pre-upgrade backup needs that anyway):
+  a full disk makes the migration fail and roll back, and the server then does not start, on the
+  database as it was.
+- **Migration 0014** adds one column to `projects` (`archived_at`) and rewrites nothing.
+- **The old text from before the upgrade** stays in free pages of a database that was in use, until
+  the compaction in [Redacting a secret](#compacting-a-database-that-was-in-use-before-the-upgrade)
+  has run. Run it once, after the upgrade, if you will redact.
+- **Archive a project** at Admin > Projects. It is hidden from the project lists and the menu
+  (the web UI, `project_list` of the API and the CLI) and nothing of it is deleted; unarchive puts
+  it back. Agents can still write to an archived project, and its tasks still show in the
+  cross-project lists (DESIGN §10.2 says this is an assumption that awaits the operator).

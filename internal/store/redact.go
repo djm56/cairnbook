@@ -8,7 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // RedactMarker is the text that replaces redacted text (PLAN D53). Migration 0013 writes the same
@@ -23,7 +25,10 @@ const MaxRedactMatches = 500
 // fires an update trigger that deletes the row's index entry by (kind, ref), a scan of the whole index
 // that FTS5 cannot avoid, and the write lock is held for all of them: measured on 44,000 rows in
 // 35 MB, about 17 to 20 ms a row, so 500 rows hold the lock for about 8.5 s and make other writers
-// fail at the 5 s busy timeout, and 100 rows for under 2 s. A larger redact is applied in steps.
+// fail at the 5 s busy timeout, and 100 rows for under 2 s. Only rows of an indexed table count (see
+// searchIndexedTables): the others are plain updates. The cost per row grows with the index (about
+// three times at 111 MB), so the cap alone does not bound the time on a large file: ApplyRedactTimed's
+// budget does, and the rest of a large redact is applied in further calls.
 const MaxRedactRows = 100
 
 // ErrRedactTooManyRows is returned by ApplyRedact for fields in more than MaxRedactRows rows.
@@ -282,8 +287,10 @@ func CheckRedactField(f RedactField) error {
 }
 
 // jsonStrings calls fn with every string value and every object key of the JSON in value, decoded,
-// and reports whether value is valid JSON. fn returning true stops the walk, and the result is whether
-// it did.
+// and with the written form of every number, boolean and null ("12", "true", "null"), and reports
+// whether value is valid JSON. fn returning true stops the walk, and the result is whether it did.
+// The scalars are walked too, since a secret may be a number (an account number in an event's data):
+// replaceInJSON turns such a scalar into the marker string.
 func jsonStrings(value string, fn func(string) bool) (found, valid bool) {
 	v, ok := decodeJSON(value)
 	if !ok {
@@ -294,6 +301,12 @@ func jsonStrings(value string, fn func(string) bool) (found, valid bool) {
 		switch x := v.(type) {
 		case string:
 			return fn(x)
+		case json.Number:
+			return fn(x.String())
+		case bool:
+			return fn(strconv.FormatBool(x))
+		case nil:
+			return fn("null")
 		case []any:
 			for _, e := range x {
 				if walk(e) {
@@ -348,6 +361,23 @@ func replaceInJSON(value, text string) (out string, ok bool) {
 		switch x := v.(type) {
 		case string:
 			return strings.ReplaceAll(x, text, RedactMarker)
+		case json.Number:
+			// A number that holds the text becomes the marker, a string: the type of that one value
+			// changes, which the CONTRACT says (item 106).
+			if strings.Contains(x.String(), text) {
+				return RedactMarker
+			}
+			return x
+		case bool:
+			if strings.Contains(strconv.FormatBool(x), text) {
+				return RedactMarker
+			}
+			return x
+		case nil:
+			if strings.Contains("null", text) {
+				return RedactMarker
+			}
+			return nil
 		case []any:
 			for i, e := range x {
 				x[i] = walk(e)
@@ -377,6 +407,52 @@ func replaceInJSON(value, text string) (out string, ok bool) {
 		return "", false
 	}
 	return strings.TrimRight(b.String(), "\n"), true
+}
+
+// hasDuplicateKeys reports whether any object in the valid JSON of value names a key twice. Decoding
+// into a map keeps only the last of two equal keys, so re-encoding such a value would silently drop
+// the earlier one (and a secret that sits only there could not be found again to be removed): the
+// redact refuses it instead and says which field it is.
+func hasDuplicateKeys(value string) bool {
+	dec := json.NewDecoder(strings.NewReader(value))
+	// stack holds, per open container, the keys seen so far of an object, or nil for an array.
+	var stack []map[string]bool
+	// expectKey is true when the next string token of the innermost object is a key.
+	expectKey := false
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			return false
+		}
+		switch x := tok.(type) {
+		case json.Delim:
+			switch x {
+			case '{':
+				stack = append(stack, map[string]bool{})
+				expectKey = true
+			case '[':
+				stack = append(stack, nil)
+				expectKey = false
+			default: // '}' or ']'
+				stack = stack[:len(stack)-1]
+				// After a closed value the innermost object, if any, expects its next key.
+				expectKey = len(stack) > 0 && stack[len(stack)-1] != nil
+			}
+		case string:
+			if expectKey {
+				top := stack[len(stack)-1]
+				if top[x] {
+					return true
+				}
+				top[x] = true
+				expectKey = false
+				continue
+			}
+			expectKey = len(stack) > 0 && stack[len(stack)-1] != nil
+		default: // a number, boolean or null value
+			expectKey = len(stack) > 0 && stack[len(stack)-1] != nil
+		}
+	}
 }
 
 // jsonSnippet is snippet for a JSON column: around the text in the raw value when it is there, and
@@ -506,15 +582,35 @@ func snippet(value, text string) string {
 //
 // Write function: call it through WithTx, in the transaction that also writes the audit rows.
 func ApplyRedact(ctx context.Context, q Querier, text string, fields []RedactField) (changed []RedactField, skipped int, err error) {
+	changed, skipped, _, err = ApplyRedactTimed(ctx, q, text, fields, 0)
+	return changed, skipped, err
+}
+
+// searchIndexedTables are the redact tables whose rows the search index follows through update
+// triggers (migration 0001). A changed row of one of these costs a scan of the whole index; a row of
+// any other table is a plain update, so only indexed rows count toward MaxRedactRows.
+var searchIndexedTables = map[string]bool{
+	"tasks": true, "events": true, "learnings": true, "directives": true,
+	"notes": true, "task_lessons": true, "task_mistakes": true,
+}
+
+// ApplyRedactTimed is ApplyRedact with a time budget. Once budget has passed, it writes no further row
+// and returns the number of fields it did not reach in deferred, so the caller can tell the admin to
+// apply again for the rest. Every row it did write is complete (all its chosen columns), and a row's
+// cost grows with the size of the search index, so the budget keeps the write lock short on a large
+// file where the row cap alone would not. A budget of zero or less means no limit. The first row is
+// always written, so a call makes progress whatever the budget.
+func ApplyRedactTimed(ctx context.Context, q Querier, text string, fields []RedactField, budget time.Duration) (changed []RedactField, skipped, deferred int, err error) {
+	start := time.Now()
 	if text == "" {
-		return nil, 0, fmt.Errorf("store: apply redact: the text is empty")
+		return nil, 0, 0, fmt.Errorf("store: apply redact: the text is empty")
 	}
 	if len(fields) > MaxRedactMatches {
-		return nil, 0, fmt.Errorf("store: apply redact: more than %d fields", MaxRedactMatches)
+		return nil, 0, 0, fmt.Errorf("store: apply redact: more than %d fields", MaxRedactMatches)
 	}
 	for _, f := range fields {
 		if err := CheckRedactField(f); err != nil {
-			return nil, 0, err
+			return nil, 0, 0, err
 		}
 	}
 	// Group the fields by row, in the order each row first appears, so a row is read and written once
@@ -543,10 +639,23 @@ func ApplyRedact(ctx context.Context, q Querier, text string, fields []RedactFie
 		}
 		g.cols = append(g.cols, f.Column)
 	}
-	if len(groups) > MaxRedactRows {
-		return nil, 0, ErrRedactTooManyRows
-	}
+	indexedRows := 0
 	for _, g := range groups {
+		if searchIndexedTables[g.table.Table] {
+			indexedRows++
+		}
+	}
+	if indexedRows > MaxRedactRows {
+		return nil, 0, 0, ErrRedactTooManyRows
+	}
+	for gi, g := range groups {
+		if budget > 0 && gi > 0 && time.Since(start) > budget {
+			// Out of time: the rest is left whole for another call.
+			for _, rest := range groups[gi:] {
+				deferred += len(rest.cols)
+			}
+			break
+		}
 		t := g.table
 		keys := redactKeys[t.Table]
 		parts := strings.Split(g.row, "/")
@@ -573,7 +682,7 @@ func ApplyRedact(ctx context.Context, q Querier, text string, fields []RedactFie
 			continue
 		}
 		if err != nil {
-			return nil, 0, fmt.Errorf("store: apply redact in %s: %w", t.Table, err)
+			return nil, 0, 0, fmt.Errorf("store: apply redact in %s: %w", t.Table, err)
 		}
 		var sets []string
 		var setArgs []any
@@ -581,7 +690,7 @@ func ApplyRedact(ctx context.Context, q Querier, text string, fields []RedactFie
 		for i, c := range g.cols {
 			nv, hit, err := redactedValue(t, c, vals[i], text)
 			if err != nil {
-				return nil, 0, err
+				return nil, 0, 0, &RedactFieldError{Field: RedactField{Table: t.Table, Row: g.row, Column: c}, Err: err}
 			}
 			if !hit {
 				skipped++
@@ -596,11 +705,11 @@ func ApplyRedact(ctx context.Context, q Querier, text string, fields []RedactFie
 		}
 		if _, err := q.ExecContext(ctx, fmt.Sprintf(`UPDATE %s AS t SET %s WHERE %s`,
 			t.Table, strings.Join(sets, ", "), whereSQL), append(setArgs, keyArgs...)...); err != nil {
-			return nil, 0, fmt.Errorf("store: apply redact in %s: %w", t.Table, err)
+			return nil, 0, 0, fmt.Errorf("store: apply redact in %s: %w", t.Table, err)
 		}
 		changed = append(changed, done...)
 	}
-	return changed, skipped, nil
+	return changed, skipped, deferred, nil
 }
 
 // redactedValue decides the new value of one field. hit is false when the field does not hold the
@@ -619,6 +728,8 @@ func redactedValue(t redactTable, column string, old sql.NullString, text string
 			switch {
 			case !raw && !decoded:
 				return "", false, nil
+			case hasDuplicateKeys(old.String):
+				return "", false, ErrRedactDuplicateKey
 			case !decoded:
 				return "", false, ErrRedactCrossesJSON
 			}
@@ -649,10 +760,28 @@ func redactedValue(t redactTable, column string, old sql.NullString, text string
 }
 
 // ErrRedactCrossesJSON is returned by ApplyRedact when the text, in a JSON column, is not inside one
-// string or key of the JSON: it spans the structure (a quote, a colon, a brace), so replacing it would
-// leave invalid JSON, which the reads of the column cannot return. Nothing is written; the admin
-// redacts the part of the text that sits inside one value.
+// string, key or scalar of the JSON: it spans the structure (a quote, a colon, a brace), so replacing
+// it would leave invalid JSON, which the reads of the column cannot return. Nothing is written; the
+// admin redacts the part of the text that sits inside one value.
 var ErrRedactCrossesJSON = fmt.Errorf("store: the text sits in the structure of a JSON value")
+
+// ErrRedactDuplicateKey is returned by ApplyRedact when the JSON of a field names one key twice and
+// holds the text: a re-encode would keep only one of the two, so the field is refused, not rewritten.
+var ErrRedactDuplicateKey = fmt.Errorf("store: the JSON of the field names a key twice")
+
+// RedactFieldError is an ApplyRedact refusal that names the field it stopped at: Field is the table,
+// the row reference and the column (never the text, and never a value), and Err is one of
+// ErrRedactLeftText, ErrRedactCrossesJSON or ErrRedactDuplicateKey. errors.Is sees Err.
+type RedactFieldError struct {
+	Field RedactField
+	Err   error
+}
+
+// Error gives Err's message: the field is for the caller to show, so the message stays free of it.
+func (e *RedactFieldError) Error() string { return e.Err.Error() }
+
+// Unwrap returns Err.
+func (e *RedactFieldError) Unwrap() error { return e.Err }
 
 // ErrRedactLeftText is returned by ApplyRedact when a field still holds the text after the
 // replacement, which happens only for a text that the marker itself can make again. The call has

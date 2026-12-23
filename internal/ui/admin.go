@@ -30,6 +30,15 @@ const (
 	pathAdminKeyRevoke   = "/ui/admin/keys/{id}/revoke"
 	pathAdminKeyReassign = "/ui/admin/keys/{id}/reassign"
 	pathAdminEvents      = "/ui/admin/events"
+
+	// The Redact and Projects pages (admin_data.go).
+	pathAdminRedact           = "/ui/admin/redact"
+	pathAdminRedactFind       = "/ui/admin/redact/find"
+	pathAdminRedactApply      = "/ui/admin/redact/apply"
+	pathAdminRedactCheckpoint = "/ui/admin/redact/checkpoint"
+	pathAdminProjects         = "/ui/admin/projects"
+	pathAdminProjectArchive   = "/ui/admin/projects/{project}/archive"
+	pathAdminProjectUnarchive = "/ui/admin/projects/{project}/unarchive"
 )
 
 // roleAdmin is the role of an admin, as a session reports it.

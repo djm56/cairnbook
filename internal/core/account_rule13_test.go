@@ -68,6 +68,16 @@ var accountCalls = []accountCall{
 		_, err := r.l.RedactCheckpoint(ctx)
 		return err
 	}},
+	{"ProjectAdminList", true, func(r *siRig, ctx context.Context, _, _ int64) error {
+		_, err := r.l.ProjectAdminList(ctx)
+		return err
+	}},
+	{"ProjectArchive", true, func(r *siRig, ctx context.Context, _, _ int64) error {
+		return r.l.ProjectArchive(ctx, ProjectArchiveRequest{Project: "no-such-project"})
+	}},
+	{"ProjectUnarchive", true, func(r *siRig, ctx context.Context, _, _ int64) error {
+		return r.l.ProjectUnarchive(ctx, ProjectArchiveRequest{Project: "no-such-project"})
+	}},
 	{"PasswordChange", false, func(r *siRig, ctx context.Context, _, _ int64) error {
 		_, err := r.l.PasswordChange(ctx, PasswordChangeRequest{CurrentPassword: "wrong current!!", NewPassword: newPassphrase})
 		return err

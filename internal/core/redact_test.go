@@ -609,8 +609,26 @@ func TestRedactEventDataStaysReadable(t *testing.T) {
 		if _, err := r.l.TaskGet(agent, TaskGetRequest{ID: "task-1"}); err != nil {
 			t.Fatalf("%s: TaskGet: %v", when, err)
 		}
-		if _, err := r.l.TaskGet(agent, TaskGetRequest{ID: "task-1", Section: SectionEvents}); err != nil {
+		d, err := r.l.TaskGet(agent, TaskGetRequest{ID: "task-1", Section: SectionEvents})
+		if err != nil {
 			t.Fatalf("%s: TaskGet events: %v", when, err)
+		}
+		// The call succeeding proves little (a broken RawMessage fails only when it is encoded), so the
+		// answer is encoded and each event's data must be valid JSON.
+		if _, err := json.Marshal(d); err != nil {
+			t.Fatalf("%s: the task does not encode: %v", when, err)
+		}
+		withData := 0
+		for _, e := range d.Events {
+			if len(e.Data) > 0 {
+				withData++
+				if !json.Valid(e.Data) {
+					t.Fatalf("%s: event %d returns data that is not valid JSON: %s", when, e.ID, e.Data)
+				}
+			}
+		}
+		if withData != 1 {
+			t.Fatalf("%s: %d events with data, want the 1 seeded", when, withData)
 		}
 	}
 	readable("before")
@@ -635,6 +653,45 @@ func TestRedactEventDataStaysReadable(t *testing.T) {
 		t.Fatalf("apply = %+v, %v", res, err)
 	}
 	readable("after the redact")
+}
+
+// TestRedactRefusalNamesTheField checks that a refusal of one field says which (table, row, column),
+// in words that are true for the case, and never holds the text; a scalar secret in the data is
+// redacted; and nothing is written by a refused call.
+func TestRedactRefusalNamesTheField(t *testing.T) {
+	r := newSiRig(t, 0)
+	admin := r.addUser("boss", "admin")
+	r.rdSeed("learning_decisions")
+	ctx := adminCtx(admin)
+	r.rdExec(`INSERT INTO events (task_id, project, agent, kind, text, data, occurred_at)
+		VALUES ('task-1', 'p1', 'main', 'note', 'plain', ?, ?)`, `{"k":"`+rdSecret+`","k":"two"}`, rdStamp)
+	r.rdExec(`INSERT INTO events (task_id, project, agent, kind, text, data, occurred_at)
+		VALUES ('task-1', 'p1', 'main', 'note', 'plain', ?, ?)`, `{"account":98765432101}`, rdStamp)
+	target := func(row string) []RedactTarget {
+		return []RedactTarget{{Table: "events", Row: row, Column: "data"}}
+	}
+
+	_, err := r.l.RedactApply(ctx, RedactApplyRequest{Text: rdSecret, Targets: target("1")})
+	wantKind(t, err, KindRefused, "a key written twice")
+	msg := err.Error()
+	if !strings.Contains(msg, "events 1, column data") || !strings.Contains(msg, "names one key twice") || strings.Contains(msg, rdSecret) {
+		t.Errorf("message %q does not name the field and the reason, or holds the text", msg)
+	}
+	r.rdExec(`INSERT INTO events (task_id, project, agent, kind, text, data, occurred_at)
+		VALUES ('task-1', 'p1', 'main', 'note', 'plain', ?, ?)`, `{"k":"`+rdSecret+`"}`, rdStamp)
+	_, err = r.l.RedactApply(ctx, RedactApplyRequest{Text: `"k":"` + rdSecret[:6], Targets: target("3")})
+	wantKind(t, err, KindRefused, "a text across the syntax")
+	if msg := err.Error(); !strings.Contains(msg, "events 3, column data") || strings.Contains(msg, "names one key twice") || !strings.Contains(msg, "structure of the JSON") {
+		t.Errorf("message %q", msg)
+	}
+	if n := len(r.acctEvents("")); n != 0 {
+		t.Errorf("refused calls wrote %d events", n)
+	}
+
+	res, err := r.l.RedactApply(ctx, RedactApplyRequest{Text: "98765432101", Targets: target("2")})
+	if err != nil || res.Changed != 1 || res.Deferred != 0 {
+		t.Fatalf("a number secret: %+v, %v", res, err)
+	}
 }
 
 // TestRedactLeavesLearningDecisionsAppendOnly checks that after a redact the learning_decisions

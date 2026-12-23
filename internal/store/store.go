@@ -6,6 +6,7 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -82,9 +83,18 @@ func Open(path string) (*Store, error) {
 		// The close error is joined, as on the migrate path below.
 		return nil, errors.Join(fmt.Errorf("store: open %s: %w", path, err), db.Close())
 	}
+	before, _ := currentVersion(context.Background(), db) // an error is a new file: version 0
 	if err := migrate(db, migrations); err != nil {
 		// The close error is joined, not dropped. errors.Join ignores a nil one.
 		return nil, errors.Join(fmt.Errorf("store: migrate %s: %w", path, err), db.Close())
+	}
+	if after, err := currentVersion(context.Background(), db); err == nil && before > 0 && after > before {
+		// An upgrade of a database in use: migration 0013 rebuilds the search index, which writes about
+		// twice the index's size into the -wal. Fold it into the file and empty it now, so the -wal does
+		// not stay that large and no frame of the old index stays in it. Best effort: a busy result or an
+		// error leaves the -wal for the ordinary checkpoints, and the upgrade stands.
+		var busy, logged, done int
+		_ = db.QueryRow("PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &logged, &done)
 	}
 	return &Store{db: db}, nil
 }

@@ -3,7 +3,9 @@ package core
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/djm56/cairnbook/internal/store"
@@ -60,6 +62,9 @@ type RedactFindResult struct {
 // MaxRedactMatches is the most matches a find returns and the most fields an apply takes.
 const MaxRedactMatches = store.MaxRedactMatches
 
+// MaxRedactRows is the most rows of the searched tables one apply may change (store.MaxRedactRows).
+const MaxRedactRows = store.MaxRedactRows
+
 // RedactTarget names one field to redact, as a RedactMatch does.
 type RedactTarget struct {
 	Table  string
@@ -78,9 +83,13 @@ type RedactApplyRequest struct {
 // RedactApplyResult says what an apply did. Changed counts the fields it changed and Skipped those
 // it left alone because they no longer held the text (changed since the find, or named twice).
 // Checkpoint is one of the Checkpoint values, or "" when nothing changed so no checkpoint ran.
+//
+// Deferred counts the chosen fields that the call did not reach because it ran out of its time budget
+// (large files): they are untouched and the admin applies again for them.
 type RedactApplyResult struct {
 	Changed    int
 	Skipped    int
+	Deferred   int
 	Checkpoint string
 }
 
@@ -173,19 +182,11 @@ func (l *Local) RedactApply(ctx context.Context, req RedactApplyRequest) (*Redac
 		if _, err := requireActor(ctx, q, c, true); err != nil {
 			return err
 		}
-		changed, skipped, err := store.ApplyRedact(ctx, q, req.Text, fields)
-		if errors.Is(err, store.ErrRedactLeftText) {
-			return Refused("that text cannot be redacted: the marker would leave it in place")
-		}
-		if errors.Is(err, store.ErrRedactTooManyRows) {
-			return Invalid("choose fields of at most %d rows at a time, and apply again for the rest", store.MaxRedactRows)
-		}
-		if errors.Is(err, store.ErrRedactCrossesJSON) {
-			return Refused("that text cannot be redacted in an event's data: it is not inside one value of the JSON, so replacing it would break the record. Redact the part of it that sits inside one value")
-		}
+		changed, skipped, deferred, err := store.ApplyRedactTimed(ctx, q, req.Text, fields, redactBudget)
 		if err != nil {
-			return err
+			return redactRefusal(err)
 		}
+		out.Deferred = deferred
 		a := actorOf(c, req.RemoteAddr)
 		for _, f := range changed {
 			// The detail names where, never what: no part of the text is in it (item 105).
@@ -206,6 +207,32 @@ func (l *Local) RedactApply(ctx context.Context, req RedactApplyRequest) (*Redac
 		out.Checkpoint = l.checkpointTruncate(ctx)
 	}
 	return out, nil
+}
+
+// redactBudget is the time one RedactApply spends writing rows before it stops and leaves the rest
+// for another call (store.ApplyRedactTimed). It is under the 5 s busy timeout of the other writers.
+const redactBudget = 3 * time.Second
+
+// redactRefusal turns a store.ApplyRedact failure into the error core returns. A refusal of one
+// field names it by table, row and column, which are identifiers and never the text, so the admin
+// can leave that field out. Any other error is returned as it is.
+func redactRefusal(err error) error {
+	where := ""
+	var fe *store.RedactFieldError
+	if errors.As(err, &fe) {
+		where = fmt.Sprintf(" (%s %s, column %s)", fe.Field.Table, fe.Field.Row, fe.Field.Column)
+	}
+	switch {
+	case errors.Is(err, store.ErrRedactLeftText):
+		return Refused("that text cannot be redacted%s: the marker would leave it in place", where)
+	case errors.Is(err, store.ErrRedactTooManyRows):
+		return Invalid("choose fields of at most %d rows of the searched tables at a time, and apply again for the rest", store.MaxRedactRows)
+	case errors.Is(err, store.ErrRedactDuplicateKey):
+		return Refused("that text cannot be redacted%s: the field is JSON that names one key twice, and rewriting it would drop one of them. Leave this field out", where)
+	case errors.Is(err, store.ErrRedactCrossesJSON):
+		return Refused("that text cannot be redacted%s: it runs across the structure of the JSON (a quote, a bracket or a colon), so replacing it would break the record. Redact a part that sits inside one value, or leave this field out", where)
+	}
+	return err
 }
 
 // checkpointTruncate runs the TRUNCATE checkpoint and returns one of the Checkpoint values.

@@ -15,13 +15,20 @@ import (
 // scanProject reads one row in the column order of GetProject.
 func scanProject(r rowScanner) (ProjectRow, error) {
 	var p ProjectRow
-	var display sql.NullString
+	var display, archived sql.NullString
 	var created, seen string
-	if err := r.Scan(&p.Name, &display, &created, &seen, &p.Settings); err != nil {
+	if err := r.Scan(&p.Name, &display, &created, &seen, &p.Settings, &archived); err != nil {
 		return p, err
 	}
 	p.DisplayName = nullString(display)
 	var err error
+	if archived.Valid {
+		at, perr := parseTime(archived.String)
+		if perr != nil {
+			return p, fmt.Errorf("store: project %s archived_at: %w", p.Name, perr)
+		}
+		p.ArchivedAt = &at
+	}
 	if p.CreatedAt, err = parseTime(created); err != nil {
 		return p, fmt.Errorf("store: project %s created_at: %w", p.Name, err)
 	}
@@ -31,20 +38,42 @@ func scanProject(r rowScanner) (ProjectRow, error) {
 	return p, nil
 }
 
-// ListProjects returns up to limit projects in name order, and reports whether more
-// follow. after, when set, starts the list below that name (keyset paging). limit must
-// be at least 1; core checks the caller's limit before it gets here.
+// projectColumns is the column list of every project read, in the order scanProject reads it.
+const projectColumns = `name, display_name, created_at, last_seen_at, settings, archived_at`
+
+// ListProjects returns up to limit projects that are not archived, in name order, and reports whether
+// more follow. after, when set, starts the list below that name (keyset paging). limit must be at
+// least 1; core checks the caller's limit before it gets here.
 //
 // Read function: call it on s, or inside a read transaction.
 func ListProjects(ctx context.Context, q Querier, after *string, limit int) ([]ProjectRow, bool, error) {
+	return listProjects(ctx, q, after, limit, false)
+}
+
+// ListAllProjects is ListProjects with the archived projects included, for the admin's project page.
+//
+// Read function: call it on s, or inside a read transaction.
+func ListAllProjects(ctx context.Context, q Querier, after *string, limit int) ([]ProjectRow, bool, error) {
+	return listProjects(ctx, q, after, limit, true)
+}
+
+// listProjects is the body of ListProjects and ListAllProjects.
+func listProjects(ctx context.Context, q Querier, after *string, limit int, withArchived bool) ([]ProjectRow, bool, error) {
 	if limit < 1 {
 		return nil, false, fmt.Errorf("store: list projects: limit %d is below 1", limit)
 	}
-	query := `SELECT name, display_name, created_at, last_seen_at, settings FROM projects`
+	query := `SELECT ` + projectColumns + ` FROM projects`
+	var conds []string
 	var args []any
+	if !withArchived {
+		conds = append(conds, `archived_at IS NULL`)
+	}
 	if after != nil {
-		query += ` WHERE name > ?`
+		conds = append(conds, `name > ?`)
 		args = append(args, *after)
+	}
+	if len(conds) > 0 {
+		query += ` WHERE ` + strings.Join(conds, ` AND `)
 	}
 	query += ` ORDER BY name LIMIT ?`
 	args = append(args, limit+1)

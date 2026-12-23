@@ -126,6 +126,22 @@ sudo -u cairnbook /usr/local/bin/cairnbook db status --db /var/lib/cairnbook/cai
 
 It prints the file size, the `-wal` size, the page and free-page counts, the schema version, and for each table its row count and oldest row (`—` where a table has no creation time). Use it to see which table is growing, and before and after you clear something out. Do not run it as root: it refuses a database file the running user does not own, so it cannot leave a root-owned file beside the live database. Point `--db` at the database file itself: a symbolic link is refused, and so is a file with more than one hard link, at every name: keep the path the server is started with (its `--db`), remove the other names, and never remove the server's own path. It creates no file beside the database, with two exceptions that leave the `.db` unchanged: if only one of `-wal` and `-shm` is there, as a crashed server can leave it, the missing one is created and left behind, and with the server running the `-shm` (the readers' marks) may change. If a server starts or something writes the file while it runs against a stopped server, it prints nothing about the tables and exits 1: run it again. [CLI reference](CLI-Reference#db-status) has the details.
 
+## Redacting a secret
+
+If a key or a password ends up in a task, a note or an event, an admin can replace it with `[redacted]`. There is no CLI command: it is the **Redact** page under Admin (`/ui/admin/redact`), for an admin signed in with a password (a key of any scope is refused).
+
+1. Type the text and press **Find** (at least 4 characters, matched exactly, capital letters counting). It lists each place that holds the text, with a few words around it. The text goes in the body of a POST, never in an address, and the page is not kept by the browser.
+2. Tick the places and press **Redact the ticked fields**. The text becomes `[redacted]` in each; a learning's decision note becomes `[redacted]` whole. Rows and ids stay, and the audit trail gets one row for each field changed, naming the table, row and column and never the text. One apply takes at most 100 rows of the searched tables and stops after about 3 seconds; if the page says some places were not reached, press the button again.
+3. Read the answer. If it says the database was in use, press **Empty the log again** when the server is quiet: until the write-ahead log is emptied it may still hold the old text.
+
+A field that is JSON naming one key twice, or where the text runs across a quote or a bracket, is refused with its place named: leave it out of the ticks. Text in an event's data is replaced inside the JSON, and the value is written out again (keys sorted, spaces dropped, a number that holds the text becomes the string `[redacted]`). The review summary of a task review is not covered (an open question).
+
+**Old backups still hold the text.** Delete the `pre-upgrade-*` copies and any backup made before the redact. A database that was in use before the upgrade to this version also needs one compaction (a backup, restored as the live file) before the file itself is clean: [DEPLOY.md, Redacting a secret](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#redacting-a-secret) has the steps and the free space they need.
+
+## Archiving a project
+
+Admin, then **Projects** (`/ui/admin/projects`), lists every project with an **Archive** button (tick the box beside it) or, for an archived one, **Unarchive**. An archived project leaves the project menu, the Projects page and the project list of the API; nothing of it is deleted. Agents can still write to it, and its tasks still show in the all-projects lists. That last part is an assumption that awaits a decision. Each archive and unarchive is in the audit trail.
+
 ## Restore
 
 `cairnbook restore` replaces the database, and never deletes anything. The steps are in [Upgrade](Upgrade), where it is the rollback, and in full in [DEPLOY.md, Restore](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#restore). The points that matter most:

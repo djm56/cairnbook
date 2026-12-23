@@ -14,7 +14,7 @@ collector (8c); the web UI (8d) is built too, with the operator's check of its t
 price lock, and the collector's reserved agent name. Items 80–92 (M6.6 Accounts, phase A,
 D44) were **approved by the operator on 2026-12-15 (M6.6 phase A)** and are **built** in M6.6
 phases B to E (B merged as #348, C as #349, D as #350, E as #351); the tests are named in the phase-E paragraph before item 80.
-Items 93–107 were proposed on 2026-12-22. Items 100–107 were adopted on 2026-12-23 (with D50, D51 and D53), and items 100–102 are built (PR #364) and item 103 in the draft PR for issue #365; items 93–99 await the operator and are not built.
+Items 93–107 were proposed on 2026-12-22. Items 100–107 were adopted on 2026-12-23 (with D50, D51 and D53), and items 100–102 are built (PR #364), item 103 is built (PR #366), and items 104–107 are built in the draft PR for issue #370; items 93–99 await the operator and are not built.
 *Corrected 2026-12-22: the sentence on items 80–92 read "nothing in them is built"; the rest
 of this header is as of 2026-12-15.*
 `core.Local` passes every case in `internal/conformance` (117 as of
@@ -643,6 +643,8 @@ takes (`parallel_tasks`, `close_policy`); and `next`. A stored settings value of
 `parallel_tasks` false, and every close-policy switch on. The same holds for a switch
 that a stored object leaves out, and the close rules of `task_close` read a stored value
 in the same way, so the settings shown here are the ones enforced (DESIGN §3.6).
+A project that an admin has archived (item 107) is **not** in the list. A read that names it
+(`project`) still returns it, with `archived: true`; the field is absent for any other project.
 **Errors:** `operator_only` for an agent caller. `invalid` for a bad `project`
 name, `limit` or `cursor`. `not_found` when `project` names no row.
 
@@ -1457,7 +1459,9 @@ counter), while **a refused forced change is silent**
     `admin` (DESIGN §5.6.1).
 81. **Admin actions need a password session (rule 13).** *Approved by the operator on 2026-12-15 (M6.6 phase A); built (M6.6 phases B to D).*
     The admin actions are `UserCreate`, `UserDisable`, `UserEnable`, `UserRoleSet`, `UserPasswordReset`, `UserList`,
-    `KeyListAll`, `KeyRevokeAny`, `KeyReassign` and `AccountEventList`. The own-account actions are `PasswordChange`,
+    `KeyListAll`, `KeyRevokeAny`, `KeyReassign` and `AccountEventList`, and, from M6.7 item 3 (items 104 and 107),
+    `RedactFind`, `RedactApply`, `RedactCheckpoint`, `ProjectAdminList`, `ProjectArchive` and `ProjectUnarchive`.
+    The own-account actions are `PasswordChange`,
     `OwnKeyCreate`, `OwnKeyList` and `OwnKeyRevoke`. All are `core.Service` calls with no `/v1/` route. A call from a
     caller that signed in with a key, of any scope, is `session_required`, an owner who is an admin included. A
     password session that is not an admin's is `admin_only` on an admin action. Both checks come before every other
@@ -1635,15 +1639,15 @@ counter), while **a refused forced change is silent**
 Items 93 to 107 were proposed 2026-12-22. They come from PLAN D47 to D53 and the milestones M6.6b to M9,
 and DESIGN §8.1 and §10. Each is the rule a conformance case, or a core, store or CLI test, would check once it is built.
 **Items 100 to 107 were adopted 2026-12-23**, when the operator adopted PLAN D50, D51 and D53 as written; items 100 to 102
-are built (PR #364, M6.7 item 1), and item 103 is built in the draft PR for issue #365 (M6.7 item 2). **Items 93 to 99 are still proposed and not adopted**: they come from D47, D48, D49 and D52,
+are built (PR #364, M6.7 item 1), item 103 is built (PR #366, M6.7 item 2), and items 104 to 107 are built in the draft PR for issue #370 (M6.7 item 3). **Items 93 to 99 are still proposed and not adopted**: they come from D47, D48, D49 and D52,
 and are marked *Proposed 2026-12-22, awaiting the operator; not built.* Until they are
 adopted they change no item. If items 93 to 99 are adopted, these would be amended: §1.1, Agent (its "one named exception", a second one, item 96), item 79 (a second named exception, item 96),
 item 80 (a second reserved name, item 96). Item 81 (its closed list of admin actions) is widened by item 93, which is proposed, and by item 104,
-which is adopted; and the `project_list` read (its own section, "`project_list` — read") would stop returning an archived project (item 107, adopted). The amendments that items 104 and 107 call for land when those items are built.
-Four things are left open on purpose, so no item states them: whether redact reaches
-`learning_decisions` (PLAN §10, question 12); how the old text is cleared from the file after a redact (question 13);
-whether an archived project still accepts writes (DESIGN §10.2); and what PostgreSQL must pass (M9: the same suite, so no new item
-yet). The rule of M6.6b that no page scrolls sideways is a rendering rule and is not in this file; CONTRACT states no
+which is adopted; and the `project_list` read (its own section, "`project_list` — read") stops returning an archived project (item 107, adopted). The amendments that items 104 and 107 call for were made when they were built.
+Three things are left open on purpose, so no item states them: whether redact reaches
+`reviews.summary` (PLAN §10, question 14); whether an archived project still accepts writes
+(DESIGN §10.2, built as an assumption that awaits the operator); and what PostgreSQL must pass (M9: the same suite, so no new item
+yet). Questions 12 and 13 were answered on 2026-12-23 and are in items 105 and 106. The rule of M6.6b that no page scrolls sideways is a rendering rule and is not in this file; CONTRACT states no
 rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
 
 93. **Add-on routes need an admin password session.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D49.*
@@ -1700,7 +1704,7 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
 102. **`backup prune` is a dry run by default.** *Adopted 2026-12-23; built in PR #364. See PLAN D50.*
     Without the apply flag it reports what it would delete and changes nothing. It is a command run by cron or a timer and
     never runs inside `serve`. Checked by a fixture folder and a run without the flag, which leaves every file.
-103. **`db status` is read-only.** *Adopted 2026-12-23; built in the draft PR for issue #365. See PLAN M6.7 item 2.*
+103. **`db status` is read-only.** *Adopted 2026-12-23; built (PR #366, issue #365). See PLAN M6.7 item 2.*
     `cairnbook db status` reports file size, WAL size, free pages, rows per table and the oldest row. It writes
     nothing: no row, no compaction, and it leaves the database as it found it. Checked by comparing a database before
     and after a run.
@@ -1724,24 +1728,46 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     on a network file system, can go unseen. Off Unix there is no change time to compare.
     Checked in each state by hashing the `.db`, `-wal` and `-shm` and listing the folder before and after a run, with the
     created file asserted by name in the third state.
-104. **Redact needs an admin password session.** *Adopted 2026-12-23; not built. See PLAN D53 and D44.*
-    The redact action is an admin action in the sense of item 81: a key of any scope is `session_required`, a password
+104. **Redact needs an admin password session.** *Adopted 2026-12-23; built in the draft PR for issue #370. See PLAN D53 and D44.*
+    The redact action (`RedactFind`, `RedactApply`, `RedactCheckpoint`, and the routes under `/ui/admin/redact`) is an
+    admin action in the sense of item 81: a key of any scope is `session_required`, a password
     session that is not an admin's is `admin_only`, before any other check. Checked by the table of item 81, run over
-    the redact call and route.
-105. **The audit row of a redact never repeats the text.** *Adopted 2026-12-23; not built. See PLAN D53.*
-    A redact writes one row to `account_events`, in the transaction of the change. It names the table and the row, the
-    admin and the time. It never holds the text that was replaced. Checked by
-    redacting a known string in each table of item 106 and reading every column of the audit row.
-106. **The application never returns redacted text, in every covered table.** *Adopted 2026-12-23; not built. See PLAN D53.*
-    A redact replaces the text in a row and keeps the row and its id. The covered tables are `tasks`, `events`,
+    the redact calls (`internal/core/account_rule13_test.go`) and by the route walks of the UI and the server over the real route table.
+105. **The audit row of a redact never repeats the text.** *Adopted 2026-12-23; built in the draft PR for issue #370. See PLAN D53.
+    Wording refined at build 2026-12-23; awaits the operator.*
+    A redact writes one `text.redact` row to `account_events` **for each field it changes** (the text said "one row"; a
+    row for each field is what was built, so that each place is named), in the transaction of the change. It names the table, the row
+    reference and the column, the admin and the time. It never holds the text that was replaced, nor any part of it.
+    The same holds for every error and every log line of the call, and for the page that answers: a refusal names the
+    table, row and column and never the text. Checked by
+    redacting a known string in each table of item 106 and reading every column of the audit row
+    (`internal/core/redact_test.go`).
+106. **The application never returns redacted text, in every covered table.** *Adopted 2026-12-23; built in the draft PR for issue #370. See PLAN D53.*
+    A redact replaces the text in a field and keeps the row and its id. The covered tables are `tasks`, `events`,
     `learnings`, `notes`, `directives`, `task_lessons`, `task_mistakes`, `steps`, `task_criteria`, `task_files` (path and
-    note), `learning_recommendations` and `directive_proposals`. After a redact, no page, search, export or API call
-    returns the old text, and a search for it finds nothing in the indexed tables. This is about what the application
-    returns, not about the bytes in the file or in a backup (PLAN §10, question 13), and it does not cover
-    `learning_decisions` (question 12). Checked for each covered table by redacting a known string and querying every
-    call and route that can return that table.
-107. **A project archive hides and keeps.** *Adopted 2026-12-23; not built. See PLAN D53.*
-    An archived project is absent from the navigation and from every list of projects, and every row of it stays in the
-    data: nothing is deleted, and its tasks, learnings and directives are unchanged. Whether an archived project still accepts
-    writes from an agent is open (DESIGN §10.2) and is not stated here. Checked by archiving a project with data and
-    reading `project_list`, the navigation and the row counts before and after.
+    note), `learning_recommendations`, `directive_proposals` and, by the narrow exception of PLAN §10 question 12
+    (answered 2026-12-23), `learning_decisions` (its note, which a redact replaces whole). The text is replaced as a literal,
+    case-sensitive substring. After a redact, no page, search, export or API call
+    returns the old text, and a search for it finds nothing in the indexed tables. `reviews.summary` is not covered
+    (PLAN §10, question 14, open). In a JSON column (`events.data`) the text is replaced inside the strings and keys,
+    and the value is written out again, which also sorts its object keys, drops spaces between tokens, turns an invalid
+    UTF-8 byte into U+FFFD and turns a number, `true`, `false` or `null` that holds the text into the string
+    `[redacted]`; a text that runs across the JSON syntax, and an object that names a key twice, are refused with the
+    field named and nothing written. The file claim is narrower than the application claim and holds under these
+    conditions (PLAN §10, question 13, answered 2026-12-23): the old text is in neither the `.db`, the `-wal` nor a
+    backup made after the redact, for a database made by this version, and for one upgraded from an earlier version
+    **after the compaction of DEPLOY "Redacting a secret"**; before that compaction, free pages of a file that was in
+    use before the upgrade may still hold it, and every earlier backup does. Checked for each covered table by redacting
+    a known string and querying every call and route that can return that table
+    (`internal/store/redact_test.go`, `redact_json_test.go`, `redact_json_scalar_test.go`, `redact_upgrade_test.go`,
+    `internal/core/redact_test.go`, `internal/server/admin_data_ui_test.go`).
+107. **A project archive hides and keeps.** *Adopted 2026-12-23; built in the draft PR for issue #370. See PLAN D53.*
+    An archived project is absent from the navigation and from every list of projects (the web UI's menu and Projects
+    page, and the `project_list` read without a name, which the API and the CLI use), and every row of it stays in the
+    data: nothing is deleted, and its tasks, learnings and directives are unchanged. A read that names it still returns
+    it, with `archived: true`. Archive and unarchive are admin actions (item 81), and each writes an account event
+    (`project.archive`, `project.unarchive`) naming the project. **Built as an assumption, awaiting the operator:** an
+    archived project still accepts writes from an agent, its tasks and learnings still show in the cross-project lists
+    and in search, and a direct address to it still opens (DESIGN §10.2). Checked by archiving a project with data and
+    reading `project_list`, the navigation and the row counts before and after
+    (`internal/core/project_archive_test.go`, `internal/server/admin_data_ui_test.go`).

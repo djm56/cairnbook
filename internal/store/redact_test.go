@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -417,7 +418,7 @@ func TestRedactFindAndApply(t *testing.T) {
 		_, _, err := ApplyRedact(ctx, q, RedactMarker, []RedactField{{"tasks", "task-1", "title"}})
 		return err
 	})
-	if err != ErrRedactLeftText {
+	if !errors.Is(err, ErrRedactLeftText) {
 		t.Errorf("a text equal to the marker: err = %v, want ErrRedactLeftText", err)
 	}
 }

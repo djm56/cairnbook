@@ -43,7 +43,7 @@ func preUpgradeStamp(at time.Time) string {
 // shape of a server before Accounts. The store's runner has no stop-at-version entry point outside
 // package store, and adding one would be a production change, so this applies the numbered files
 // from the source tree, each in a transaction with its schema_migrations row, as the runner does
-// (store/migrate.go applyOne). It fails the test when the files are not 0001..0013 in a run, so a
+// (store/migrate.go applyOne). It fails the test when the files are not 0001..0014 in a run, so a
 // new migration cannot slip in unnoticed: the upgrade this test describes would then be another.
 func buildPreAccountsDB(t *testing.T, path string) {
 	t.Helper()
@@ -97,9 +97,10 @@ func buildPreAccountsDB(t *testing.T, path string) {
 			t.Fatal(err)
 		}
 	}
-	// 0013 (redact) was checked when it was added: the test opens the old file with the current store,
-	// which now runs 0012 and 0013, and asserts "12 or more", so 0013 changes none of its steps.
-	if len(files) != 13 {
+	// 0013 (redact) and 0014 (project archive) were checked when they were added: the test opens the old
+	// file with the current store, which now runs 0012 to 0014, and asserts "12 or more", so neither
+	// changes any of its steps.
+	if len(files) != 14 {
 		t.Fatalf("the migration directory holds %d files; this test describes the upgrade across 0012 and must be revisited when another is added", len(files))
 	}
 }

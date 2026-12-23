@@ -206,6 +206,13 @@ func (u *ui) routes() []route {
 			route{http.MethodPost, pathAdminKeyRevoke, u.adminForm(u.adminKeyRevoke)},
 			route{http.MethodPost, pathAdminKeyReassign, u.adminForm(u.adminKeyReassign)},
 			route{http.MethodGet, pathAdminEvents, u.adminPage(u.adminEvents)},
+			route{http.MethodGet, pathAdminRedact, u.adminPage(u.adminRedactGet)},
+			route{http.MethodPost, pathAdminRedactFind, u.adminForm(u.adminRedactFind)},
+			route{http.MethodPost, pathAdminRedactApply, u.adminForm(u.adminRedactApply)},
+			route{http.MethodPost, pathAdminRedactCheckpoint, u.adminForm(u.adminRedactCheckpoint)},
+			route{http.MethodGet, pathAdminProjects, u.adminPage(u.adminProjects)},
+			route{http.MethodPost, pathAdminProjectArchive, u.adminForm(u.adminProjectArchive)},
+			route{http.MethodPost, pathAdminProjectUnarchive, u.adminForm(u.adminProjectUnarchive)},
 		)
 	}
 	return table
@@ -316,6 +323,8 @@ var sections = map[string]string{
 	"admin_user":     "admin",
 	"admin_keys":     "admin",
 	"admin_events":   "admin",
+	"admin_redact":   "admin",
+	"admin_projects": "admin",
 }
 
 // pages holds one parsed template set per page. Each set is the layout and one page, so
@@ -343,6 +352,8 @@ var pages = map[string]*template.Template{
 	"admin_user":       parsePage("admin_user"),
 	"admin_keys":       parsePage("admin_keys"),
 	"admin_events":     parsePage("admin_events"),
+	"admin_redact":     parsePage("admin_redact"),
+	"admin_projects":   parsePage("admin_projects"),
 }
 
 // parsePage parses the layout and the named page. A template that does not parse is a

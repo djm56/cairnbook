@@ -3130,10 +3130,12 @@ would be the first thing that sends text off the host.
   It needs a signed-in admin password session; an API key of any scope is refused (D44, rule
   13). It replaces text and leaves the row and its id, and its audit row never repeats the
   text, so the audit trail does not become a second copy of the secret. It covers every
-  table that holds agent-written text (§10.2 lists them), except `learning_decisions`, which
-  the database refuses to update (open, PLAN §10, question 12). It does not reach old
-  backups: those need the written procedure of §10.2. Nor does it clear the old bytes from
-  the live file at once (§10.2, PLAN §10, question 13).
+  table that holds agent-written text (§10.2 lists them), and `learning_decisions` through
+  a narrow exception to its trigger (PLAN §10, question 12, answered 2026-12-23); `reviews`
+  is not covered and is an open question (PLAN §10, question 14). It does not reach old
+  backups: those need the written procedure of §10.2. The live file is cleaned by the
+  secure-delete settings, an index rebuild and a checkpoint, and a file that was in use
+  before the upgrade needs one compaction (§10.2, PLAN §10, question 13).
 
 ## 9. Token usage: the operator's decisions (2026-12-15, #325, D43)
 
@@ -3193,11 +3195,11 @@ count of lines the reader skips for size, which is not logged yet.
 
 ## 10. Work after M6.6 (adopted and proposed)
 
-*D45 and D46 were adopted by the operator on 2026-12-22, and D50, D51 and D53 on 2026-12-23, as written. The designs of D47, D48, D49 and D52 remain proposed, awaiting the operator. Of what is adopted, `backup prune` (D50, §10.1) is built (PR #364), and `cairnbook db status` (§10.1) is built in a draft PR (issue #365); nothing else is. See PLAN D45 to D53.*
+*D45 and D46 were adopted by the operator on 2026-12-22, and D50, D51 and D53 on 2026-12-23, as written. The designs of D47, D48, D49 and D52 remain proposed, awaiting the operator. Of what is adopted, `backup prune` (D50, §10.1) is built (PR #364), `cairnbook db status` (§10.1) is built (PR #366), and redact and project archive (D53, §10.2) are built in a draft PR (issue #370); nothing else is. See PLAN D45 to D53.*
 
 D45 and D46 were adopted on 2026-12-22, and the order of work is PLAN §2. D50, D51 and D53 were
 adopted on 2026-12-23. The designs of D47, D48, D49 and D52 remain proposed and unbuilt. Of the
-rest of §10, `backup prune` is built, `db status` is built in a draft PR (issue #365), and nothing else is. Nothing in §10 changes what the rest of this
+rest of §10, `backup prune` and `db status` are built, redact and archive are built in a draft PR (issue #370), and nothing else is. Nothing in §10 changes what the rest of this
 document describes. Each subsection is an outline: the shape, the rules and the open
 choices, with the detail in the milestone sections of PLAN §3. Where a proposal would
 change text above, that text stays and carries a dated note (§3.3, §7, §5.5). The facts
@@ -3208,7 +3210,7 @@ compaction and retention) and M9 (§10.6). The place of After the pilot is still
 
 ### 10.1 Database care (M6.7, and After the pilot)
 
-*D50 and D51 adopted 2026-12-23, as written. `backup prune` (D50) is built (PR #364, M6.7 item 1) and `db status` is built in a draft PR (M6.7 item 2, issue #365); the rest of §10.1 is not built. See PLAN D50 and D51.*
+*D50 and D51 adopted 2026-12-23, as written. `backup prune` (D50) is built (PR #364, M6.7 item 1) and `db status` is built (PR #366, M6.7 item 2, issue #365); the rest of §10.1 is not built. See PLAN D50 and D51.*
 
 **Backup prune (M6.7, D50; built).** `cairnbook backup` writes to any new path and imposes no
 name; the names are a convention in `docs/DEPLOY.md` (`cairnbook-<UTC stamp>.db`, and
@@ -3230,7 +3232,7 @@ never made from `serve`.
   check first; if it fails, nothing is deleted. The newest good copy is never removed. The
   folder must belong to the user running the command and not be writable by group or others.
 
-**`cairnbook db status` (M6.7, item 2; built in a draft PR, issue #365).** Read-only: file size,
+**`cairnbook db status` (M6.7, item 2; built, PR #366, issue #365).** Read-only: file size,
 WAL size, page size, page count, free pages, schema version, and for every ordinary table its
 rows and its oldest row, as plain text. It never compacts, checkpoints, vacuums or writes.
 `internal/server/dbstatus.go` holds the logic, so the command package names no store.
@@ -3330,30 +3332,51 @@ index for large runs. Open: which rules to turn on (PLAN §10, question 5).
 
 ### 10.2 Redaction and project archive (M6.7)
 
-*D53 adopted 2026-12-23, as written; not built. Questions 12 and 13 are settled when M6.7 item 3 is built. See PLAN D53.*
+*D53 adopted 2026-12-23, as written; built in a draft PR (issue #370, M6.7 item 3). Questions 12 and 13 were answered the same day, "Narrow exception" and "Secure-delete both". Two parts are built as assumptions and await the operator: whether an archived project still accepts writes, and the wording of CONTRACT item 105 (below). Question 14 (`reviews.summary`) is open. See PLAN D53.*
 
-Nothing can remove a leaked secret or an unwanted project today. The only deletes in
+Before this was built nothing could remove a leaked secret or an unwanted project. The only deletes in
 non-test code are of `ui_sessions`, pending `steps`, and the rows rewritten when a task is
 re-closed (`task_criteria`, `task_files`, `task_lessons`, `task_mistakes`). An agent's
-secret therefore stays in its table, in the search index and in every backup.
+secret therefore stayed in its table, in the search index and in every backup.
+
+**As built.** The code is `internal/store/redact.go` (the one list of what a redact reaches,
+`redactTables`, with a guard test that fails when a migration adds a table or a text column that is
+in neither the list nor the list of what is left out and why), `internal/core/redact.go` (the calls
+`RedactFind`, `RedactApply` and `RedactCheckpoint`), `internal/core/project_archive.go`, and the
+pages Admin > Redact and Admin > Projects (`internal/ui/admin_data.go`). Migration 0013 holds the
+trigger, the index option and the rebuild; migration 0014 the `archived_at` column.
 
 - **Redact.** An admin password session only; an API key of any scope is refused (D44,
   rule 13). It replaces the text in a row and keeps the row and its id. It covers every
   table that holds agent-written text, so a secret has no second place to hide:
   `tasks`, `events`, `learnings` (including `decision_note`), `notes`, `directives`,
-  `task_lessons`, `task_mistakes` (both search-indexed), and `steps`, `task_criteria`,
+  `task_lessons`, `task_mistakes` (all search-indexed), and `steps`, `task_criteria`,
   `task_files` (its `path` and `note`), `learning_recommendations` (migration 0008) and
-  `directive_proposals` (0009), which are not. What a query returns from the search index
+  `directive_proposals` (0009), which are not, and `learning_decisions` (next point). The
+  search is a literal, case-sensitive substring of at least 4 characters (SQLite `instr`, never
+  `LIKE`); it lists at most 500 fields, and a longer result says so. An apply takes at most 500
+  fields, in at most 100 rows of the indexed tables, and stops after 3 seconds (the fields it did
+  not reach are reported, and the admin applies again): each changed row of an indexed table fires
+  an update trigger that deletes the row's index entry by scanning the whole index, which was
+  measured at about 17 to 20 ms a row in a 35 MB file with 44,000 rows, and about three times
+  that at 111 MB, with the write lock held. All the changes of a call, and their audit rows,
+  are one transaction. What a query returns from the search index
   follows for the indexed tables, because the update triggers of §3.5 run; what the index
   holds in the file is a separate matter (the "Old text left in the file" point below). The audit row goes in `account_events` (§5.6.9) and **does not repeat the text**: it
   names the table and the row, who did it and when. The exit check is that a redacted
   secret is found by no page, search, export or API call.
-- **The one table redact cannot reach: `learning_decisions`.** Its note is agent- or
-  operator-written text, and a trigger refuses every UPDATE (migration 0010, line 41), so a
-  secret in a decision note cannot be redacted. Until the operator decides, the exit check
-  holds for every table except this one. The choices (a documented exception to the
-  trigger for the admin redact action, or leaving the note out of what redact promises)
-  are not made here (PLAN §10, question 12).
+- **`learning_decisions`: a narrow exception (PLAN §10, question 12, "Narrow exception",
+  2026-12-23).** Its note is agent- or operator-written text, and a trigger refused every
+  UPDATE (migration 0010, line 41). Migration 0013 replaces that trigger with one that
+  allows exactly one shape of update: the note held text (it is not NULL) and becomes the
+  marker `[redacted]`, with every other column unchanged. Nothing else about a decision can
+  change, and no row can be deleted. A redact therefore replaces a decision note whole, not
+  only the typed text, since a trigger cannot know which part to keep. A test holds the
+  trigger to every column of the table, so a column added later makes it fail until a
+  migration replaces the trigger.
+- **Left out, by decision: `reviews.summary`.** The `reviews` table holds a summary that an
+  agent wrote and CONTRACT item 106 does not list it. It is **not** covered and is an open
+  question for the operator (PLAN §10, question 14). A guard test names it as left out.
 - **Old text left in the file.** The application stops returning the text at once, but
   the old text stays readable in the file until a cleanup removes it, in two places:
   the FTS5 index shadow tables, and the core free space. `search_index` is an ordinary
@@ -3367,16 +3390,61 @@ secret therefore stays in its table, in the search index and in every backup.
   free space inside the same page. `VACUUM` alone clears neither the index entries nor
   the WAL, and `VACUUM INTO` copies the shadow tables as they are. So the exit check
   above is about what the application returns, and **every backup taken before the
-  cleanup holds the text too**. Open, nothing decided: FTS5 `secure-delete` set on
-  `search_index` (it applies to deletes made after it is on); an FTS5 `optimize` or
-  `rebuild` after a redact; and, for the core file only (they leave the FTS5 entries),
-  the core `PRAGMA secure_delete`, or `wal_checkpoint(TRUNCATE)`, then `VACUUM`, then
-  `wal_checkpoint(TRUNCATE)` again (in WAL mode the `VACUUM` writes its rebuilt pages to
-  the WAL, so the second checkpoint is what reaches the main file). The FTS5 documentation, "The 'secure-delete'
-  Configuration Option" (to check at build), states that both the FTS5 option and the
-  core pragma are needed to protect the file (PLAN §10, question 13).
-- **Project archive.** An archived project is hidden from the nav and from lists and is kept
-  in the data. Open: whether an archived project still accepts writes from an agent.
+  cleanup holds the text too**.
+
+  **Decided: "Secure-delete both" (PLAN §10, question 13, 2026-12-23), as built:**
+  - the FTS5 option `secure-delete` is set on `search_index` (migration 0013), and
+    `PRAGMA secure_delete=ON` is in the connection string of every connection, the read
+    connections too (`internal/store/store.go`, `backup.go`);
+  - neither setting reaches what was freed before it was on, so migration 0013 also runs the
+    FTS5 `rebuild`, which writes the index again from the tables;
+  - a redact runs `PRAGMA wal_checkpoint(TRUNCATE)` after its commit, best effort, and says
+    in its answer whether the `-wal` was emptied; a busy checkpoint is not an error, and
+    Admin > Redact offers the checkpoint again. A start that applies a migration runs one too,
+    since the rebuild writes into the `-wal`;
+  - what remains is the free space of a file that was in use **before** the upgrade, which no
+    setting can overwrite. The compaction is a backup restored as the live file (DEPLOY, "Redacting
+    a secret"); a backup is written with `VACUUM INTO`, which copies no free page.
+
+  The SQLite documentation says both the FTS5 option and the core pragma are needed, and the
+  tests show it, on SQLite 3.54.1 (the one the driver bundles), by reading the raw bytes of the
+  `.db`, the `-wal` and a backup made afterwards for the secret and for the one word of it that
+  the index stores as a term (`internal/store/redact_test.go`, `redact_upgrade_test.go`):
+
+  | Case | Secret left in a file after a redact |
+  |------|--------------------------------------|
+  | neither setting | the whole secret and its word, in the `.db`; the word, in a backup |
+  | the pragma only | the word (the index term), in the `.db` and a backup |
+  | the FTS5 option only | the whole secret and its word, in the `.db`; a backup is clean |
+  | both | none |
+  | a v12 file upgraded, with the rebuild, then compacted (a backup restored) | none |
+  | the same, compacted by `VACUUM` in place | none |
+  | the same, **not** compacted | the live `.db` still holds it; the backup made after is clean |
+  | a v12 file upgraded **without** the rebuild | the word, in the `.db` and a backup |
+
+  The rebuild took 211 ms for 44,000 rows in a 35 MB file and 675 ms for a 111 MB file. After
+  the migration the `-wal` was 6.1 MB for a 61.7 MB file with 40,000 notes (622 KB for a 6.4 MB
+  file), about a tenth of the file; the file needs room for it, and a full disk makes the
+  migration roll back and the server not start.
+- **JSON is re-encoded.** An event's `data` is JSON that the reads return as it is, so a redact
+  there changes the strings and keys inside it and never its syntax. The value is written out
+  again, and that changes more than the text: object keys come out in sorted order, spaces
+  between tokens are dropped, an invalid UTF-8 byte becomes U+FFFD, and a number, `true`,
+  `false` or `null` that holds the text becomes the string `[redacted]` (its type changes).
+  Two keys that would become one, a key written twice in the original, and a text that runs
+  across the syntax (a quote, a bracket, a colon) are refused, with the table, row and column
+  named in the message and no text in it; the call writes nothing.
+- **Project archive (migration 0014, Admin > Projects).** An archived project is hidden from the
+  nav and from every list of projects (the project switcher, the Projects page, `project_list`
+  of the API and the CLI) and is kept in the data: one column (`archived_at`) changes, nothing
+  is deleted, and unarchiving puts the project back. An admin password session only; each
+  change writes an account event (`project.archive`, `project.unarchive`) naming the project.
+  **Built as an assumption, awaiting the operator:** an archived project still accepts writes
+  from an agent (the project's row is found, `last_seen_at` moves on, claims work as before), a
+  direct address (`/ui/p/<project>/...`, or `project_list` with its name) still opens it, marked
+  archived, and its tasks and learnings still show in the cross-project lists and in search.
+  Only the lists of projects leave it out. The other answers (refuse writes to an archived
+  project; hide its tasks from the cross-project lists) are each a small change to build.
 - **Why delete needs its own decision.** Export and delete of a project is not proposed
   here. A delete would meet the four tables whose triggers refuse deletion:
   `learning_decisions` (migration 0010), `model_prices` and `task_price_locks` (0011) and

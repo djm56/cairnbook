@@ -51,12 +51,13 @@ func projectFromRow(r store.ProjectRow) (Project, error) {
 	}
 	return Project{
 		Name: r.Name, DisplayName: r.DisplayName, Settings: settings,
-		CreatedAt: r.CreatedAt, LastSeenAt: r.LastSeenAt,
+		CreatedAt: r.CreatedAt, LastSeenAt: r.LastSeenAt, Archived: r.ArchivedAt != nil,
 	}, nil
 }
 
-// ProjectList returns the projects, ordered by name, one page at a time, or the one
-// project that req.Project names (CONTRACT §8.1). It creates no project row.
+// ProjectList returns the projects that are not archived, ordered by name, one page at a time, or the
+// one project that req.Project names, archived or not, with Archived set (CONTRACT §8.1, §9 item 107).
+// It creates no project row.
 func (l *Local) ProjectList(ctx context.Context, req ProjectListRequest) (*ProjectList, error) {
 	if _, err := readerFor(ctx); err != nil {
 		return nil, err
