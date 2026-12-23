@@ -249,6 +249,10 @@ off and at 320 wide. The server is the one from 3.9.
 
 ### 4b. The account page
 
+Before 4.5, look at the foot of the nav: it must read `root (admin)`, with no `Key:` in front. 4.5 to 4.9 are
+for a password session; a foot that reads `Key: <name> (<scope> scope)` is a key session, which has no Make a
+key form and no password link. Sign out and sign in with the username and password first.
+
 - [ ] **4.5 Open Account.** Expect "Your account", "Signed in as root, role admin", a link "Change your
   password", **Your keys** listing `check-operator`, `check-agent` and `check-viewer` (owned by root
   after 3.6), and **Make a key**.
@@ -265,10 +269,12 @@ off and at 320 wide. The server is the one from 3.9.
 ### 4c. A key session is refused on account and admin actions
 
 - [ ] **4.10 Key session on the account page.** In the private window, open the sign-in page, and use
-  the "Sign in with a key" form with the operator key (`cat check-operator.key`). Open Account.
-  Expect "You signed in with a key, and a key cannot change an account or make keys", with a link to
-  sign out, and no password form and no "Make a key" form. Open the password change link: the same
-  kind of note and no form. The nav has **no** Admin item.
+  the "Sign in with a key" form with the operator key (`cat check-operator.key`). Expect the nav foot
+  to read `Key: check-operator (operator scope)`. Open Account. Expect "You signed in with a key, and a
+  key cannot change an account or make keys", with a link to sign out, and no password form, no "Make
+  a key" form and no "Change your password" link (that link is on a password session's page only).
+  Type the address `/ui/account/password` into the address bar: a note that a key cannot change a
+  password, with a link to sign out, and no form. The nav has **no** Admin item.
 - [ ] **4.11 Key session on admin pages.** In the same window, open `/ui/admin/users`, then
   `/ui/admin/keys` and `/ui/admin/events`. Expect each to answer HTTP 403, with "This needs a
   signed-in password session." (Open the browser's Network tab to read the status.) The same holds
@@ -336,8 +342,10 @@ on every admin page.
   its next call." Repeat the call of 3.3 in terminal 2: expect `401`.
 - [ ] **4.26 Move, and its warning.** In the private window, sign in with the viewer key (key sign-in),
   and keep the tab. In the normal window, on `check-viewer`, choose `check-op` in "Move to…" and press
-  Move. Expect "The key was moved. Its value did not change", and the Owner column now reads
-  `check-op`. Reload the private tab: expect the sign-in page, because a move ends the key's open
+  Move. The menu lists only users the server would accept for that key: not its owner, not a disabled
+  user, not a user whose role may not own its scope, not a user who already holds 25 keys. Expect "The key was
+  moved. Its value did not change", and the Owner column now reads `check-op`; the key keeps its name
+  (`check-viewer`). Reload the private tab: expect the sign-in page, because a move ends the key's open
   sessions. Sign in with the viewer key again: it still works, which is what the warning says.
 - [ ] **4.27 A revoked key has no controls.** The row of the key revoked at 4.25 shows "revoked" and no
   Revoke or Move.

@@ -105,7 +105,8 @@ now says so. The rule is "No horizontal scrolling at any width" below.
 ## Rules for forms, Admin pages and wide data (M6.6b)
 
 *Operator-approved 2026-12-22 (D45, D46). Built in M6.6b: the no-scroll rule in item 3 (merged, PR #357), the form,
-card and section-nav rules in items 1 and 2 (draft PR, awaiting review and merge). A browser check of this PR in Chromium,
+card and section-nav rules in items 1 and 2 (merged, PR #359, 634556a), and the leftovers of item 4 (the key-session label, the
+Move menu, the key-cell gap and the project settings button, in a draft PR). A browser check of PR #359 in Chromium,
 at 1440, 1024, 768 and 320px, found the Admin cards, section nav and audit detail as written and the form spacing as written
 except the row gap of a wrapped row form, which was 8 to 12px (build 518a1e4); the row-gap rule below is the fix. A re-check
 of the fix in Chromium (build 63e019e, same four widths) found the row gap of wrapped or stacked row forms at 16px: the Tasks,
@@ -148,17 +149,36 @@ browser.*
     hint, when the shared rules are missing or weaker than `--cb-space-4`, when a page sets a label margin of its own, and when
     a row form (`.filter`, `.inline-form`, `.inline-form.move`, `.search-form`, `.dir-actions`) lacks a top-level rule with a
     row gap, or when any rule that names one of those classes (a compound selector, a selector list, or a rule inside a media
-    query) sets a row gap that is not `var(--cb-space-4)` or larger. The row gap read is `row-gap` if the rule has one, else
-    the first value of `gap`; a literal such as `0`, `8px` or `calc(...)` fails, since the token is required. The test reads
-    the source, not a browser: a gap set by an inline `style` attribute or by a rule that names the element only by tag or id
-    is not seen.
+    query) sets a row gap that is not `var(--cb-space-4)` or larger.
+    - **What it reads.** Each rule's declaration block is read the way CSS cascades one block: every `row-gap` and every
+      `gap` declaration counts (the row gap is a `row-gap` value, or the first value of `gap`), the last one wins, and one
+      flagged `!important` beats any that is not. A property name may be in any case and have space before the colon
+      (`GAP : 8px`). So `row-gap: var(--cb-space-4); gap: 8px` is read as 8px, and fails. The value must be exactly
+      `var(--cb-space-4)` or a larger step such as `var(--cb-space-5)`; `0`, `8px`, `calc(...)`, `normal`, a custom property (`var(--x)`) and a `var()` with a
+      fallback (`var(--cb-space-4, 8px)`) all fail, even where the page would render 16px. `TestRowGapReadsTheLastDeclarationLikeCSS`
+      holds the reader.
+    - **Which rules it judges.** Every rule in any context (top level, or inside `@media`, `@container` or `@supports`) whose
+      selector holds one of the five class names as a whole class name, and that sets a row gap, is judged alone. A selector part
+      that is exactly one of the five classes, at the top level, must set a gap: a second such rule that sets none
+      (`.filter { color: red }`) fails with "sets no gap", although it does no harm.
+    - **What it cannot see.** It reads the source, not a browser, and it judges the declared value, not the distance on screen:
+      a margin or padding on the items, or a line height, changes the distance. It does not compute which of two rules wins
+      (specificity, order, `@layer`), so it is blind where the winning rule does not name a checked class. It does not see a
+      rule that names the form by another class it carries (`form.filter.tasks-filter` is seen, a rule on `.tasks-filter` alone
+      is not), by tag, id or attribute (`form#x`, `[class~="filter"]`), by `*`, or by nesting (`&`); a gap set by an inline
+      `style` attribute, by script, or in another stylesheet; or whether a row actually wraps. A label above its field is checked
+      only in the forms of the templates (`<label for=` in a form that is not `.inline-form`); forms built in Go are not read.
 - **Cards: a page's content sits on a card.** Every table, facts list and form of an Admin page, and the form of the password
   page, is inside a `<section class="card">` with its own `h2` (`aria-labelledby`), as the "Your keys" section of the
   account page is. A heading row with an action beside it (Admin > Users: "Make a user") is a `.card-head`: the title and
   its note on the left, the action on the right, wrapping on a narrow screen. A card ends flush: the last fact list, table or
   pager in it has no bottom margin. `TestAdminPagesAreCardsUnderASectionNav` fails on a table, facts list or form of an
   Admin page, or of the password page, outside a `section.card`. A form's own button sits inside the card with the form
-  (Settings: "Save settings"), after the last field with the gap above.
+  (Settings: "Save settings"), after the last field with the gap above. A project's settings page is one form over two cards
+  (Settings, Close policy); its button is the last thing in the second card, not a paragraph below them, where it was 63px from
+  the field. A switch row ends in its own bottom padding (`--cb-space-3`), so the button's top margin is `--cb-space-4` minus that
+  (`.settings .card > .switch-row + button`), which puts it 16px below the control. `TestProjectSettingsButtonSitsInTheLastCard`
+  holds the place and the arithmetic; the 16px itself is arithmetic from the CSS, not measured in a browser.
 - **Section nav: the Admin links, a white block, the current page drawn from `aria-current`.** The `admin-nav` template
   (`layout.html`) draws one plain link for each Admin page under the page title: Users, Keys, Audit trail. `.admin-nav` is a
   `--cb-surface` block with the card shadow, and its links are 2.375rem rows like the main nav's. The current link, from
@@ -168,12 +188,29 @@ browser.*
 - **A row of controls in a table cell stays on one line.** The Move form of Admin > Keys (`.inline-form.move`) is a two-column
   grid, the owner menu in the flexible column and its button after it; a menu is `width: 100%`, which in a flex row took the whole
   line and sent the button below it. Under 26rem (416px) the two sit one above the other, since a stacked value column is
-  then about 140px.
+  then about 140px. The Revoke and Move forms of one key sit in a `.cell-items.forms` box. When they stack, the Move form is
+  `--cb-space-4` (16px) under Revoke: the box's row gap is `--cb-space-4`, and the menu's own top margin, which added 4px to the
+  old 8px gap (12px in all), is 0 there, since its label is hidden. Side by side they are still `--cb-space-2` apart, and a
+  `.cell-items` box with no form (pills, a figure and its note) keeps its plain gap. `TestStackedKeyFormsAreOneSpaceFourApart`
+  holds the rules; the pixel figure is arithmetic from the CSS, not measured.
+- **The Move menu offers only owners the server accepts (M6.6b item 4).** Each live key's menu lists the users core's
+  `KeyReassign` would take for that key: enabled, not already the key's owner, a role whose creation matrix allows the key's scope
+  (`core.AllowedKeyScopes`), and fewer than 25 unrevoked keys (`maxActiveKeysPerOwner` in `internal/ui/admin_keys.go`, which
+  repeats core's unexported `maxActiveOwnKeys`, since core is not changed here). The list is the page's own reading of the
+  user and key lists, so it can be stale: core checks every rule again on the post and answers a refusal with its own message.
+  A key that nobody can take has no menu: its cell says "No other user can take this key" and keeps Revoke.
+  `TestMoveMenuAgreesWithKeyReassign` puts every key and user to the real core and fails if the menu and `KeyReassign` disagree,
+  which is how a change to core's cap or matrix shows up here. A key keeps its name when it moves (operator decision, 2026-12-23):
+  the Admin > Keys page and the Account page say so, and the Owner column is where the current owner reads.
+- **The nav foot names the session (M6.6b item 4).** A password session reads `name (role)`; a key session reads
+  `Key: <name> (<scope> scope)`, such as `Key: ci (operator scope)`, so a key's name is not taken for a person's. The foot does not
+  show the key's owner: the session holds the owner's id, not the name, and the page makes no extra read for it. The wording is in
+  `layout.html`, set by `navView.Key`; `TestNavFootSaysWhenTheSessionIsAKey` holds it on the dashboard, Account and the password page.
 - **The audit trail's Detail is read, not dumped.** The store writes `{}` for an event with no detail, so the page maps `{}`
   and an empty detail to "none"; a flat JSON object of text, numbers and booleans is shown as sorted `name: value` pairs
   (`role: operator`); anything else is shown as stored. Nothing is stored or changed, and the template escapes it
   (`auditDetail` in `internal/ui/admin_keys.go`, `TestAuditDetailIsReadable`).
-- **No horizontal scrolling at any width (D45).** *Adopted 2026-12-22 (operator-approved); built in M6.6b item 3 (merged, PR #357). A browser check in Chromium at 1440, 1024, 768 and 320px, against the code as of PR #357's last commit, found no sideways scroll. A second check of the draft PR for items 1, 2 and 5, in Chromium at the same four widths, found no sideways scroll on any page covered; an audit action such as `password.change` stayed whole at 1360 to 1440px; the dashboard's by-model table switched between table and stacked at a viewport of about 1705px; and the four stamped dates stayed whole where shown ("Earliest review due" was not shown, since no active directive existed). Firefox and Safari were not checked, and no run with JavaScript off was done. Two known limits, listed under "Known limits" below, are the exceptions to "no page scrolls sideways".*
+- **No horizontal scrolling at any width (D45).** *Adopted 2026-12-22 (operator-approved); built in M6.6b item 3 (merged, PR #357). A browser check in Chromium at 1440, 1024, 768 and 320px, against the code as of PR #357's last commit, found no sideways scroll. A second check of PR #359 (items 1, 2 and 5, before its merge), in Chromium at the same four widths, found no sideways scroll on any page covered; an audit action such as `password.change` stayed whole at 1360 to 1440px; the dashboard's by-model table switched between table and stacked at a viewport of about 1705px; and the four stamped dates stayed whole where shown ("Earliest review due" was not shown, since no active directive existed). Firefox and Safari were not checked, and no run with JavaScript off was done. Two known limits, listed under "Known limits" below, are the exceptions to "no page scrolls sideways".*
   - **Text wraps onto more lines.** `main` and the nav column set `overflow-wrap: anywhere`, so a long unbroken token (a
     120-character step name, a key, a long model name) breaks instead of widening its box. A name or id cell (`td.id`) wraps like
     any text, above a 12-character floor (below). A status pill (`.pill`) wraps too ("locked until 2026-11-03 10:00 UTC" on two lines), never wider than its box.

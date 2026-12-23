@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -40,21 +41,67 @@ type adminKeyRow struct {
 	Live          bool
 	RevokeAction  string
 	MoveAction    string
+	// Owners are the users core would accept as this key's new owner (see moveTargets). It is empty
+	// for a revoked key, and for a live key that nobody can take: the page then says so instead of
+	// drawing an empty menu.
+	Owners []ownerOption
 }
 
-// ownerOption is one user a key may be moved to: an enabled user, by id.
+// ownerOption is one user a key may be moved to, by id.
 type ownerOption struct {
 	ID    int64
 	Label string
 }
 
-// adminKeysPage is the data of GET /ui/admin/keys. Owners are the enabled users, the only choices of
-// a move (core still applies the creation matrix and the cap). Done is a good action's notice.
+// adminKeysPage is the data of GET /ui/admin/keys. Each live key carries its own Owners, the only
+// choices of its move menu. Done is a good action's notice.
 type adminKeysPage struct {
-	Keys   []adminKeyRow
-	Owners []ownerOption
-	Done   string
-	CSRF   string
+	Keys []adminKeyRow
+	Done string
+	CSRF string
+}
+
+// maxActiveKeysPerOwner mirrors core's maxActiveOwnKeys (internal/core/account_policy.go): the most
+// unrevoked keys one user may hold, which KeyReassign checks on the new owner. The core constant is not
+// exported and core is not changed here, so the number is repeated, and
+// TestMoveMenuAgreesWithKeyReassign fails if the two ever differ.
+const maxActiveKeysPerOwner = 25
+
+// activeKeysByOwner counts the unrevoked keys of each owner, by user id, from the list of every key. It
+// is the count core's CountActiveOwnerKeys makes for the cap; a key with no owner counts for nobody.
+func activeKeysByOwner(keys []core.KeyInfo) map[int64]int {
+	active := make(map[int64]int)
+	for _, k := range keys {
+		if k.RevokedAt == nil && k.OwnerID != 0 {
+			active[k.OwnerID]++
+		}
+	}
+	return active
+}
+
+// moveTargets returns the users core.KeyReassign would accept as the new owner of the live key k,
+// in the order of users. It mirrors that call's refusals, in its order, by reading what the page
+// already holds (the key list and the user list), so it makes no call of its own:
+//   - the user is disabled (core: "that user is disabled");
+//   - the user already owns the key (core: "that user already owns the key");
+//   - the user's role may not own a key of the key's scope: core.AllowedKeyScopes, the exported row of
+//     the creation matrix that core's own scopeAllowed reads;
+//   - the user already holds maxActiveKeysPerOwner unrevoked keys. active counts those by owner id.
+//
+// The result is advice only: core checks every rule again when the form is posted (and a move made
+// after another admin changed something is refused there, with core's message).
+func moveTargets(k core.KeyInfo, users []core.UserSummary, active map[int64]int) []ownerOption {
+	var out []ownerOption
+	for _, us := range users {
+		if us.Disabled || us.ID == k.OwnerID || active[us.ID] >= maxActiveKeysPerOwner {
+			continue
+		}
+		if !slices.Contains(core.AllowedKeyScopes(us.Role), k.Scope) {
+			continue
+		}
+		out = append(out, ownerOption{ID: us.ID, Label: us.Username + " (" + us.Role + ")"})
+	}
+	return out
 }
 
 // adminKeysGet is GET /ui/admin/keys.
@@ -77,11 +124,7 @@ func (u *ui) renderKeys(w http.ResponseWriter, r *http.Request, s signedIn, stat
 		return
 	}
 	page := adminKeysPage{Keys: make([]adminKeyRow, 0, len(keys)), Done: done, CSRF: csrfToken(s.token)}
-	for _, us := range users {
-		if !us.Disabled {
-			page.Owners = append(page.Owners, ownerOption{ID: us.ID, Label: us.Username + " (" + us.Role + ")"})
-		}
-	}
+	active := activeKeysByOwner(keys)
 	for _, k := range keys {
 		row := adminKeyRow{
 			ID: k.ID, Name: k.Name, Scope: k.Scope, Owner: k.OwnerUsername, OwnerID: k.OwnerID, OwnerDisabled: k.OwnerDisabled,
@@ -90,6 +133,7 @@ func (u *ui) renderKeys(w http.ResponseWriter, r *http.Request, s signedIn, stat
 		if row.Live {
 			base := pathAdminKeys + "/" + strconv.FormatInt(k.ID, 10)
 			row.RevokeAction, row.MoveAction = base+"/revoke", base+"/reassign"
+			row.Owners = moveTargets(k, users, active)
 		}
 		page.Keys = append(page.Keys, row)
 	}

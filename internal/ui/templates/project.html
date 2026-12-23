@@ -22,8 +22,8 @@
 <label><input type="radio" name="{{.Key}}" value="on"{{if .On}} checked{{end}}><span>on</span></label>
 <label><input type="radio" name="{{.Key}}" value="off"{{if not .On}} checked{{end}}><span>off</span></label>
 </span></fieldset>
-{{end}}</section>
-<p><button type="submit">Save settings</button></p>
+{{end}}<button type="submit">Save settings</button>
+</section>
 </form>
 {{else}}<section class="card">
 <h2>Settings</h2>

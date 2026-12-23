@@ -516,6 +516,14 @@ dl.figures { margin: 0; }
 .admin-nav a:hover { background: var(--cb-paper-sunk); color: var(--cb-ink); }
 .admin-nav a[aria-current="page"] { background: var(--cb-carbon-wash); color: var(--cb-carbon); box-shadow: inset 0 -3px 0 var(--cb-carbon); }
 .cell-items { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cb-space-2); min-width: 0; }
+/* A .cell-items box that holds forms (Revoke and Move on Admin > Keys). When the forms stack, the space from
+   one form's button to the next form's field is --cb-space-4, as in any other form; the side-by-side gap stays
+   --cb-space-2. A select has a small top margin (the gap under a label's text), and the label of the Move
+   menu is hidden, so that margin is dropped here: it was 4px added to the 8px row gap, 12px in all. A note in
+   the box (no owner can take the key) is a paragraph with no margin of its own. */
+.cell-items.forms { row-gap: var(--cb-space-4); }
+.cell-items.forms .inline-form.move select { margin-top: 0; }
+.cell-items > p { margin: 0; }
 /* The Move form of Admin > Keys: the owner menu and its button on one line. A menu is `width: 100%`, which
    in a flex row took the whole line and sent the button below it. A two-column grid gives the menu the room
    the button leaves, and a percentage width still adds nothing to a column's narrowest width, as before.
@@ -542,6 +550,10 @@ code { font-family: var(--font-mono); font-size: .9em; }
 .meter b { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--cb-carbon); }
 .meter-1 b { width: 20%; } .meter-2 b { width: 40%; } .meter-3 b { width: 60%; } .meter-4 b { width: 80%; } .meter-5 b { width: 100%; }
 .settings { max-width: 44rem; }
+/* The project settings form is one form over two cards, and its button sits in the last card (M6.6b item 4):
+   a button outside every card was 63px from the field above it. A switch row ends in its own bottom padding
+   (--cb-space-3), so the button's top margin is the rest of --cb-space-4: the button is 16px below the control. */
+.settings .card > .switch-row + button { margin-top: calc(var(--cb-space-4) - var(--cb-space-3)); }
 .switch-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--cb-space-2) var(--cb-space-4); margin: 0; padding: var(--cb-space-3) 0; border: 0; border-top: 1px solid var(--cb-line); }
 .switch-row legend { float: left; padding: 0; font-size: var(--cb-size-14); font-weight: 500; }
 .switch-row dt { font-size: var(--cb-size-14); font-weight: 500; }

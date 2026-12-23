@@ -49,9 +49,11 @@ func readerCtx(r *http.Request, s signedIn, project string) context.Context {
 	return core.WithCaller(r.Context(), callerFor(s, project))
 }
 
-// navView is the header of a signed-in page: the key's name and role, and the project
+// navView is the header of a signed-in page: the name and role of the session, and the project
 // switcher, which lists the first switcherSize project names from project_list (CONTRACT §8.1).
 type navView struct {
+	// Name is the username of a password session and the key's name of a key session. Role is the
+	// user's role, or the key's scope for a key session (roleLabel).
 	Name, Role string
 	Projects   []string
 	// More is set when the switcher is short of the projects there are. The header then links to
@@ -64,6 +66,10 @@ type navView struct {
 	// Admin is set for an admin's password session on a server that has the admin pages. Only then
 	// does the header show the Admin item.
 	Admin bool
+	// Key is set for a key session (any session that is not a password session), so the foot of the
+	// nav reads "Key: <name> (<scope> scope)" and not "<name> (<role>)": a key's name alone looks like
+	// a person's, and a key session is not an account.
+	Key bool
 }
 
 // navFor returns the header of a signed-in page. The switcher is read best effort: a failed
@@ -73,6 +79,7 @@ func (u *ui) navFor(ctx context.Context, s signedIn) *navView {
 		Name: s.Key.Name, Role: roleLabel(s),
 		Operator: s.Key.Scope == auth.ScopeOperator, CSRF: csrfToken(s.token),
 		Admin: u.cfg.Admin != nil && s.Kind == auth.SessionPassword && s.Role == roleAdmin,
+		Key:   s.Kind != auth.SessionPassword,
 	}
 	names, more, err := u.switcher(ctx)
 	if err != nil {

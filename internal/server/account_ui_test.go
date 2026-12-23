@@ -249,7 +249,7 @@ func TestKeyAndPasswordRoutesAreSeparate(t *testing.T) {
 	if err := st.QueryRowContext(context.Background(), `SELECT key_id, user_id FROM ui_sessions`).Scan(&keyID, &userID); err != nil || keyID == nil || userID != nil {
 		t.Errorf("the session row: key %v, user %v, %v; want a key session", keyID, userID, err)
 	}
-	if r, body := page(t, c, base, "/ui/", session); r.StatusCode != http.StatusOK || !strings.Contains(body, "ops (operator)") {
+	if r, body := page(t, c, base, "/ui/", session); r.StatusCode != http.StatusOK || !strings.Contains(body, "Key: ops (operator scope)") {
 		t.Errorf("dashboard of a key session: status %d", r.StatusCode)
 	}
 	if n := eventRows(t, st, "signin.key_success"); n != 1 {

@@ -54,7 +54,7 @@ func (u *ui) accountPasswordPage(w http.ResponseWriter, r *http.Request) {
 // page, and changed adds the success notice. The header of a forced-change session is the bare
 // one (name, role, sign-out): it reads no project list, since the session reaches no project page.
 func (u *ui) renderPassword(w http.ResponseWriter, r *http.Request, s signedIn, status int, notice string, changed bool) {
-	nav := &navView{Name: s.Key.Name, Role: roleLabel(s), CSRF: csrfToken(s.token)}
+	nav := &navView{Name: s.Key.Name, Role: roleLabel(s), Key: s.Kind != auth.SessionPassword, CSRF: csrfToken(s.token)}
 	if !s.MustChange {
 		nav = u.navFor(readerCtx(r, s, ""), s)
 	}
