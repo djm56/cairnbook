@@ -807,20 +807,39 @@ sudo -u cairnbook RCLONE_CONFIG=/etc/cairnbook-offsite/rclone.conf rclone config
 the same user that runs `serve`, and `ProtectSystem=strict` in the unit makes `/etc` read-only,
 not hidden. Anyone who takes over the server can read the file and, with credentials that may
 delete or overwrite, can delete or overwrite the off-site copies too. So the off-site copy
-survives a break-in only if the server's credentials are **add-only** (they can create objects
-and cannot delete or overwrite them), or the remote is **immutable** (object lock, or
-versioning with delete protection). Make the credentials of that kind at the provider. Without
-it, the off-site copy protects against losing the disk, not against whoever gets onto the
-server. Deletes then need a second credential that is never on the server: see
-[How long the off-site side keeps copies](#how-long-the-off-site-side-keeps-copies).
+survives a break-in only if what the server's key can do is limited at the provider, and
+**"cannot delete" is not enough on its own**. What works depends on the backend (none of
+this was run here; check each against your provider's documentation):
+
+- **S3 and S3-compatible stores.** A key with `PutObject` and without `DeleteObject` can still
+  **overwrite** an existing object: no permission means "create but not replace", and rclone
+  sends no conditional write by default. Such a key protects the copies only together with
+  **versioning** (an overwrite then keeps the old version) with `DeleteObjectVersion` denied
+  to the key, or with **object lock**.
+- **Backblaze B2.** B2 keeps every version of a file, so a key without the `deleteFiles`
+  capability behaves as add-only: an overwrite or a delete leaves the earlier versions.
+- **Other backends** (an SFTP host, a cloud drive): look for a version history or a
+  write-once mode the account can be limited to. With none, treat the copy as not surviving a
+  break-in.
+
+The key also needs the rights rclone itself uses, or the job fails or, worse, loses a check:
+**list** (the job's `lsf` check for a copy already sent, and your weekly look), **put**, the
+right to **read back** what it wrote (rclone checks every upload with a HEAD, which needs
+`GetObject` on S3), and `CreateBucket` unless the remote sets `no_check_bucket = true` in its
+config (set it when the bucket exists). Without the list right the job stops on its first
+listing; without `CreateBucket` and without `no_check_bucket` every send fails.
+
+If the credentials cannot be limited, the off-site copy protects against losing the disk, not
+against whoever gets onto the server. Deletes need a second credential that is never on the
+server: see [How long the off-site side keeps copies](#how-long-the-off-site-side-keeps-copies).
 
 Also hide the folders from the service itself, so that a break-in through `serve` cannot read
-the config. The job runs from cron, outside the unit, so it still can. Add a drop-in with
-`sudo systemctl edit cairnbook`:
+the config. The job runs from cron, outside the unit, so it still can. The `-` makes systemd
+ignore a path that is not there. Add a drop-in with `sudo systemctl edit cairnbook`:
 
 ```ini
 [Service]
-InaccessiblePaths=/etc/cairnbook-offsite /var/backups/cairnbook-offsite
+InaccessiblePaths=-/etc/cairnbook-offsite -/var/backups/cairnbook-offsite
 ```
 
 Then `sudo systemctl restart cairnbook`. This does not stop someone who already has a shell as
@@ -859,21 +878,39 @@ for f in "$SRC"/cairnbook-????????T??????Z.db; do newest=$f; done
 if [ ! -f "$newest" ] || [ -L "$newest" ]; then echo "no backup copy in $SRC" >&2; exit 1; fi
 name=$(basename "$newest")
 
-# Nothing new since the last send means the night's backup did not run. Say so, and do not
-# overwrite the remote copy: add-only credentials would refuse it anyway.
-if [ -n "$(rclone lsf "$REMOTE/daily" --include "$name.age")" ]; then
+# A copy made on the first of the month (by its stamp, not by today's date) also goes to a
+# folder that is kept longer. The day is characters 7 and 8 of the stamp.
+stamp=${name#cairnbook-}
+rest=${stamp#??????}
+day=${rest%%T*}
+
+# What each target folder already holds. These are plain assignments, so a failed listing
+# (network, credentials, no list right) stops the job under set -e; it is never read as "no".
+# Make both folders once by hand first (see below), since some remotes fail on a missing one.
+in_daily=$(rclone lsf "$REMOTE/daily" --include "$name.age")
+want_monthly=no
+in_monthly=
+if [ "$day" = "01" ]; then
+    want_monthly=yes
+    in_monthly=$(rclone lsf "$REMOTE/monthly" --include "$name.age")
+fi
+
+# Everything this copy needs is already there: the night's backup did not run. Say so, and do
+# not overwrite the remote copy. A run that sent the daily copy and failed on the monthly one
+# gets past this check, and sends only what is missing.
+if [ -n "$in_daily" ] && { [ "$want_monthly" = no ] || [ -n "$in_monthly" ]; }; then
     echo "$name is already off-site: no new backup since the last send" >&2
     exit 1
 fi
 
 age -r "$RECIPIENT" -o "$STAGE/$name.age" "$newest"
 [ -s "$STAGE/$name.age" ]
-rclone copyto "$STAGE/$name.age" "$REMOTE/daily/$name.age"
-# The first of the month also goes to a folder that is kept longer.
-if [ "$(date -u +%d)" = "01" ]; then
+[ -n "$in_daily" ] || rclone copyto "$STAGE/$name.age" "$REMOTE/daily/$name.age"
+if [ "$want_monthly" = yes ] && [ -z "$in_monthly" ]; then
     rclone copyto "$STAGE/$name.age" "$REMOTE/monthly/$name.age"
 fi
-[ -z "$PING_URL" ] || curl -fsS -m 10 -o /dev/null "$PING_URL"
+# A monitor that cannot be reached does not fail a copy that was sent.
+[ -z "$PING_URL" ] || curl -fsS -m 10 -o /dev/null "$PING_URL" || true
 ```
 
 Run it by hand once, as the service user, before you schedule it, and look at the remote. `sudo`
@@ -882,6 +919,8 @@ line does that, and the log line (`journalctl -t cairnbook-offsite`, or `/var/lo
 the run:
 
 ```bash
+sudo -u cairnbook RCLONE_CONFIG=/etc/cairnbook-offsite/rclone.conf rclone mkdir offsite:cairnbook/daily
+sudo -u cairnbook RCLONE_CONFIG=/etc/cairnbook-offsite/rclone.conf rclone mkdir offsite:cairnbook/monthly
 sudo -u cairnbook /usr/local/bin/cairnbook-offsite
 sudo -u cairnbook RCLONE_CONFIG=/etc/cairnbook-offsite/rclone.conf rclone lsl offsite:cairnbook/daily
 ```
@@ -1087,22 +1126,32 @@ after it on a server without the cleanup:
 ### The byte check
 
 A check that the text is absent from a file, without putting the text on a command line (it
-would land in the shell history and the process list). Keep the check in a folder only you can
-read, and remove it afterwards:
+would land in the shell history and the process list). Run it as root, from a folder only root
+can read (the backup folder is 0700 and owned by `cairnbook`, so root or that user reads it),
+and remove the folder afterwards:
 
 ```bash
 install -d -m 0700 secretcheck
 # Put the text in secretcheck/secret.txt with an editor, one line per piece, no blank lines:
 # a blank line matches every line of every file.
-grep -c -F -f secretcheck/secret.txt /var/backups/cairnbook/cairnbook-<stamp>.db
+LC_ALL=C grep -c -F -f secretcheck/secret.txt /var/backups/cairnbook/cairnbook-<stamp>.db
 ```
 
 `0` means the text was not found in that file; any other number means it was. Run it on the
 new backup, and, if you want to know about the live file, on the database and its `-wal`.
 Decrypt an off-site copy into the same folder first. What this proves: the bytes of that file
-hold no run of bytes that equals the text, as you typed it. What it does not: it is a byte
-search, so it does not see a copy that is compressed or encrypted, text in another case or
-encoding, or text split by a page boundary. A `0` is evidence, not proof. When you are done:
+hold no run of bytes that equals the text, as you typed it. What it does not:
+
+- **It does not see what the search index holds.** FTS5 stores terms one at a time, after the
+  tokenizer has folded them, and compresses neighbouring terms inside a page. The text in
+  `search_index_data` almost never appears as the run of bytes you typed, so a `0` says nothing
+  about the index, which is the place DESIGN §10.2 names. The check covers the text in the
+  tables, the log and free space. Only item 3's own check speaks for the index.
+- It is a byte search, so it does not see a copy that is compressed or encrypted, text in
+  another case or encoding, or text split by a page boundary.
+
+A `0` is evidence, not proof, and it never replaces the first gate below (a server with the
+file cleanup). When you are done:
 
 ```bash
 rm -r secretcheck
@@ -1124,8 +1173,18 @@ byte check is `0` on the new backup. Until then, **delete nothing**.
 2. **Run the byte check on it.** If it finds the text, stop, delete that backup, and do not
    send it off-site: the cleanup is not in effect, and the earlier copies are not worse than
    it. If it was already sent, delete the off-site copy too.
-3. **Send it off-site**: run `cairnbook-offsite`, which sends the newest copy.
-4. **Delete the local copies from before the redact.** With the new backup the newest, a prune
+3. **Send it off-site**: run the job, which sends the newest copy:
+
+   ```bash
+   sudo -u cairnbook /usr/local/bin/cairnbook-offsite
+   ```
+
+4. **Run the [restore drill](#restore-drill) on that new off-site copy**, with the key you
+   hold: fetch it, decrypt it, restore it, and run the byte check on the decrypted file. Do
+   not go on until it passes. Steps 5 and 6 leave this as the only off-site copy, and nothing
+   else has shown that it decrypts (a changed `RECIPIENT` or a lost key file would only show
+   at the next drill).
+5. **Delete the local copies from before the redact.** With the new backup the newest, a prune
    that keeps one day and nothing else removes the rest. Read the dry run first:
 
    ```bash
@@ -1135,17 +1194,24 @@ byte check is `0` on the new backup. Until then, **delete nothing**.
    Run it again with `--apply` when it lists what you expect. Delete by hand, from before
    the redact: the `pre-upgrade-*` and `pre-restore-*` files, any `.cairnbook-backup-*` folder,
    any kept export, and any `.age` file in `/var/backups/cairnbook-offsite`.
-5. **Delete the off-site copies from before the redact**, from your own machine, with the
-   delete-capable credential. Delete by name, keeping the new copy (and any later one that is
-   also clean). Read the dry run first, then run it without `--dry-run`:
+6. **Delete the off-site copies from before the redact**, from your own machine, with the
+   delete-capable credential. This may run days after step 3, and the nightly job will have
+   sent clean copies since, and a first-of-the-month copy may have gone to `monthly/`. So
+   delete only the names whose stamp is **earlier than the new copy's**, and keep the rest.
+   Write each list, read it, then delete from it (the names compare as text, and the stamps
+   sort in time order):
 
    ```bash
-   rclone delete --dry-run --exclude 'cairnbook-<new stamp>.db.age' offsite:cairnbook/daily
-   rclone delete --dry-run offsite:cairnbook/monthly
+   rclone lsf offsite:cairnbook/daily | awk '$0 < "cairnbook-<new stamp>.db.age"' > old-daily.txt
+   rclone lsf offsite:cairnbook/monthly | awk '$0 < "cairnbook-<new stamp>.db.age"' > old-monthly.txt
+   cat old-daily.txt old-monthly.txt
+   rclone delete --dry-run --files-from old-daily.txt offsite:cairnbook/daily
+   rclone delete --dry-run --files-from old-monthly.txt offsite:cairnbook/monthly
    ```
 
-   The second line removes every monthly copy, because none is from after the redact. On a
-   remote with versioning, the earlier versions stay behind a delete: remove them with the
+   Then run the last two lines without `--dry-run`. A monthly copy from before the redact is
+   deleted with the rest, so there may be no monthly copy until the next first of the month.
+   On a remote with versioning, the earlier versions stay behind a delete: remove them with the
    provider's rule or the backend's non-current-version command, and check with a listing of
    versions (for S3, `rclone ls --s3-versions`). On a remote with object lock the copies stay
    until their lock period ends, whatever you delete; the text stays readable by whoever holds
