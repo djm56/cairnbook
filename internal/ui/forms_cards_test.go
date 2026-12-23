@@ -98,30 +98,123 @@ func spaceToken(body string) int {
 	return n
 }
 
-// rowGap returns the row gap a declaration block sets, and whether it sets one: the value of `row-gap`
-// if present, else the first value of `gap`. (`column-gap` is not matched: the pattern needs the name to
-// start after a `;`, a space or the start of the block.)
-func rowGap(body string) (string, bool) {
-	if m := regexp.MustCompile(`(?:^|[;\s])row-gap:\s*([^;]*)`).FindStringSubmatch(body); m != nil {
-		return strings.TrimSpace(m[1]), true
+// declarations splits the body of a rule into its declarations, at each `;` outside parentheses, so a
+// `;` inside a value such as `var(--x, a;b)` or `url(...)` does not cut it. Empty pieces are dropped.
+func declarations(body string) []string {
+	var out []string
+	depth, from := 0, 0
+	for i := 0; i <= len(body); i++ {
+		if i < len(body) {
+			switch body[i] {
+			case '(':
+				depth++
+			case ')':
+				depth--
+			}
+			if body[i] != ';' || depth != 0 {
+				continue
+			}
+		}
+		if d := strings.TrimSpace(body[from:i]); d != "" {
+			out = append(out, d)
+		}
+		from = i + 1
 	}
-	m := regexp.MustCompile(`(?:^|[;\s])gap:\s*([^;]*)`).FindStringSubmatch(body)
-	if m == nil {
-		return "", false
-	}
-	// The first value is up to the first space outside a var(...) call.
-	v, depth := strings.TrimSpace(m[1]), 0
+	return out
+}
+
+// importantMark matches the `!important` flag at the end of a value, with any space CSS allows in it.
+var importantMark = regexp.MustCompile(`(?i)\s*!\s*important\s*$`)
+
+// firstValue returns the first value of a `gap` shorthand: up to the first space outside a var(...) or
+// calc(...) call. `gap` takes the row gap first and the column gap second, and one value sets both.
+func firstValue(v string) string {
+	depth := 0
 	for i, c := range v {
 		switch {
 		case c == '(':
 			depth++
 		case c == ')':
 			depth--
-		case c == ' ' && depth == 0:
-			return v[:i], true
+		case (c == ' ' || c == '\t' || c == '\n') && depth == 0:
+			return v[:i]
 		}
 	}
-	return v, true
+	return v
+}
+
+// rowGap returns the row gap a declaration block sets, and whether it sets one, reading the block the way
+// CSS cascades it inside one rule: every `row-gap` and `gap` declaration counts (the row gap is a
+// `row-gap` value, or the first value of `gap`), the last of them wins, and a declaration flagged
+// `!important` beats every one that is not, whatever their order. A property name is case-insensitive and
+// may have space around it, as CSS allows (`GAP : 8px`). `column-gap`, and a custom property such as
+// `--gap`, are other names and are not read. It reads one block: which rule wins between two rules, by
+// specificity or order, is not something it can see (see "What the test cannot see" in WEB-UI-DESIGN.md).
+func rowGap(body string) (string, bool) {
+	var normal, important string
+	var haveNormal, haveImportant bool
+	for _, decl := range declarations(body) {
+		name, value, ok := strings.Cut(decl, ":")
+		if !ok {
+			continue
+		}
+		name, value = strings.ToLower(strings.TrimSpace(name)), strings.TrimSpace(value)
+		flagged := importantMark.MatchString(value)
+		value = strings.TrimSpace(importantMark.ReplaceAllString(value, ""))
+		switch name {
+		case "row-gap":
+		case "gap":
+			value = firstValue(value)
+		default:
+			continue
+		}
+		if flagged {
+			important, haveImportant = value, true
+		} else {
+			normal, haveNormal = value, true
+		}
+	}
+	if haveImportant {
+		return important, true
+	}
+	return normal, haveNormal
+}
+
+// TestRowGapReadsTheLastDeclarationLikeCSS holds rowGap itself: the cases a block can write twice, with
+// odd spacing or case, or with `!important`.
+func TestRowGapReadsTheLastDeclarationLikeCSS(t *testing.T) {
+	for _, c := range []struct {
+		body, want string
+		found      bool
+	}{
+		{"display: flex", "", false},
+		{"gap: var(--cb-space-4)", "var(--cb-space-4)", true},
+		{"gap: var(--cb-space-4) var(--cb-space-3)", "var(--cb-space-4)", true},
+		{"row-gap: var(--cb-space-4)", "var(--cb-space-4)", true},
+		{"column-gap: 4px", "", false},
+		{"--gap: 4px", "", false},
+		// A later gap sets the row gap again, and so does a gap set twice.
+		{"row-gap: var(--cb-space-4); gap: 8px", "8px", true},
+		{"gap: var(--cb-space-4) 8px; gap: 8px", "8px", true},
+		// A later row-gap wins over an earlier gap.
+		{"gap: 8px; row-gap: var(--cb-space-4)", "var(--cb-space-4)", true},
+		// Space before the colon, upper case, and both with a line break.
+		{"gap : 8px", "8px", true},
+		{"GAP: 8px", "8px", true},
+		{"Row-Gap :\n\t8px", "8px", true},
+		// !important beats a later declaration that has none, and the flag may be written in any case.
+		{"row-gap: var(--cb-space-4) !important; gap: 8px", "var(--cb-space-4)", true},
+		{"gap: 8px !important; row-gap: var(--cb-space-4)", "8px", true},
+		{"gap: var(--cb-space-4)!IMPORTANT", "var(--cb-space-4)", true},
+		{"gap: calc(1px + 2px) 1px", "calc(1px + 2px)", true},
+		// A ; inside a call does not end the declaration.
+		{"gap: var(--a, 1px;2px) 3px", "var(--a, 1px;2px)", true},
+	} {
+		got, found := rowGap(c.body)
+		if got != c.want || found != c.found {
+			t.Errorf("rowGap(%q) = %q, %v; want %q, %v", c.body, got, found, c.want, c.found)
+		}
+	}
 }
 
 // rowGapOK reports whether a row gap value is var(--cb-space-n) with n of 4 or more.

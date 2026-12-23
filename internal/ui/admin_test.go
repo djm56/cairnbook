@@ -837,7 +837,7 @@ func TestStackedCellsOfTheAdminPagesAreOneGridItem(t *testing.T) {
 			if n := topLevelElements(m[1]); n > 1 {
 				t.Errorf("%s: a stacked cell holds %d sibling elements, want at most 1: %s", path, n, m[1])
 			}
-			if strings.Contains(m[1], `class="cell-items"`) {
+			if strings.Contains(m[1], `class="cell-items`) { // also "cell-items forms"
 				wrapped++
 			}
 		}

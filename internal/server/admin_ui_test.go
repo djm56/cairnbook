@@ -648,7 +648,8 @@ func TestLastEnabledAdminOverTheRealServer(t *testing.T) {
 // TestReassignOverTheRealServerRespectsTheMatrix: a move respects the creation matrix (a viewer cannot be given an operator key:
 // 409, and the key stays with its owner), a good move changes the owner, ends the key's open web sessions and
 // writes key.reassign, and the key's value still signs in afterwards, as the page warns it will. The keys page
-// offers only enabled users as new owners and carries the warning before and after the move.
+// offers only the users the server accepts as new owners (enabled, not the owner, a role that may own the key's
+// scope) and carries the warning before and after the move.
 func TestReassignOverTheRealServerRespectsTheMatrix(t *testing.T) {
 	e := newAdminEnv(t)
 	ana := e.user("ana", "operator")
@@ -668,11 +669,15 @@ func TestReassignOverTheRealServerRespectsTheMatrix(t *testing.T) {
 	}
 	sel := keysPage[strings.Index(keysPage, `id="owner-`+strconv.FormatInt(id, 10)+`"`):]
 	sel = sel[:strings.Index(sel, "</select>")]
-	if !strings.Contains(sel, `value="`+strconv.FormatInt(vera, 10)+`"`) || !strings.Contains(sel, `value="`+strconv.FormatInt(otto, 10)+`"`) ||
+	// The menu offers the users the server would take: not the disabled user, not the key's own owner, and not
+	// the viewer, whose role may not own an operator key (the move below that the server refuses with 409).
+	if !strings.Contains(sel, `value="`+strconv.FormatInt(otto, 10)+`"`) ||
+		strings.Contains(sel, `value="`+strconv.FormatInt(vera, 10)+`"`) ||
 		strings.Contains(sel, `value="`+strconv.FormatInt(gone, 10)+`"`) || strings.Contains(sel, `value="`+strconv.FormatInt(ana, 10)+`"`) {
-		t.Errorf("the owner choices are not the enabled users but the key's own owner: %s", sel)
+		t.Errorf("the owner choices are not the users the server accepts for an operator key: %s", sel)
 	}
 
+	// A form posted by hand, with an owner the menu does not offer, is still refused by core.
 	resp, body := e.post(nil, path, url.Values{"owner": {strconv.FormatInt(vera, 10)}})
 	if resp.StatusCode != http.StatusConflict || !strings.Contains(body, "may not have a key of that scope") {
 		t.Errorf("a move to a viewer: status %d", resp.StatusCode)

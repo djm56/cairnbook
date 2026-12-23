@@ -84,7 +84,7 @@ func TestLegacyKeySignsInToTheWebUI(t *testing.T) {
 	resp, body = send(t, c, http.MethodGet, base+"/ui/", "", map[string]string{
 		"Cookie": "cairnbook_ui=" + session,
 	})
-	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), "ops (operator)") {
-		t.Errorf("dashboard with the session = %d; want 200 naming ops (operator): %s", resp.StatusCode, body)
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), "Key: ops (operator scope)") {
+		t.Errorf("dashboard with the session = %d; want 200 naming Key: ops (operator scope): %s", resp.StatusCode, body)
 	}
 }

@@ -202,8 +202,8 @@ func TestOperatorAndViewerKeysSignIn(t *testing.T) {
 		if page.status() != http.StatusOK {
 			t.Fatalf("%s dashboard status %d", c.role, page.status())
 		}
-		// The header names the key and its role.
-		want := c.name + " (" + c.role + ")"
+		// The header names the key and its scope, and says it is a key (M6.6b item 4).
+		want := "Key: " + c.name + " (" + c.role + " scope)"
 		if !strings.Contains(page.body.String(), want) {
 			t.Errorf("header does not say %q: %s", want, page.body.String())
 		}

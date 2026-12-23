@@ -259,8 +259,8 @@ func TestEveryReadPageRendersForOperatorAndViewer(t *testing.T) {
 				t.Errorf("%s: status %d, want 200", label, resp.StatusCode)
 				continue
 			}
-			if !strings.Contains(body, who.name+" ("+who.role+")") {
-				t.Errorf("%s: the header does not name the key and its role", label)
+			if !strings.Contains(body, "Key: "+who.name+" ("+who.role+" scope)") {
+				t.Errorf("%s: the header does not name the key and its scope", label)
 			}
 			checkActionForms(t, label, who.role, body)
 			checkPageHeaders(t, label, resp)

@@ -25,7 +25,7 @@
 {{if .Admin}}<a href="/ui/admin/users"{{if eq $.Section "admin"}} aria-current="page"{{end}}>Admin</a>
 {{end}}</nav>
 {{if .Projects}}<nav class="projects" aria-label="Projects"><span class="nav-label">Projects</span>{{range .Projects}} <a href="/ui/p/{{.}}/learnings">{{.}}</a>{{end}}{{if .More}} <a href="/ui/projects">more…</a>{{end}}</nav>{{end}}
-<div class="who"><span class="who-name">{{.Name}} ({{.Role}})</span> <a href="/ui/signout">Sign out</a></div>
+<div class="who"><span class="who-name">{{if .Key}}Key: {{.Name}} ({{.Role}} scope){{else}}{{.Name}} ({{.Role}}){{end}}</span> <a href="/ui/signout">Sign out</a></div>
 </header>
 {{else}}{{if not .Gate}}<header class="top">
 <span class="brand"><img src="/ui/static/img/mark.svg" alt="" width="24" height="24">Cairnbook</span>
