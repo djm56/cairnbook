@@ -953,10 +953,16 @@ func shortWordChars(file, content string) int {
 // (td.id that is neither .when nor .short) keeps so a name up to that width is never split. A cell with
 // none of these breaks anywhere, so it keeps one character. Inputs and selects are left out: a
 // percentage width makes them shrink to fit.
-func keptWhole(class, content string, b cellBudget) float64 {
+//
+// It returns two values. all is the widest piece of every kind, for the table's column sum. phone is the
+// widest piece left after the cell's one breakable word (the fixed word of a td.short cell, the plain
+// words of a td.when cell: both break-word) is set aside, for the 320px check: that word may split on a
+// phone, but a button, a pill, a figure or a day in the same cell may not be wider than a stacked value.
+func keptWhole(class, content string, b cellBudget) (all, phone float64) {
 	dayPx := b.dayPx
-	best := monoCh
-	keep := func(px float64) { best = max(best, px) }
+	all, phone = monoCh, monoCh
+	keep := func(px float64) { all, phone = max(all, px), max(phone, px) }
+	keepWord := func(px float64) { all = max(all, px) } // breaks when it must, so not in phone
 	classes := " " + class + " "
 	if strings.Contains(classes, " num ") {
 		keep(b.figurePx)
@@ -983,15 +989,15 @@ func keptWhole(class, content string, b cellBudget) float64 {
 		if strings.Contains(classes, " id ") {
 			ch = monoCh
 		}
-		keep(float64(shortWordChars(b.file, content)) * ch)
+		keepWord(float64(shortWordChars(b.file, content)) * ch)
 	}
 	if strings.Contains(classes, " id ") && !strings.Contains(classes, " when ") && !strings.Contains(classes, " short ") {
 		keep(b.floorPx)
 	}
 	if strings.Contains(classes, " when ") { // "never", "not set": break-word keeps each word
-		keep(float64(longestWord(valuePrint.ReplaceAllString(content, ""))) * monoCh)
+		keepWord(float64(longestWord(valuePrint.ReplaceAllString(content, ""))) * monoCh)
 	}
-	return best
+	return all, phone
 }
 
 // TestUnstackedTablesFitTheirBox fails if a table, while it is still a table, can be wider than its box
@@ -1076,12 +1082,12 @@ func TestUnstackedTablesFitTheirBox(t *testing.T) {
 					if cm := classOf.FindStringSubmatch(c[1]); cm != nil {
 						class = cm[1]
 					}
-					piece := keptWhole(class, c[2], budget)
+					piece, phonePiece := keptWhole(class, c[2], budget)
 					// A td.short or td.when cell breaks a word wider than its box (break-word), so a long
-					// fixed word, such as an audit action, may split on a phone; it never overflows.
-					breaks := strings.Contains(" "+class+" ", " short ") || strings.Contains(" "+class+" ", " when ")
-					if piece > phoneValue && !breaks {
-						t.Errorf("%s, column %d: a piece of about %.0fpx is kept whole, wider than a stacked value on a 320px screen (%dpx)", where, i+1, piece, phoneValue)
+					// fixed word, such as an audit action, may split on a phone; it never overflows. Only
+					// that word is left out of this check: any other piece the cell keeps whole counts.
+					if phonePiece > phoneValue {
+						t.Errorf("%s, column %d: a piece of about %.0fpx is kept whole, wider than a stacked value on a 320px screen (%dpx)", where, i+1, phonePiece, phoneValue)
 					}
 					cols[i] = max(cols[i], piece+cellPad)
 				}

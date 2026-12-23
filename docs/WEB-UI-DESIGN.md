@@ -151,7 +151,7 @@ is still to do: the tests below read the templates and the stylesheet and drive 
   and an empty detail to "none"; a flat JSON object of text, numbers and booleans is shown as sorted `name: value` pairs
   (`role: operator`); anything else is shown as stored. Nothing is stored or changed, and the template escapes it
   (`auditDetail` in `internal/ui/admin_keys.go`, `TestAuditDetailIsReadable`).
-- **No horizontal scrolling at any width (D45).** *Adopted 2026-12-22 (operator-approved); built in M6.6b item 3 (merged, PR #357). The browser check at 1440, 1024, 768 and 320px is still to do. Two known limits, listed under "Known limits" below, are the exceptions to "no page scrolls sideways".*
+- **No horizontal scrolling at any width (D45).** *Adopted 2026-12-22 (operator-approved); built in M6.6b item 3 (merged, PR #357). A browser check in Chromium at 1440, 1024, 768 and 320px, against the code as of PR #357's last commit, found no sideways scroll; Firefox and Safari were not checked. The follow-ups to item 3 made in the draft PR for items 1, 2 and 5 (`td.short` on audit actions, the dashboard by-model table on `.fit.wider`), and items 1 and 2, have not been checked in a browser. Two known limits, listed under "Known limits" below, are the exceptions to "no page scrolls sideways".*
   - **Text wraps onto more lines.** `main` and the nav column set `overflow-wrap: anywhere`, so a long unbroken token (a
     120-character step name, a key, a long model name) breaks instead of widening its box. A name or id cell (`td.id`) wraps like
     any text, above a 12-character floor (below). A status pill (`.pill`) wraps too ("locked until 2026-11-03 10:00 UTC" on two lines), never wider than its box.
