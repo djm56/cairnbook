@@ -26,7 +26,9 @@ func checkStatusLinks(db string, fi os.FileInfo) error {
 		return nil
 	}
 	if n := uint64(st.Nlink); n > 1 {
-		return fmt.Errorf("%s has %d hard links: point --db at the database's own name, because a -wal and -shm are made beside the name SQLite opens", db, n)
+		// The count belongs to the file, not to a name, so the database's own name is refused too. What
+		// fixes it is removing the other name, so the message says where one comes from and how to find it.
+		return fmt.Errorf("%s has %d hard links, and is refused even at the database's own name: find the other name and remove it (a killed cairnbook backup can leave one in a .cairnbook-backup-* folder; find <folder> -samefile %s lists it)", db, n, db)
 	}
 	return nil
 }

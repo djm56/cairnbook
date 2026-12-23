@@ -25,7 +25,7 @@ func TestDBStatusRefusesAHardLinkedDatabase(t *testing.T) {
 		before := dirState(t, dir)
 		for _, name := range []string{other, path} {
 			rep, err := DBStatus(context.Background(), name)
-			if err == nil || !strings.Contains(err.Error(), "2 hard links") || !strings.Contains(err.Error(), "point --db at the database's own name") {
+			if err == nil || !strings.Contains(err.Error(), "2 hard links") || !strings.Contains(err.Error(), "refused even at the database's own name") || !strings.Contains(err.Error(), ".cairnbook-backup-*") || !strings.Contains(err.Error(), "-samefile") {
 				t.Fatalf("%s: err = %v, want the hard link refused", name, err)
 			}
 			if len(rep.Tables) != 0 {

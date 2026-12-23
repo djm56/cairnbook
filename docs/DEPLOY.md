@@ -671,7 +671,7 @@ the restore check above.
 
 ### Looking at the database
 
-`cairnbook db status` reports on the live database and writes nothing. Run it as the service
+`cairnbook db status` reports on the live database and never changes the database file. Run it as the service
 user, so that any file SQLite makes beside the database belongs to the user the server runs
 as; it refuses a database file the running user does not own, so a run as root is refused:
 
@@ -689,9 +689,22 @@ alone and creates nothing. With the server running, a run creates no file and ch
 the `.db` nor the `-wal` (the `-shm` holds the readers' marks and may change). Only if one of
 the `-wal` and `-shm` is there without the other, as a crashed server can leave it, does the run
 create the missing one and leave it behind; the `.db` is still unchanged. Point `--db` at the
-database file itself: a symbolic link is refused, and so is a file with more than one hard link. If a server starts while it reads the file
-alone, it prints nothing about the tables and exits 1; run it again. Exit codes: 0 done, 1
-refused or failed, 2 usage.
+database file itself.
+
+It exits 1, and prints nothing about the tables, when:
+
+- `--db` is a symbolic link, or the file has more than one hard link. A hard link is refused
+  even at the database's own name, since the count belongs to the file. Find the other name and
+  remove it: a killed `cairnbook backup` can leave one inside a `.cairnbook-backup-*` folder, and
+  `find <folder> -samefile <db>` lists it.
+- the file is not owned by the running user (run it as the service user, not as root).
+- the file is missing, is not a Cairnbook database, or has a newer schema than this build.
+- the run was disturbed, and the message says "changed during the run" or "replaced during the
+  run": a server started and made a `-wal` or `-shm` while it read the file alone, the file looked
+  written (a different size, modification time or change time), the file was replaced, or a hard
+  link appeared. Run it again.
+
+Exit codes: 0 done, 1 refused or failed, 2 usage.
 
 ## Restore
 
