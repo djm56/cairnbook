@@ -7,7 +7,7 @@
 <dl class="figures">
 <div class="figure"><dt class="figure-k">Active</dt><dd class="figure-v">{{.Active}}</dd></div>
 <div class="figure{{if .Expired}} alert{{end}}"><dt class="figure-k">Expired</dt><dd class="figure-v">{{.Expired}}</dd></div>
-{{with .OldestReview}}<div class="figure"><dt class="figure-k">Earliest review due</dt><dd class="figure-t">{{.}}</dd></div>{{end}}
+{{with .OldestReview}}<div class="figure"><dt class="figure-k">Earliest review due</dt><dd class="figure-t">{{template "stamp" .}}</dd></div>{{end}}
 {{with .OldestRatified}}<div class="figure"><dt class="figure-k">Earliest ratified</dt><dd class="figure-t">{{.}}</dd></div>{{end}}
 </dl>
 </section>
@@ -15,7 +15,7 @@
 <h2 id="proposed">Proposed</h2>
 <p class="muted">Drafted by agents from their evidence. {{if .Operator}}Open one in the ratify form to edit and ratify it, or decline it with a note.{{else}}An operator ratifies or declines each one.{{end}}</p>
 {{range .Proposals}}<article class="card dir proposal" aria-labelledby="p-{{.ID}}">
-<p class="meta"><span class="pill pill-proposed">proposal #{{.ID}}</span><span class="pill pill-kind">{{.Scope}}</span><span class="id">{{if .ProjectHref}}<a href="{{.ProjectHref}}">{{.Project}}</a>{{else}}{{.Project}}{{end}}</span><span class="id">{{.Agent}} · {{.Created}}</span></p>
+<p class="meta"><span class="pill pill-proposed">proposal #{{.ID}}</span><span class="pill pill-kind">{{.Scope}}</span><span class="id">{{if .ProjectHref}}<a href="{{.ProjectHref}}">{{.Project}}</a>{{else}}{{.Project}}{{end}}</span><span class="id">{{.Agent}} · {{template "stamp" .Created}}</span></p>
 <h3 id="p-{{.ID}}">{{.Title}}</h3>
 <div class="pre rule">{{.Rule}}</div>
 <dl class="facts">

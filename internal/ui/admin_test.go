@@ -432,7 +432,10 @@ func TestAdminPagesShowWhatCoreGives(t *testing.T) {
 	}
 
 	events := get(pathAdminEvents)
-	want("events", events, `<td class="id lead when"><span class="stamp"><span class="date">2026-10-01</span> 08:30:00 UTC</span></td>`, "user.create", "boss", "ana", "192.0.2.7", "&#34;role&#34;:&#34;operator&#34;", "Page 1 of 1")
+	want("events", events, `<td class="id lead when"><span class="stamp"><span class="date">2026-10-01</span> 08:30:00 UTC</span></td>`, "user.create", "boss", "ana", "192.0.2.7", "role: operator", "Page 1 of 1")
+	if strings.Contains(events, "&#34;role&#34;") {
+		t.Error("the audit trail shows the stored JSON of a detail, not name: value pairs")
+	}
 
 	for i, c := range fa.callers {
 		if want := (core.Caller{Agent: "boss", Role: core.RoleAdmin, Auth: core.AuthPasswordSession, UserID: 1}); c != want {

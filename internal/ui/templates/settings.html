@@ -4,12 +4,12 @@
 <input type="hidden" name="csrf" value="{{$.Nav.CSRF}}">
 <section class="card">
 <h2>This browser</h2>
+<p class="muted">Applies to the dashboard, the tasks list and a task page.</p>
 <label>Refresh pages <select name="refresh">
 {{range .Options}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>
 {{end}}</select></label>
-<p class="muted">Applies to the dashboard, the tasks list and a task page.</p>
+<button type="submit">Save settings</button>
 </section>
-<p><button type="submit">Save settings</button></p>
 </form>
 {{end}}{{end}}
 {{define "help"}}<p>These settings are kept only in this browser, in a cookie. They are not stored on the server, and another browser starts with the defaults. Refresh reloads the dashboard, the tasks list and a task page on the interval you choose. It waits while you are typing, while a dialog is open, and while the page is hidden.</p>{{end}}

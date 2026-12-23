@@ -102,34 +102,61 @@ The script never fetches, never writes storage, and never sends a request a form
 *Note, 2026-12-22 (built, M6.6b item 3):* PLAN D45 widened "No sideways scroll at 320px" to every width, and the Phone line above
 now says so. The rule is "No horizontal scrolling at any width" below.
 
-## Proposed rules for forms, Admin pages and wide data (M6.6b)
+## Rules for forms, Admin pages and wide data (M6.6b)
 
-*In the scope of M6.6b, operator-approved 2026-12-22; not built. See PLAN D45 / M6.6b.* The form, Admin-card and section-nav rules
-below are in the scope of M6.6b, and their final wording is written by M6.6b item 5. The rule
-"No horizontal scrolling at any width (D45)" is built (M6.6b item 3). Nothing else in the
-sections above changes until M6.6b is built. The facts are those of PLAN M6.6b, read from `internal/ui/static/app.css`
-and the templates on `main` at `60dc436`; "not measured" means the check needs a browser.
+*Operator-approved 2026-12-22 (D45, D46). Built in M6.6b: the no-scroll rule in item 3 (merged, PR #357), the form,
+card and section-nav rules in items 1 and 2 (draft PR, awaiting review and merge). The browser check of items 1 and 2
+is still to do: the tests below read the templates and the stylesheet and drive no browser.*
 
-- **Forms: one spacing rule for label and field siblings.** *In the scope of M6.6b, operator-approved 2026-12-22; final wording written by M6.6b item 5; not built. See PLAN D45 / M6.6b.*
-  A label and its field have one shared gap, and the last field has one gap before the action button. The rule is made once
-  in the CSS, not page by page. The cause today: `label` carries the bottom margin (`--cb-space-4`, `app.css:132`), inputs a small
-  top margin (`--cb-space-1`, `app.css:133-134`), and `button` has none (`app.css:145-152`). With sibling labels the margin falls
-  between a label and its own field, and the last field touches the button (by the CSS; not measured). Acceptance: on every page
-  with a form the gap from the last field to its button is at least `--cb-space-4`, at desktop and at 320px, with and without the script.
-- **Admin cards: each table, facts list and form sits in a card.** *In the scope of M6.6b, operator-approved 2026-12-22; final wording written by M6.6b item 5; not built. See PLAN D45 / M6.6b.*
-  Every Admin table, facts list and form is inside a card (`main > section, .card`, `app.css:91`), as the "Your keys" section of
-  the account page is. Today the Admin tables sit in a bare `div.fit` under `main`, and the facts list of `admin_user.html` and
-  the form of `account_password.html` have no card.
-- **Admin section nav: the current page is marked from `aria-current`.** *In the scope of M6.6b, operator-approved 2026-12-22; final wording written by M6.6b item 5; not built. See PLAN D45 / M6.6b.*
-  The Admin links are a section nav in a white block, and the current page shows the blaze or an equivalent mark, drawn from
-  `aria-current` so it needs no script (see Wayfinding). The template already sets `aria-current` (`layout.html:174-178`); no CSS
-  rule styles it for `.admin-nav` (`app.css:417`). Leave room for further pages.
-- **No horizontal scrolling at any width (D45).** *Adopted 2026-12-22 (operator-approved); built in M6.6b item 3. The browser check at 1440, 1024, 768 and 320px is still to do. Two known limits, listed under "Known limits" below, are the exceptions to "no page scrolls sideways".*
+- **Forms: one spacing rule, set by how the label is written.** All of it is in the "Forms" block of `app.css`; no page sets its
+  own label margin.
+  - A label that **wraps** its field (`<label>Title <input></label>`) carries the gap below it in its own bottom margin
+    (`--cb-space-4`), and the field's top margin (`--cb-space-1`) is the small gap under the label's text. This is the form
+    the filter rows, the decision forms, the ratify form and the price form use.
+  - A label that sits **above** its field (`<label for="x">` then `<input id="x">`, siblings in the form) is close to
+    it: `label[for]` has no bottom margin, so only the field's top margin separates them. The gap to what follows is set on
+    what follows: a label or a button that comes right after a field, or after its `p.hint`, gets `margin-top: --cb-space-4`
+    (`form:not(.inline-form) > field + label, button`). A hint belongs to the field above it and sits `--cb-space-1` under it.
+    The fields must be direct children of the form, and the button must follow a field or a hint. This is the form of Make a key,
+    Make a user, Change role, Change your password and both sign-in forms.
+  - A form laid out as a row (`.inline-form`, `.filter`, `.search-form`) is a flex or grid box and sets its own gaps; a page
+    that needs another label margin is a row form, never a one-off override (the sign-in form's
+    `.gate-form label { margin-bottom: 0 }` was the cause of its missing gaps, and is gone).
+  - Why: before this, `label` carried the bottom margin whatever its shape, so with sibling labels the 16px fell between a
+    label and its own field, the next label sat flush under the previous field, and the last field touched its button (read
+    from the CSS; the failure was never measured in a browser).
+  - Acceptance: on every page with a form the gap from the last field to its button is at least `--cb-space-4`, at desktop and
+    at 320px, with and without the script. The rules are at the top level of the stylesheet, with no media query and no class
+    that a script sets. `TestFormSpacingIsOneSharedRule` (`internal/ui/forms_cards_test.go`) fails when a `label for` is not
+    followed by its field, when a field of such a form is not a direct child, when a button does not follow a field or a
+    hint, when the shared rules are missing or weaker than `--cb-space-4`, and when a page sets a label margin of its own.
+- **Cards: a page's content sits on a card.** Every table, facts list and form of an Admin page, and the form of the password
+  page, is inside a `<section class="card">` with its own `h2` (`aria-labelledby`), as the "Your keys" section of the
+  account page is. A heading row with an action beside it (Admin > Users: "Make a user") is a `.card-head`: the title and
+  its note on the left, the action on the right, wrapping on a narrow screen. A card ends flush: the last fact list, table or
+  pager in it has no bottom margin. `TestAdminPagesAreCardsUnderASectionNav` fails on a table, facts list or form of an
+  Admin page, or of the password page, outside a `section.card`. A form's own button sits inside the card with the form
+  (Settings: "Save settings"), after the last field with the gap above.
+- **Section nav: the Admin links, a white block, the current page drawn from `aria-current`.** The `admin-nav` template
+  (`layout.html`) draws one plain link for each Admin page under the page title: Users, Keys, Audit trail. `.admin-nav` is a
+  `--cb-surface` block with the card shadow, and its links are 2.375rem rows like the main nav's. The current link, from
+  `aria-current="page"`, has the Carbon wash, Carbon text and a 3px Carbon underline, so it is not told by colour alone and needs
+  no script (see Wayfinding). The row wraps, so the later Add-ons and System pages are one more link each in the template. The
+  links are not buttons.
+- **A row of controls in a table cell stays on one line.** The Move form of Admin > Keys (`.inline-form.move`) is a two-column
+  grid, the owner menu in the flexible column and its button after it; a menu is `width: 100%`, which in a flex row took the whole
+  line and sent the button below it. Under 26rem (416px) the two sit one above the other, since a stacked value column is
+  then about 140px.
+- **The audit trail's Detail is read, not dumped.** The store writes `{}` for an event with no detail, so the page maps `{}`
+  and an empty detail to "none"; a flat JSON object of text, numbers and booleans is shown as sorted `name: value` pairs
+  (`role: operator`); anything else is shown as stored. Nothing is stored or changed, and the template escapes it
+  (`auditDetail` in `internal/ui/admin_keys.go`, `TestAuditDetailIsReadable`).
+- **No horizontal scrolling at any width (D45).** *Adopted 2026-12-22 (operator-approved); built in M6.6b item 3 (merged, PR #357). The browser check at 1440, 1024, 768 and 320px is still to do. Two known limits, listed under "Known limits" below, are the exceptions to "no page scrolls sideways".*
   - **Text wraps onto more lines.** `main` and the nav column set `overflow-wrap: anywhere`, so a long unbroken token (a
     120-character step name, a key, a long model name) breaks instead of widening its box. A name or id cell (`td.id`) wraps like
     any text, above a 12-character floor (below). A status pill (`.pill`) wraps too ("locked until 2026-11-03 10:00 UTC" on two lines), never wider than its box.
     A pill, a date cell (`td.when`) and a cell that holds one fixed word (`td.short`: the dashboard's Priority, a key's
-    scope on the Account and Admin keys pages, a user's role on Admin users) use
+    scope on the Account and Admin keys pages, a user's role on Admin users, an audit action such as `password.change`) use
     `overflow-wrap: break-word`, not `anywhere`: with `anywhere` a cell's narrowest width is one character, so a long task
     title squeezed the Status and Priority columns until "active" showed as "acti" / "ve". With `break-word` the narrowest
     width is the longest word. A pill is an inline-block, so outside a table a token wider than the pill breaks at the
@@ -143,14 +170,19 @@ and the templates on `main` at `60dc436`; "not measured" means the check needs a
     stay whole. The title, name and id cells keep `anywhere`, so a long token in them cannot widen the table.
     *Short words never split (operator decision, 2026-12-23).* `anywhere` alone let automatic table layout squeeze a
     name or id cell to one character: on the Account keys table, for boxes of about 577 to 660px, "operator" showed as
-    "operat" / "or" and the key name "qaagent" split too (QA re-verify 1 of M6.6b item 3). Two rules close it. A cell
-    that prints a fixed word is `td.short`; `TestShortWordCellsAreMarked` lists those values (scope, role, priority)
-    and fails if one is printed in a cell without the class. A name or id cell (`td.id` that is neither `.when` nor
-    `.short`) carries a floor, `min-width: 12ch` on its content box (about 101px), so a name, or a piece of one between
-    hyphens, of up to 12 characters is never split ("qaagent", "donovan-" / "laptop"); a longer unbroken piece may
-    still break. The floor is on the content box so a flush card's 24px edge padding does not eat into it.
-    `TestUnstackedTablesFitTheirBox` counts the floor and each fixed word, so a table that could fit only by splitting
-    one fails. The title and free-text cells have no floor: a long text has the most room to give.
+    "operat" / "or" and the key name "qaagent" split too (QA re-verify 1 of M6.6b item 3), and on Admin > Audit trail,
+    at viewport widths of about 1374 to 1430px, "password.change" showed as "password.chang" / "e". Two rules close it. A
+    cell that prints a fixed word is `td.short`; `TestShortWordCellsAreMarked` lists those values, file by file
+    (a key's scope, a user's role, a priority, an audit action: the 18 names core writes, the longest
+    `signin.failures_suppressed`, about 218px held whole), and fails if one is printed in a cell without the class. A
+    name or id cell (`td.id` that is neither `.when` nor `.short`) carries a floor, `min-width: 12ch` on its content box
+    (about 101px), so a name, or a piece of one between hyphens, of up to 12 characters is not split by the table layout
+    ("qaagent", "donovan-" / "laptop"); a longer unbroken piece may still break. That a name does not split was seen in
+    Chromium only (HeadlessChrome 159); Firefox and Safari were not checked. The floor is on the content box so a flush
+    card's 24px edge padding does not eat into it. `TestUnstackedTablesFitTheirBox` counts the floor and each fixed
+    word, so a table that could fit only by splitting one fails. A fixed word wider than a stacked value on a 320px
+    screen (an audit action over about 17 characters) still breaks there (`break-word`), and never overflows. The title
+    and free-text cells have no floor: a long text has the most room to give.
   - **Figures and days keep their shape.** A figure or cost (`td.num`) holds one line (`white-space: nowrap`, tabular
     figures); only its muted note ("+ 2 with no price") may wrap. A date or time is printed by the `stamp` template in
     `layout.html`, which puts the day ("2026-12-22") in a `span.date` held on one line, so it never splits at a hyphen, and
@@ -160,7 +192,8 @@ and the templates on `main` at `60dc436`; "not measured" means the check needs a
     prints every date a page shows as text, in a table or not: every date cell, the "locked until", "deferred until",
     "until" and "revoked" texts, and the dates in the facts lists, journals and notes (a task's Opened to Updated, a
     directive's Ratified, Review by and Retired, a decision's or suggestion's time, a project's Created and Last seen,
-    a one-time password's expiry). A date in a form field's value is not printed text and is left as it is. A header (`th`) never
+    a one-time password's expiry, a user's Made date, a proposal's created date, and the "Earliest review due" day on the
+    dashboard and the directives page). A date in a form field's value is not printed text and is left as it is. A header (`th`) never
     splits a word. A table whose kept-whole pieces cannot fit stacks.
     *Why the day is held:* Chromium breaks after a hyphen that sits between a letter or digit and a digit, as in
     "1234-5678", so a long URL can wrap. Its source says so (`text_break_iterator.cc`, `ShouldBreakFast`); the default of
@@ -176,11 +209,12 @@ and the templates on `main` at `60dc436`; "not measured" means the check needs a
   - **A table stacks by the width of its own box, not the viewport.** Every table sits in a `div.fit`, which is a CSS
     container, and carries `class="stack"` and a `data-label` on each cell except the lead one (`td.lead`, the row's name). When the box is 36rem
     (576px) wide or less, each row becomes a block with its cells under their labels. A table of six to nine columns that carry
-    figures or forms (Tokens by step, the dashboard's token table, prices, keys, the audit trail) sits in
-    `div.fit.wide` and stacks at 64rem (1024px) or less. The ten-column Tokens by-model table, which also holds a model name
-    of any length and a locked-price text, sits in `div.fit.wider` and stacks at 80rem (1280px) or less (operator decision,
-    2026-12-23). Its seven figure columns need about 700px, its date about 110px, and a name and a price text about 190px
-    each; at 64rem the name got about 110px and ran to 16 lines. Only that table uses `.fit.wider`. The stacking rules are
+    figures or forms (Tokens by step, prices, keys, the audit trail) sits in
+    `div.fit.wide` and stacks at 64rem (1024px) or less. The two by-model tables, which also hold a model name
+    of any length and a locked-price text, sit in `div.fit.wider` and stack at 80rem (1280px) or less (operator decision,
+    2026-12-23; the dashboard's "Tokens, last 30 days" table joined the task page's in M6.6b item 5). The task page's ten-column
+    table needs seven figure columns of about 700px, a date of about 110px, and a name and a price text of about 190px
+    each; at 64rem the name got about 110px and ran to 16 lines. Only those two tables use `.fit.wider`. The stacking rules are
     written four times in `app.css` (the three `@container` blocks and the fallback below), the same declarations with a
     different box prefix; `TestStackingBlocksMatch` fails when they drift apart. The same table has
     different room beside the nav at 1024px, full width at 1440px, and in the dashboard's narrow column, which is why the
@@ -200,9 +234,12 @@ and the templates on `main` at `60dc436`; "not measured" means the check needs a
     reset under "a phone": a reset would apply to a table that has not stacked and would outrank the red inset of an expired
     directive row.
   - **Known limits.** Two cases can still widen the page, and the rule does not claim otherwise:
-    1. In a browser without container queries (before Safari 16, Chrome 105 or Firefox 110), above 52rem, a `.fit.wide` or
-       `.fit.wider` table can be wider than its card and widen the page. The worst case is the ten-column by-model table,
-       which needs about 80rem. Below 52rem the fallback stacks it.
+    1. In a browser without container queries (before Safari 16, Chrome 105 or Firefox 110), above 52rem, any table can be
+       wider than its card and widen the page, because the fallback cannot measure the box: a `.fit.wide` or `.fit.wider`
+       table can (the worst case is the ten-column by-model table, which needs about 80rem), and so can a plain `.fit` table (the
+       review of M6.6b item 3 found the Account keys table too wide at viewport widths of about 833 to 900px). Below 52rem the
+       fallback stacks every table. It is not fixed: stacking every table at every width would change how each flush card looks,
+       and that needs a check in a browser without container queries.
     2. With JavaScript off, an open tooltip near the right edge can widen the page while it is open. `.tip` is `left: 0` and
        `width: max-content`, and only `app.js` sets `tip-left`.
   - Acceptance: at 1440, 1024, 768 and 320px, with long real data (a 120-character step name, a long task title, a long model
@@ -212,7 +249,10 @@ and the templates on `main` at `60dc436`; "not measured" means the check needs a
     `stamp` template, on a pill that uses `overflow-wrap: anywhere` or is not an inline-block, on a scope pill without the
     `scope` template, on stacking blocks that differ, on an unstacked table whose kept-whole pieces add up to more than
     its stacking width, on a fixed word printed in a cell that is not `td.short`, on a missing name-cell floor, and on a
-    by-model table outside `.fit.wider`; a browser run is the rest.
+    by-model table (the task page's and the dashboard's) outside `.fit.wider`; a browser run is the rest. The date scan
+    finds a date by its cell (`td.when`), by the word "until" or "revoked" before it, or by a field name that
+    `isDateField` lists (a name ending in `At` or `Until`, `ReviewBy`, `ReaffirmBy`, `Expires`, `When`, `Created`,
+    `OldestReview`); a date printed under another name, in another cell, is not found, and the name goes in `isDateField`.
 
 ## Not in this design
 

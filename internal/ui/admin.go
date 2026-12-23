@@ -192,11 +192,12 @@ type newUserShown struct {
 }
 
 // adminNewUserPage is the data of the make-a-user form. Username and Roles keep what a failed form
-// held; Created is set only on the answer to the POST that made the user.
+// held; NewUser is set only on the answer to the POST that made the user (not "Created": that name
+// is a date in the page rows, and the date scan of no_scroll_test.go reads it as one).
 type adminNewUserPage struct {
 	Username string
 	Roles    []option
-	Created  *newUserShown
+	NewUser  *newUserShown
 	CSRF     string
 }
 
@@ -220,7 +221,7 @@ func (u *ui) renderNewUser(w http.ResponseWriter, r *http.Request, s signedIn, s
 	}
 	page := adminNewUserPage{Username: draft.Username, Roles: optionsOf(role, "", userRoles...), CSRF: csrfToken(s.token)}
 	if created != nil {
-		page.Created = &newUserShown{
+		page.NewUser = &newUserShown{
 			Href: userHref(created.ID), Username: created.Username, Role: created.Role,
 			Password: created.OneTimePassword, Expires: stamp(created.OneTimeExpiresAt),
 		}

@@ -2,7 +2,7 @@
 {{with .Page}}{{if .KeySession}}<p>You signed in with a key, and a key cannot change an account or make keys. <a href="/ui/signout">Sign out</a>, then sign in with your username and password to use this page.</p>
 {{else}}<p class="lede">Signed in as <span class="id">{{.Username}}</span>, role <span class="id">{{.Role}}</span>. <a href="/ui/account/password">Change your password</a></p>
 
-{{with .Created}}<section class="card" aria-labelledby="new-key-title" role="status">
+{{with .NewKey}}<section class="card" aria-labelledby="new-key-title" role="status">
 <h2 id="new-key-title">Your new key</h2>
 <p>Key <span class="id">{{.Name}}</span>, scope <span class="id">{{.Scope}}</span>. Copy it now. It is shown this once and cannot be shown again; if it is lost, revoke it and make another.</p>
 <p><code class="id" id="new-key">{{.Key}}</code></p>

@@ -151,17 +151,21 @@ tbody tr:last-child td { border-bottom: 0; }
      did apply (td.when outranks td), at the column's narrowest width with hyphen breaks. Firefox and
      Safari were not checked; the rule costs nothing where they do not break there.
    - td.when cells (dates, "never", "not set") and td.short cells (a fixed word: the dashboard's
-     Priority, a key's scope, a user's role) use `break-word`: their narrowest width is their longest
-     word, so a table never squeezes "never", "normal" or "operator" to one letter, and a token wider
-     than the box still breaks. TestShortWordCellsAreMarked lists the fixed words and fails if one is
-     printed in a cell that is not td.short.
-   - td.id cells that hold a name or an id (a key's name, a username, a project, a model, an action)
+     Priority, a key's scope, a user's role, an audit action such as "password.change") use
+     `break-word`: their narrowest width is their longest word, so a table never squeezes "never",
+     "normal", "operator" or "password.change" to one letter, and a token wider than the box still
+     breaks. An audit action is held whole (the longest, "signin.failures_suppressed", is about 218px);
+     QA saw "password.chang" / "e" at viewport widths of about 1374 to 1430px when it was a td.id with
+     the 12ch floor. TestShortWordCellsAreMarked lists the fixed words, file by file, and fails if one
+     is printed in a cell that is not td.short.
+   - td.id cells that hold a name or an id (a key's name, a username, a project, a model)
      keep `anywhere`, so a long token in them cannot widen the table, but carry a floor of 12ch
      (about 101px in the mono font), so a name or a piece of one up to 12 characters ("qaagent",
-     "donovan-" / "laptop") is never split (QA re-verify 1 of M6.6b item 3: the Account keys table
-     squeezed "operator" and "qaagent" for boxes of about 577 to 660px). The floor is on the content
-     box, so a flush card's wider edge padding does not eat into it. A longer unbroken piece may still
-     break, at 12 characters or more. TestUnstackedTablesFitTheirBox counts the floor.
+     "donovan-" / "laptop") is not split by the table layout (QA re-verify 1 of M6.6b item 3: the Account
+     keys table squeezed "operator" and "qaagent" for boxes of about 577 to 660px; the floor is a CSS
+     min-width, and that check ran in Chromium only, so Firefox and Safari are not confirmed). The floor
+     is on the content box, so a flush card's wider edge padding does not eat into it. A longer unbroken
+     piece may still break, at 12 characters or more. TestUnstackedTablesFitTheirBox counts the floor.
    - th wraps at spaces only, so a header never splits a word.
    Why not `anywhere` there: with `anywhere` a cell's narrowest width is one character, so automatic table
    layout squeezed the Status and Priority columns to give the room to a long title ("acti" / "ve").
@@ -173,8 +177,21 @@ td.num .muted { white-space: normal; }
 td.when, td.short { overflow-wrap: break-word; }
 td.id:not(.when, .short) { box-sizing: content-box; min-width: 12ch; }
 
-/* ---- Forms ---- */
+/* ---- Forms ----
+   One rule for the space in a form (M6.6b item 1), by how the label is written:
+   - A label that wraps its field (`<label>Title <input></label>`) carries the gap below: its bottom margin
+     is the space to whatever follows, the next label or the button, and the field's top margin is the small
+     gap under the label's own text.
+   - A label that sits above its field (`<label for="x">` then `<input id="x">`, siblings in the form) is
+     close to that field (`label[for]` has no bottom margin, so only the field's top margin separates them),
+     and the gap to what follows is set on whatever follows: a label or a button that comes right after a
+     field or its hint gets `--cb-space-4` above it. Before this rule the 16px sat between a label and its
+     own field and nothing sat between the last field and its button.
+   A form that lays its items in a row (.inline-form, .filter, .search-form) is a flex or grid box that sets
+   its own gaps, so the sibling rule leaves .inline-form alone. TestFormSpacingIsOneSharedRule holds both. */
 label { display: block; margin: 0 0 var(--cb-space-4); font-size: var(--cb-size-14); font-weight: 500; }
+label[for] { margin-bottom: 0; }
+form:not(.inline-form) > :is(input:not([type="hidden"]), select, textarea, .hint) + :is(label, button) { margin-top: var(--cb-space-4); }
 input[type="text"], input[type="password"], input[type="search"], input[type="date"], input:not([type]), select, textarea {
   display: block; width: 100%; max-width: 32rem; margin-top: var(--cb-space-1);
   padding: var(--cb-space-2) var(--cb-space-3);
@@ -386,10 +403,10 @@ td.id { color: var(--cb-ink-soft); }
 .gate-form h2 { margin-bottom: var(--cb-space-2); }
 .gate-form h1 { margin-bottom: var(--cb-space-2); }
 .gate-form > p.muted:first-of-type { margin-bottom: var(--cb-space-6); }
-.gate-form label { margin-bottom: 0; }
 .gate-form .key { max-width: none; min-height: 3rem; font-family: var(--font-mono); font-size: var(--cb-size-14); }
 .gate-form .key[aria-invalid="true"] { border-color: var(--cb-margin); }
-.hint { margin: var(--cb-space-1) 0 var(--cb-space-6); color: var(--cb-graphite); font-size: var(--cb-size-12); }
+/* A hint belongs to the field above it, so it sits close; the space after it is the form rule's. */
+.hint { margin: var(--cb-space-1) 0 0; color: var(--cb-graphite); font-size: var(--cb-size-12); }
 button.large { width: 100%; min-height: 3rem; }
 .small { margin-top: var(--cb-space-6); font-size: var(--cb-size-14); }
 .small code { overflow-wrap: anywhere; }
@@ -473,10 +490,41 @@ dl.figures { margin: 0; }
 /* ---- Projects: a card each, and the settings as on/off switches ---- */
 .pill-on { background: var(--cb-carbon-wash); color: var(--cb-carbon-deep); }
 .pill-off { background: var(--cb-paper-sunk); color: var(--cb-graphite); }
-/* Admin pages: the link row wraps on a narrow screen, and a table cell with several items (pills,
-   forms) holds them in one .cell-items box, so a stacked cell stays two grid columns wide. */
-.admin-nav { display: flex; flex-wrap: wrap; gap: var(--cb-space-2); margin: 0 0 var(--cb-space-4); }
+/* Admin pages (M6.6b item 2). The section nav is a white block under the page title, one link for each
+   Admin page; the current one is drawn from aria-current, as the main nav's blaze is: a wash, Carbon text and
+   a 3px Carbon underline, so it is not told by colour alone. The row wraps, so the later Add-ons and System
+   pages fit by adding a link, with no change here. The content below it is in cards (`.card`), as
+   everywhere. A table cell with several items (pills, forms) holds them in one .cell-items box, so a
+   stacked cell stays two grid columns wide. */
+.admin-nav {
+  display: flex; flex-wrap: wrap; gap: var(--cb-space-1);
+  margin: 0 0 var(--cb-space-6); padding: var(--cb-space-2);
+  border-radius: var(--cb-radius-lg); background: var(--cb-surface); box-shadow: var(--cb-shadow-1);
+}
+.admin-nav a {
+  display: flex; align-items: center; min-height: 2.375rem; padding: 0 var(--cb-space-4);
+  border-radius: var(--cb-radius-md); color: var(--cb-ink-soft);
+  font-size: var(--cb-size-14); font-weight: 500; text-decoration: none; overflow-wrap: normal;
+}
+.admin-nav a:hover { background: var(--cb-paper-sunk); color: var(--cb-ink); }
+.admin-nav a[aria-current="page"] { background: var(--cb-carbon-wash); color: var(--cb-carbon); box-shadow: inset 0 -3px 0 var(--cb-carbon); }
 .cell-items { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cb-space-2); min-width: 0; }
+/* The Move form of Admin > Keys: the owner menu and its button on one line. A menu is `width: 100%`, which
+   in a flex row took the whole line and sent the button below it. A two-column grid gives the menu the room
+   the button leaves, and a percentage width still adds nothing to a column's narrowest width, as before.
+   Under 26rem the stacked value column is about 140px, too little for both, so there they sit one above
+   the other. */
+.inline-form.move { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--cb-space-2); }
+@media (max-width: 26rem) {
+  .inline-form.move { grid-template-columns: minmax(0, 1fr); }
+}
+/* A card's heading row: the title and its note on the left, an action on the right, wrapping on a narrow screen. */
+.card-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--cb-space-2) var(--cb-space-4); margin: 0 0 var(--cb-space-4); }
+.card-head > div { min-width: 0; flex: 1 1 16rem; }
+.card-head h2, .card-head p { margin-bottom: 0; }
+.card-head p { margin-top: var(--cb-space-1); }
+/* A fact list, a table or a pager that ends a card has no space to leave under it. */
+.card > .facts:last-child, .card > .fit:last-child > table, .card > .pager:last-child { margin-bottom: 0; }
 code { font-family: var(--font-mono); font-size: .9em; }
 .project-grid { list-style: none; margin: 0 0 var(--cb-space-6); padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: var(--cb-space-4); }
 .project-grid > .card { margin: 0; }
@@ -580,8 +628,9 @@ tr.dir-expired > td:first-child { box-shadow: inset 4px 0 0 var(--cb-margin); }
    Nothing scrolls, and nothing is dropped, so every column stays on the page.
    A `.fit` box stacks its table at 36rem (576px). A `.fit.wide` box, which holds a table of six to nine
    columns that carry figures (tokens, prices) or forms (keys), stacks at 64rem (1024px). A `.fit.wider`
-   box, used only by the ten-column Tokens by-model table, stacks at 80rem (1280px). That table holds a
-   model name of any length, a locked-price text of five figures and a date. At 64rem its name cell got
+   box, used by the two by-model tables (the ten-column one on a task's Tokens tab, and the dashboard's
+   "Tokens, last 30 days" table, which holds the same kind of cells), stacks at 80rem (1280px). The task's
+   table holds a model name of any length, a locked-price text of five figures and a date. At 64rem its name cell got
    about 110px and ran to 16 lines, its price cell 13 lines, and its date broke at the hyphen. At 80rem
    the figures (seven columns of about 100px, one line each, 700px), the date (about 110px, one line),
    and a name and a price text of about 190px each fit, so the name takes 5 or 6 lines at most. A wider
@@ -593,8 +642,12 @@ tr.dir-expired > td:first-child { box-shadow: inset 4px 0 0 var(--cb-margin); }
    A browser with no container queries (before Safari 16, Chrome 105, Firefox 110) gets the fallback:
    every .stack table stacks at a viewport of 52rem or less, and shows as a table above that. It cannot
    measure the box, so that is the best it can do. Two known limits: (1) in such a browser, above 52rem,
-   a .fit.wide or .fit.wider table (the ten-column by-model one needs about 80rem) can be wider than its
-   card and widen the page, because the old .scroll wrapper is gone; (2) with JavaScript off, an open
+   any table can be wider than its card and widen the page, because the old .scroll wrapper is gone and
+   the fallback cannot measure the box: a .fit.wide or .fit.wider table can (the ten-column by-model one
+   needs about 80rem), and so can a plain .fit table (the review of M6.6b item 3 found the Account keys
+   table too wide at viewport widths of about 833 to 900px). It is not fixed because stacking every
+   table at every width would change how each flush card looks, and that needs a check in a browser
+   without container queries; (2) with JavaScript off, an open
    tooltip near the right edge can widen the page while it is open, because only app.js sets .tip-left. */
 .fit { container-type: inline-size; }
 @container (max-width: 36rem) {
