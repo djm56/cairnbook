@@ -11,7 +11,7 @@
 <div class="fit"><table class="stack">
 <thead><tr><th>Task</th><th>Project</th><th>Status</th><th>Priority</th><th>Updated</th></tr></thead>
 <tbody>
-{{range .Tasks}}<tr class="task-row"><td class="lead"><span class="row-title">{{if .Href}}<a href="{{.Href}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</span><span class="row-id">{{.ID}}{{range .Counts}} · <a href="{{.Href}}">{{.Text}}</a>{{end}}</span></td><td class="id" data-label="Project">{{if .ProjectHref}}<a href="{{.ProjectHref}}">{{.Project}}</a>{{else}}{{.Project}}{{end}}</td><td data-label="Status"><span class="pill pill-{{.Status}}">{{.Status}}</span></td><td data-label="Priority"><span class="pill">{{.Priority}}</span></td><td class="id when" data-label="Updated">{{.UpdatedAt}}</td></tr>
+{{range .Tasks}}<tr class="task-row"><td class="lead"><span class="row-title">{{if .Href}}<a href="{{.Href}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</span><span class="row-id">{{.ID}}{{range .Counts}} · <a href="{{.Href}}">{{.Text}}</a>{{end}}</span></td><td class="id" data-label="Project">{{if .ProjectHref}}<a href="{{.ProjectHref}}">{{.Project}}</a>{{else}}{{.Project}}{{end}}</td><td data-label="Status"><span class="pill pill-{{.Status}}">{{.Status}}</span></td><td data-label="Priority"><span class="pill">{{.Priority}}</span></td><td class="id when" data-label="Updated">{{template "stamp" .UpdatedAt}}</td></tr>
 {{end}}</tbody>
 </table></div>
 </section>

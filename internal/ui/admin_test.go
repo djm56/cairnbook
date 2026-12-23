@@ -398,7 +398,7 @@ func TestAdminPagesShowWhatCoreGives(t *testing.T) {
 
 	list := get(pathAdminUsers)
 	want(pathAdminUsers, list, `href="/ui/admin/users/1"`, `href="/ui/admin/users/2"`, `href="/ui/admin/users/new"`,
-		"on hold", "locked until 2026-11-03 10:00 UTC", "must set a new password", "disabled", `pill-on">enabled`)
+		"on hold", `locked until <span class="stamp"><span class="date">2026-11-03</span> 10:00 UTC</span>`, "must set a new password", "disabled", `pill-on">enabled`)
 
 	anaPage := get("/ui/admin/users/2")
 	want("user 2", anaPage, `<span class="id">ana</span>`, `action="/ui/admin/users/2/role"`, `action="/ui/admin/users/2/disable"`,
@@ -421,7 +421,8 @@ func TestAdminPagesShowWhatCoreGives(t *testing.T) {
 	}
 
 	keys := get(pathAdminKeys)
-	want("keys", keys, "ana-laptop", "legacy", "no owner", "gone (disabled)", "2026-10-03 10:00 UTC", "never", "revoked 2026-10-04 11:00 UTC",
+	want("keys", keys, "ana-laptop", "legacy", "no owner", "gone (disabled)", `<span class="date">2026-10-03</span> 10:00 UTC`, "never",
+		`revoked <span class="stamp"><span class="date">2026-10-04</span> 11:00 UTC</span>`,
 		`action="/ui/admin/keys/11/revoke"`, `action="/ui/admin/keys/11/reassign"`, "does not change its value", "make a new one")
 	reject("keys", keys, "/ui/admin/keys/12/revoke", "/ui/admin/keys/12/reassign")
 	// Key 11 is ana's (user 2): its select offers boss (1) but not ana (2) and not the disabled user (3).
@@ -431,7 +432,7 @@ func TestAdminPagesShowWhatCoreGives(t *testing.T) {
 	}
 
 	events := get(pathAdminEvents)
-	want("events", events, "2026-10-01 08:30:00 UTC", "user.create", "boss", "ana", "192.0.2.7", "&#34;role&#34;:&#34;operator&#34;", "Page 1 of 1")
+	want("events", events, `<td class="id lead when"><span class="stamp"><span class="date">2026-10-01</span> 08:30:00 UTC</span></td>`, "user.create", "boss", "ana", "192.0.2.7", "&#34;role&#34;:&#34;operator&#34;", "Page 1 of 1")
 
 	for i, c := range fa.callers {
 		if want := (core.Caller{Agent: "boss", Role: core.RoleAdmin, Auth: core.AuthPasswordSession, UserID: 1}); c != want {
@@ -906,7 +907,7 @@ func TestAuditTrailIsPagedAndEscaped(t *testing.T) {
 	}
 	for _, want := range []string{
 		"Page 2 of 3", "45 events", `href="/ui/admin/events"`, `href="/ui/admin/events?page=3"`, "user #9 via key #5", "user #8, key #3",
-		"2026-10-01 08:30:05 UTC", "server", "anonymous", "keys.claim",
+		`<span class="date">2026-10-01</span> 08:30:05 UTC`, "server", "anonymous", "keys.claim",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page lacks %q", want)

@@ -4,7 +4,7 @@
 {{if .Events}}<div class="fit wide"><table class="stack">
 <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Target</th><th>Address</th><th>Detail</th></tr></thead>
 <tbody>
-{{range .Events}}<tr><td class="id lead when">{{.When}}</td><td class="id" data-label="Who">{{.Actor}}</td><td class="id" data-label="Action">{{.Action}}</td><td class="id" data-label="Target">{{if .Target}}{{.Target}}{{else}}none{{end}}</td><td class="id" data-label="Address">{{if .Addr}}{{.Addr}}{{else}}none{{end}}</td><td class="id" data-label="Detail">{{if .Detail}}{{.Detail}}{{else}}none{{end}}</td></tr>
+{{range .Events}}<tr><td class="id lead when">{{template "stamp" .When}}</td><td class="id" data-label="Who">{{.Actor}}</td><td class="id" data-label="Action">{{.Action}}</td><td class="id" data-label="Target">{{if .Target}}{{.Target}}{{else}}none{{end}}</td><td class="id" data-label="Address">{{if .Addr}}{{.Addr}}{{else}}none{{end}}</td><td class="id" data-label="Detail">{{if .Detail}}{{.Detail}}{{else}}none{{end}}</td></tr>
 {{end}}</tbody>
 </table></div>
 {{template "pager" .Pager}}

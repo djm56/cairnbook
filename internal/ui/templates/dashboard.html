@@ -61,7 +61,7 @@
 {{if .Running}}<div class="fit"><table class="stack">
 <thead><tr><th>Task</th><th>Project</th><th>Title</th><th>Priority</th><th>Updated</th></tr></thead>
 <tbody>
-{{range .Running}}<tr><td class="id lead">{{if .Href}}<a href="{{.Href}}">{{.ID}}</a>{{else}}{{.ID}}{{end}}</td><td class="id" data-label="Project">{{if .ProjectHref}}<a href="{{.ProjectHref}}">{{.Project}}</a>{{else}}{{.Project}}{{end}}</td><td data-label="Title">{{.Title}}</td><td class="short" data-label="Priority">{{.Priority}}</td><td class="id when" data-label="Updated">{{.UpdatedAt}}</td></tr>
+{{range .Running}}<tr><td class="id lead">{{if .Href}}<a href="{{.Href}}">{{.ID}}</a>{{else}}{{.ID}}{{end}}</td><td class="id" data-label="Project">{{if .ProjectHref}}<a href="{{.ProjectHref}}">{{.Project}}</a>{{else}}{{.Project}}{{end}}</td><td data-label="Title">{{.Title}}</td><td class="short" data-label="Priority">{{.Priority}}</td><td class="id when" data-label="Updated">{{template "stamp" .UpdatedAt}}</td></tr>
 {{end}}</tbody>
 </table></div>
 {{if gt .RunningCount (len .Running)}}<p class="muted">The first {{len .Running}} of {{.RunningCount}} running tasks. <a href="{{.RunningHref}}">All running tasks</a>.</p>{{end}}

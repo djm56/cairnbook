@@ -1,8 +1,11 @@
 package ui
 
 import (
+	"fmt"
+	"html/template"
 	"io/fs"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -285,14 +288,15 @@ func TestStylesheetNeverScrollsATable(t *testing.T) {
 	}
 }
 
-// TestOnlyFigureCellsAreKeptOnOneLine fails if a rule other than td.num and td.when (and the visually
-// hidden helper) sets white-space: nowrap on a table cell, a name or id, a pill or a table (D45: text
-// wraps, only a figure or a date holds the line), and checks that td.num does set it, which is what lets
-// a number column keep one line while its table stacks rather than scrolls.
-func TestOnlyFigureCellsAreKeptOnOneLine(t *testing.T) {
+// TestOnlyFiguresAndDaysAreKeptOnOneLine fails if a rule other than td.num, .date (the day of a date,
+// "2026-12-22") and the visually hidden helper sets white-space: nowrap on a table cell, a name or id, a
+// pill, a date cell or a table (D45: text wraps; only a figure and a day hold the line), and checks that
+// td.num and .date do set it. A td.when cell must not: a whole "2026-12-22 10:00 UTC" on one line made
+// the Account keys table wider than its box (review of M6.6b item 3, C1).
+func TestOnlyFiguresAndDaysAreKeptOnOneLine(t *testing.T) {
 	nowrap := regexp.MustCompile(`white-space\s*:\s*nowrap`)
-	idOrPill := regexp.MustCompile(`\.(id|pill|lead|when)\b`)
-	figureRule := false
+	idOrPill := regexp.MustCompile(`\.(id|pill|lead|when|stamp|name)\b`)
+	figureRule, dayRule := false, false
 	for _, r := range readCSSRules(t) {
 		if !nowrap.MatchString(r.body) {
 			continue
@@ -300,72 +304,161 @@ func TestOnlyFigureCellsAreKeptOnOneLine(t *testing.T) {
 		switch {
 		case r.selector == "td.num":
 			figureRule = true
-		case r.selector == "td.when": // a date never breaks at a hyphen; see TestDatesAreNotBrokenAtAHyphen
+		case r.selector == ".date":
+			dayRule = true
 		case r.selector == ".visually-hidden":
 		case tableSelector.MatchString(r.selector) || idOrPill.MatchString(r.selector):
-			t.Errorf("app.css holds a line with nowrap on %s (D45: only td.num and td.when may)", r.selector)
+			t.Errorf("app.css holds a line with nowrap on %s (D45: only td.num and .date may)", r.selector)
 		}
 	}
 	if !figureRule {
 		t.Error("app.css has no `td.num { white-space: nowrap }` rule, so a number column may break")
 	}
+	if !dayRule {
+		t.Error("app.css has no `.date { white-space: nowrap }` rule, so a day may break at its hyphen")
+	}
 }
 
-// TestPillsAndShortCellsNeverBreakAWord fails if a pill, or a cell that holds only short words, can be
-// broken inside an ordinary word. With `overflow-wrap: anywhere` a cell's minimum width is one
-// character, so automatic table layout squeezed the Status and Priority columns to give the room to a
-// long task title, and "active" showed as "acti" / "ve" (QA, M6.6b item 3). `break-word` keeps the
-// longest word as the minimum and still breaks a token wider than its box. Also checks that the
-// long-token cells keep `anywhere`, so a 130-character title cannot widen its table.
-func TestPillsAndShortCellsNeverBreakAWord(t *testing.T) {
+// overflowWraps returns the overflow-wrap value app.css gives each top-level selector, one entry for
+// each selector of a comma-separated list.
+func overflowWraps(t *testing.T) map[string]string {
+	t.Helper()
 	wrap := regexp.MustCompile(`overflow-wrap\s*:\s*([\w-]+)`)
 	got := map[string]string{}
-	for _, r := range readCSSRules(t) {
+	for _, r := range readCSSRulesWithContext(t) {
+		if len(r.context) != 0 {
+			continue
+		}
 		if m := wrap.FindStringSubmatch(r.body); m != nil {
-			got[r.selector] = m[1]
+			for _, one := range strings.Split(r.selector, ",") {
+				got[strings.TrimSpace(one)] = m[1]
+			}
 		}
 	}
-	for _, sel := range []string{".pill", "td.short"} {
+	return got
+}
+
+// TestPillsAndShortCellsNeverBreakAWord fails if a pill, a date cell or a cell that holds only short
+// words can be broken inside an ordinary word, or if a pill cannot break a token wider than its box.
+// With `overflow-wrap: anywhere` a cell's narrowest width is one character, so automatic table layout
+// squeezed the Status and Priority columns to give the room to a long task title, and "active" showed
+// as "acti" / "ve" (QA, M6.6b item 3). `break-word` keeps the longest word as the narrowest width and
+// still breaks a token wider than the box, but only in a block container: in an inline-flex pill the
+// text is a flex item whose minimum width is its longest word, so the token overflowed (review W1).
+// A name of any length in a pill sits in a .name span that breaks anywhere. Also checks that the
+// long-token cells keep `anywhere`, so a 130-character title cannot widen its table.
+func TestPillsAndShortCellsNeverBreakAWord(t *testing.T) {
+	got := overflowWraps(t)
+	for _, sel := range []string{".pill", "td.short", "td.when"} {
 		if got[sel] != "break-word" {
 			t.Errorf("%s has overflow-wrap %q, want break-word: `anywhere` would let a table squeeze it to one letter wide", sel, got[sel])
 		}
 	}
-	if got["td"] != "anywhere" {
-		t.Errorf("td has overflow-wrap %q, want anywhere: a long title or name must break rather than widen its table", got["td"])
+	for _, sel := range []string{"td", ".pill .name"} {
+		if got[sel] != "anywhere" {
+			t.Errorf("%s has overflow-wrap %q, want anywhere: a long name must break rather than widen its table", sel, got[sel])
+		}
+	}
+	display := regexp.MustCompile(`(?:^|;)\s*display\s*:\s*([\w-]+)`)
+	pill := ""
+	for _, r := range readCSSRulesWithContext(t) {
+		if r.selector == ".pill" && len(r.context) == 0 {
+			if m := display.FindStringSubmatch(r.body); m != nil {
+				pill = m[1]
+			}
+		}
+	}
+	if pill != "inline-block" {
+		t.Errorf(".pill is display %q, want inline-block: in a flex or grid pill a token longer than the pill overflows it instead of breaking", pill)
+	}
+	// The directive scope pills print the name through the "scope" template, which puts it in .name.
+	tpls := readTemplates(t)
+	for _, name := range []string{"templates/directives.html", "templates/layout.html"} {
+		if !strings.Contains(tpls[name], `<span class="pill pill-kind">{{template "scope" .Scope}}</span>`) {
+			t.Errorf("%s prints a directive scope pill without the scope template, so a long agent name cannot break", name)
+		}
+	}
+	long := strings.Repeat("x", 120)
+	for _, c := range []struct{ in, want string }{
+		{"global", "global"},
+		{"agent " + long, `agent <span class="name">` + long + `</span>`},
+		{"project acme-api", `project <span class="name">acme-api</span>`},
+		{"agent", "agent"},
+		{"project ", "project "},
+	} {
+		if got := renderDefine(t, "scope", c.in); got != c.want {
+			t.Errorf("scope %q = %q, want %q", c.in, got, c.want)
+		}
 	}
 }
 
-// TestDatesAreNotBrokenAtAHyphen pins the td.when rule: one line while the table is a table, so a date
-// is never split at its hyphen ("2026-" / "12-22"), and a reset to normal wrapping in every stacking
-// block, so a stacked cell on a phone may wrap between the date, the time and "UTC" instead of
-// overflowing. A block that stacked cells without the reset would let a long date widen the page.
-func TestDatesAreNotBrokenAtAHyphen(t *testing.T) {
-	base := false
-	resets := map[string]bool{}
-	stackers := map[string]bool{}
+// renderDefine executes one define of layout.html with data and returns what it printed.
+func renderDefine(t *testing.T, name string, data any) string {
+	t.Helper()
+	tm := template.Must(template.ParseFS(templateFiles, "templates/layout.html"))
+	var b strings.Builder
+	if err := tm.ExecuteTemplate(&b, name, data); err != nil {
+		t.Fatalf("define %q: %v", name, err)
+	}
+	return b.String()
+}
+
+// TestADateKeepsItsDayOnOneLine pins how a date or a time is printed: the "stamp" template puts the day
+// ("2026-12-22") in a span.date that app.css keeps on one line, and the rest ("10:00 UTC") after it, all
+// in one span.stamp so a stacked cell (a grid) holds one value. Every date cell and every "until" or
+// "revoked" date in a template goes through it.
+//
+// What is known about the hyphen: Chromium breaks after a hyphen between a letter or digit and a digit,
+// as in "1234-5678" (text_break_iterator.cc, ShouldBreakFast), which the default of UAX #14 (LB25) does
+// not. QA saw "2026-" / "12-22" in HeadlessChrome 159, in a cell whose `overflow-wrap: normal` applied.
+// Other engines were not checked.
+func TestADateKeepsItsDayOnOneLine(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{"2026-12-22 10:00 UTC", `<span class="stamp"><span class="date">2026-12-22</span> 10:00 UTC</span>`},
+		{"2026-12-22 10:00:05 UTC", `<span class="stamp"><span class="date">2026-12-22</span> 10:00:05 UTC</span>`},
+		{"2026-12-22", `<span class="stamp"><span class="date">2026-12-22</span></span>`},
+		{"never", "never"},
+		{"", ""},
+		{"2026-12", "2026-12"},
+		{"20261222 x", "20261222 x"},
+		{"1234-56-8é", "1234-56-8é"}, // the first ten bytes are not ten characters: printed whole, never cut mid-character
+		{"<b>-<i>-<u>", "&lt;b&gt;-&lt;i&gt;-&lt;u&gt;"},
+	} {
+		if got := renderDefine(t, "stamp", c.in); got != c.want {
+			t.Errorf("stamp %q = %q, want %q", c.in, got, c.want)
+		}
+	}
 	for _, r := range readCSSRulesWithContext(t) {
-		ctx := strings.Join(r.context, " | ")
-		if r.selector == "td.when" && len(r.context) == 0 {
-			base = regexp.MustCompile(`white-space\s*:\s*nowrap`).MatchString(r.body) &&
-				regexp.MustCompile(`overflow-wrap\s*:\s*normal`).MatchString(r.body)
-		}
-		if strings.HasSuffix(r.selector, "td::before") {
-			stackers[ctx] = true // a block that stacks cells
-		}
-		if strings.HasSuffix(r.selector, "td.when") && strings.Contains(r.body, "white-space: normal") {
-			resets[ctx] = true
+		if strings.Contains(r.selector, "td.when") && strings.Contains(r.body, "white-space") {
+			t.Errorf("app.css sets white-space on a date cell (%s { %s }): only the day is held on one line", r.selector, strings.TrimSpace(r.body))
 		}
 	}
-	if !base {
-		t.Error("app.css has no `td.when { overflow-wrap: normal; white-space: nowrap }` rule, so a date may break at its hyphen")
-	}
-	if len(stackers) < 4 {
-		t.Errorf("found %d blocks that stack cells, want 4 (36rem, 64rem, 80rem, the @supports fallback): the scan is not reading them", len(stackers))
-	}
-	for ctx := range stackers {
-		if !resets[ctx] {
-			t.Errorf("the stacking block [%s] does not reset td.when to white-space: normal, so a stacked date could overflow a phone", ctx)
+	// A value printed bare in a date cell, or after "until" or "revoked", bypasses the stamp template.
+	cell := regexp.MustCompile(`(?s)<td class="[^"]*\bwhen\b[^"]*"[^>]*>(.*?)</td>`)
+	bare := regexp.MustCompile(`\{\{\s*[.$][\w.]*\s*\}\}`) // {{.X}}, {{.}}, {{$k.X}}: a value printed as it is
+	cells := 0
+	for name, body := range readTemplates(t) {
+		for _, m := range cell.FindAllStringSubmatch(body, -1) {
+			cells++
+			if bare.MatchString(m[1]) {
+				t.Errorf("%s: a date cell prints a value without the stamp template: %s", name, m[1])
+			}
 		}
+		for _, word := range []string{"until {{", "revoked {{"} {
+			for at := 0; ; {
+				i := strings.Index(body[at:], word)
+				if i < 0 {
+					break
+				}
+				at += i + len(word)
+				if !strings.HasPrefix(body[at:], `template "stamp"`) {
+					t.Errorf("%s: %q is followed by a value printed without the stamp template", name, word)
+				}
+			}
+		}
+	}
+	if cells < 12 {
+		t.Errorf("found %d date cells, want at least 12: the scan is not reading the templates", cells)
 	}
 }
 
@@ -425,7 +518,7 @@ func TestLongNamesWrapInTheTokensTables(t *testing.T) {
 		`<td class="id lead">` + long + `-model</td>`,
 		`<td class="num" data-label="Messages">10</td>`,
 		`<td class="num" data-label="Cache read">5,600,000</td>`,
-		`<td class="id when" data-label="Locked on">2026-12-10</td>`,
+		`<td class="id when" data-label="Locked on"><span class="stamp"><span class="date">2026-12-10</span></span></td>`,
 	} {
 		if !strings.Contains(sec, want) {
 			t.Errorf("the tokens tab lacks %q", want)
@@ -578,5 +671,258 @@ func TestStackingHasAFallbackForOldBrowsers(t *testing.T) {
 	}
 	if !found {
 		t.Error("app.css has no @supports-not-container-queries fallback that stacks .stack cells at 52rem or less")
+	}
+}
+
+// stackingBlocks names the four blocks of app.css that hold the stacking rules, by the outermost at-rule
+// of each, with the box prefix every selector in that block must use.
+var stackingBlocks = []struct{ header, prefix string }{
+	{"@container (max-width: 36rem)", ".fit >"},
+	{"@container (max-width: 64rem)", ".fit.wide >"},
+	{"@container (max-width: 80rem)", ".fit.wider >"},
+	{"@supports not (container-type: inline-size)", ".fit >"},
+}
+
+// TestStackingBlocksMatch fails if the four copies of the stacking rules drift apart (W2 of the review
+// of M6.6b item 3): once the box prefix (.fit, .fit.wide, .fit.wider) is set aside, each block must hold
+// the same selectors with the same declarations, in the same order. Every selector in a block must use
+// that block's prefix, and only the three @container blocks hold the flush-padding rule: the fallback
+// stacks at 52rem or less, where the card is padded already.
+func TestStackingBlocksMatch(t *testing.T) {
+	space := regexp.MustCompile(`\s+`)
+	norm := func(s string) string { return strings.TrimSpace(space.ReplaceAllString(s, " ")) }
+	unprefix := strings.NewReplacer(".fit.wider >", ".fit >", ".fit.wide >", ".fit >")
+	rules := make([][]string, len(stackingBlocks))
+	flush := make([]int, len(stackingBlocks))
+	for _, r := range readCSSRulesWithContext(t) {
+		for i, b := range stackingBlocks {
+			if len(r.context) == 0 || r.context[0] != b.header {
+				continue
+			}
+			for _, one := range strings.Split(r.selector, ",") {
+				if !strings.Contains(one, b.prefix) {
+					t.Errorf("[%s] %q does not use the box prefix %q", b.header, strings.TrimSpace(one), b.prefix)
+				}
+			}
+			if strings.Contains(strings.Join(r.context, " | "), "not all and (max-width: 52rem)") {
+				flush[i]++
+				continue
+			}
+			rules[i] = append(rules[i], norm(unprefix.Replace(r.selector))+" { "+norm(r.body)+" }")
+		}
+	}
+	if len(rules[0]) < 8 {
+		t.Fatalf("found %d rules in the 36rem block, want 8 or more: the scan is not reading it", len(rules[0]))
+	}
+	for i, b := range stackingBlocks[1:] {
+		got := rules[i+1]
+		for j := 0; j < max(len(got), len(rules[0])); j++ {
+			want, have := "(none)", "(none)"
+			if j < len(rules[0]) {
+				want = rules[0][j]
+			}
+			if j < len(got) {
+				have = got[j]
+			}
+			if want != have {
+				t.Errorf("[%s] rule %d is %q, but the 36rem block has %q: change all four blocks together", b.header, j+1, have, want)
+				break
+			}
+		}
+	}
+	if want := []int{1, 1, 1, 0}; fmt.Sprint(flush) != fmt.Sprint(want) {
+		t.Errorf("flush-padding rules per block %v, want %v", flush, want)
+	}
+}
+
+// Estimated widths, in CSS px, for TestUnstackedTablesFitTheirBox. They come from the fonts and tokens
+// app.css uses, and lean high on purpose, so the test errs toward a table that stacks too soon rather
+// than one that overflows. They are a bound for the source; the QA browser run is the measurement.
+const (
+	monoCh      = 8.4  // one character of Geist Mono at 14px (td.id, td.num, .id): 0.6em, every glyph alike
+	sans12Ch    = 7.8  // one character of Geist at 12px (a header, a pill): 0.65em, above a lowercase average
+	sans14Ch    = 9.1  // one character of Geist at 14px (td.short)
+	buttonCh    = 9.75 // one character of a button's 15px Geist
+	cellPad     = 24   // a cell's side padding, 12px a side
+	flushPad    = 24   // a flush card's first and last cells carry 24px a side, not 12; counted for every table
+	pillPad     = 16   // a pill's side padding, 8px a side
+	buttonPad   = 34   // a button's side padding, 16px a side, and its 1px border
+	dayChars    = 10   // "2026-12-22", the part a .date span holds
+	stampChars  = 23   // "2026-12-22 10:00:05 UTC", the longest stamp, if a whole stamp were held on one line
+	figureChars = 11   // the widest figure budgeted for: "123,456,789" or "$12,345.67"
+	wordChars   = 10   // the longest word a template value puts in a pill or td.short: "superseded"
+	scopeChars  = 7    // "project", the longest word the scope template keeps whole
+	phoneValue  = 144  // a stacked value column at 320px: 320 - 2x16 (main) - 2x16 (card) - 104 (6.5rem label) - 8 (gap)
+)
+
+var (
+	tableBox    = regexp.MustCompile(`(?s)<div class="(fit(?: wider?)?)"><table class="stack">(.*?)</table>`)
+	thText      = regexp.MustCompile(`<th>([^<]*)</th>`)
+	tdCell      = regexp.MustCompile(`(?s)<td([^>]*)>(.*?)</td>`)
+	elseCells   = regexp.MustCompile(`(?s)\{\{else\}\}.*?\{\{end\}\}`)
+	buttonText  = regexp.MustCompile(`(?s)<button[^>]*>(.*?)</button>`)
+	hiddenSpan  = regexp.MustCompile(`(?s)<span class="visually-hidden">.*?</span>`)
+	anyTag      = regexp.MustCompile(`<[^>]*>`)
+	control     = regexp.MustCompile(`\{\{-?\s*(?:if|else|end|with|range|template "tokcost")\b[^}]*\}\}`)
+	stampCall   = regexp.MustCompile(`\{\{template "stamp"[^}]*\}\}`)
+	scopeCall   = regexp.MustCompile(`\{\{template "scope"[^}]*\}\}`)
+	valuePrint  = regexp.MustCompile(`\{\{[^}]*\}\}`)
+	classOf     = regexp.MustCompile(`class="([^"]*)"`)
+	containerRe = regexp.MustCompile(`@container \(max-width: (\d+)rem\)`)
+)
+
+// longestWord returns the length in characters of the longest space-separated word of text, after its
+// tags are removed.
+func longestWord(text string) int {
+	n := 0
+	for _, w := range strings.Fields(anyTag.ReplaceAllString(text, " ")) {
+		n = max(n, len([]rune(w)))
+	}
+	return n
+}
+
+// pillTexts returns the content of each pill in a cell: the text between the pill's opening tag and its
+// closing </span> or </a>, nested spans included.
+func pillTexts(content string) []string {
+	var out []string
+	for at := 0; ; {
+		i := strings.Index(content[at:], `class="pill`)
+		if i < 0 {
+			return out
+		}
+		gt := strings.IndexByte(content[at+i:], '>')
+		if gt < 0 {
+			return out
+		}
+		from := at + i + gt + 1
+		depth, j := 1, from
+		for ; j < len(content) && depth > 0; j++ {
+			switch {
+			case strings.HasPrefix(content[j:], "<span"):
+				depth++
+			case strings.HasPrefix(content[j:], "</span>"), strings.HasPrefix(content[j:], "</a>"):
+				depth--
+			}
+		}
+		out = append(out, content[from:max(from, j-1)])
+		at = j
+	}
+}
+
+// keptWhole estimates, in px, the widest piece of a cell that no line break may split, its padding not
+// included: a figure in td.num, a button's label, a pill's longest word, a day held by .date (dayPx), or
+// a word of a td.short or td.when cell. A cell with none of these breaks anywhere, so it keeps one
+// character. Inputs and selects are left out: a percentage width makes them shrink to fit.
+func keptWhole(class, content string, dayPx float64) float64 {
+	best := monoCh
+	keep := func(px float64) { best = max(best, px) }
+	classes := " " + class + " "
+	if strings.Contains(classes, " num ") {
+		keep(figureChars * monoCh)
+	}
+	for _, m := range buttonText.FindAllStringSubmatch(content, -1) {
+		label := strings.TrimSpace(anyTag.ReplaceAllString(hiddenSpan.ReplaceAllString(m[1], ""), ""))
+		keep(float64(len([]rune(label)))*buttonCh + buttonPad)
+	}
+	for _, p := range pillTexts(content) {
+		if stampCall.MatchString(p) {
+			keep(dayPx + pillPad)
+		}
+		p = stampCall.ReplaceAllString(p, "")
+		p = scopeCall.ReplaceAllString(p, strings.Repeat("w", scopeChars))
+		p = control.ReplaceAllString(p, "")
+		p = valuePrint.ReplaceAllString(p, strings.Repeat("w", wordChars))
+		keep(float64(longestWord(p))*sans12Ch + pillPad)
+	}
+	if stampCall.MatchString(content) {
+		keep(dayPx)
+	}
+	if strings.Contains(classes, " short ") {
+		keep(wordChars * sans14Ch)
+	}
+	if strings.Contains(classes, " when ") { // "never", "not set": break-word keeps each word
+		keep(float64(longestWord(valuePrint.ReplaceAllString(content, ""))) * monoCh)
+	}
+	return best
+}
+
+// TestUnstackedTablesFitTheirBox fails if a table, while it is still a table, can be wider than its box
+// (C1 of the review of M6.6b item 3: the Account keys table kept two whole stamps of about 190px each on
+// one line and overran its card for boxes of about 577 to 606px). For each table in the templates it
+// adds up, column by column, the wider of the header's longest word and the widest piece any cell keeps
+// whole (keptWhole), plus the padding, and checks the sum against the width at which its box stacks,
+// read from app.css. The sum is an estimate (see the constants above), set high. It also checks that
+// every kept-whole piece fits a stacked value column on a 320px screen.
+func TestUnstackedTablesFitTheirBox(t *testing.T) {
+	stackAt := map[string]float64{}
+	dayPx := dayChars * monoCh
+	for _, r := range readCSSRulesWithContext(t) {
+		for kind, sel := range map[string]string{"fit": ".fit > .stack td", "fit wide": ".fit.wide > .stack td", "fit wider": ".fit.wider > .stack td"} {
+			if r.selector != sel {
+				continue
+			}
+			if m := containerRe.FindStringSubmatch(strings.Join(r.context, " | ")); m != nil {
+				rem, _ := strconv.Atoi(m[1])
+				stackAt[kind] = float64(rem * 16)
+			}
+		}
+		if strings.Contains(r.selector, "td.when") && strings.Contains(r.body, "nowrap") {
+			dayPx = stampChars * monoCh // a whole stamp is held on one line
+		}
+	}
+	if len(stackAt) != 3 {
+		t.Fatalf("read the stacking widths %v from app.css, want three box kinds", stackAt)
+	}
+	tables := 0
+	for name, body := range readTemplates(t) {
+		for n, m := range tableBox.FindAllStringSubmatch(body, -1) {
+			tables++
+			where := fmt.Sprintf("%s, table %d", name, n+1)
+			var cols []float64
+			for _, h := range thText.FindAllStringSubmatch(m[2], -1) {
+				cols = append(cols, float64(longestWord(h[1]))*sans12Ch+cellPad)
+			}
+			at := strings.Index(m[2], "<tbody>")
+			if at < 0 || len(cols) == 0 {
+				t.Errorf("%s: no header or no <tbody>: the scan is not reading it", where)
+				continue
+			}
+			for _, row := range strings.Split(m[2][at:], "<tr")[1:] {
+				row = elseCells.ReplaceAllStringFunc(row, func(s string) string {
+					if strings.Contains(s, "<td") {
+						return "" // the other branch of a row's cells; the first is measured
+					}
+					return s
+				})
+				cells := tdCell.FindAllStringSubmatch(row, -1)
+				if len(cells) != len(cols) {
+					t.Errorf("%s: a row has %d cells and the header %d: the scan is not reading it", where, len(cells), len(cols))
+					continue
+				}
+				for i, c := range cells {
+					class := ""
+					if cm := classOf.FindStringSubmatch(c[1]); cm != nil {
+						class = cm[1]
+					}
+					piece := keptWhole(class, c[2], dayPx)
+					if piece > phoneValue {
+						t.Errorf("%s, column %d: a piece of about %.0fpx is kept whole, wider than a stacked value on a 320px screen (%dpx)", where, i+1, piece, phoneValue)
+					}
+					cols[i] = max(cols[i], piece+cellPad)
+				}
+			}
+			sum := float64(flushPad)
+			for _, w := range cols {
+				sum += w
+			}
+			if box := stackAt[m[1]]; sum > box {
+				t.Errorf("%s (.%s): its columns need about %.0fpx unstacked, more than the %.0fpx at which its box stacks, so it can overrun its card: hold less on one line, or stack it sooner", where, strings.ReplaceAll(m[1], " ", "."), sum, box)
+			} else {
+				t.Logf("%s (.%s): about %.0fpx of %.0fpx", where, strings.ReplaceAll(m[1], " ", "."), sum, box)
+			}
+		}
+	}
+	if tables < 14 {
+		t.Errorf("measured %d tables, want 14: the scan is not reading the templates", tables)
 	}
 }

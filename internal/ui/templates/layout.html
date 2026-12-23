@@ -132,7 +132,7 @@ app.js copies into the page's one dialog. It holds no id, so the copies cannot c
 draws the title above it. The reaffirm and retire forms are drawn for an operator only (Actions),
 and post from=directive, so an action returns to the directive's page. A viewer's copy has no form
 and no csrf field (D24). */}}
-{{define "directive-detail"}}<p class="meta"><span class="id">{{.Code}}</span><span class="pill pill-{{.State}}">{{.State}}</span><span class="pill pill-kind">{{.Scope}}</span></p>
+{{define "directive-detail"}}<p class="meta"><span class="id">{{.Code}}</span><span class="pill pill-{{.State}}">{{.State}}</span><span class="pill pill-kind">{{template "scope" .Scope}}</span></p>
 <div class="pre rule">{{.Rule}}</div>
 <dl class="facts">
 {{with .AppliesWhen}}<dt>Applies when</dt><dd><div class="pre">{{.}}</div></dd>{{end}}
@@ -176,4 +176,16 @@ no backdrop-close: a click on the backdrop leaves it open, so a typed day or a t
 <a class="button quiet" href="/ui/admin/keys"{{if eq . "keys"}} aria-current="page"{{end}}>Keys</a>
 <a class="button quiet" href="/ui/admin/events"{{if eq . "events"}} aria-current="page"{{end}}>Audit trail</a>
 </nav>{{end}}
+{{/* stamp prints a day ("2026-12-22") or a time as the UI writes it ("2026-12-22 10:00 UTC", or with
+seconds), and puts the day in a span.date that app.css keeps on one line, so it never splits at a hyphen
+(D45). The time and "UTC" may wrap after the day. Everything sits in one span.stamp, so a stacked cell,
+which is a grid, holds one value. It takes a string; one that does not start with ten plain characters
+with hyphens where a day has them ("never", "", a typed value sent back by a form) is printed as it is.
+The printf test keeps a slice from cutting a character in two: %.10s is ten characters, and it is ten
+bytes only when each of them is one byte. */}}
+{{define "stamp"}}{{if and (ge (len .) 10) (eq (len (printf "%.10s" .)) 10) (eq (slice . 4 5) "-") (eq (slice . 7 8) "-")}}<span class="stamp"><span class="date">{{slice . 0 10}}</span>{{slice . 10}}</span>{{else}}{{.}}{{end}}{{end}}
+{{/* scope prints a directive's scope as directiveRowOf writes it: "global", "project <name>" or
+"agent <name>". The name, which can be any length, goes in a span.name that breaks anywhere, so in a
+table it never sets the Scope column's narrowest width, and the word before it stays whole (D45). */}}
+{{define "scope"}}{{if and (gt (len .) 6) (eq (slice . 0 6) "agent ")}}agent <span class="name">{{slice . 6}}</span>{{else if and (gt (len .) 8) (eq (slice . 0 8) "project ")}}project <span class="name">{{slice . 8}}</span>{{else}}{{.}}{{end}}{{end}}
 {{define "term-policy"}}<span class="term" tabindex="0" aria-describedby="tip-policy">close policy<span class="tip" id="tip-policy" role="tooltip">The five checks task_close makes before it accepts a close from an agent.</span></span>{{end}}

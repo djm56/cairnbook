@@ -14,10 +14,10 @@
 {{else if .Keys}}<div class="fit"><table class="stack">
 <thead><tr><th>Name</th><th>Scope</th><th>Made</th><th>Last used</th><th>State</th></tr></thead>
 <tbody>
-{{range .Keys}}<tr><td class="id lead">{{.Name}}</td><td class="id" data-label="Scope">{{.Scope}}</td><td class="id when" data-label="Made">{{.Created}}</td><td class="id when" data-label="Last used">{{if .LastUsed}}{{.LastUsed}}{{else}}never{{end}}</td><td data-label="State">{{if .Live}}<form method="post" action="{{.Action}}" class="inline-form">
+{{range .Keys}}<tr><td class="id lead">{{.Name}}</td><td class="id" data-label="Scope">{{.Scope}}</td><td class="id when" data-label="Made">{{template "stamp" .Created}}</td><td class="id when" data-label="Last used">{{if .LastUsed}}{{template "stamp" .LastUsed}}{{else}}never{{end}}</td><td data-label="State">{{if .Live}}<form method="post" action="{{.Action}}" class="inline-form">
 <input type="hidden" name="csrf" value="{{$.Page.CSRF}}">
 <button type="submit" class="quiet">Revoke</button>
-</form>{{else}}<span class="id">revoked {{.Revoked}}</span>{{end}}</td></tr>
+</form>{{else}}<span class="id">revoked {{template "stamp" .Revoked}}</span>{{end}}</td></tr>
 {{end}}</tbody>
 </table></div>
 {{else}}<p class="muted">You have no keys yet.</p>{{end}}

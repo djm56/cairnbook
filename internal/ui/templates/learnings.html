@@ -12,7 +12,7 @@
 {{if .Filtered}}<a class="button quiet" href="{{.ClearHref}}">Clear filters</a>{{end}}
 </form>
 {{range .Learnings}}<article class="card entry" aria-labelledby="l-{{.ID}}">
-<p class="meta"><span class="pill pill-{{.Status}}">{{.Status}}</span><span class="pill pill-kind">{{.Kind}}</span>{{with .DeferredUntil}}<span class="pill pill-deferred">deferred until {{.}}</span>{{end}}{{if .Category}}{{if .CategoryHref}}<a class="pill pill-category" href="{{.CategoryHref}}">{{.Category}}</a>{{else}}<span class="pill pill-category">{{.Category}}</span>{{end}}{{end}}<span class="id">#{{.ID}}</span>{{if .Project}}<span class="id">{{if .ProjectHref}}<a href="{{.ProjectHref}}">{{.Project}}</a>{{else}}{{.Project}}{{end}}</span>{{end}}</p>
+<p class="meta"><span class="pill pill-{{.Status}}">{{.Status}}</span><span class="pill pill-kind">{{.Kind}}</span>{{with .DeferredUntil}}<span class="pill pill-deferred">deferred until {{template "stamp" .}}</span>{{end}}{{if .Category}}{{if .CategoryHref}}<a class="pill pill-category" href="{{.CategoryHref}}">{{.Category}}</a>{{else}}<span class="pill pill-category">{{.Category}}</span>{{end}}{{end}}<span class="id">#{{.ID}}</span>{{if .Project}}<span class="id">{{if .ProjectHref}}<a href="{{.ProjectHref}}">{{.Project}}</a>{{else}}{{.Project}}{{end}}</span>{{end}}</p>
 <h2 id="l-{{.ID}}">{{if .PageHref}}<a href="{{.PageHref}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</h2>
 <div class="pre entry-body">{{.Body}}</div>
 <dl class="facts">

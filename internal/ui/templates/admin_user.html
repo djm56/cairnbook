@@ -10,7 +10,7 @@
 {{end}}{{if .ListFailed}}<p class="muted">The user could not be read just now. <a href="/ui/admin/users">Open the user list</a> to see them.</p>
 {{else}}<dl class="facts">
 <dt>Role</dt><dd class="id">{{.User.Role}}</dd>
-<dt>State</dt><dd>{{if .User.Disabled}}<span class="pill pill-off">disabled</span>{{else}}<span class="pill pill-on">enabled</span>{{end}}{{if .User.Held}} <span class="pill pill-blocked">on hold</span>{{end}}{{with .User.Locked}} <span class="pill pill-blocked">locked until {{.}}</span>{{end}}{{if .User.MustChange}} <span class="pill pill-proposed">must set a new password</span>{{end}}</dd>
+<dt>State</dt><dd>{{if .User.Disabled}}<span class="pill pill-off">disabled</span>{{else}}<span class="pill pill-on">enabled</span>{{end}}{{if .User.Held}} <span class="pill pill-blocked">on hold</span>{{end}}{{with .User.Locked}} <span class="pill pill-blocked">locked until {{template "stamp" .}}</span>{{end}}{{if .User.MustChange}} <span class="pill pill-proposed">must set a new password</span>{{end}}</dd>
 <dt>Made</dt><dd class="id">{{.User.Created}}{{with .CreatedBy}} by {{.}}{{end}}</dd>
 </dl>
 

@@ -9,7 +9,7 @@
 {{if .Prices}}<div class="fit wide"><table class="stack">
 <thead><tr><th>Model</th><th>Effective from</th><th>Input</th><th>Output</th><th>Cache read</th><th>Cache write 5m</th><th>Cache write 1h</th><th>Set by</th><th>Set at</th></tr></thead>
 <tbody>
-{{range .Prices}}<tr><td class="id lead">{{.Model}}</td><td class="id when" data-label="Effective from">{{.EffectiveFrom}}</td><td class="num" data-label="Input">{{.Input}}</td><td class="num" data-label="Output">{{.Output}}</td><td class="num" data-label="Cache read">{{.CacheRead}}</td><td class="num" data-label="Cache write 5m">{{.Write5m}}</td><td class="num" data-label="Cache write 1h">{{.Write1h}}</td><td class="id" data-label="Set by">{{.SetBy}}</td><td class="id when" data-label="Set at">{{.SetAt}}</td></tr>
+{{range .Prices}}<tr><td class="id lead">{{.Model}}</td><td class="id when" data-label="Effective from">{{template "stamp" .EffectiveFrom}}</td><td class="num" data-label="Input">{{.Input}}</td><td class="num" data-label="Output">{{.Output}}</td><td class="num" data-label="Cache read">{{.CacheRead}}</td><td class="num" data-label="Cache write 5m">{{.Write5m}}</td><td class="num" data-label="Cache write 1h">{{.Write1h}}</td><td class="id" data-label="Set by">{{.SetBy}}</td><td class="id when" data-label="Set at">{{template "stamp" .SetAt}}</td></tr>
 {{end}}</tbody>
 </table></div>
 {{with .Next}}<p><a class="button quiet" href="{{.}}" rel="next">Next page</a></p>{{end}}
