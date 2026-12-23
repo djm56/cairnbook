@@ -55,6 +55,15 @@ var accountCalls = []accountCall{
 		_, err := r.l.AccountEventList(ctx, AccountEventListRequest{})
 		return err
 	}},
+	{"RedactFind", true, func(r *siRig, ctx context.Context, _, _ int64) error {
+		_, err := r.l.RedactFind(ctx, RedactFindRequest{Text: "no such text anywhere"})
+		return err
+	}},
+	{"RedactApply", true, func(r *siRig, ctx context.Context, _, _ int64) error {
+		_, err := r.l.RedactApply(ctx, RedactApplyRequest{Text: "no such text anywhere",
+			Targets: []RedactTarget{{Table: "notes", Row: "1", Column: "body"}}})
+		return err
+	}},
 	{"PasswordChange", false, func(r *siRig, ctx context.Context, _, _ int64) error {
 		_, err := r.l.PasswordChange(ctx, PasswordChangeRequest{CurrentPassword: "wrong current!!", NewPassword: newPassphrase})
 		return err

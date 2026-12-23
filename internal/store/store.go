@@ -33,7 +33,10 @@ const connectRetries = 10
 //   - _txlock=immediate: every transaction takes the write lock when it begins.
 //     A deferred transaction that reads and then writes can fail at once with
 //     SQLITE_BUSY in WAL mode, ignoring the busy timeout, so it is avoided.
-const dsnOptions = "_busy_timeout=5000&_foreign_keys=1&_journal_mode=WAL&_txlock=immediate"
+//   - _pragma=secure_delete(1): a deleted or replaced value is overwritten with zeros in
+//     its page, not left in the free space, so a redact leaves no copy there (PLAN §10,
+//     question 13). The setting is per connection, which is why it is in the DSN.
+const dsnOptions = "_busy_timeout=5000&_foreign_keys=1&_journal_mode=WAL&_txlock=immediate&_pragma=secure_delete(1)"
 
 // Store is an open Cairnbook database, with its schema at the current version.
 // Use it from many goroutines: the underlying pool is safe for concurrent use.

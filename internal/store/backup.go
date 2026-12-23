@@ -24,9 +24,11 @@ const exclusiveBusyTimeout = "250"
 // sqliteNotADB and sqliteCorrupt are the primary result codes SQLITE_NOTADB (a file that is not
 // a database) and SQLITE_CORRUPT (a database image that is malformed).
 const (
-	sqliteNotADB   = 26
-	sqliteCorrupt  = 11
-	readDSNOptions = "_busy_timeout=5000&_foreign_keys=1"
+	sqliteNotADB  = 26
+	sqliteCorrupt = 11
+	// readDSNOptions has secure_delete too, so a connection of OpenExisting that is ever used to write
+	// keeps the rule of dsnOptions. On a read-only or immutable open the pragma only sets a flag.
+	readDSNOptions = "_busy_timeout=5000&_foreign_keys=1&_pragma=secure_delete(1)"
 )
 
 // OpenExisting opens the database at path without applying migrations. The file must
