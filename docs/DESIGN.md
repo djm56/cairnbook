@@ -248,11 +248,12 @@ reviews
 
 Events are append-only. There is no update or delete tool.
 
-> *Note, 2026-12-22 (proposal, awaiting the operator; not built): PLAN D51 and D53 propose
+> *Note, 2026-12-23 (adopted, not built): PLAN D51 and D53 were adopted on 2026-12-23 with
 > two exceptions to the line above. D53: an admin password session may redact an event's
 > text, which updates an event row (§10.2). D51: an opt-in retention rule may delete the
-> journal `events` of long-closed tasks, after an export (§10.1). Neither is adopted, no tool
-> for an agent changes, and the line above stands as built.*
+> journal `events` of long-closed tasks, after an export (§10.1). Neither exception is built.
+> The line above stands as built until the item that uses each one is built: D51's opt-in
+> rules, and M6.7 item 3's redact. No tool for an agent changes.*
 
 **Cut from the v1 agent surface.** The `reviews` table is built in the store
 today. M1's tool consolidation removes `review_record` from the MCP surface,
@@ -3074,7 +3075,7 @@ status; they only recommend.
 
 ### 8.1 Proposed security additions: AI provider, secrets and redaction (not built)
 
-*Proposed 2026-12-22, awaiting the operator; not built. See PLAN D47, D48 and D53.*
+*D53 adopted 2026-12-23, not built. D47 and D48 proposed 2026-12-22, awaiting the operator; not built. See PLAN D47, D48 and D53.*
 
 Nothing in this section is built, and nothing above it is changed by it. It adds the
 rules that the scheduled AI review (§10.4) and the redact action (§10.2) would need.
@@ -3190,7 +3191,7 @@ covers it, and the sweep is on now, pending that check; §4.1 says what it reads
 and `task_close` sees `transcript_path`, whether `Stop` and `PreCompact` have a time limit like `SessionEnd`'s, and the
 count of lines the reader skips for size, which is not logged yet.
 
-## 10. Proposed work after M6.6 (2026-12-22, not built)
+## 10. Work after M6.6 (adopted and proposed, 2026-12-22)
 
 *D45 and D46 were adopted by the operator on 2026-12-22, and D50, D51 and D53 on 2026-12-23, as written. The designs of D47, D48, D49 and D52 remain proposed, awaiting the operator. Of what is adopted, only `backup prune` (§10.1) is built. See PLAN D45 to D53.*
 
