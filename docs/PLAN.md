@@ -323,7 +323,13 @@ M6.6 and before M6.7 (D45, D46). The facts below were read from `main` at `60dc4
   (no horizontal scrolling) in PR #357 (merge e4684ca) and items 1, 2 and 5 in PR #359
   (merge 634556a, issue #358), both on 2026-12-23. Item 4 (the M6.6 QA follow-ups and the
   leftovers of the review of items 1, 2 and 5) is in PR #361 (issue #360); M6.6b closes
-  when that pull request merges. Nothing here changes core, the store or the API.
+  when that pull request merges. Nothing here changes core, the store or the API. The
+  "met" record stands with the two known limits in WEB-UI-DESIGN: in a browser without
+  container queries, above 52rem, a table can still widen the page; and with JavaScript
+  off, an open tooltip near the right edge can. WEB-UI-DESIGN limits its own acceptance
+  to a browser with container queries and with JavaScript on. The record is "met with
+  operator decisions": three decisions (below) and the operator's check, reported without
+  a page-by-page result.
   - **Agent browser check, 2026-12-23, 10:34 to 10:51 UTC.** Playwright driving Chromium,
     JavaScript on, against a throwaway local server built from item 4's commit f1873e8.
     It was seeded through the CLI, API and forms with long data: a 62-character project
@@ -344,10 +350,16 @@ M6.6 and before M6.7 (D45, D46). The facts below were read from `main` at `60dc4
     the moved key's owner, the keep-name notes, Revoke and Move 16px apart when stacked,
     and project settings' "Save settings" 16px below its control, inside the last card.
     Not verified in that run: JavaScript off, the "no other user can take this key"
-    sentence (no seeded key triggered it; the unit test covers it), submitting a move,
-    cross-site links, an automated accessibility check, and Firefox and Safari.
-  - **The operator, 2026-12-23,** ran the JavaScript-off check on the same local server and
-    reported "happy and fully tested". No page-by-page list was reported.
+    sentence (no seeded key was without an acceptable user, so it never appeared; the unit
+    test covers it), submitting a move, cross-site links, an automated accessibility check,
+    and Firefox and Safari.
+  - **The operator, 2026-12-23,** ran the JavaScript-off check on the same local server, in
+    Chrome, at full width and with the window dragged narrow (the exact width was not
+    reported). The checklist was the form pages: sign-in, the tasks filter, the directives
+    filter and Decline, the D-0001 page's Reaffirm and Retire, the learnings filter, prices,
+    search, settings, project settings, account (Make a key), change password, and on Admin,
+    Make a user, a user's page and Keys. The operator reported "happy and fully tested". No
+    page-by-page result was reported.
   - **Operator decisions, 2026-12-23.** (1) On Admin > Keys the Move menu and its button sit
     side by side 8px apart; this is accepted, since the 16px rule is for a button below its
     field. (2) The exit check's "locked-price text" counts as met: both candidate texts
@@ -355,13 +367,14 @@ M6.6 and before M6.7 (D45, D46). The facts below were read from `main` at `60dc4
     lock). (3) The Admin section menu and the "Help on this page" panel sitting outside
     the cards meets "every Admin page's content is inside a card".
   - **The two test bullets of the exit check** are covered in `internal/ui` and pass in
-    `go test`: `TestNoTemplateWrapsATableInAScroll` (no `class="scroll"`),
+    `go test` on this branch: `TestNoTemplateWrapsATableInAScroll` (no `class="scroll"`),
     `TestStylesheetNeverScrollsATable` (no `overflow-x: auto` on a table),
     `TestAdminPagesAreCardsUnderASectionNav` (no Admin table outside a card), and
     `TestTokensTabShowsBothTablesWithTheirFigures`, whose `class="scroll"` assertion on the
     Tokens tab is now an assertion that no scroll wrapper is there.
-  - **Not run:** Firefox and Safari; an automated accessibility check; cross-site links;
-    submitting a Move in the browser.
+  - **Not run by anyone:** Firefox and Safari (the agent used Chromium, the operator
+    Chrome); an automated accessibility check; cross-site links; submitting a Move in the
+    browser. Not reported: the operator's exact narrow width and a page-by-page result.
 - **Exit check.**
   - On every page with a form, the gap from the last field to its button is at
     least `--cb-space-4`, at desktop and 320 px wide, with JavaScript on and off.
