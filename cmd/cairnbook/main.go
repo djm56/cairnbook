@@ -49,7 +49,7 @@ func init() {
 		"serve":     {summary: "Run the Cairnbook server: serve --db <file> [--addr host:port]", run: runServe},
 		"key":       {summary: "Make, list and revoke API keys: key add|list|revoke --db <file>", run: runKey},
 		"user":      {summary: "Make, list, unlock and reset users: user add|list|unlock|reset-password --db <file>", run: runUser},
-		"backup":    {summary: "Copy the server's database to a new file: backup --db <file> <out>", run: runBackup},
+		"backup":    {summary: "Copy the server's database to a new file: backup --db <file> <out>; delete old copies: backup prune <dir>", run: runBackup},
 		"restore":   {summary: "Replace the server's database from a backup, after a typed confirmation: restore --db <file> <backup>", run: runRestore},
 	}
 }

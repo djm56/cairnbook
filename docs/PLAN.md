@@ -85,7 +85,9 @@ and directives, add-ons, care of the SQLite database, and PostgreSQL. The operat
 adopted D46, the order below, on 2026-12-22. None of the new milestones is built.
 *Dated note, 2026-12-22: until then the order above was the adopted one and this
 order was proposed. "After the pilot" stays proposed, because question 7 of §10 is
-open. D47 to D53 and the other open questions stay proposed.*
+open. D47 to D53 and the other open questions stay proposed.* *Dated note, 2026-12-23:
+the operator then adopted D50, D51 and D53 as written, and answered question 5 (by D51)
+and question 10; D47 to D49, D52 and the other open questions stay proposed.*
 
 ```
 M6.6 Accounts → M6.6b UI fit and finish → M6.7 Database care
@@ -111,7 +113,9 @@ M6.6 Accounts → M6.6b UI fit and finish → M6.7 Database care
   outstanding checks before M6.7 starts.** The pages M6.6b changes (Tokens, Admin,
   Account) are the ones the M6.5 8d and M6.6 checks look at, so run those two
   after M6.6b and check each page once. The other checks can run now. Whether to
-  run them first is open question 10 in §10.
+  run them first was open question 10 in §10; **the operator answered on 2026-12-23:
+  start M6.7 now, and the outstanding exit checks run alongside, not as a gate.** The
+  risk above stands.
 - **The status line and marker do not move.** They stay at M5 until M5's exit
   check passes (§9). `scripts/check-docs.sh` line 90 accepts only M1 to M8, M6.5,
   M6.6 and Later as a marker value, so it must also accept the new names before the
@@ -201,7 +205,7 @@ the only thing that moves the status line (§9).
 | M6.5 Token usage | New (#325, D43, operator-approved 2026-12-15) | **Operator-approved 2026-12-15 (D43). 8b (store, core and HTTP), 8c (the plugin collector) and 8d (the web UI) are built; the operator's check of the three pages of 8d is still to do, so 8d's exit check is not fully met yet.** Three phases, built in order, detailed under Token usage milestone below: 8b the store, API and core (migration 0011 with `token_usage`, `model_prices` and `task_price_locks`; `usage_report`, `ModelPriceSet`, `model_price_list` and `usage_summary`; CONTRACT §9 items 64 to 79 and DESIGN §3.8); 8c the plugin collector (`cairnbook hook usage` on five registrations, the `usage` setting, offset files); 8d the web UI (the `tokens` tab, the dashboard card, `/ui/prices`). Prices are locked per task (item 78). Outside M6's exit check | The conformance suite passes in process and over HTTP with the cases of 8b, including the price lock; the hook tests of 8c pass, and a live run on `cairnbook-test` gives server totals for one session equal to `tokenscan`'s for the same transcript and its subagents, to the token, with a real resumed session checked for repeated message ids; the UI tests of 8d pass and the operator checks the three pages at desktop and 320 wide, with JavaScript on and off. The price-lock test: a price added after a task's lock leaves that task's cost unchanged, and a task that locks after it uses it; a future `effective_from` is refused (a v1 limit, operator-approved 2026-12-15); a backdated row older than the model's latest is refused; a first price for an unpriced model with a past date is accepted and locks. Migration 0011 is tried on a copy of the live database, after a backup, with the server stopped; `go test -race` is clean |
 | M6.6 Accounts | New (#330, D44, operator-approved 2026-12-15) | **Operator-approved 2026-12-15 (D44); phase B built (#341, merged as #348), phase C built (#342, merged as #349), phase D built (#343, merged as #350) and phase E built (#351, merged 2026-12-22 as 0dce707). M6.6 is closed by operator decision on 2026-12-22; the exit check was not fully met: step 7 (the upgrade and rollback of a copy of a real database) was not run, the JavaScript-on page checks were run by an agent QA pass, not the operator, JavaScript off was a shortened set, no `200` was recorded for 3.3 (the agent key against the old server) or for 6.5 (the agent key after the rollback), and 4.12 was not run (row E has the record).** Users with passwords, an admin role, keys each owned by a person, and self-service keys, in five phases A to E, detailed under Accounts milestone below: A design and sign-off, B store and core, C UI sign-in and self-service keys, D admin pages, E migration and operator check. API-key sign-in stays for a transition and is retired at M8. Phase A may run alongside M6.5's build | Each phase's exit check passes (below): the design signed off in writing; users, roles, owned keys and the audit trail in the store; sign-in, session and self-service keys in the UI, with CSRF and origin checks on every form; admin pages; an API key of any scope refused on every admin route; the upgrade run on a copy of a real database and rolled back from the backup; and the operator's own run of the check guide, with JavaScript on and off |
 | M6.6b UI fit and finish | New (D45, D46; **operator-approved 2026-12-22; items 1 to 5 built, exit check met with operator decisions on 2026-12-23: items 1, 2, 3 and 5 merged (PR #357, e4684ca, and PR #359, 634556a, both 2026-12-23), item 4 merged in PR #361 (merge eeb305e, issue #360); the evidence and the operator's decisions are in the M6.6b section below; M6.6b closed 2026-12-23**) | Form spacing, Admin pages in cards with a section nav, the M6.6 QA follow-ups, and no horizontal scrolling on any page. Detail: M6.6b section below | At 1440, 1024, 768 and 320 px, with long real data, no page under `/ui` has a sideways scroll bar; the gap from the last field to its button is at least `--cb-space-4`; every Admin page's content is in a card; the current Admin section is visible |
-| M6.7 Database care | New (D46; **order adopted 2026-12-22; not built**; D50, D51 and D53 are still proposed) | Backup rotation, `db status`, redact and archive, a readiness check with dashboard warnings, Admin > System, and an off-site backup and restore drill. Detail: M6.7 section below | Backup prune leaves exactly the expected set in a fixture folder and a restore of the newest copy works; a redacted secret is found by no page, search, export or API call; a stopped backup job, a full disk and an unreadable database each raise a warning |
+| M6.7 Database care | New (D46; **order adopted 2026-12-22; not built**; D50, D51 and D53 adopted 2026-12-23; item 1, `backup prune`, is in a draft PR, issue #363) | Backup rotation, `db status`, redact and archive, a readiness check with dashboard warnings, Admin > System, and an off-site backup and restore drill. Detail: M6.7 section below | Backup prune leaves exactly the expected set in a fixture folder and a restore of the newest copy works; a redacted secret is found by no page, search, export or API call; a stopped backup job, a full disk and an unreadable database each raise a warning |
 | M6.8 Add-ons and AI review | New (D46; **order adopted 2026-12-22; not built**; D47 to D49 are still proposed) | A built-in add-on registry switched on in Admin; the scheduled per-project AI review of learnings and directives as its first add-on, suggestions only. Detail: M6.8 section below | With a fake provider in CI, a run over three projects gives every eligible learning one valid suggestion and changes no status; with the add-on off no outbound call is made; an API key of any scope is refused on every add-on route; a live run on `cairnbook-test` that the operator works through |
 | M7 Pilot | New | One pilot project, two developers, one operator; daily review of findings; weekly look at the dashboard with a teammate | Two weeks of real tasks; every finding decided within 48 hours; five directives ratified; a teammate can answer 'what is running' from the dashboard alone |
 | M8 Roll-out | Cut-over (§5.3) | `.cairnbook.toml` in every active project; operator keys to the people who rule on findings, viewer keys to the people who only read; harnesses move between tasks; bishop-memory read-only, then archived, with its history left there (D42) | No harness writes to bishop-memory; backups verified by a restore to a scratch server |
@@ -496,15 +500,17 @@ changes, so run them after it (see §2).
 
 ### M6.7 Database care (order adopted 2026-12-22, not built)
 
-**Order adopted 2026-12-22 (D46).** Still proposed, awaiting the operator: D50, D51 and
-D53. "Clean the database" means three jobs. Only the first, and the safe parts of the others,
+**Order adopted 2026-12-22 (D46).** D50, D51 and D53 were adopted by the operator as
+written on 2026-12-23 (§8). D53's questions 12 and 13 are settled when item 3 is built, with
+options and evidence brought to the operator. "Clean the database" means three jobs. Only the first, and the safe parts of the others,
 come before the pilot.
 
 - **Goal.** The data is protected before the pilot writes more of it: old backups
   rotate, a leaked secret can be removed, and someone is told when something stops
   working.
-- **Status (2026-12-22).** Its place in the order is adopted (D46); not built. D50,
-  D51 and D53 are still proposed.
+- **Status (2026-12-23).** Its place in the order is adopted (D46); not built as a
+  milestone. D50, D51 and D53 are adopted (2026-12-23). Item 1, `backup prune`, is in a
+  draft PR (issue #363), awaiting the operator's merge.
 - **Exit check.**
   - `cairnbook backup prune` leaves exactly the expected set in a fixture folder
     (files that do not match its name pattern, and the hidden `.cairnbook-backup-*`
@@ -516,13 +522,16 @@ come before the pilot.
     once question 13 is decided.
   - A stopped backup job, a full disk and an unreadable database each raise a
     warning.
-- **Next action.** The operator decides D50, D51 and D53, and runs the
-  outstanding exit checks first if that is agreed (§2, question 10). The first issue is
-  `backup prune` (item 1).
+- **Next action.** Merge the draft PR for item 1 (`backup prune`, issue #363), then
+  build item 2 (`cairnbook db status`). The outstanding exit checks of earlier milestones
+  run alongside, not as a gate (question 10, answered 2026-12-23).
 
 **Items, each about one pull request.**
 
-1. **Backup rotation.** `cairnbook backup prune`: a dry run by default; a
+1. **Backup rotation.** *Built in the draft PR for issue #363 (2026-12-23): the
+   pattern is exactly `cairnbook-YYYYMMDDTHHMMSSZ.db`, `pre-upgrade-*` copies are not in it,
+   and `docs/DEPLOY.md` no longer says "Nothing deletes old copies"; the facts below are
+   those read before it was built.* `cairnbook backup prune`: a dry run by default; a
    keep policy such as 7 daily, 4 weekly and 6 monthly; verify the newest copy
    opens and passes an integrity check before any older copy is deleted; never
    remove the newest good copy. **It must define its own file-name pattern.** The
@@ -929,7 +938,7 @@ needs.
 | Accounts: users with passwords, an admin role, keys each owned by a person, self-service keys (M6.6, D44, answer 10) | | |
 | | | Import from bishop-memory (Later, D42) |
 
-*Operator-approved 2026-12-22 (D46); D47 to D53 stay proposed.* With the adopted order, v1
+*Operator-approved 2026-12-22 (D46); D50, D51 and D53 adopted 2026-12-23; D47 to D49 and D52 stay proposed.* With the adopted order, v1
 also holds M6.6b UI fit and finish, M6.7 Database care and M6.8 Add-ons and
 AI review (per-project suggestions on learnings and directives, never decisions). The
 Deferred column then reads: classify and grade (Later); global directives from several
@@ -1494,7 +1503,8 @@ both on 2026-12-22, with the name M6.6b (question 8 of §10).
   Add-ons and AI review → M7 → M8 → After the pilot → M9 PostgreSQL → Later. The
   scheduled review and Postgres leave Later, which says "Opened only after M8". The
   plan recommends running the outstanding exit checks of M5, M5b, M6, M6.5 and M6.6
-  before M6.7 starts; that is question 10, still open. The place of After the pilot in
+  before M6.7 starts; that was question 10, answered 2026-12-23: M6.7 starts now and the
+  checks run alongside, not as a gate. The place of After the pilot in
   the order is also open (question 7, 2026-12-22). The status line and marker are
   unchanged (§9). *Replaces* the order in §2 and
   the "Opened only after M8" condition on those two items in the Later row. *Why: the
@@ -1503,8 +1513,9 @@ both on 2026-12-22, with the name M6.6b (question 8 of §10).
   decision with its check not fully met, §3), and more code on top raises the cost of
   finding a fault.*
 
-**Proposed 2026-12-22, awaiting the operator: D47 to D53.** Nothing here is adopted.
-Each entry says what it replaces and why. The facts were checked against `main` at
+**Proposed 2026-12-22, awaiting the operator: D47 to D53.** *Dated note, 2026-12-23: the
+operator adopted D50, D51 and D53 as written; each says so below. D47 to D49 and D52 stay
+proposed, and nothing in them is adopted.* Each entry says what it replaces and why. The facts were checked against `main` at
 `60dc436`. Each is short; the milestone sections in §3 hold the detail.
 
 - **D47. A scheduled AI review that only suggests. *Proposed 2026-12-22, awaiting the
@@ -1556,7 +1567,7 @@ Each entry says what it replaces and why. The facts were checked against `main` 
   nothing numbered. Why: the operator wants features such as the AI review switched on
   from Admin, without running code uploaded at run time.*
 - **D50. Backup rotation is a CLI command run by cron or a timer.
-  *Proposed 2026-12-22, awaiting the operator.*** `cairnbook backup prune`: a dry run
+  *Proposed 2026-12-22; adopted by the operator as written, 2026-12-23.*** `cairnbook backup prune`: a dry run
   by default, a keep policy such as 7 daily, 4 weekly and 6 monthly, its own file-name
   pattern (the binary sets none), and it never removes the newest good copy and verifies
   one before deleting older ones. It does not run inside `serve`. *Replaces: nothing
@@ -1566,8 +1577,8 @@ Each entry says what it replaces and why. The facts were checked against `main` 
   `ProtectSystem=strict` and `ReadWritePaths=/var/lib/cairnbook`, so the server cannot
   write to the backup folder, and `internal/server/backup.go` says a backup is never
   made from `serve`.*
-- **D51. Retention: keep everything by default. *Proposed 2026-12-22, awaiting the
-  operator.*** Only expired UI sessions and old AI run logs may be deleted
+- **D51. Retention: keep everything by default. *Proposed 2026-12-22; adopted by the
+  operator as written, 2026-12-23.*** Only expired UI sessions and old AI run logs may be deleted
   automatically. Every other rule (journal events of long-closed tasks, raw
   `token_usage` rows after a roll-up, superseded recommendations) is opt-in, with a dry
   run first, a backup before deletion, batched deletes, an audit row and a read-only
@@ -1576,7 +1587,8 @@ Each entry says what it replaces and why. The facts were checked against `main` 
   `account_events` are never pruned in this plan. *Amends DESIGN §3* (`docs/DESIGN.md:249`:
   "Events are append-only. There is no update or delete tool."): an opt-in rule may
   delete journal `events` of long-closed tasks, after an export, so the line would no
-  longer hold without exception. No retention rule is adopted by this proposal; the
+  longer hold without exception. DESIGN §3 is not edited yet: the amendment lands with
+  the item that first deletes events. No retention rule is adopted by this decision; the
   default stays keep everything. *Replaces nothing else; DESIGN §3.8 already
   keeps every `token_usage` row in v1 and revisits at about a million rows. Why: this
   product is a memory, so automatic deletion is the risky part.*
@@ -1591,7 +1603,9 @@ Each entry says what it replaces and why. The facts were checked against `main` 
   conformance suite gates both backends. If the spike picks Option 2, D12's wording
   stands. *Why: the code is coupled to the concrete store (454 lines in core), and
   writing every query twice costs more than rebinding placeholders.*
-- **D53. Redaction and project archive. *Proposed 2026-12-22, awaiting the operator.***
+- **D53. Redaction and project archive. *Proposed 2026-12-22; adopted by the operator
+  as written, 2026-12-23. Questions 12 and 13 are settled when M6.7 item 3 is built, with
+  options and evidence brought to the operator.***
   An admin password session may redact the agent-written text in a row of any table that
   holds it (`tasks`, `events`, `learnings`, `notes`, `directives`, `task_lessons`,
   `task_mistakes`, `steps`, `task_criteria`, `task_files`, `learning_recommendations`,
@@ -1605,7 +1619,8 @@ Each entry says what it replaces and why. The facts were checked against `main` 
   whose triggers refuse deletion and needs its own decision. *Amends DESIGN §3*
   (`docs/DESIGN.md:249`: "Events are append-only. There is no update or delete tool."):
   redacting event text is an update of an event row, so the line would need an
-  exception for the admin redact action. *Replaces nothing else: no
+  exception for the admin redact action. DESIGN §3 is not edited yet: the amendment lands
+  with item 3, which is the first to use it. *Replaces nothing else: no
   code deletes or redacts a learning, event, task or project today. Why: an agent that
   records a password or key leaves it in its table, the search index and every backup.*
 
@@ -1700,7 +1715,9 @@ Each entry says what it replaces and why. The facts were checked against `main` 
 
 **Proposed 2026-12-22, awaiting the operator.** The questions behind D45 to D53. Each
 has a working position the plan is written around, and says what it blocks. Question 8
-was answered on 2026-12-22 (D45, D46 adopted the same day); the others are not answered.
+was answered on 2026-12-22 (D45, D46 adopted the same day). On 2026-12-23 question 5 was
+answered by D51 and question 10 directly; questions 12 and 13 are decided at the build of
+M6.7 item 3; the others are not answered.
 
 - [ ] **1. What goes before the pilot?** Working position: the outstanding exit
   checks, the UI fixes, backup rotation, secret removal, alerts and the per-project AI
@@ -1716,8 +1733,11 @@ adopted the order in §2 but not this scope.
 - [ ] **4. What is the default budget?** Working position: about $1 a day and $10 a
   month, a starting guess to revise after two weeks of real figures. *Blocks:* M6.8
   item 10, the limits (D47).
-- [ ] **5. What may be deleted automatically?** Working position: expired sessions and
-  old AI run logs only. *Blocks:* After the pilot, retention, and D51.
+- [x] **5. What may be deleted automatically?** **Answered 2026-12-23 by D51:** keep
+  everything by default; only expired web sessions and old AI run logs are deleted
+  automatically. Every other rule is opt-in, with a dry run, a backup and an audit row.
+  Learnings, directives and decisions are never deleted. *Was blocking:* After the pilot,
+  retention, and D51.
 - [ ] **6. What is the Postgres structure?** Working position: one store package with a
   small dialect layer (Option 1), confirmed by the spike. *Blocks:* M9 after the spike
   (D52, and the wording of D12).
@@ -1736,9 +1756,10 @@ adopted the order in §2 but not this scope.
   sign-in only. Working position: correct the comment and change no behaviour, since the
   hourly sweep already removes them. *Blocks:* nothing large; it sizes the retention
   item for sessions.
-- [ ] **10. Run the outstanding exit checks before M6.7?** Working position: yes
-  (the checks of M5, M5b, M6, M6.5 and M6.6), with the M6.5 and M6.6 page checks run after
-  M6.6b. *Blocks:* the start of M6.7 (D46).
+- [x] **10. Run the outstanding exit checks before M6.7?** **Answered 2026-12-23:** "Start
+  M6.7 now; the outstanding exit checks run alongside, not as a gate." The checks are those
+  of M5, M5b, M6, M6.5 and M6.6; they are still not passed, and the risk in §2 stands.
+  *Was blocking:* the start of M6.7 (D46).
 - [ ] **11. How does a project delete meet the append-only tables?** Not decided.
   `learning_decisions`, `model_prices`, `task_price_locks` and `account_events` refuse
   deletion by trigger. M6.7 ships archive and redact only. *Blocks:* any project export
@@ -1746,8 +1767,9 @@ adopted the order in §2 but not this scope.
 - [ ] **12. How does redact meet `learning_decisions`?** Not decided. A trigger refuses
   every UPDATE of the table (migration 0010), so a secret in a decision note cannot be
   redacted. Options include a narrow exception to the trigger for the admin redact action,
-  or stating that redact does not cover decision notes. *Blocks:* the redact exit check
-  for that table (D53, M6.7 item 3).
+  or stating that redact does not cover decision notes. *Open; decided at the build of
+  M6.7 item 3, with options and evidence brought to the operator (D53, 2026-12-23).*
+  *Blocks:* the redact exit check for that table (D53, M6.7 item 3).
 - [ ] **13. How is the old text removed from the file after a redact?** Not decided.
   The redact turns into a delete and an insert on the FTS5 `search_index`, and FTS5 keeps
   the old entries in its shadow tables until a merge removes them; the core file also
@@ -1761,8 +1783,9 @@ adopted the order in §2 but not this scope.
   `wal_checkpoint(TRUNCATE)`, `VACUUM`, `wal_checkpoint(TRUNCATE)` again. Or the compaction of
   After the pilot, item 1. The SQLite FTS5 documentation, "The 'secure-delete'
   Configuration Option" (to check at build), states that both the FTS5 option and the
-  core pragma are needed to protect the file. *Blocks:* what the redact exit check may
-  claim about the file (D53, M6.7 item 3).
+  core pragma are needed to protect the file. *Open; decided at the build of M6.7 item 3,
+  with options and evidence brought to the operator (D53, 2026-12-23).* *Blocks:* what the
+  redact exit check may claim about the file (D53, M6.7 item 3).
 
 **Other improvements, assessed 2026-12-22 (proposed, awaiting the operator).** Each is
 placed in a milestone or rejected, with a reason. Not all are worth adding.

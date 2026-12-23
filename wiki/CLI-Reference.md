@@ -443,6 +443,21 @@ Writes a consistent copy of the server's database to `<out>`, a new file at mode
 
 [Operations](Operations) covers the schedule and the checks.
 
+### `backup prune`
+
+```bash
+cairnbook backup prune [--apply] [--keep-daily N] [--keep-weekly N] [--keep-monthly N] <dir>
+```
+
+Applies a keep policy to the backup copies in `<dir>`. Without `--apply` it is a dry run: it lists each copy as `KEEP` or `DELETE` with the reason and deletes nothing.
+
+- **Which files.** Only regular files named `cairnbook-YYYYMMDDTHHMMSSZ.db`. The time is read from the name. Links, folders, `pre-upgrade-*` copies, `-wal` and `-shm` files and any other name are never touched.
+- **Policy.** The newest copy of each of the `--keep-daily` (default 7) latest UTC days, `--keep-weekly` (4) latest ISO weeks and `--keep-monthly` (6) latest months that have copies, and always the newest copy. All three at 0 is refused.
+- **Checks first.** The newest copy must open and pass `PRAGMA integrity_check`, or nothing is deleted. `<dir>` must be owned by you and not writable by group or others.
+- Exit codes: 0 done, 1 refused or a delete failed, 2 usage.
+
+`cairnbook backup --db <file> prune` still writes a backup to a file named `prune`: the sub-command is the first word only.
+
 ### `restore`
 
 ```bash

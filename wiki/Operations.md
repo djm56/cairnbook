@@ -91,10 +91,30 @@ What `backup` does, and what you must check:
 - It refuses an existing name, even one that points nowhere, and writes nothing through it.
 - It does not migrate the database, so the copy keeps its schema.
 - A killed backup can leave a hidden `.cairnbook-backup-*` folder beside the output, with a partial copy. Check it, then remove it by hand. `backup` does not remove it on the next run.
-- **Nothing deletes old copies.** Prune them yourself, and keep enough to cover the window you need.
+- **Only `cairnbook backup prune` deletes old copies**, and you schedule it (below). `pre-upgrade-*` copies are never pruned: remove them by hand.
 - **Check that a copy restores.** Restore one to a scratch path on another host, not over the live database. A backup you have never restored is not yet a backup.
 
 [DEPLOY.md, Backup](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#backup) has the cron line and the cautions about the backup folder. Keep the folder owned by `cairnbook` and not writable by other users.
+
+### Pruning old copies
+
+`cairnbook backup prune <dir>` applies a keep policy to the copies in the folder. **Run the dry run by hand first and read it.** It deletes nothing without `--apply`:
+
+```bash
+sudo -u cairnbook /usr/local/bin/cairnbook backup prune /var/backups/cairnbook
+```
+
+Then add this line to `/etc/cron.d/cairnbook-backup`, after the backup line, to prune at 02:45:
+
+```cron
+45 2 * * * cairnbook /usr/local/bin/cairnbook backup prune --apply /var/backups/cairnbook
+```
+
+- It keeps the newest copy of each of the 7 latest days, 4 latest weeks and 6 latest months that have copies, and always the newest copy. `--keep-daily`, `--keep-weekly` and `--keep-monthly` change the counts; all three at 0 is refused.
+- It touches only regular files named `cairnbook-YYYYMMDDTHHMMSSZ.db`, and reads the time from the name. Links, folders, `-wal` and `-shm` files and every other name are left alone.
+- It first checks that the newest copy opens and passes an integrity check. If not, it deletes nothing and exits 1. It also refuses a folder you do not own or that others can write to.
+
+[DEPLOY.md, Pruning old copies](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#pruning-old-copies) has the full rules.
 
 ## Restore
 
