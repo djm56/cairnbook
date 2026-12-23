@@ -200,7 +200,7 @@ the only thing that moves the status line (§9).
 | M6 Learnings review | Phase 7, renamed (D42) | Suggested decisions on proposed learnings, deferral and categories, directive proposals with a length budget, and the at-close review (#307: #303 to #306, #312); auto-track, with the `track` setting and the prompt and edit hooks (#299, D41). The import from bishop-memory moved to Later (D42) | In a live run on `cairnbook-test`, the operator works through the proposed learnings by agreeing with or overriding each suggestion, and ratifies one directive drafted from a repeated lesson (#307); with the plugin installed and `track` left at `nudge`, a plain prompt that changes a file records a Cairnbook task without being asked (#299) |
 | M6.5 Token usage | New (#325, D43, operator-approved 2026-12-15) | **Operator-approved 2026-12-15 (D43). 8b (store, core and HTTP), 8c (the plugin collector) and 8d (the web UI) are built; the operator's check of the three pages of 8d is still to do, so 8d's exit check is not fully met yet.** Three phases, built in order, detailed under Token usage milestone below: 8b the store, API and core (migration 0011 with `token_usage`, `model_prices` and `task_price_locks`; `usage_report`, `ModelPriceSet`, `model_price_list` and `usage_summary`; CONTRACT §9 items 64 to 79 and DESIGN §3.8); 8c the plugin collector (`cairnbook hook usage` on five registrations, the `usage` setting, offset files); 8d the web UI (the `tokens` tab, the dashboard card, `/ui/prices`). Prices are locked per task (item 78). Outside M6's exit check | The conformance suite passes in process and over HTTP with the cases of 8b, including the price lock; the hook tests of 8c pass, and a live run on `cairnbook-test` gives server totals for one session equal to `tokenscan`'s for the same transcript and its subagents, to the token, with a real resumed session checked for repeated message ids; the UI tests of 8d pass and the operator checks the three pages at desktop and 320 wide, with JavaScript on and off. The price-lock test: a price added after a task's lock leaves that task's cost unchanged, and a task that locks after it uses it; a future `effective_from` is refused (a v1 limit, operator-approved 2026-12-15); a backdated row older than the model's latest is refused; a first price for an unpriced model with a past date is accepted and locks. Migration 0011 is tried on a copy of the live database, after a backup, with the server stopped; `go test -race` is clean |
 | M6.6 Accounts | New (#330, D44, operator-approved 2026-12-15) | **Operator-approved 2026-12-15 (D44); phase B built (#341, merged as #348), phase C built (#342, merged as #349), phase D built (#343, merged as #350) and phase E built (#351, merged 2026-12-22 as 0dce707). M6.6 is closed by operator decision on 2026-12-22; the exit check was not fully met: step 7 (the upgrade and rollback of a copy of a real database) was not run, the JavaScript-on page checks were run by an agent QA pass, not the operator, JavaScript off was a shortened set, no `200` was recorded for 3.3 (the agent key against the old server), and 4.12 was not run (row E has the record).** Users with passwords, an admin role, keys each owned by a person, and self-service keys, in five phases A to E, detailed under Accounts milestone below: A design and sign-off, B store and core, C UI sign-in and self-service keys, D admin pages, E migration and operator check. API-key sign-in stays for a transition and is retired at M8. Phase A may run alongside M6.5's build | Each phase's exit check passes (below): the design signed off in writing; users, roles, owned keys and the audit trail in the store; sign-in, session and self-service keys in the UI, with CSRF and origin checks on every form; admin pages; an API key of any scope refused on every admin route; the upgrade run on a copy of a real database and rolled back from the backup; and the operator's own run of the check guide, with JavaScript on and off |
-| M6.6b UI fit and finish | New (D45, D46; **operator-approved 2026-12-22; not built**) | Form spacing, Admin pages in cards with a section nav, the M6.6 QA follow-ups, and no horizontal scrolling on any page. Detail: M6.6b section below | At 1440, 1024, 768 and 320 px, with long real data, no page under `/ui` has a sideways scroll bar; the gap from the last field to its button is at least `--cb-space-4`; every Admin page's content is in a card; the current Admin section is visible |
+| M6.6b UI fit and finish | New (D45, D46; **operator-approved 2026-12-22; partly built: item 3 merged (PR #357, e4684ca, 2026-12-23), items 1, 2 and 5 in a draft pull request (issue #358), item 4 not built; exit check not passed**) | Form spacing, Admin pages in cards with a section nav, the M6.6 QA follow-ups, and no horizontal scrolling on any page. Detail: M6.6b section below | At 1440, 1024, 768 and 320 px, with long real data, no page under `/ui` has a sideways scroll bar; the gap from the last field to its button is at least `--cb-space-4`; every Admin page's content is in a card; the current Admin section is visible |
 | M6.7 Database care | New (D46; **order adopted 2026-12-22; not built**; D50, D51 and D53 are still proposed) | Backup rotation, `db status`, redact and archive, a readiness check with dashboard warnings, Admin > System, and an off-site backup and restore drill. Detail: M6.7 section below | Backup prune leaves exactly the expected set in a fixture folder and a restore of the newest copy works; a redacted secret is found by no page, search, export or API call; a stopped backup job, a full disk and an unreadable database each raise a warning |
 | M6.8 Add-ons and AI review | New (D46; **order adopted 2026-12-22; not built**; D47 to D49 are still proposed) | A built-in add-on registry switched on in Admin; the scheduled per-project AI review of learnings and directives as its first add-on, suggestions only. Detail: M6.8 section below | With a fake provider in CI, a run over three projects gives every eligible learning one valid suggestion and changes no status; with the add-on off no outbound call is made; an API key of any scope is refused on every add-on route; a live run on `cairnbook-test` that the operator works through |
 | M7 Pilot | New | One pilot project, two developers, one operator; daily review of findings; weekly look at the dashboard with a teammate | Two weeks of real tasks; every finding decided within 48 hours; five directives ratified; a teammate can answer 'what is running' from the dashboard alone |
@@ -318,8 +318,26 @@ M6.6 and before M6.7 (D45, D46). The facts below were read from `main` at `60dc4
 
 - **Goal.** Forms have even spacing, the Admin pages look like the rest of the
   site, and no page under `/ui` scrolls sideways at any width.
-- **Status (2026-12-22).** Operator-approved; not built. Nothing here changes core, the
-  store or the API.
+- **Status (2026-12-23).** Operator-approved on 2026-12-22; partly built. Item 3 (no
+  horizontal scrolling) is merged: PR #357, merge e4684ca, 2026-12-23. Items 1, 2 and 5 are
+  built in a draft pull request (issue #358), not yet merged. Item 4 is not built. The exit
+  check is not passed. Chromium runs at the four widths are recorded for items 1 and 2, on
+  builds 518a1e4 and 63e019e. Still open or not yet shown: a real run with JavaScript off;
+  the "locked-price text" in the long-real-data set, not shown as such; a single
+  directive's page, which no run visited; the task-page tabs not checked at all four
+  widths (task-01: Journal, Learnings and Tokens at 1024 px only, Close not checked;
+  task-02: Overview and Learnings at 1440 and 320 px only, Steps, Journal and Close at
+  1440 px only; Tokens was checked at all four); and, for the 63e019e re-check, which
+  covered only Tasks, Learnings, Directives, Admin users, a user and Keys, every other
+  page under `/ui`. The 518a1e4 run covered every page under `/ui` except a single
+  directive's page, with some task-page tabs only partly covered (above). It covered the
+  sign-in, dashboard, tasks, directives, ratify, learnings, a learning, project
+  learnings, prices, projects, project settings, search, settings, account, change
+  password, Admin users, a user, Make a user, keys and audit trail pages, with long seed
+  data (a 130-character title token, a 143-character step name, a 135-character model
+  name, a long project name, one price row, a 64-character key name). Firefox and Safari
+  were not checked.
+  Nothing here changes core, the store or the API.
 - **Exit check.**
   - On every page with a form, the gap from the last field to its button is at
     least `--cb-space-4`, at desktop and 320 px wide, with JavaScript on and off.
@@ -334,10 +352,13 @@ M6.6 and before M6.7 (D45, D46). The facts below were read from `main` at `60dc4
     a card.
   - The existing UI tests pass, with `internal/ui/tokens_tab_test.go:109` changed,
     since it asserts `class="scroll"` on the Tokens tab.
-- **Next action.** Start the build. The first issue is the shared form-layout rule
-  (item 1).
+- **Next action.** Review and merge the draft pull request for items 1, 2 and 5 (issue
+  #358), then build item 4 (the M6.6 QA follow-ups), then run the browser check for the
+  exit check.
 
-**Items, each about one pull request.**
+**Items, each about one pull request.** Item 3 is merged (#357); items 1, 2 and 5 are in
+the draft pull request of issue #358; item 4 is not built. The "today" descriptions in
+items 1 and 2 below are the code at `60dc436`, before items 1, 2 and 5 were built.
 
 1. **Form spacing.** One shared rule for forms whose labels and fields are
    siblings, with one gap before the action button. Fix the cause, not each page.

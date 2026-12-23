@@ -169,12 +169,14 @@ no backdrop-close: a click on the backdrop leaves it open, so a typed day or a t
 <div class="decide-buttons"><a class="button quiet" href="/ui/directives" data-open-page>Open the page</a><button type="button" class="quiet" data-close>Close</button></div>
 </div>
 </dialog>{{end}}
-{{/* admin-nav draws the row of links between the admin pages. It takes the name of the page it is on,
-"users", "keys" or "events", and marks that link as the current one. */}}
+{{/* admin-nav draws the section nav between the admin pages, a white block under the page title (app.css,
+.admin-nav). It takes the name of the page it is on, "users", "keys" or "events", and marks that link as
+the current one with aria-current, which the stylesheet draws. A later Admin page (Add-ons, System) is one
+more link here, with a name of its own. */}}
 {{define "admin-nav"}}<nav class="admin-nav" aria-label="Admin">
-<a class="button quiet" href="/ui/admin/users"{{if eq . "users"}} aria-current="page"{{end}}>Users</a>
-<a class="button quiet" href="/ui/admin/keys"{{if eq . "keys"}} aria-current="page"{{end}}>Keys</a>
-<a class="button quiet" href="/ui/admin/events"{{if eq . "events"}} aria-current="page"{{end}}>Audit trail</a>
+<a href="/ui/admin/users"{{if eq . "users"}} aria-current="page"{{end}}>Users</a>
+<a href="/ui/admin/keys"{{if eq . "keys"}} aria-current="page"{{end}}>Keys</a>
+<a href="/ui/admin/events"{{if eq . "events"}} aria-current="page"{{end}}>Audit trail</a>
 </nav>{{end}}
 {{/* stamp prints a day ("2026-12-22") or a time as the UI writes it ("2026-12-22 10:00 UTC", or with
 seconds), and puts the day in a span.date that app.css keeps on one line, so it never splits at a hyphen

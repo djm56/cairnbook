@@ -1,10 +1,12 @@
 {{define "body"}}<h1>Keys</h1>
 {{template "admin-nav" "keys"}}
-{{with .Page}}<p class="lede">Every key, with the user who owns it. A key has no password: whoever holds its value can use it until it is revoked.</p>
-{{with .Done}}<p class="muted" role="status">{{.}}</p>
+{{with .Page}}{{with .Done}}<p class="muted" role="status">{{.}}</p>
 {{end}}<div class="card blocked" role="note">
 <p>Moving a key to another owner does not change its value. Whoever held the key still has it, and can sign in with it again; what they then do is recorded against the new owner. A move ends the key's open web sessions. To cut the previous holder off, revoke the key and make a new one.</p>
 </div>
+<section class="card" aria-labelledby="keys-title">
+<h2 id="keys-title">All keys</h2>
+<p class="muted">Every key, with the user who owns it. A key has no password: whoever holds its value can use it until it is revoked.</p>
 {{if .Keys}}<div class="fit wide"><table class="stack">
 <thead><tr><th>Name</th><th>Owner</th><th>Scope</th><th>Made</th><th>Last used</th><th>State</th></tr></thead>
 <tbody>
@@ -12,7 +14,7 @@
 <input type="hidden" name="csrf" value="{{$.Page.CSRF}}">
 <button type="submit" class="quiet">Revoke<span class="visually-hidden"> key {{$k.Name}}</span></button>
 </form>
-<form method="post" action="{{$k.MoveAction}}" class="inline-form">
+<form method="post" action="{{$k.MoveAction}}" class="inline-form move">
 <input type="hidden" name="csrf" value="{{$.Page.CSRF}}">
 <label class="visually-hidden" for="owner-{{$k.ID}}">New owner of key {{$k.Name}}</label>
 <select id="owner-{{$k.ID}}" name="owner" required>
@@ -24,5 +26,6 @@
 {{end}}</tbody>
 </table></div>
 {{else}}<p class="muted">There are no keys.</p>{{end}}
+</section>
 {{end}}{{end}}
 {{define "help"}}<p>Revoking a key ends it at its next call. Moving a key changes who it is recorded against, not what it can do or who can use it.</p>{{end}}

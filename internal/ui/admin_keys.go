@@ -1,9 +1,12 @@
 package ui
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/djm56/cairnbook/internal/core"
 )
@@ -148,8 +151,8 @@ func (u *ui) keyActionAnswered(w http.ResponseWriter, r *http.Request, s signedI
 
 // ---- the audit trail ----
 
-// auditRow is one row of the audit trail as the page shows it. Detail is the row's JSON as stored:
-// it is drawn as text, escaped by the template, and never marked safe.
+// auditRow is one row of the audit trail as the page shows it. Detail is the row's stored JSON as
+// auditDetail reads it ("" for none): it is drawn as text, escaped by the template, and never marked safe.
 type auditRow struct {
 	When   string
 	Actor  string
@@ -214,7 +217,45 @@ func auditRowOf(e core.AccountEventInfo) auditRow {
 		}
 		target += "key #" + strconv.FormatInt(e.TargetKeyID, 10)
 	}
-	return auditRow{When: stampSeconds(e.OccurredAt), Actor: actor, Action: e.Action, Target: target, Addr: e.RemoteAddr, Detail: e.Detail}
+	return auditRow{When: stampSeconds(e.OccurredAt), Actor: actor, Action: e.Action, Target: target, Addr: e.RemoteAddr, Detail: auditDetail(e.Detail)}
+}
+
+// auditDetail turns the detail of a stored event into the text the audit trail shows. The store writes
+// "{}" for an event with no detail (store.InsertAccountEvent), so "{}" and "" both give "", which the
+// page prints as "none". A flat JSON object of text, numbers and booleans, such as {"outcome":"wrong"},
+// is shown as sorted "name: value" pairs joined by ", " ("outcome: wrong"). Anything else (invalid JSON,
+// a nested value, a null, an array) is returned unchanged, so a stored value is never hidden or
+// reshaped. It reads the text only: nothing is stored or changed, and the template escapes the result.
+func auditDetail(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || raw == "{}" {
+		return ""
+	}
+	dec := json.NewDecoder(strings.NewReader(raw))
+	dec.UseNumber() // keep a number as written: a float64 would print a large id in exponent form
+	var fields map[string]any
+	if err := dec.Decode(&fields); err != nil || dec.More() || len(fields) == 0 {
+		return raw
+	}
+	names := make([]string, 0, len(fields))
+	for name := range fields {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	pairs := make([]string, 0, len(names))
+	for _, name := range names {
+		switch v := fields[name].(type) {
+		case string:
+			pairs = append(pairs, name+": "+v)
+		case json.Number:
+			pairs = append(pairs, name+": "+v.String())
+		case bool:
+			pairs = append(pairs, name+": "+strconv.FormatBool(v))
+		default:
+			return raw
+		}
+	}
+	return strings.Join(pairs, ", ")
 }
 
 // nameOrID is name when there is one, else "<what> #<id>".

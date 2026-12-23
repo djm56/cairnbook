@@ -1,6 +1,9 @@
 {{define "body"}}<h1>Users</h1>
 {{template "admin-nav" "users"}}
-{{with .Page}}<p class="lede">Every user, disabled ones too. <a class="button quiet" href="/ui/admin/users/new">Make a user</a></p>
+{{with .Page}}<section class="card" aria-labelledby="users-title">
+<div class="card-head"><div><h2 id="users-title">All users</h2>
+<p class="muted">Every user, disabled ones too.</p></div>
+<a class="button quiet" href="/ui/admin/users/new">Make a user</a></div>
 {{if .Users}}<div class="fit"><table class="stack">
 <thead><tr><th>Name</th><th>Role</th><th>State</th><th>Made</th></tr></thead>
 <tbody>
@@ -8,5 +11,6 @@
 {{end}}</tbody>
 </table></div>
 {{else}}<p class="muted">There are no users.</p>{{end}}
+</section>
 {{end}}{{end}}
 {{define "help"}}<p>Users sign in with a username and a password. An admin makes users and gives each a one-time password to pass on. A user's keys belong to them: see every key on the Keys page.</p>{{end}}

@@ -31,8 +31,9 @@ const (
 // the note and nothing else. Username and Role are the signed-in user's. Keys are the user's own
 // keys, ListFailed is set when they could not be read after a key was made (the new key is shown
 // all the same, since it is shown once). Scopes are the scopes the user's role may make, with the
-// one typed last selected; Label is the label typed last. Created is the key just made, set only on
-// the answer to the POST that made it. CSRF is the session's value for the forms' hidden field.
+// one typed last selected; Label is the label typed last. NewKey is the key just made, set only on
+// the answer to the POST that made it (not "Created": that name is a date in the page rows, and the
+// date scan of no_scroll_test.go reads it as one). CSRF is the session's value for the forms' hidden field.
 type accountPage struct {
 	KeySession bool
 	Username   string
@@ -41,7 +42,7 @@ type accountPage struct {
 	ListFailed bool
 	Scopes     []option
 	Label      string
-	Created    *createdKey
+	NewKey     *createdKey
 	CSRF       string
 }
 
@@ -106,7 +107,7 @@ func (u *ui) renderAccount(w http.ResponseWriter, r *http.Request, s signedIn, s
 		return
 	}
 	if created != nil {
-		page.Created = &createdKey{Name: created.Name, Scope: created.Scope, Key: created.Key}
+		page.NewKey = &createdKey{Name: created.Name, Scope: created.Scope, Key: created.Key}
 		w.Header().Set("Cache-Control", "no-store")
 	}
 	u.render(w, status, "account", view{Title: "Your account", Nav: u.navFor(ctx, s), Notice: notice, Page: page})

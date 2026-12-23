@@ -25,6 +25,9 @@ var scrollClass = regexp.MustCompile(`class="[^"]*\bscroll\b`)
 // measured against: a `.fit`, `.fit.wide` or `.fit.wider` div).
 var fitBox = regexp.MustCompile(`<div class="fit(?: wider?)?">$`)
 
+// fitWider matches the end of a `.fit.wider` wrapper, the box of the two by-model tables.
+var fitWider = regexp.MustCompile(`<div class="fit wider">$`)
+
 // readTemplates returns each embedded template's name and text.
 func readTemplates(t *testing.T) map[string]string {
 	t.Helper()
@@ -411,8 +414,10 @@ func renderDefine(t *testing.T, name string, data any) string {
 // TestADateKeepsItsDayOnOneLine pins how a date or a time is printed: the "stamp" template puts the day
 // ("2026-12-22") in a span.date that app.css keeps on one line, and the rest ("10:00 UTC") after it, all
 // in one span.stamp so a stacked cell (a grid) holds one value. Every date a template prints as text goes
-// through it, in a table or not: every date cell, every "until" or "revoked" date, and every field that
-// isDateField names. A date in a form field's value="…" is not printed text and is left as it is.
+// through it, in a table or not, as far as three scans can find one: a date cell (td.when), a value after
+// the word "until" or "revoked", and a field whose name isDateField lists. A date printed under a name
+// that is not listed, in a cell that is not td.when, is not found: add the name to isDateField when a
+// page gets one. A date in a form field's value="…" is not printed text and is left as it is.
 //
 // What is known about the hyphen: Chromium breaks after a hyphen between a letter or digit and a digit,
 // as in "1234-5678" (text_break_iterator.cc, ShouldBreakFast), which the default of UAX #14 (LB25) does
@@ -494,31 +499,45 @@ func TestADateKeepsItsDayOnOneLine(t *testing.T) {
 
 // isDateField reports whether a template field of this name holds a date or a time, by the names the
 // page structs use: a name ending in "At" (OpenedAt, At), an "until" (DeferredUntil, LockedUntil), a
-// directive's ReviewBy or ReaffirmBy, a one-time password's Expires, or an audit event's When.
-// AppliesWhen ends in "When" but is a directive's text, so it is matched by its whole name, not a suffix.
+// directive's ReviewBy or ReaffirmBy, a one-time password's Expires, an audit event's When, a row's
+// Created (a user's, a key's, a proposal's), or the dashboard's and directives page's OldestReview (a
+// "YYYY-MM-DD" day). AppliesWhen ends in "When" but is a directive's text, so it is matched by its whole
+// name, not a suffix. A page field that holds a struct, not a date, must not use one of these names: the
+// account and make-a-user pages call the key or user just made NewKey and NewUser for that reason.
 func isDateField(name string) bool {
 	switch name {
-	case "ReviewBy", "ReaffirmBy", "Expires", "When":
+	case "ReviewBy", "ReaffirmBy", "Expires", "When", "Created", "OldestReview":
 		return true
 	}
 	return strings.HasSuffix(name, "At") || strings.HasSuffix(name, "Until")
 }
 
-// TestByModelTableStacksSooner fails if the Tokens by-model table (ten columns, a model name of any
-// length, a locked-price text) is not in a `.fit.wider` box, or app.css does not stack that box at a
+// TestByModelTableStacksSooner fails if a by-model table (a model name of any length, a locked-price
+// text, seven figure columns) is not in a `.fit.wider` box, or app.css does not stack that box at a
 // larger width than `.fit.wide` (QA, M6.6b item 3: at 1427 to 1440 px the name got about 110px and ran
-// to 16 lines). The other tables stay in `.fit` or `.fit.wide`.
+// to 16 lines). There are two: the ten-column table of a task's Tokens tab, and the dashboard's "Tokens,
+// last 30 days" table, which holds the same cells and was left in `.fit.wide` by item 3. Every other
+// table stays in `.fit` or `.fit.wide`.
 func TestByModelTableStacksSooner(t *testing.T) {
-	task := readTemplates(t)["templates/task.html"]
+	tpls := readTemplates(t)
+	task := tpls["templates/task.html"]
 	i := strings.Index(task, "<h3>By model</h3>")
 	if i < 0 {
 		t.Fatal("task.html has no By model heading")
 	}
 	if !strings.HasPrefix(task[i:], "<h3>By model</h3>\n<div class=\"fit wider\"><table class=\"stack\">") {
-		t.Error("the by-model table is not in <div class=\"fit wider\">")
+		t.Error("the task's by-model table is not in <div class=\"fit wider\">")
 	}
-	if n := strings.Count(strings.Join(mapValues(readTemplates(t)), "\n"), `class="fit wider"`); n != 1 {
-		t.Errorf("%d tables use .fit.wider, want only the by-model one", n)
+	dash := tpls["templates/dashboard.html"]
+	j := strings.Index(dash, "<h2 id=\"tokens\">Tokens, last 30 days</h2>")
+	if j < 0 {
+		t.Fatal("dashboard.html has no \"Tokens, last 30 days\" heading")
+	}
+	if k := strings.Index(dash[j:], "<table"); k < 0 || !fitWider.MatchString(dash[j:j+k]) {
+		t.Error("the dashboard's by-model table is not in <div class=\"fit wider\">")
+	}
+	if n := strings.Count(strings.Join(mapValues(tpls), "\n"), `class="fit wider"`); n != 2 {
+		t.Errorf("%d tables use .fit.wider, want the two by-model ones", n)
 	}
 	widths := map[string]string{}
 	for _, r := range readCSSRulesWithContext(t) {
@@ -799,14 +818,19 @@ const (
 )
 
 // tableFigureChars narrows figureChars for a table whose figures are bounded by the store: the price
-// rows hold only prices, never a token count. A table not listed here is budgeted figureChars.
+// rows hold only prices, never a token count. A table not listed here is budgeted figureChars. A key is
+// the template and the table's first two headers, "file: first, second", not its position in the file.
 var tableFigureChars = map[string]int{
-	"templates/prices.html, table 1": priceChars,
+	"templates/prices.html: Model, Effective from": priceChars,
 }
 
 // cellBudget holds the kept-whole widths, in px, that depend on app.css or on the table: the piece a
 // date keeps whole (dayPx), the floor of a name or id cell (floorPx), and the widest figure (figurePx).
-type cellBudget struct{ dayPx, floorPx, figurePx float64 }
+// file is the template the table is in, which keys the fixed words of a td.short cell (shortCellWords).
+type cellBudget struct {
+	dayPx, floorPx, figurePx float64
+	file                     string
+}
 
 var (
 	tableBox    = regexp.MustCompile(`(?s)<div class="(fit(?: wider?)?)"><table class="stack">(.*?)</table>`)
@@ -862,16 +886,39 @@ func pillTexts(content string) []string {
 	}
 }
 
+// keyScopeWords are the three scopes a key can have, as a key's Scope prints.
+var keyScopeWords = []string{string(auth.ScopeAgent), string(auth.ScopeOperator), string(auth.ScopeViewer)}
+
+// priorityWords are the four priorities a task can have, as its Priority prints.
+var priorityWords = []string{string(core.PriorityLow), string(core.PriorityNormal), string(core.PriorityHigh), string(core.PriorityUrgent)}
+
+// auditActionWords are the actions of the audit trail: every name core writes with an account event, read
+// from the emit and insertDetail calls of internal/core on the day this list was written (account_*.go,
+// signin*.go). It is a hand-kept list, not a scan: an action core adds later prints in the same
+// td.short cell whether or not it is listed here, and it is budgeted only if it is added. The longest,
+// "signin.failures_suppressed", is 26 characters, so an Action cell keeps about 218px whole.
+var auditActionWords = []string{
+	"signin.success", "signin.key_success", "signin.failure", "signin.failures_suppressed",
+	"lockout.start", "lockout.hold", "password.change",
+	"key.create", "key.revoke", "key.revoke_other", "key.reassign", "keys.claim",
+	"user.create", "user.password_reset", "user.unlock", "user.disable", "user.enable", "user.role_set",
+}
+
 // shortCellWords lists every value a template prints as the text of a td cell (outside a pill) that is
-// one fixed word, with the words it can be. Such a cell must be td.short, so its narrowest width is its
-// longest word and a table never squeezes "operator" into "operat" / "or" (QA re-verify 1 of M6.6b item
-// 3); TestShortWordCellsAreMarked holds that, and TestUnstackedTablesFitTheirBox budgets the longest
-// word. Adding a value here is a claim that it prints only these words.
+// one fixed word, with the words it can be. Each key is "file: {{value}}", as in tablePillValues, because
+// the same expression can mean different things in two templates ({{.Scope}} is a key's scope in one page
+// and a directive's scope, in a pill, in another). Such a cell must be td.short, so its narrowest width
+// is its longest word and a table never squeezes "operator" into "operat" / "or" (QA re-verify 1 of
+// M6.6b item 3) or "password.change" into "password.chang" / "e" (QA, M6.6b item 3, at 1374 to 1430px);
+// TestShortWordCellsAreMarked holds that, and TestUnstackedTablesFitTheirBox budgets the longest word.
+// Adding a value here is a claim that it prints only these words. A user's roles are those of
+// userRoles (admin.go); auth keeps the names unexported (internal/auth/session.go).
 var shortCellWords = map[string][]string{
-	`{{.Scope}}`:    {string(auth.ScopeAgent), string(auth.ScopeOperator), string(auth.ScopeViewer)}, // a key's scope (account)
-	`{{$k.Scope}}`:  {string(auth.ScopeAgent), string(auth.ScopeOperator), string(auth.ScopeViewer)}, // a key's scope (admin keys)
-	`{{.Role}}`:     {"admin", "operator", "viewer"},                                                 // a user's role (admin users); core keeps the names unexported
-	`{{.Priority}}`: {string(core.PriorityLow), string(core.PriorityNormal), string(core.PriorityHigh), string(core.PriorityUrgent)},
+	"templates/account.html: {{.Scope}}":       keyScopeWords,
+	"templates/admin_keys.html: {{$k.Scope}}":  keyScopeWords,
+	"templates/admin_users.html: {{.Role}}":    userRoles,
+	"templates/admin_events.html: {{.Action}}": auditActionWords,
+	"templates/dashboard.html: {{.Priority}}":  priorityWords,
 }
 
 // cellText returns the text a cell prints outside its pills, with tags and control actions removed, so
@@ -883,12 +930,13 @@ func cellText(content string) string {
 	return control.ReplaceAllString(anyTag.ReplaceAllString(content, " "), "")
 }
 
-// shortWordChars returns the length in characters of the longest fixed word a td.short cell can print,
-// from shortCellWords, or wordChars for a value not listed there (TestShortWordCellsAreMarked fails on it).
-func shortWordChars(content string) int {
+// shortWordChars returns the length in characters of the longest fixed word a td.short cell of the
+// template file can print, from shortCellWords, or wordChars for a value not listed there
+// (TestShortWordCellsAreMarked fails on it).
+func shortWordChars(file, content string) int {
 	n := 0
 	for _, v := range valuePrint.FindAllString(cellText(content), -1) {
-		words, ok := shortCellWords[v]
+		words, ok := shortCellWords[file+": "+v]
 		if !ok {
 			return wordChars
 		}
@@ -905,10 +953,16 @@ func shortWordChars(content string) int {
 // (td.id that is neither .when nor .short) keeps so a name up to that width is never split. A cell with
 // none of these breaks anywhere, so it keeps one character. Inputs and selects are left out: a
 // percentage width makes them shrink to fit.
-func keptWhole(class, content string, b cellBudget) float64 {
+//
+// It returns two values. all is the widest piece of every kind, for the table's column sum. phone is the
+// widest piece left after the cell's one breakable word (the fixed word of a td.short cell, the plain
+// words of a td.when cell: both break-word) is set aside, for the 320px check: that word may split on a
+// phone, but a button, a pill, a figure or a day in the same cell may not be wider than a stacked value.
+func keptWhole(class, content string, b cellBudget) (all, phone float64) {
 	dayPx := b.dayPx
-	best := monoCh
-	keep := func(px float64) { best = max(best, px) }
+	all, phone = monoCh, monoCh
+	keep := func(px float64) { all, phone = max(all, px), max(phone, px) }
+	keepWord := func(px float64) { all = max(all, px) } // breaks when it must, so not in phone
 	classes := " " + class + " "
 	if strings.Contains(classes, " num ") {
 		keep(b.figurePx)
@@ -935,15 +989,15 @@ func keptWhole(class, content string, b cellBudget) float64 {
 		if strings.Contains(classes, " id ") {
 			ch = monoCh
 		}
-		keep(float64(shortWordChars(content)) * ch)
+		keepWord(float64(shortWordChars(b.file, content)) * ch)
 	}
 	if strings.Contains(classes, " id ") && !strings.Contains(classes, " when ") && !strings.Contains(classes, " short ") {
 		keep(b.floorPx)
 	}
 	if strings.Contains(classes, " when ") { // "never", "not set": break-word keeps each word
-		keep(float64(longestWord(valuePrint.ReplaceAllString(content, ""))) * monoCh)
+		keepWord(float64(longestWord(valuePrint.ReplaceAllString(content, ""))) * monoCh)
 	}
-	return best
+	return all, phone
 }
 
 // TestUnstackedTablesFitTheirBox fails if a table, while it is still a table, can be wider than its box
@@ -988,17 +1042,23 @@ func TestUnstackedTablesFitTheirBox(t *testing.T) {
 	}
 	tables, usedFigures := 0, map[string]bool{}
 	for name, body := range readTemplates(t) {
-		for n, m := range tableBox.FindAllStringSubmatch(body, -1) {
+		for n, loc := range tableBox.FindAllStringSubmatchIndex(body, -1) {
+			m := []string{body[loc[0]:loc[1]], body[loc[2]:loc[3]], body[loc[4]:loc[5]]}
 			tables++
 			where := fmt.Sprintf("%s, table %d", name, n+1)
-			budget := cellBudget{dayPx: dayPx, floorPx: floorPx, figurePx: figureChars * monoCh}
-			if chars, ok := tableFigureChars[where]; ok {
-				budget.figurePx = float64(chars) * monoCh
-				usedFigures[where] = true
-			}
+			budget := cellBudget{dayPx: dayPx, floorPx: floorPx, figurePx: figureChars * monoCh, file: name}
 			var cols []float64
+			var heads []string
 			for _, h := range thText.FindAllStringSubmatch(m[2], -1) {
 				cols = append(cols, float64(longestWord(h[1]))*sans12Ch+cellPad)
+				heads = append(heads, h[1])
+			}
+			// A table's figure budget is keyed by its file and its first two headers, so adding a table
+			// above it does not move the budget onto another one.
+			figureKey := name + ": " + strings.Join(heads[:min(2, len(heads))], ", ")
+			if chars, ok := tableFigureChars[figureKey]; ok {
+				budget.figurePx = float64(chars) * monoCh
+				usedFigures[figureKey] = true
 			}
 			at := strings.Index(m[2], "<tbody>")
 			if at < 0 || len(cols) == 0 {
@@ -1022,14 +1082,22 @@ func TestUnstackedTablesFitTheirBox(t *testing.T) {
 					if cm := classOf.FindStringSubmatch(c[1]); cm != nil {
 						class = cm[1]
 					}
-					piece := keptWhole(class, c[2], budget)
-					if piece > phoneValue {
-						t.Errorf("%s, column %d: a piece of about %.0fpx is kept whole, wider than a stacked value on a 320px screen (%dpx)", where, i+1, piece, phoneValue)
+					piece, phonePiece := keptWhole(class, c[2], budget)
+					// A td.short or td.when cell breaks a word wider than its box (break-word), so a long
+					// fixed word, such as an audit action, may split on a phone; it never overflows. Only
+					// that word is left out of this check: any other piece the cell keeps whole counts.
+					if phonePiece > phoneValue {
+						t.Errorf("%s, column %d: a piece of about %.0fpx is kept whole, wider than a stacked value on a 320px screen (%dpx)", where, i+1, phonePiece, phoneValue)
 					}
 					cols[i] = max(cols[i], piece+cellPad)
 				}
 			}
-			sum := float64(flushPad)
+			// Only a flush card's first and last cells carry the wider edge padding, so a table in any other
+			// card is not charged it.
+			sum := 0.0
+			if inFlushCard(body[:loc[0]]) {
+				sum = flushPad
+			}
 			for _, w := range cols {
 				sum += w
 			}
@@ -1048,6 +1116,30 @@ func TestUnstackedTablesFitTheirBox(t *testing.T) {
 			t.Errorf("tableFigureChars names %q, which is not a table: remove it, or the tables moved", where)
 		}
 	}
+}
+
+// sectionEdge matches a <section> opening tag or a </section>; flushClass matches class="…flush…".
+var (
+	sectionEdge = regexp.MustCompile(`<section\b[^>]*>|</section>`)
+	flushClass  = regexp.MustCompile(`class="[^"]*\bflush\b`)
+)
+
+// inFlushCard reports whether the text before a table leaves it inside a `<section class="…flush…">`
+// card: the innermost section opened and not yet closed has the class flush. A table with no section
+// around it, or in a plain card, is not in one.
+func inFlushCard(before string) bool {
+	var open []bool // one entry for each section still open: is it a flush one
+	for _, tag := range sectionEdge.FindAllString(before, -1) {
+		switch {
+		case tag == "</section>":
+			if len(open) > 0 {
+				open = open[:len(open)-1]
+			}
+		default:
+			open = append(open, flushClass.MatchString(tag))
+		}
+	}
+	return len(open) > 0 && open[len(open)-1]
 }
 
 // tablePillValues lists every value a template may print inside a pill in a table cell, with what it
@@ -1103,7 +1195,9 @@ func TestATablePillHoldsAFixedWord(t *testing.T) {
 // item 3). An unmarked td.id cell breaks anywhere above its 12ch floor only, but a plain td breaks
 // anywhere at all, and either is a guess about the word: td.short states it, so its narrowest width is
 // its longest word ("operator") and TestUnstackedTablesFitTheirBox budgets that word, in the cell's font.
-// It also fails if a listed word is longer than wordChars, the budget used for an unlisted value.
+// A value is judged by its file and its text ("file: {{value}}"), so the same expression in another page
+// is not taken for a fixed word. It also fails if a listed word holds a space, since td.short keeps one
+// word whole and a phrase would be budgeted as its longest word only.
 func TestShortWordCellsAreMarked(t *testing.T) {
 	cells, used := 0, map[string]bool{}
 	for name, body := range readTemplates(t) {
@@ -1115,8 +1209,9 @@ func TestShortWordCellsAreMarked(t *testing.T) {
 				}
 				short := strings.Contains(class, " short ")
 				for _, v := range valuePrint.FindAllString(cellText(c[2]), -1) {
-					_, fixed := shortCellWords[v]
-					used[v] = used[v] || fixed
+					key := name + ": " + v
+					_, fixed := shortCellWords[key]
+					used[key] = used[key] || fixed
 					switch {
 					case fixed && !short:
 						t.Errorf("%s: a cell (class %q) prints the fixed word %s but is not td.short, so a narrow table can split it mid-word: add class short", name, strings.TrimSpace(class), v)
@@ -1134,8 +1229,8 @@ func TestShortWordCellsAreMarked(t *testing.T) {
 			t.Errorf("shortCellWords lists %s, which no table cell prints outside a pill: remove it, or the scan is not reading the templates", v)
 		}
 		for _, w := range words {
-			if len([]rune(w)) > wordChars {
-				t.Errorf("shortCellWords: %q is longer than wordChars (%d): raise wordChars", w, wordChars)
+			if strings.ContainsAny(w, " \t") || w == "" {
+				t.Errorf("shortCellWords: %q is not one word", w)
 			}
 		}
 	}
