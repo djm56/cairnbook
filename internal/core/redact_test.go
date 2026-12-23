@@ -567,9 +567,10 @@ func TestRedactReportsABusyCheckpoint(t *testing.T) {
 		})
 	}()
 	<-started
-	defer func() { close(release); <-done }()
 	res, err := r.l.RedactApply(ctx, RedactApplyRequest{Text: rdSecret, Targets: []RedactTarget{{Table: "notes", Row: "1", Column: "body"}}})
 	if err != nil {
+		close(release)
+		<-done
 		t.Fatalf("a busy checkpoint is an error: %v", err)
 	}
 	if res.Changed != 1 || res.Checkpoint != CheckpointBusy {
@@ -578,6 +579,62 @@ func TestRedactReportsABusyCheckpoint(t *testing.T) {
 	if n := len(r.acctEvents("text.redact")); n != 1 {
 		t.Errorf("%d events, want 1", n)
 	}
+	// Once the reader is gone, RedactCheckpoint finishes the job, and writes no event.
+	close(release)
+	<-done
+	if got, err := r.l.RedactCheckpoint(ctx); err != nil || got != CheckpointComplete {
+		t.Errorf("RedactCheckpoint = %q, %v, want complete", got, err)
+	}
+	if n := len(r.acctEvents("")); n != 1 {
+		t.Errorf("%d events after the checkpoint call, want still 1", n)
+	}
+}
+
+// TestRedactEventDataStaysReadable checks that a redact of an event's data leaves the JSON valid, so
+// TaskGet still returns the task: a text inside a value is replaced, one escaped in the stored form is
+// found, and one that spans the JSON syntax is refused with nothing written.
+func TestRedactEventDataStaysReadable(t *testing.T) {
+	r := newSiRig(t, 0)
+	admin := r.addUser("boss", "admin")
+	r.rdSeed("learning_decisions") // plain parents: project p1, task-1
+	ctx := adminCtx(admin)
+	agent := WithCaller(context.Background(), Caller{Role: RoleAgent, Project: "p1", Agent: "main"})
+	r.rdExec(`INSERT INTO events (task_id, project, agent, kind, text, data, occurred_at)
+		VALUES ('task-1', 'p1', 'main', 'note', 'plain', ?, ?)`, `{"password":"abc123xyz","note":"a \u003cb\u003e c"}`, rdStamp)
+	apply := func(text string) (*RedactApplyResult, error) {
+		return r.l.RedactApply(ctx, RedactApplyRequest{Text: text, Targets: []RedactTarget{{Table: "events", Row: "1", Column: "data"}}})
+	}
+	readable := func(when string) {
+		t.Helper()
+		if _, err := r.l.TaskGet(agent, TaskGetRequest{ID: "task-1"}); err != nil {
+			t.Fatalf("%s: TaskGet: %v", when, err)
+		}
+		if _, err := r.l.TaskGet(agent, TaskGetRequest{ID: "task-1", Section: SectionEvents}); err != nil {
+			t.Fatalf("%s: TaskGet events: %v", when, err)
+		}
+	}
+	readable("before")
+
+	// Across the syntax: refused, nothing written, still readable.
+	_, err := apply(`password":"abc123`)
+	wantKind(t, err, KindRefused, "a text that spans the JSON syntax")
+	if n := len(r.acctEvents("")); n != 0 {
+		t.Errorf("a refused call wrote %d events", n)
+	}
+	readable("after the refusal")
+
+	// A text stored escaped is found by its decoded form, and redacted.
+	found, err := r.l.RedactFind(ctx, RedactFindRequest{Text: "<b> c"})
+	if err != nil || len(found.Matches) != 1 || found.Matches[0].Column != "data" {
+		t.Fatalf("find of a text stored escaped = %+v, %v", found, err)
+	}
+	if res, err := apply("<b> c"); err != nil || res.Changed != 1 {
+		t.Fatalf("apply = %+v, %v", res, err)
+	}
+	if res, err := apply("abc123xyz"); err != nil || res.Changed != 1 {
+		t.Fatalf("apply = %+v, %v", res, err)
+	}
+	readable("after the redact")
 }
 
 // TestRedactLeavesLearningDecisionsAppendOnly checks that after a redact the learning_decisions

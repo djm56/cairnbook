@@ -137,6 +137,10 @@ func (l *Local) RedactFind(ctx context.Context, req RedactFindRequest) (*RedactF
 // the table, the row and the column, with the admin as the actor, and never the text (CONTRACT §9
 // item 105). A learning_decisions note becomes the marker whole.
 //
+// The fields of one call may lie in at most store.MaxRedactRows rows (invalid beyond that, nothing
+// written): each row re-indexes through a trigger that scans the search index, and the write lock is held
+// meanwhile. The fields of one row are changed by one UPDATE.
+//
 // After the commit, as best effort, it runs PRAGMA wal_checkpoint(TRUNCATE) so the -wal no longer
 // holds the old text, and reports the outcome in Checkpoint. A busy checkpoint is not an error. Errors:
 // session_required, admin_only, invalid for a short text, no targets, too many, or a target outside the
@@ -173,6 +177,12 @@ func (l *Local) RedactApply(ctx context.Context, req RedactApplyRequest) (*Redac
 		if errors.Is(err, store.ErrRedactLeftText) {
 			return Refused("that text cannot be redacted: the marker would leave it in place")
 		}
+		if errors.Is(err, store.ErrRedactTooManyRows) {
+			return Invalid("choose fields of at most %d rows at a time, and apply again for the rest", store.MaxRedactRows)
+		}
+		if errors.Is(err, store.ErrRedactCrossesJSON) {
+			return Refused("that text cannot be redacted in an event's data: it is not inside one value of the JSON, so replacing it would break the record. Redact the part of it that sits inside one value")
+		}
 		if err != nil {
 			return err
 		}
@@ -193,14 +203,38 @@ func (l *Local) RedactApply(ctx context.Context, req RedactApplyRequest) (*Redac
 	}
 	if out.Changed > 0 {
 		// Best effort: the redact is committed, and what the checkpoint does not reach is reported.
-		switch cp, err := l.st.CheckpointTruncate(ctx); {
-		case err != nil:
-			out.Checkpoint = CheckpointFailed
-		case cp.Complete:
-			out.Checkpoint = CheckpointComplete
-		default:
-			out.Checkpoint = CheckpointBusy
-		}
+		out.Checkpoint = l.checkpointTruncate(ctx)
 	}
 	return out, nil
+}
+
+// checkpointTruncate runs the TRUNCATE checkpoint and returns one of the Checkpoint values.
+func (l *Local) checkpointTruncate(ctx context.Context) string {
+	switch cp, err := l.st.CheckpointTruncate(ctx); {
+	case err != nil:
+		return CheckpointFailed
+	case cp.Complete:
+		return CheckpointComplete
+	default:
+		return CheckpointBusy
+	}
+}
+
+// RedactCheckpoint runs the TRUNCATE checkpoint again (admin call, rule 13) and returns one of the
+// Checkpoint values. An apply that reported busy leaves the old frames in the -wal, and a later
+// ordinary (passive) checkpoint does not truncate it, so this is how the admin finishes the job once the
+// reader that held it is gone. It changes no row and writes no event. Errors: session_required,
+// admin_only.
+func (l *Local) RedactCheckpoint(ctx context.Context) (string, error) {
+	c, err := adminFor(ctx)
+	if err != nil {
+		return "", err
+	}
+	if err := l.st.WithReadTx(ctx, func(q store.Querier) error {
+		_, err := requireActor(ctx, q, c, true)
+		return err
+	}); err != nil {
+		return "", err
+	}
+	return l.checkpointTruncate(ctx), nil
 }

@@ -558,7 +558,7 @@ func redactRawBytesFlow(t *testing.T, pragma, fts bool) (leaks []string, before 
 		t.Fatal(err)
 	}
 	places := map[string]string{"db": path, "wal": path + "-wal"}
-	before = rawLeaks(t, places, secret, word)
+	before = rawLeaks(t, places, secret, word, word[4:])
 	if len(before) == 0 {
 		t.Fatal("the secret is in no file before the redact: the test measures nothing")
 	}
@@ -586,12 +586,12 @@ func redactRawBytesFlow(t *testing.T, pragma, fts bool) (leaks []string, before 
 		t.Fatal(err)
 	}
 	places["backup after redact"] = copyPath
-	leaks = rawLeaks(t, places, secret, word)
+	leaks = rawLeaks(t, places, secret, word, word[4:])
 	// Closed, the last connection folds the -wal into the file and removes it: read the file once more.
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
-	leaks = append(leaks, rawLeaks(t, map[string]string{"db after close": path, "wal after close": path + "-wal"}, secret, word)...)
+	leaks = append(leaks, rawLeaks(t, map[string]string{"db after close": path, "wal after close": path + "-wal"}, secret, word, word[4:])...)
 	return leaks, before, checkpoint
 }
 

@@ -1,8 +1,13 @@
 package store
 
 import (
+	"bytes"
 	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -13,6 +18,16 @@ const RedactMarker = "[redacted]"
 // MaxRedactMatches is the most matches FindRedactMatches returns in one call, and the most targets
 // ApplyRedact takes. A find that hits more says so (truncated) and the admin narrows the text.
 const MaxRedactMatches = 500
+
+// MaxRedactRows is the most rows one ApplyRedact may change. Each changed row of an indexed table
+// fires an update trigger that deletes the row's index entry by (kind, ref), a scan of the whole index
+// that FTS5 cannot avoid, and the write lock is held for all of them: measured on 44,000 rows in
+// 35 MB, about 17 to 20 ms a row, so 500 rows hold the lock for about 8.5 s and make other writers
+// fail at the 5 s busy timeout, and 100 rows for under 2 s. A larger redact is applied in steps.
+const MaxRedactRows = 100
+
+// ErrRedactTooManyRows is returned by ApplyRedact for fields in more than MaxRedactRows rows.
+var ErrRedactTooManyRows = fmt.Errorf("store: a redact may change at most %d rows at a time", MaxRedactRows)
 
 // snippetContext is how many characters of a field FindRedactMatches shows on each side of the text.
 const snippetContext = 30
@@ -38,14 +53,30 @@ const maxSnippetMatchRunes = 200
 // WholeValue is true when a redact replaces a field's whole value with the marker, not only the
 // text inside it. It is true for learning_decisions alone: the trigger of migration 0013 allows one
 // update, a note that becomes the marker, and a trigger cannot know which part of a note to keep.
+//
+// JSONColumns are the covered columns that hold JSON. A redact there changes the strings inside the
+// JSON (and the keys), never its syntax, so the value stays valid JSON: the reads that return it
+// as json.RawMessage would fail on a broken one, and an event cannot be edited again.
 type redactTable struct {
-	Table      string
-	Ref        string
-	Project    string
-	Join       string
-	Columns    []string
-	Skipped    map[string]string
-	WholeValue bool
+	Table       string
+	Ref         string
+	Project     string
+	Join        string
+	Columns     []string
+	JSONColumns []string
+	Skipped     map[string]string
+	WholeValue  bool
+}
+
+// redactKeys are the columns that make a row's reference, in the order Ref joins them with "/".
+// ApplyRedact splits a row reference on "/" into these and looks the row up by them, which is a primary
+// key lookup; the Ref expression is for display and for the find only. TestRedactKeysMatchRefs holds the
+// two together.
+var redactKeys = map[string][]string{
+	"tasks": {"id"}, "events": {"id"}, "learnings": {"id"}, "notes": {"id"}, "directives": {"id"},
+	"task_lessons": {"task_id", "ord"}, "task_mistakes": {"task_id", "ord"}, "steps": {"id"},
+	"task_criteria": {"task_id", "ord"}, "task_files": {"task_id", "role", "ord"},
+	"learning_recommendations": {"id"}, "directive_proposals": {"id"}, "learning_decisions": {"id"},
 }
 
 // Reasons shared by many skipped columns.
@@ -70,7 +101,7 @@ var redactTables = []redactTable{
 	},
 	{
 		Table: "events", Ref: "CAST(t.id AS TEXT)", Project: "t.project",
-		Columns: []string{"text", "data"},
+		Columns: []string{"text", "data"}, JSONColumns: []string{"data"},
 		Skipped: map[string]string{
 			"task_id": skipIdentifier, "project": skipIdentifier, "agent": skipIdentifier + " (an agent name)",
 			"session_id": skipIdentifier, "kind": skipIdentifier, "occurred_at": skipTime,
@@ -225,14 +256,145 @@ func (t redactTable) hasColumn(column string) bool {
 	return false
 }
 
-// CheckRedactField returns an error unless f names a table and column of the redact list. It does not
-// look at the row. The error never names the field, so it is safe to show.
+// isJSON reports whether column of the table holds JSON.
+func (t redactTable) isJSON(column string) bool {
+	for _, c := range t.JSONColumns {
+		if c == column {
+			return true
+		}
+	}
+	return false
+}
+
+// CheckRedactField returns an error unless f names a table and column of the redact list and a row
+// reference with the right number of parts for the table's key. It does not look at the row. The
+// error never names the field, so it is safe to show.
 func CheckRedactField(f RedactField) error {
 	t, ok := lookupRedactTable(f.Table)
-	if !ok || !t.hasColumn(f.Column) || f.Row == "" {
+	if !ok || !t.hasColumn(f.Column) {
+		return fmt.Errorf("store: not a field that a redact reaches")
+	}
+	parts := strings.Split(f.Row, "/")
+	if len(parts) != len(redactKeys[f.Table]) || slices.Contains(parts, "") {
 		return fmt.Errorf("store: not a field that a redact reaches")
 	}
 	return nil
+}
+
+// jsonStrings calls fn with every string value and every object key of the JSON in value, decoded,
+// and reports whether value is valid JSON. fn returning true stops the walk, and the result is whether
+// it did.
+func jsonStrings(value string, fn func(string) bool) (found, valid bool) {
+	v, ok := decodeJSON(value)
+	if !ok {
+		return false, false
+	}
+	var walk func(any) bool
+	walk = func(v any) bool {
+		switch x := v.(type) {
+		case string:
+			return fn(x)
+		case []any:
+			for _, e := range x {
+				if walk(e) {
+					return true
+				}
+			}
+		case map[string]any:
+			for k, e := range x {
+				if fn(k) || walk(e) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return walk(v), true
+}
+
+// decodeJSON decodes value as exactly one JSON value, keeping numbers as written. ok is false for
+// anything that is not valid JSON.
+func decodeJSON(value string) (v any, ok bool) {
+	if !json.Valid([]byte(value)) {
+		return nil, false
+	}
+	dec := json.NewDecoder(strings.NewReader(value))
+	dec.UseNumber()
+	if err := dec.Decode(&v); err != nil {
+		return nil, false
+	}
+	return v, true
+}
+
+// decodedHolds reports whether a string or a key inside the JSON value holds text. It is false for a
+// value that is not valid JSON.
+func decodedHolds(value, text string) bool {
+	found, _ := jsonStrings(value, func(s string) bool { return strings.Contains(s, text) })
+	return found
+}
+
+// replaceInJSON returns the JSON of value with text replaced by the marker in every string and key,
+// encoded again without HTML escaping (so a "<" is not turned into \u003c). Object keys come out in
+// sorted order, as Go encodes a map; nothing else about the value changes. ok is false when two keys
+// of an object would become one.
+func replaceInJSON(value, text string) (out string, ok bool) {
+	v, valid := decodeJSON(value)
+	if !valid {
+		return "", false
+	}
+	collision := false
+	var walk func(any) any
+	walk = func(v any) any {
+		switch x := v.(type) {
+		case string:
+			return strings.ReplaceAll(x, text, RedactMarker)
+		case []any:
+			for i, e := range x {
+				x[i] = walk(e)
+			}
+			return x
+		case map[string]any:
+			m := make(map[string]any, len(x))
+			for k, e := range x {
+				nk := strings.ReplaceAll(k, text, RedactMarker)
+				if _, dup := m[nk]; dup {
+					collision = true
+				}
+				m[nk] = walk(e)
+			}
+			return m
+		}
+		return v
+	}
+	nv := walk(v)
+	if collision {
+		return "", false
+	}
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(nv); err != nil {
+		return "", false
+	}
+	return strings.TrimRight(b.String(), "\n"), true
+}
+
+// jsonSnippet is snippet for a JSON column: around the text in the raw value when it is there, and
+// else around it in the first string or key that holds it, since the raw value writes some characters
+// escaped.
+func jsonSnippet(value, text string) string {
+	if strings.Contains(value, text) {
+		return snippet(value, text)
+	}
+	out := ""
+	jsonStrings(value, func(s string) bool {
+		if strings.Contains(s, text) {
+			out = snippet(s, text)
+			return true
+		}
+		return false
+	})
+	return out
 }
 
 // FindRedactMatches returns the fields of the redact list that hold text, compared as a literal,
@@ -252,9 +414,19 @@ func FindRedactMatches(ctx context.Context, q Querier, text string) (matches []R
 		for _, col := range t.Columns {
 			// One more than the room left, so a full result tells a cut from an exact fit.
 			room := MaxRedactMatches - len(matches)
+			// A JSON column matches in its raw text, or in a decoded string or key: the raw text
+			// writes some characters escaped, so the text may sit in it in another form.
+			where, args := fmt.Sprintf(`instr(t.%s, ?) > 0`, col), []any{text}
+			isJSON := t.isJSON(col)
+			if isJSON {
+				where = fmt.Sprintf(`(instr(t.%[1]s, ?) > 0 OR CASE WHEN json_valid(t.%[1]s) THEN EXISTS (
+					SELECT 1 FROM json_tree(t.%[1]s) j WHERE (j.type = 'text' AND instr(j.atom, ?) > 0)
+					OR (typeof(j.key) = 'text' AND instr(j.key, ?) > 0)) ELSE 0 END)`, col)
+				args = []any{text, text, text}
+			}
 			rows, qerr := q.QueryContext(ctx, fmt.Sprintf(
-				`SELECT %s, %s, t.%s FROM %s t %s WHERE instr(t.%s, ?) > 0 ORDER BY t.rowid LIMIT ?`,
-				t.Ref, t.Project, col, t.Table, t.Join, col), text, room+1)
+				`SELECT %s, %s, t.%s FROM %s t %s WHERE %s ORDER BY t.rowid LIMIT ?`,
+				t.Ref, t.Project, col, t.Table, t.Join, where), append(args, room+1)...)
 			if qerr != nil {
 				return nil, false, fmt.Errorf("store: find redact matches in %s: %w", t.Table, qerr)
 			}
@@ -268,9 +440,13 @@ func FindRedactMatches(ctx context.Context, q Querier, text string) (matches []R
 					truncated = true
 					break
 				}
+				snip := snippet(value, text)
+				if isJSON {
+					snip = jsonSnippet(value, text)
+				}
 				matches = append(matches, RedactMatch{
 					RedactField: RedactField{Table: t.Table, Row: ref, Column: col},
-					Project:     project, Snippet: snippet(value, text),
+					Project:     project, Snippet: snip,
 				})
 			}
 			err := rows.Err()
@@ -341,6 +517,15 @@ func ApplyRedact(ctx context.Context, q Querier, text string, fields []RedactFie
 			return nil, 0, err
 		}
 	}
+	// Group the fields by row, in the order each row first appears, so a row is read and written once
+	// whatever the number of its columns chosen: one UPDATE fires the search triggers once.
+	type group struct {
+		table redactTable
+		row   string
+		cols  []string
+	}
+	var groups []*group
+	index := map[[2]string]*group{}
 	seen := map[RedactField]bool{}
 	for _, f := range fields {
 		if seen[f] {
@@ -348,41 +533,126 @@ func ApplyRedact(ctx context.Context, q Querier, text string, fields []RedactFie
 			continue
 		}
 		seen[f] = true
-		t, _ := lookupRedactTable(f.Table)
-		// The new value: the field with the text replaced, or, for a table the trigger of
-		// migration 0013 guards, the marker alone.
-		value := "replace(t." + f.Column + ", ?, ?)"
-		args := []any{text, RedactMarker}
-		if t.WholeValue {
-			value, args = "?", []any{RedactMarker}
+		k := [2]string{f.Table, f.Row}
+		g := index[k]
+		if g == nil {
+			t, _ := lookupRedactTable(f.Table)
+			g = &group{table: t, row: f.Row}
+			index[k] = g
+			groups = append(groups, g)
 		}
-		res, err := q.ExecContext(ctx, fmt.Sprintf(
-			`UPDATE %s AS t SET %s = %s WHERE %s = ? AND instr(t.%s, ?) > 0`,
-			t.Table, f.Column, value, t.Ref, f.Column), append(args, f.Row, text)...)
-		if err != nil {
-			return nil, 0, fmt.Errorf("store: apply redact in %s: %w", t.Table, err)
+		g.cols = append(g.cols, f.Column)
+	}
+	if len(groups) > MaxRedactRows {
+		return nil, 0, ErrRedactTooManyRows
+	}
+	for _, g := range groups {
+		t := g.table
+		keys := redactKeys[t.Table]
+		parts := strings.Split(g.row, "/")
+		var where []string
+		keyArgs := make([]any, len(keys))
+		for i, k := range keys {
+			where = append(where, "t."+k+" = ?")
+			keyArgs[i] = parts[i] // a text parameter is compared as the column's number when it has one
 		}
-		n, err := res.RowsAffected()
-		if err != nil {
-			return nil, 0, fmt.Errorf("store: apply redact in %s: %w", t.Table, err)
+		whereSQL := strings.Join(where, " AND ")
+
+		// Read the chosen columns of the row, decide each new value in Go, then write the changed ones.
+		sel := make([]string, len(g.cols))
+		vals := make([]sql.NullString, len(g.cols))
+		scan := make([]any, len(g.cols))
+		for i, c := range g.cols {
+			sel[i] = "t." + c
+			scan[i] = &vals[i]
 		}
-		if n == 0 {
-			skipped++
+		err := q.QueryRowContext(ctx, fmt.Sprintf(`SELECT %s FROM %s t WHERE %s`,
+			strings.Join(sel, ", "), t.Table, whereSQL), keyArgs...).Scan(scan...)
+		if errors.Is(err, sql.ErrNoRows) {
+			skipped += len(g.cols)
 			continue
 		}
-		var left int
-		if err := q.QueryRowContext(ctx, fmt.Sprintf(
-			`SELECT count(*) FROM %s t WHERE %s = ? AND instr(t.%s, ?) > 0`, t.Table, t.Ref, f.Column),
-			f.Row, text).Scan(&left); err != nil {
+		if err != nil {
 			return nil, 0, fmt.Errorf("store: apply redact in %s: %w", t.Table, err)
 		}
-		if left != 0 {
-			return nil, 0, ErrRedactLeftText
+		var sets []string
+		var setArgs []any
+		var done []RedactField
+		for i, c := range g.cols {
+			nv, hit, err := redactedValue(t, c, vals[i], text)
+			if err != nil {
+				return nil, 0, err
+			}
+			if !hit {
+				skipped++
+				continue
+			}
+			sets = append(sets, c+" = ?")
+			setArgs = append(setArgs, nv)
+			done = append(done, RedactField{Table: t.Table, Row: g.row, Column: c})
 		}
-		changed = append(changed, f)
+		if len(sets) == 0 {
+			continue
+		}
+		if _, err := q.ExecContext(ctx, fmt.Sprintf(`UPDATE %s AS t SET %s WHERE %s`,
+			t.Table, strings.Join(sets, ", "), whereSQL), append(setArgs, keyArgs...)...); err != nil {
+			return nil, 0, fmt.Errorf("store: apply redact in %s: %w", t.Table, err)
+		}
+		changed = append(changed, done...)
 	}
 	return changed, skipped, nil
 }
+
+// redactedValue decides the new value of one field. hit is false when the field does not hold the
+// text (it is left alone). For a plain column the new value is the old with the text replaced; for a
+// WholeValue table it is the marker; for a JSON column holding valid JSON it is the JSON with the text
+// replaced inside its strings and keys. It returns ErrRedactLeftText when the new value still holds
+// the text, and ErrRedactCrossesJSON when the text sits in the syntax of a JSON value, where
+// replacing it would break the value. No error holds the text.
+func redactedValue(t redactTable, column string, old sql.NullString, text string) (nv string, hit bool, err error) {
+	if !old.Valid {
+		return "", false, nil
+	}
+	if t.isJSON(column) {
+		if _, valid := decodeJSON(old.String); valid {
+			raw, decoded := strings.Contains(old.String, text), decodedHolds(old.String, text)
+			switch {
+			case !raw && !decoded:
+				return "", false, nil
+			case !decoded:
+				return "", false, ErrRedactCrossesJSON
+			}
+			nv, ok := replaceInJSON(old.String, text)
+			if !ok {
+				return "", false, ErrRedactCrossesJSON
+			}
+			if decodedHolds(nv, text) {
+				return "", false, ErrRedactLeftText
+			}
+			if strings.Contains(nv, text) {
+				return "", false, ErrRedactCrossesJSON
+			}
+			return nv, true, nil
+		}
+	}
+	if !strings.Contains(old.String, text) {
+		return "", false, nil
+	}
+	nv = strings.ReplaceAll(old.String, text, RedactMarker)
+	if t.WholeValue {
+		nv = RedactMarker
+	}
+	if strings.Contains(nv, text) {
+		return "", false, ErrRedactLeftText
+	}
+	return nv, true, nil
+}
+
+// ErrRedactCrossesJSON is returned by ApplyRedact when the text, in a JSON column, is not inside one
+// string or key of the JSON: it spans the structure (a quote, a colon, a brace), so replacing it would
+// leave invalid JSON, which the reads of the column cannot return. Nothing is written; the admin
+// redacts the part of the text that sits inside one value.
+var ErrRedactCrossesJSON = fmt.Errorf("store: the text sits in the structure of a JSON value")
 
 // ErrRedactLeftText is returned by ApplyRedact when a field still holds the text after the
 // replacement, which happens only for a text that the marker itself can make again. The call has
