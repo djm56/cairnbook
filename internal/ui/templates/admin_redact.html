@@ -41,7 +41,7 @@
 </table></div>
 <button type="submit">Redact the ticked fields</button>
 </form>
-{{else}}<p class="muted">No field holds that text.</p>{{end}}
+{{else}}<p class="muted">No field holds that text. If the text runs over several lines and it was stored with mixed line breaks, nothing matches it as a whole: search for a part of it that sits on one line.</p>{{end}}
 </section>
 {{end}}{{end}}{{end}}
 {{define "help"}}<p>Redact replaces text in the stored records with <code>[redacted]</code> and keeps every row. The search index follows, the old text is overwritten in the file, and each change is recorded in the audit trail by place only, never by text. Old backups still hold the text.</p>{{end}}

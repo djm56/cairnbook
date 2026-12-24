@@ -351,35 +351,36 @@ func decodedHolds(value, text string) bool {
 	return found
 }
 
-// replaceInJSON returns the JSON of value with text replaced by the marker in every string and key,
-// encoded again without HTML escaping (so a "<" is not turned into \u003c). Object keys come out in
-// sorted order, as Go encodes a map; nothing else about the value changes. ok is false when two keys
-// of an object would become one.
-func replaceInJSON(value, text string) (out string, ok bool) {
+// replaceInJSON returns the JSON of value with every one of forms replaced by the marker in every string
+// and key (one pass per string, see redactReplacer), encoded again without HTML escaping (so a "<" is not
+// turned into \u003c). Object keys come out in sorted order, as Go encodes a map; nothing else about the
+// value changes. ok is false when two keys of an object would become one.
+func replaceInJSON(value string, forms []string) (out string, ok bool) {
 	v, valid := decodeJSON(value)
 	if !valid {
 		return "", false
 	}
+	repl := redactReplacer(forms)
 	collision := false
 	var walk func(any) any
 	walk = func(v any) any {
 		switch x := v.(type) {
 		case string:
-			return strings.ReplaceAll(x, text, RedactMarker)
+			return repl.Replace(x)
 		case json.Number:
 			// A number that holds the text becomes the marker, a string: the type of that one value
 			// changes, which the CONTRACT says (item 106).
-			if strings.Contains(x.String(), text) {
+			if holdsAny(x.String(), forms) {
 				return RedactMarker
 			}
 			return x
 		case bool:
-			if strings.Contains(strconv.FormatBool(x), text) {
+			if holdsAny(strconv.FormatBool(x), forms) {
 				return RedactMarker
 			}
 			return x
 		case nil:
-			if strings.Contains("null", text) {
+			if holdsAny("null", forms) {
 				return RedactMarker
 			}
 			return nil
@@ -391,7 +392,7 @@ func replaceInJSON(value, text string) (out string, ok bool) {
 		case map[string]any:
 			m := make(map[string]any, len(x))
 			for k, e := range x {
-				nk := strings.ReplaceAll(k, text, RedactMarker)
+				nk := repl.Replace(k)
 				if _, dup := m[nk]; dup {
 					collision = true
 				}
@@ -416,21 +417,23 @@ func replaceInJSON(value, text string) (out string, ok bool) {
 
 // replaceInJSONTokens is replaceInJSON for a value whose objects may name a key twice. It writes the
 // token stream out again, so every key and value stays, in the order written, with the text replaced by
-// the marker in each string and key and a scalar that holds it turned into the marker string. Only the
-// spacing between tokens, and the escapes of the strings (written as Go writes them, without HTML
-// escaping), change. ok is false when value is not valid JSON.
-func replaceInJSONTokens(value, text string) (out string, ok bool) {
+// the marker in each string and key (every one of forms, in one pass, see redactReplacer) and a scalar
+// that holds one turned into the marker string. Only the spacing between tokens, and the escapes of the
+// strings (written as Go writes them, without HTML escaping), change. ok is false when value is not
+// valid JSON.
+func replaceInJSONTokens(value string, forms []string) (out string, ok bool) {
 	if !json.Valid([]byte(value)) {
 		return "", false
 	}
+	repl := redactReplacer(forms)
 	dec := json.NewDecoder(strings.NewReader(value))
 	dec.UseNumber()
 	var b bytes.Buffer
 	str := func(s string) {
 		enc := json.NewEncoder(&b)
 		enc.SetEscapeHTML(false)
-		_ = enc.Encode(strings.ReplaceAll(s, text, RedactMarker)) // a string always encodes
-		b.Truncate(b.Len() - 1)                                   // the encoder's newline
+		_ = enc.Encode(repl.Replace(s)) // a string always encodes
+		b.Truncate(b.Len() - 1)         // the encoder's newline
 	}
 	var walk func() bool
 	walk = func() bool {
@@ -469,19 +472,19 @@ func replaceInJSONTokens(value, text string) (out string, ok bool) {
 		case string:
 			str(x)
 		case json.Number:
-			if strings.Contains(x.String(), text) {
+			if holdsAny(x.String(), forms) {
 				str(RedactMarker)
 			} else {
 				b.WriteString(x.String())
 			}
 		case bool:
-			if strings.Contains(strconv.FormatBool(x), text) {
+			if holdsAny(strconv.FormatBool(x), forms) {
 				str(RedactMarker)
 			} else {
 				b.WriteString(strconv.FormatBool(x))
 			}
 		case nil:
-			if strings.Contains("null", text) {
+			if holdsAny("null", forms) {
 				str(RedactMarker)
 			} else {
 				b.WriteString("null")
@@ -540,19 +543,35 @@ func hasDuplicateKeys(value string) bool {
 	}
 }
 
-// redactForms returns the forms of text that a find searches for and an apply replaces: text with its
-// line breaks as LF and, when it holds a line break, the same text with them as CRLF. A browser sends the
-// breaks of a textarea as CRLF while an agent's stored text may hold either, so a multi-line secret must be
-// found in whichever form was stored. The CRLF form comes first: an apply replaces in this order so that
-// the LF form never leaves a stray CR behind inside a CRLF value. A text with no line break has one form.
-// A stored value that mixes the two in one run (some breaks LF, some CRLF) matches neither form; that is
-// rare enough to leave, and the admin redacts a part of the text that sits on one line.
+// redactForms returns the forms of text that a find searches for and an apply replaces: text with every
+// line break (CRLF, LF or a lone CR) as CRLF, as LF and as CR, in that order, when it holds a line break.
+// A browser sends the breaks of a textarea as CRLF while an agent's stored text may hold any of the
+// three, so a multi-line secret must be found in whichever form was stored. The longest form comes
+// first, so that where an apply replaces all the forms in one pass (redactReplacer) the LF form never
+// leaves a stray CR behind inside a CRLF value. A text with no line break has one form.
+//
+// Not matched: a stored value that mixes line-break styles within the one run (some breaks LF, some
+// CRLF, some CR) matches none of the forms, because the find is a plain instr per form. For such a
+// secret the page can say "No field holds that text" while it is stored; the admin searches for a part
+// of the text that sits on one line, which the page's help says.
 func redactForms(text string) []string {
-	lf := strings.ReplaceAll(text, "\r\n", "\n")
+	lf := strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
 	if !strings.Contains(lf, "\n") {
 		return []string{text}
 	}
-	return []string{strings.ReplaceAll(lf, "\n", "\r\n"), lf}
+	return []string{strings.ReplaceAll(lf, "\n", "\r\n"), lf, strings.ReplaceAll(lf, "\n", "\r")}
+}
+
+// redactReplacer returns a replacer that turns each of the forms into RedactMarker in one left-to-right
+// pass over its input. A strings.Replacer does not look at what it has already written, so a form that
+// the end of the marker plus the following text could make (text "d]" then a line break, say) is never
+// matched inside the marker; and at one position it tries the forms in the order given.
+func redactReplacer(forms []string) *strings.Replacer {
+	pairs := make([]string, 0, 2*len(forms))
+	for _, f := range forms {
+		pairs = append(pairs, f, RedactMarker)
+	}
+	return strings.NewReplacer(pairs...)
 }
 
 // holdsAny reports whether value holds any of the forms.
@@ -611,7 +630,7 @@ func jsonSnippet(value, text string) string {
 // case-sensitive substring (instr, never LIKE, so % and _ are plain characters). It returns at most
 // MaxRedactMatches, in table-list order, then column order, then row order, and truncated is true when
 // there were more. text must not be empty; the caller decides the least length. A text with a line
-// break is searched in both its LF and its CRLF form (redactForms); a field holding either is one match.
+// break is searched in its CRLF, LF and CR forms (redactForms); a field holding any is one match.
 //
 // The text is passed to SQLite as a bound parameter and appears in no error. The matches hold it
 // (their snippets), so the result is for the admin who asked and for no log.
@@ -628,7 +647,8 @@ func FindRedactMatches(ctx context.Context, q Querier, text string) (matches []R
 			room := MaxRedactMatches - len(matches)
 			// A JSON column matches in its raw text, or in a decoded string or key: the raw text
 			// writes some characters escaped, so the text may sit in it in another form.
-			// One condition per form of the text (LF and CRLF for a multi-line text), ORed in one query,
+			// One condition per form of the text (CRLF, LF and CR for a multi-line text, so three
+			// instr tests per column instead of two), ORed in one query,
 			// so a field holding both is still one match and the caps count fields, not forms.
 			var wheres []string
 			var args []any
@@ -715,7 +735,7 @@ func snippet(value, text string) string {
 // transaction of q, and returns the fields it changed. In a learning_decisions note the whole note
 // becomes the marker (see redactTable.WholeValue). A field that no longer holds text (changed
 // since the find, or named twice) is left alone and counted in skipped. A text with a line break is
-// replaced in both its LF and its CRLF form (redactForms). The row and its id are kept;
+// replaced in its CRLF, LF and CR forms, in one pass (redactForms). The row and its id are kept;
 // no other column is written. The search index follows through the update triggers of migration
 // 0001, and a learning_decisions note through the trigger of migration 0013.
 //
@@ -877,19 +897,15 @@ func redactedValue(t redactTable, column string, old sql.NullString, text string
 			case !decoded:
 				return "", false, ErrRedactCrossesJSON
 			}
-			nv := old.String
-			for _, f := range forms {
-				if !decodedHolds(nv, f) {
-					continue
-				}
-				rewrite := replaceInJSON
-				if hasDuplicateKeys(nv) {
-					rewrite = replaceInJSONTokens // keeps both of a key written twice, in order
-				}
-				var ok bool
-				if nv, ok = rewrite(nv, f); !ok {
-					return "", false, ErrRedactCrossesJSON
-				}
+			// One rewrite for all the forms: each string or key is replaced in a single pass over its
+			// original text, so no form is matched inside a marker another form wrote.
+			rewrite := replaceInJSON
+			if hasDuplicateKeys(old.String) {
+				rewrite = replaceInJSONTokens // keeps both of a key written twice, in order
+			}
+			nv, ok := rewrite(old.String, forms)
+			if !ok {
+				return "", false, ErrRedactCrossesJSON
 			}
 			if decodedHoldsAny(nv, forms) {
 				return "", false, ErrRedactLeftText
@@ -903,10 +919,8 @@ func redactedValue(t redactTable, column string, old sql.NullString, text string
 	if !holdsAny(old.String, forms) {
 		return "", false, nil
 	}
-	nv = old.String
-	for _, f := range forms {
-		nv = strings.ReplaceAll(nv, f, RedactMarker)
-	}
+	// One pass over the original value (see redactReplacer), not one pass per form.
+	nv = redactReplacer(forms).Replace(old.String)
 	if t.WholeValue {
 		nv = RedactMarker
 	}

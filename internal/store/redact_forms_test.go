@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -126,6 +127,95 @@ func TestRedactMultiLineTextInJSON(t *testing.T) {
 			t.Errorf("typed %q: data = %s", typed, data)
 		}
 	}
+}
+
+// TestRedactFindsALoneCRBreak checks that a value stored with a lone CR as its line break is found and
+// redacted from a text typed with LF, CRLF or CR.
+func TestRedactFindsALoneCRBreak(t *testing.T) {
+	ctx := context.Background()
+	for _, typed := range []string{"a\nb", "a\r\nb", "a\rb"} {
+		s := openTemp(t)
+		formsTask(t, s)
+		id := formsNote(t, s, "before a\rb after")
+		got, _, err := FindRedactMatches(ctx, s, typed)
+		if err != nil || len(got) != 1 || got[0].Row != id {
+			t.Fatalf("typed %q: find %+v, err = %v, want the one note", typed, got, err)
+		}
+		if _, _, err := ApplyRedact(ctx, s, typed, []RedactField{got[0].RedactField}); err != nil {
+			t.Fatalf("typed %q: apply: %v", typed, err)
+		}
+		if body := formsBody(t, s, id); body != "before [redacted] after" {
+			t.Errorf("typed %q: body = %q", typed, body)
+		}
+	}
+}
+
+// TestRedactMixedBreaksAreNotMatched pins the documented miss: a value that mixes LF and CRLF within
+// the one run matches no form of the text, so the find returns nothing for it.
+func TestRedactMixedBreaksAreNotMatched(t *testing.T) {
+	s := openTemp(t)
+	formsTask(t, s)
+	formsNote(t, s, "x a\nb\r\nc y")
+	got, _, err := FindRedactMatches(context.Background(), s, "a\nb\nc")
+	if err != nil || len(got) != 0 {
+		t.Errorf("find: %+v, err = %v, want no match (documented in redactForms)", got, err)
+	}
+}
+
+// TestRedactOnePassNeverMatchesInsideTheMarker checks that the forms are replaced in one pass over the
+// original value. Text "d]" LF "q" stored as "d]" CRLF "q" LF "q": a pass per form made the marker's
+// end plus the following LF "q" a new match, ate the "q" and broke the marker. One pass leaves a value
+// that still holds the text, which the apply refuses with ErrRedactLeftText, and writes nothing.
+func TestRedactOnePassNeverMatchesInsideTheMarker(t *testing.T) {
+	ctx := context.Background()
+	const text, stored = "d]\nq", "d]\r\nq\nq"
+
+	t.Run("plain column", func(t *testing.T) {
+		s := openTemp(t)
+		formsTask(t, s)
+		id := formsNote(t, s, stored)
+		_, _, err := ApplyRedact(ctx, s, text, []RedactField{{Table: "notes", Row: id, Column: "body"}})
+		if !errors.Is(err, ErrRedactLeftText) {
+			t.Fatalf("apply err = %v, want ErrRedactLeftText", err)
+		}
+		if body := formsBody(t, s, id); body != stored {
+			t.Errorf("body = %q, want it untouched", body)
+		}
+	})
+
+	t.Run("JSON string", func(t *testing.T) {
+		s := openTemp(t)
+		formsTask(t, s)
+		data := `{"k":"d]\r\nq\nq"}`
+		execT(t, s, `INSERT INTO events (task_id, project, agent, kind, text, data, occurred_at)
+			VALUES ('task-1', 'p1', 'main', 'note', 'x', ?, ?)`, data, redactStamp)
+		got, _, err := FindRedactMatches(ctx, s, text)
+		if err != nil || len(got) != 1 {
+			t.Fatalf("find: %+v, err = %v", got, err)
+		}
+		if _, _, err := ApplyRedact(ctx, s, text, []RedactField{got[0].RedactField}); !errors.Is(err, ErrRedactLeftText) {
+			t.Fatalf("apply err = %v, want ErrRedactLeftText", err)
+		}
+		var now string
+		if err := s.QueryRowContext(ctx, `SELECT data FROM events`).Scan(&now); err != nil {
+			t.Fatal(err)
+		}
+		if now != data {
+			t.Errorf("data = %s, want it untouched", now)
+		}
+	})
+
+	t.Run("each form still redacted alone", func(t *testing.T) {
+		s := openTemp(t)
+		formsTask(t, s)
+		id := formsNote(t, s, "p d]\r\nq z")
+		if _, _, err := ApplyRedact(ctx, s, text, []RedactField{{Table: "notes", Row: id, Column: "body"}}); err != nil {
+			t.Fatal(err)
+		}
+		if body := formsBody(t, s, id); body != "p [redacted] z" {
+			t.Errorf("body = %q", body)
+		}
+	})
 }
 
 // TestRedactCoversReviewSummary checks that a secret in a review's summary is found and redacted, that
