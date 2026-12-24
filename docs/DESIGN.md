@@ -3082,7 +3082,14 @@ status; they only recommend.
 
 *D53 adopted 2026-12-23 and built (PR #371). D47 and D48 proposed 2026-12-22 and adopted by the operator as written on 2026-12-24; not built. See PLAN D47, D48 and D53.*
 
-Nothing in this section is built, and nothing above it is changed by it. It adds the
+*Dated correction, 2026-12-24: this section was written as a proposal on 2026-12-22, when
+nothing in it was built. The admin redact action and the project archive (the bullet "The admin
+redact action" below, and §10.2) were built in PR #371 (issue #370, merged 2026-12-24).
+Everything else here is adopted (D47, D48) and not built: the provider-key storage, outbound
+requests, the prompt-injection rules, the privacy notice, the log rule and the secret pattern
+check have no code (a search of `internal` and `cmd` finds no add-on, `ai-review` or provider-key
+code), and the server still makes no outbound call. The wording below is otherwise as written
+on 2026-12-22.* It adds the
 rules that the scheduled AI review (§10.4) and the redact action (§10.2) would need.
 The server makes no outbound call today: a search of the non-test Go code on
 `main` at `60dc436` (2026-12-22) found an HTTP client only in `internal/client` and

@@ -1351,7 +1351,11 @@ after it on a server without the cleanup:
 - every off-site copy, in `daily/` and in `monthly/`, and any `.age` file in
   `/var/backups/cairnbook-offsite`, where a failed off-site run can leave one (the script
   above removes it on exit, but a run killed outright cannot);
-- any copy a restore drill left on another machine.
+- any copy a restore drill left on another machine;
+- a scratch copy made for a check (such as the M6.7 exit-check runs), on the scratch machine or,
+  if it was not removed at once, in a `scratch-*` folder in `/var/backups/cairnbook`. Make such
+  a copy as the service user into a 0700 folder, move it to the scratch machine, and remove the
+  folder on the live server straight away: a scratch copy must not stay on the live host.
 
 ### The byte check
 
@@ -1419,8 +1423,8 @@ byte check is `0` on the new backup. Until then, **delete nothing**.
    restore drill of the new off-site copy has passed. Delete only the files you can name from
    before the redact, by folder:
    - in `/var/backups/cairnbook`: the `cairnbook-<stamp>.db` backups with a stamp earlier than the
-     new one, the `pre-upgrade-*.db` and `compact-*.db` files, and any `.cairnbook-backup-*`
-     folder;
+     new one, the `pre-upgrade-*.db` and `compact-*.db` files, any `scratch-*` folder, and any
+     `.cairnbook-backup-*` folder;
    - in `/var/lib/cairnbook`, beside the live database: the `cairnbook.db.pre-restore-*` files
      (and any `-shm` a restore moved beside one);
    - in `/var/backups/cairnbook-offsite`: any `.age` file;

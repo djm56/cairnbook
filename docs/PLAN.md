@@ -88,8 +88,9 @@ order was proposed. "After the pilot" stays proposed, because question 7 of §10
 open. D47 to D53 and the other open questions stay proposed.* *Dated note, 2026-12-23:
 the operator then adopted D50, D51 and D53 as written, and answered question 5 (by D51)
 and question 10; D47 to D49, D52 and the other open questions stay proposed.* *Dated note,
-2026-12-24: the operator adopted D47, D48 and D49 as written and answered questions 2, 3 and 4.
-D52 and the other open questions (1, 6, 7 and item 11 of M6.8) stay proposed or open.*
+2026-12-24: the operator adopted D47, D48 and D49 as written, adopted CONTRACT items 93 to 98 (item 99 is
+superseded by item 108), and answered questions 2, 3 and 4. D52 and the other open questions (1, 6, 7, 9
+and 11, and item 11 of M6.8) stay proposed or open.*
 
 ```
 M6.6 Accounts → M6.6b UI fit and finish → M6.7 Database care
@@ -588,12 +589,20 @@ come before the pilot.
   - A stopped backup job, a full disk and an unreadable database each raise a
     warning.
 - **Next action.** To record the exit check, the operator (1) sees each of the three
-  warnings on a scratch copy, never the live server: make the copy with
-  `cairnbook backup --db <live db> <scratch path>` (usage: `cairnbook backup --db <file>
-  <out>`; the copy is new, so the live file is only read), then run `cairnbook serve` on it,
-  on its own loopback port. On a remote server, reading the dashboard of that scratch `serve`
-  needs an SSH tunnel to the loopback port, for example `ssh -L 8790:127.0.0.1:8790 …`, and the
-  browser then opens `127.0.0.1:8790` on the operator's own machine. Run it with
+  warnings on a scratch copy, run on a scratch machine and never the live server. DEPLOY.md,
+  "Restore drill", is the rule and the procedure: the copy carries the live accounts, so
+  the scratch `serve` accepts the live passwords and keys, and it is bound to
+  `127.0.0.1` only, with no proxy and no tunnel, on a machine other people cannot reach. Make
+  the copy on the live server **as the service user**, in a folder only that user can read
+  (`sudo -u cairnbook mkdir -m 0700 /var/backups/cairnbook/scratch-<stamp>`, then
+  `sudo -u cairnbook /usr/local/bin/cairnbook backup --db /var/lib/cairnbook/cairnbook.db
+  /var/backups/cairnbook/scratch-<stamp>/scratch-copy.db`; the copy is new, so the live file is only
+  read). Move it to the scratch machine, into a `mkdir -m 0700 drill` folder there, and **remove the
+  folder on the live server at once** (`sudo rm -r /var/backups/cairnbook/scratch-<stamp>`): a copy
+  left there holds the live accounts and, after a redact, the old text, and is on DEPLOY.md's
+  list of copies to retire. On the scratch machine, restore it to `./scratch.db` and run
+  `cairnbook serve --addr 127.0.0.1:18080 --db ./scratch.db` (Restore drill, steps 3 and 5),
+  and open `http://127.0.0.1:18080/ui/` in a browser on that machine. Run it with
   `--backup-dir` set to an empty folder (the backup check fails: no copy found), then with
   `--disk-min-free 100TiB` (the disk check fails: free space is under the floor), and read
   `/readyz` (503 `not_ready`; the results are cached for 30 seconds) and the dashboard or
@@ -603,17 +612,24 @@ come before the pilot.
   only by the Go tests (`internal/server/readiness_test.go`) and is left for the operator to
   decide. (2) Runs a redact of a real secret if one needs it, and the byte check, on the
   operator's database. If no real secret ever needs redacting, the redact bullet closes on a
-  scratch run instead: plant a test secret (a made-up string, never a real one) in a task note
-  on a scratch copy made as above, run a scratch `serve` on that copy, redact the string through
-  Admin > Redact on the scratch server, stop the scratch server, and run DEPLOY.md's byte check
-  ("The byte check", under Redacting a secret) on the scratch `.db` and its `-wal`, and on a
-  `cairnbook backup` of the scratch copy taken after the redact. The byte check is a `grep`
-  of a file for the lines of a text file, so it works on any file, a scratch copy included.
+  scratch run instead, all on the scratch machine and the scratch copy made above: plant a test
+  secret (a made-up string, never a real one) as a note on a task of the copy, with
+  `cairnbook event log <task-id> --kind note --text '<made-up string>'` against the scratch `serve`
+  (it needs `CAIRNBOOK_SERVER=http://127.0.0.1:18080`, the project, an agent name and a key; the copy
+  carries the live keys, and DEPLOY.md, "Keys", says how to add one to the copy alone),
+  redact the string through Admin > Redact on the scratch server, stop the scratch server, and run
+  DEPLOY.md's byte check ("The byte check", under Old backups and redaction) on the scratch
+  `.db` and its `-wal`, if one is there, and on a `cairnbook backup` of the scratch copy taken
+  after the redact. The byte check is a `grep` of a file for the lines of a text file, so it
+  works on any file, a scratch copy included.
   `0` on each closes the bullet's file check on that run; the application check (no page,
   search, export or API call returns it) is made on the same scratch server before it is
   stopped. (3) Runs `backup prune --apply` and a restore of the newest copy **to a scratch
-  path, never over the live database** (`cairnbook restore --db ./scratch.db <newest copy>`, as
-  DEPLOY.md's restore drill does, typing the path at the prompt), and pastes the output. The
+  path on the scratch machine, never over the live database** (move the newest copy there as
+  above, then `cairnbook restore --db ./restore-check.db <newest copy>`, as DEPLOY.md's restore
+  drill does, typing the path at the prompt), and pastes the output. When all three are done, the
+  operator removes the `drill` folder from the scratch machine (Restore drill, step 6), so no copy
+  of the live accounts stays there. The
   off-site copy and the restore drill (DEPLOY.md, "Off-site copy" and "Restore drill", M6.7
   item 6) were **deferred by the operator on 2026-12-24** ("the offsite backup I would like to
   test later … move ahead"). They and the retirement of the old backups by the DEPLOY
@@ -733,7 +749,8 @@ and grade stay in Later.
   an AI review, drafts suggestions on proposed learnings and on the directives in
   force, for the operator to decide.
 - **Status (2026-12-24).** Its place in the order is adopted (D46), and so are D47, D48 and
-  D49 (2026-12-24). Decisions adopted, not built. Open still: question 1 (the scope of M7),
+  D49 (2026-12-24), and CONTRACT items 93 to 98, their contract wording, the same day. Decisions adopted, not built.
+  Open still: question 1 (the scope of M7),
   question 7 (After the pilot), question 6 and D52 (Postgres), and item 11 below (bulk
   decisions and the duplicate check).
 - **Exit check.**
@@ -747,8 +764,8 @@ and grade stay in Later.
     (a test).
   - In a live run on `cairnbook-test`, the operator works through one night's
     suggestions and records how many they agreed with.
-- **Next action.** Build item 1, the add-on registry (this branch's pull request, with
-  its issue), and then items 2 and 3. The questions that blocked them are answered
+- **Next action.** Build item 1, the add-on registry (PR #375, issue #374), against CONTRACT
+  item 93, which the operator adopted on 2026-12-24, and then items 2 and 3. The questions that blocked them are answered
   (outside provider: yes, opt-in per project; key location: a file outside the database,
   0600, or a systemd credential; budget: $1 a day and $10 a month to start).
 
