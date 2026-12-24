@@ -863,7 +863,8 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    or example matches; they are computed from the text, so there is no column and no migration, and
    item 6 must build its input through one of them. The Learnings page marks a held-back proposed
    learning. Not covered: close records of a task are not read by `HeldBack` (item 6 gathers them as
-   evidence and must check them with `secrets.Scan` or `secrets.Contains` itself), and a secret with no
+   evidence and must check them, and any other agent-written text it gathers, with `secrets.Scan` or
+   `secrets.Contains` itself; the requirement is in item 6's evidence bullet and cut (b)), and a secret with no
    fixed shape is missed. Admin > Redact is the remedy for a real leak.
 6. **Per-project learnings review.** The scheduler needs a caller with no key.
    `callerFor(ctx, true)` (`internal/core/local_learnings.go:114`) reads the
@@ -877,7 +878,10 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
      reviewer;
    - the server gathers the evidence itself: active directives, similar accepted or
      applied learnings through search, and the source task's close record; the model
-     gets it as input, with no tools, and cannot browse;
+     gets it as input, with no tools, and cannot browse. Any agent-written text gathered
+     as evidence (the close record, a recommendation's `reason`, any other) is checked
+     with `secrets.Contains` or `secrets.Scan`, and text that matches is left out of
+     the input, as `HeldBack` does for a learning;
    - ask for output matching a JSON schema, one entry per learning (verdict,
      reason, cited ids, superseded-by id); core validates everything and rejects
      unknown ids, ids not in the supplied evidence and over-long reasons (cap 2000
@@ -894,7 +898,9 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    A run history page, and a label on each suggestion that shows it came from the AI
    review and which model.
    *This item is larger than one pull request. Cut: (a) the reserved `ai-review`
-   name in core, with its tests; (b) evidence gathering and the input hash; (c) the
+   name in core, with its tests; (b) evidence gathering and the input hash, which
+checks every piece of agent-written text it gathers with `secrets.Contains` or
+`secrets.Scan` and leaves matching text out of the input; (c) the
    output schema and its validation in core, with a fake provider; (d) writing
    suggestions through the core calls and the run rows; (e) directive proposals from
    repeated lessons; (f) the run history page and the label. Each cut is its own

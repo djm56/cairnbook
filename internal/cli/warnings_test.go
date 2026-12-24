@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -28,6 +29,38 @@ func TestLearningAddPrintsWarningsToStderr(t *testing.T) {
 	svc := &fakeLearning{added: &want}
 	code, out, errOut, _ := learningRun(svc, strings.NewReader(""),
 		"add", "--kind", "finding", "--title", "t", "--body", "b", "--agent", "hicks")
+	if code != 0 {
+		t.Fatalf("exit %d, want 0: the write succeeded", code)
+	}
+	if errOut != "warning: "+sampleWarning().Message+"\n" {
+		t.Errorf("stderr = %q, want one warning line", errOut)
+	}
+	if strings.Contains(out, "warning") {
+		t.Errorf("stdout holds the warning: %q", out)
+	}
+}
+
+// fakeProposer is a core.Service whose directive propose answers what a test sets.
+type fakeProposer struct {
+	core.Unimplemented
+	proposed *core.DirectiveProposal
+}
+
+func (f *fakeProposer) DirectivePropose(context.Context, core.DirectiveProposeRequest) (*core.DirectiveProposal, error) {
+	return f.proposed, nil
+}
+
+// TestDirectiveProposePrintsWarningsToStderr checks that directive propose, like every other write,
+// prints a returned warning as a "warning: ..." line on stderr in the human form, leaves stdout to
+// the result line, and still exits 0.
+func TestDirectiveProposePrintsWarningsToStderr(t *testing.T) {
+	t.Setenv(identity.EnvAgent, "")
+	svc := &fakeProposer{proposed: &core.DirectiveProposal{
+		ID: 1, Scope: core.ScopeGlobal, Title: "t", Rule: "r",
+		Warnings: []core.Warning{sampleWarning()},
+	}}
+	code, out, errOut, _ := directiveRun(svc, "propose", "--scope", "global", "--title", "t",
+		"--rule", "r", "--agent", "hicks")
 	if code != 0 {
 		t.Fatalf("exit %d, want 0: the write succeeded", code)
 	}
