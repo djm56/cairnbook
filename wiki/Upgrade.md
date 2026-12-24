@@ -142,7 +142,17 @@ Rolling back needs both the old binary and the pre-upgrade backup. The old binar
 ```bash
 systemctl stop cairnbook
 install -m 0755 /usr/local/bin/cairnbook.prev-<UTC time> /usr/local/bin/cairnbook
+```
+
+Then run the restore on its own, and type the database path at its prompt. Paste nothing under the prompt: the restore reads the next line you send as the answer.
+
+```bash
 sudo -u cairnbook /usr/local/bin/cairnbook restore --db /var/lib/cairnbook/cairnbook.db /var/backups/cairnbook/pre-upgrade-<UTC time>.db
+```
+
+When it has printed what it moved, start the server and read the journal:
+
+```bash
 systemctl start cairnbook
 journalctl -u cairnbook -n 20
 ```

@@ -814,10 +814,10 @@ sudo -u cairnbook /usr/local/bin/cairnbook restore --db /var/lib/cairnbook/cairn
 The restore verifies the backup, tells you which file it will move aside, and then waits with
 `To confirm, type the database path exactly as given:`. **Answer that prompt: type
 `/var/lib/cairnbook/cairnbook.db` and press Enter.** Do not paste further commands under it. The
-restore reads the next line you send as the answer, so a pasted `systemctl start cairnbook` is taken
-for the path, the restore refuses ("the path typed does not match"), moves nothing, and the server is
-left stopped. If that happens, run the restore again. It has changed nothing, except that the `-wal`
-may have been folded into the database, which alters no data.
+restore reads one line as the answer. An empty line or the end of the input is refused with "no
+confirmation was given"; any other line that is not the path is refused with "the path typed does
+not match". Either way it moves nothing. If that happens, run the restore again. It has changed
+nothing, except that the `-wal` may have been folded into the database, which alters no data.
 
 When the restore has printed what it moved, start the server:
 
@@ -1500,7 +1500,18 @@ understand the new schema. Put back the old binary **and** the pre-upgrade backu
 ```bash
 systemctl stop cairnbook
 install -m 0755 /usr/local/bin/cairnbook.prev-<UTC time> /usr/local/bin/cairnbook
+```
+
+Then run the restore **on its own**, and type the database path at its prompt. Paste nothing under
+the prompt: the restore reads the next line you send as the answer.
+
+```bash
 sudo -u cairnbook /usr/local/bin/cairnbook restore --db /var/lib/cairnbook/cairnbook.db /var/backups/cairnbook/pre-upgrade-<UTC time>.db
+```
+
+When it has printed what it moved, start the server:
+
+```bash
 systemctl start cairnbook
 ```
 
