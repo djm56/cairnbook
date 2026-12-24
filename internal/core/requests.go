@@ -398,13 +398,18 @@ const MaxTaskQueryLength = 200
 // every word appears in its title or its goal, ignoring case. Offset, when set, skips that
 // many tasks instead of resuming at a Cursor; a request that sets both is invalid. Both
 // are optional, and a request without them behaves as it did before they were added.
+//
+// A list across projects leaves out the tasks of archived projects unless IncludeArchived is
+// true. With Project set, the project's tasks list whether or not it is archived, and
+// IncludeArchived changes nothing.
 type TaskBrowseRequest struct {
-	Project string       `json:"project,omitempty"`
-	Status  []TaskStatus `json:"status,omitempty"`
-	Query   string       `json:"query,omitempty"`  // at most MaxTaskQueryLength characters
-	Limit   int          `json:"limit,omitempty"`  // default 20
-	Cursor  string       `json:"cursor,omitempty"` // exclusive with offset
-	Offset  *int         `json:"offset,omitempty"` // exclusive with cursor; 0 or more
+	Project         string       `json:"project,omitempty"`
+	Status          []TaskStatus `json:"status,omitempty"`
+	Query           string       `json:"query,omitempty"`            // at most MaxTaskQueryLength characters
+	Limit           int          `json:"limit,omitempty"`            // default 20
+	Cursor          string       `json:"cursor,omitempty"`           // exclusive with offset
+	Offset          *int         `json:"offset,omitempty"`           // exclusive with cursor; 0 or more
+	IncludeArchived bool         `json:"include_archived,omitempty"` // across projects: keep archived projects' tasks
 }
 
 // TaskBrowse is a page of tasks, most recently updated first. Total is the number of tasks

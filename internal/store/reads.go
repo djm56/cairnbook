@@ -108,14 +108,23 @@ func listProjects(ctx context.Context, q Querier, after *string, limit int, with
 // set, starts the list below that key (keyset paging, most recently updated first). Offset
 // skips that many rows instead; core never sets both. Limit is the page size and must be at
 // least 1.
+//
+// IncludeArchived matters only when Project is empty. A list across projects leaves out the
+// tasks of archived projects by default (CONTRACT §9 item 107); true brings them back. A list
+// of one named project shows its tasks whether or not the project is archived.
 type TaskBrowseFilter struct {
-	Project  string
-	Statuses []string
-	Terms    []string
-	After    *TaskKey
-	Offset   int
-	Limit    int
+	Project         string
+	Statuses        []string
+	Terms           []string
+	After           *TaskKey
+	Offset          int
+	Limit           int
+	IncludeArchived bool
 }
+
+// notArchivedProject is the condition that keeps a task whose project is not archived. It is a
+// subquery on the small projects table, so it needs no index and no schema change.
+const notArchivedProject = `project NOT IN (SELECT name FROM projects WHERE archived_at IS NOT NULL)`
 
 // likeEscaper escapes the three characters that mean something inside a LIKE pattern when
 // the pattern is declared ESCAPE '\': the escape character itself, and the two wildcards.
@@ -136,6 +145,8 @@ func browseWhere(f TaskBrowseFilter) (string, []any) {
 	if f.Project != "" {
 		where += ` AND project = ?`
 		args = append(args, f.Project)
+	} else if !f.IncludeArchived {
+		where += ` AND ` + notArchivedProject
 	}
 	if len(f.Statuses) > 0 {
 		where += ` AND status IN (` + placeholders(len(f.Statuses)) + `)`
@@ -213,12 +224,13 @@ func CountBrowseTasks(ctx context.Context, q Querier, f TaskBrowseFilter) (int, 
 	return n, nil
 }
 
-// CountTasksByStatus returns how many tasks in every project have status.
+// CountTasksByStatus returns how many tasks in every project that is not archived have status.
+// The dashboard uses it beside its running list, so the count and the list describe the same set.
 //
 // Read function: call it on s, or inside a read transaction.
 func CountTasksByStatus(ctx context.Context, q Querier, status string) (int, error) {
 	var n int
-	if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM tasks WHERE status = ?`, status).Scan(&n); err != nil {
+	if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM tasks WHERE status = ? AND `+notArchivedProject, status).Scan(&n); err != nil {
 		return 0, fmt.Errorf("store: count tasks %s: %w", status, err)
 	}
 	return n, nil

@@ -13,13 +13,13 @@ import (
 // API and the CLI all use), and every row of it is kept. Archiving changes one column and deletes
 // nothing, and unarchiving puts the project back. The calls are admin calls in the sense of item 81.
 //
-// What an archived project still does is the answer to an open point, built as an assumption and marked
-// as awaiting the operator (DESIGN §10.2): it is hidden from lists, and nothing else about it changes. An
-// agent that names it still reads and writes it (EnsureProject finds the row and moves last_seen_at on),
-// a claim of its tasks works as before, and a direct address (the project's pages by name) still opens,
-// with the project marked archived. Its tasks, learnings and notes still show in the cross-project
-// lists, and in search. Only the lists of projects, which are what the project switcher and the
-// Projects page draw, leave it out.
+// What an archived project still does was decided by the operator on 2026-12-24: archive is a view
+// filter, not a lock. An agent that names it still reads and writes it (EnsureProject finds the row and
+// moves last_seen_at on), a claim of its tasks works as before, and a direct address (the project's pages
+// by name) still opens, with the project marked archived. A task list filtered to the project still shows
+// its tasks. Its tasks leave the task lists that span projects by default (TaskBrowse, and the dashboard's
+// running list and counts), and come back with TaskBrowseRequest.IncludeArchived. Search still finds them.
+// The lists of projects, which are what the project switcher and the Projects page draw, leave it out too.
 
 // AdminProject is one project as the admin's project page shows it, archived ones included.
 type AdminProject struct {

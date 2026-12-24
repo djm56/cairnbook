@@ -226,7 +226,7 @@ func TestArchiveHidesAProjectAndKeepsItsRows(t *testing.T) {
 		t.Errorf("the API project_list after the archive: %s", got)
 	}
 	// The project's own pages still open, and say it is archived (the note in the layout). The task
-	// filter keeps the project selected, marked, and the all-projects list still lists its task.
+	// filter keeps the project selected and marked.
 	for _, path := range webPages {
 		resp, got := e.get(nil, path)
 		if resp.StatusCode != http.StatusOK || !strings.Contains(got, "This project is archived") {
@@ -236,8 +236,13 @@ func TestArchiveHidesAProjectAndKeepsItsRows(t *testing.T) {
 	if _, got := e.get(nil, "/ui/tasks?project=acme-web"); !strings.Contains(got, `value="acme-web" selected`) || !strings.Contains(got, "acme-web (archived)") {
 		t.Error("the task filter does not keep the archived project selected and marked")
 	}
-	if _, got := e.get(nil, "/ui/tasks"); !strings.Contains(got, webTask) {
-		t.Error("the all-projects task list lost the task of the archived project")
+	// The operator's decision of 2026-12-24: the all-projects list leaves the archived project's task
+	// out by default, and the list filtered to the project still shows it (checked above, in webPages).
+	if _, got := e.get(nil, "/ui/tasks"); strings.Contains(got, webTask) {
+		t.Error("the all-projects task list still shows the task of the archived project")
+	}
+	if _, got := e.get(nil, "/ui/tasks?project=acme-web"); !strings.Contains(got, webTask) {
+		t.Error("the task list filtered to the archived project lost its task")
 	}
 	if _, got := e.get(nil, "/ui/tasks?project=acme-api"); strings.Contains(got, "(archived)") {
 		t.Error("an active project's filter says archived")

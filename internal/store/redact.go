@@ -885,8 +885,8 @@ func redactedValue(t redactTable, column string, old sql.NullString, text string
 	if !old.Valid {
 		return "", false, nil
 	}
-	// Every form of the text is replaced (see redactForms), so a value stored with LF breaks or with CRLF
-	// breaks is redacted whichever the admin typed.
+	// Every form of the text is replaced (see redactForms), so a value stored with CRLF breaks, LF breaks
+	// or lone CR breaks is redacted whichever the admin typed.
 	forms := redactForms(text)
 	if t.isJSON(column) {
 		if _, valid := decodeJSON(old.String); valid {
