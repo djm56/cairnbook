@@ -815,9 +815,16 @@ this was run here; check each against your provider's documentation):
   **overwrite** an existing object: no permission means "create but not replace", and rclone
   sends no conditional write by default. Such a key protects the copies only together with
   **versioning** (an overwrite then keeps the old version) with `DeleteObjectVersion` denied
-  to the key, or with **object lock**.
+  to the key, or with **object lock**. The key must also be denied every right to change the
+  bucket's protection: `PutBucketVersioning` (versioning), `PutBucketObjectLockConfiguration`
+  and `PutObjectRetention` (object lock settings and retention), `BypassGovernanceRetention`
+  (governance bypass), `PutLifecycleConfiguration` (lifecycle rules), and `PutBucketPolicy`
+  and `DeleteBucketPolicy` (the bucket policy). A stolen key that can change these can turn
+  the protection off, then overwrite or delete.
 - **Backblaze B2.** B2 keeps every version of a file, so a key without the `deleteFiles`
-  capability behaves as add-only: an overwrite or a delete leaves the earlier versions.
+  capability behaves as add-only: an overwrite or a delete leaves the earlier versions. Give
+  the key none of `writeBuckets` (bucket settings), `writeBucketRetentions` and
+  `writeFileRetentions` (object lock), or `bypassGovernance`, for the same reason.
 - **Other backends** (an SFTP host, a cloud drive): look for a version history or a
   write-once mode the account can be limited to. With none, treat the copy as not surviving a
   break-in.
@@ -1181,19 +1188,16 @@ byte check is `0` on the new backup. Until then, **delete nothing**.
 
 4. **Run the [restore drill](#restore-drill) on that new off-site copy**, with the key you
    hold: fetch it, decrypt it, restore it, and run the byte check on the decrypted file. Do
-   not go on until it passes. Steps 5 and 6 leave this as the only off-site copy, and nothing
+   not go on until it passes. Step 6 leaves this as the only off-site copy, and nothing
    else has shown that it decrypts (a changed `RECIPIENT` or a lost key file would only show
    at the next drill).
-5. **Delete the local copies from before the redact.** With the new backup the newest, a prune
-   that keeps one day and nothing else removes the rest. Read the dry run first:
-
-   ```bash
-   sudo -u cairnbook /usr/local/bin/cairnbook backup prune --keep-daily 1 --keep-weekly 0 --keep-monthly 0 /var/backups/cairnbook
-   ```
-
-   Run it again with `--apply` when it lists what you expect. Delete by hand, from before
-   the redact: the `pre-upgrade-*` and `pre-restore-*` files, any `.cairnbook-backup-*` folder,
-   any kept export, and any `.age` file in `/var/backups/cairnbook-offsite`.
+5. **Delete the local copies from before the redact**, by hand and only after step 4's
+   restore drill of the new off-site copy has passed. Delete only the files you can name from
+   before the redact: the `cairnbook-<stamp>.db` backups with a stamp earlier than the new
+   one, the `pre-upgrade-*` and `pre-restore-*` files, any `.cairnbook-backup-*` folder, any
+   kept export, and any `.age` file in `/var/backups/cairnbook-offsite`. List them first and
+   read the list. Run no `backup prune` for this: it keeps by age, not by name, so it can
+   delete a good copy made after the redact.
 6. **Delete the off-site copies from before the redact**, from your own machine, with the
    delete-capable credential. This may run days after step 3, and the nightly job will have
    sent clean copies since, and a first-of-the-month copy may have gone to `monthly/`. So
