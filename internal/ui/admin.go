@@ -39,6 +39,9 @@ const (
 	pathAdminProjects         = "/ui/admin/projects"
 	pathAdminProjectArchive   = "/ui/admin/projects/{project}/archive"
 	pathAdminProjectUnarchive = "/ui/admin/projects/{project}/unarchive"
+
+	// pathAdminSystem is the System page (health.go). It is routed only when the UI has a Health.
+	pathAdminSystem = "/ui/admin/system"
 )
 
 // roleAdmin is the role of an admin, as a session reports it.

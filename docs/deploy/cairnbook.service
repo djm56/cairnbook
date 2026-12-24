@@ -16,6 +16,9 @@ Type=simple
 User=cairnbook
 Group=cairnbook
 ExecStart=/usr/local/bin/cairnbook serve --db /var/lib/cairnbook/cairnbook.db --addr 127.0.0.1:8788
+# Once the backup folder exists and the backup cron has run (DEPLOY.md, Backup), use this line
+# instead, so /readyz and the dashboard watch the newest copy (DEPLOY.md, "Readiness and warnings"):
+# ExecStart=/usr/local/bin/cairnbook serve --db /var/lib/cairnbook/cairnbook.db --addr 127.0.0.1:8788 --backup-dir /var/backups/cairnbook
 Restart=on-failure
 RestartSec=5
 

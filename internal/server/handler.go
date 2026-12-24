@@ -48,8 +48,11 @@ type Transport struct {
 // web UI under /ui, and the body cap over all of them. The causes of failures and the failures of
 // last_used_at go to logger. The key-only handlers the tests use (Handler, NewHandler) are in
 // handler_test.go: they have none of those sign-in protections and are not in the production build.
-func productionHandler(st *store.Store, logger *slog.Logger, tr Transport) (http.Handler, func()) {
-	return buildHandler(st, logger, tr, true)
+//
+// ready is the readiness checks: they answer /readyz, feed the dashboard's warnings and the Admin
+// > System page. Nil leaves all three out, which only the tests build.
+func productionHandler(st *store.Store, logger *slog.Logger, tr Transport, ready *Readiness) (http.Handler, func()) {
+	return buildHandler(st, logger, tr, true, ready)
 }
 
 // buildHandler builds the server's handler, and with passwordSignIn set it wires the accounts: the UI gets
@@ -59,8 +62,9 @@ func productionHandler(st *store.Store, logger *slog.Logger, tr Transport) (http
 // that timer and writes the summary of the minute in progress; it is a no-op without
 // passwordSignIn. Nothing is prepared or started when it is off, so the key-only handler of the
 // tests (NewHandler, in handler_test.go) does no start-up hashing. A failure to make the dummy hash is logged and not fatal: the
-// first sign-in makes it itself, and fails if entropy is still unavailable.
-func buildHandler(st *store.Store, logger *slog.Logger, tr Transport, passwordSignIn bool) (http.Handler, func()) {
+// first sign-in makes it itself, and fails if entropy is still unavailable. ready is passed on to
+// handler.
+func buildHandler(st *store.Store, logger *slog.Logger, tr Transport, passwordSignIn bool, ready *Readiness) (http.Handler, func()) {
 	local := core.NewLocal(st)
 	var accounts core.PasswordSignIn
 	var changer core.PasswordChanger
@@ -81,15 +85,16 @@ func buildHandler(st *store.Store, logger *slog.Logger, tr Transport, passwordSi
 			stop = s
 		}
 	}
-	return handler(api.NewStoreLookup(st), NewSessionStore(st), local, accounts, changer, keys, admin, logger, tr), stop
+	return handler(api.NewStoreLookup(st), NewSessionStore(st), local, accounts, changer, keys, admin, logger, tr, ready), stop
 }
 
 // handler builds the server's handler over a key lookup, a session store and a Service.
 // buildHandler passes the store's; a test passes its own to reach a failure the store
 // cannot give. accounts is the password sign-in the UI offers, or nil for the key form only;
 // changer is the password change call of the account page, keys its own-key calls, and admin the
-// calls of the /ui/admin pages, all nil with it.
-func handler(lookup auth.Lookup, sessions auth.SessionStore, svc core.Service, accounts core.PasswordSignIn, changer core.PasswordChanger, keys core.OwnKeys, admin core.AdminAccounts, logger *slog.Logger, tr Transport) http.Handler {
+// calls of the /ui/admin pages, all nil with it. ready is the readiness checks, or nil for a server
+// with no /readyz, no dashboard warning and no System page.
+func handler(lookup auth.Lookup, sessions auth.SessionStore, svc core.Service, accounts core.PasswordSignIn, changer core.PasswordChanger, keys core.OwnKeys, admin core.AdminAccounts, logger *slog.Logger, tr Transport, ready *Readiness) http.Handler {
 	resolver := auth.NewResolver(lookup, func(err error) {
 		// A failed last_used_at write does not refuse the call that used the key, but it
 		// is logged, never dropped (DESIGN §5.3).
@@ -104,7 +109,7 @@ func handler(lookup auth.Lookup, sessions auth.SessionStore, svc core.Service, a
 	// HSTS is scoped to the host name, not the port, so a trusted certificate here would
 	// hold every other service on this host to https. Loopback is therefore excluded.
 	hsts := tr.TLS && !tr.Loopback
-	web := ui.New(ui.Config{
+	cfg := ui.Config{
 		Sessions:    sess,
 		Service:     svc,
 		Secure:      tr.TLS || tr.BehindProxy,
@@ -116,9 +121,15 @@ func handler(lookup auth.Lookup, sessions auth.SessionStore, svc core.Service, a
 		BehindProxy: tr.BehindProxy,
 		Logger:      logger,
 		Redact:      redact,
-	})
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", healthz)
+	// Set only when there is one: a nil *Readiness in the interface would not be a nil Health.
+	if ready != nil {
+		cfg.Health = ready
+		mux.HandleFunc("/readyz", readyz(ready))
+	}
+	web := ui.New(cfg)
 	// /ui and /ui/ both go to the UI, so the redirect from /ui carries its headers and
 	// the mux does not answer it itself.
 	mux.Handle("/ui", web)
