@@ -3382,7 +3382,7 @@ trigger, the index option and the rebuild; migration 0014 the `archived_at` colu
   breaks as CRLF, as LF and as a lone CR, since a browser sends CRLF and a stored value may hold
   any of the three. One apply replaces all the forms in one pass over each value. A stored value
   that mixes styles inside the one secret matches none of the forms, so the page can say that no
-  field holds it; the admin searches for a part that sits on one line. A multi-line text is
+  field holds it; the admin searches for a part that sits on one line. A text of any length is
   refused, with nothing written, as "the marker would leave it in place" when the end of
   `[redacted]` plus the text that follows would make the text again.
 - **Old text left in the file.** The application stops returning the text at once, but
@@ -3447,7 +3447,7 @@ trigger, the index option and the rebuild; migration 0014 the `archived_at` colu
   in it; the call writes nothing, and the page shows the search again with the admin's own boxes
   and the refused field unticked. For that case the way out is a shorter piece of the text that
   sits inside one value; a secret that cannot be split so (it is made of syntax characters) has
-  no route in the application, and a direct edit of the database with the server stopped is
+  no route in the application, and a direct edit of the database with the server stopped, after taking a backup, is
   then the only one. That limit is stated, not solved.
 - **Project archive (migration 0014, Admin > Projects).** An archived project is hidden from the
   nav and from every list of projects (the project switcher, the Projects page, `project_list`

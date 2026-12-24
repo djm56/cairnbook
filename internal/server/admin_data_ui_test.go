@@ -206,6 +206,12 @@ func TestArchiveHidesAProjectAndKeepsItsRows(t *testing.T) {
 		}
 	}
 
+	// The all-projects task list shows the task before the archive, so the absence check after it
+	// cannot pass for want of the id ever being rendered there.
+	if _, got := e.get(nil, "/ui/tasks"); !strings.Contains(got, webTask) {
+		t.Fatal("before the archive the all-projects task list does not show the task")
+	}
+
 	// Archive needs the confirmation.
 	if resp, _ := e.post(nil, "/ui/admin/projects/acme-web/archive", url.Values{}); resp.StatusCode != http.StatusBadRequest {
 		t.Errorf("archive without confirm: status %d, want 400", resp.StatusCode)

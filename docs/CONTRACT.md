@@ -1756,13 +1756,13 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     returns the old text, and a search for it finds nothing in the indexed tables. A text of several lines is matched
     with its line breaks as CRLF, as LF or as a lone CR, whichever the stored value holds; a stored value that mixes
     styles inside the one secret is not matched (the page can say that no field holds it: search for a part that sits on
-    one line). A multi-line text is refused, with nothing written, as "the marker would leave it in place" when the end of
+    one line). A text of any length is refused, with nothing written, as "the marker would leave it in place" when the end of
     `[redacted]` plus the text that follows would make the text again. In a JSON column (`events.data`) the text is replaced inside the strings and keys,
     and the value is written out again, which also sorts its object keys, drops spaces between tokens, turns an invalid
     UTF-8 byte into U+FFFD and turns a number, `true`, `false` or `null` that holds the text into the string
     `[redacted]` (an object that names a key twice keeps both keys, in the order written, and nothing is sorted); a
     text that runs across the JSON syntax is refused with the field named and nothing written (a secret made only of
-    syntax characters then has no route in the application: a direct edit with the server stopped, which is stated and
+    syntax characters then has no route in the application: a direct edit with the server stopped, after a backup, which is stated and
     not solved, DESIGN §10.2). The file claim is narrower than the application claim and holds under these
     conditions (PLAN §10, question 13, answered 2026-12-23): the old text is in neither the `.db`, the `-wal` nor a
     backup made after the redact, for a database made by this version, and for one upgraded from an earlier version
@@ -1780,7 +1780,7 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     view filter, not a lock. An archived project still accepts writes from an agent, and a direct address to it still
     opens. Its tasks are left out of the task lists that span projects by default (`task_browse` with no project, and the
     dashboard's running list and its running and blocked counts; its closed-task figures are history and still count them); a list of one named project still shows them, and
-    `task_browse` takes `include_archived: true` to keep them in a list across projects. Search still finds them. Checked
+    `task_browse` takes `include_archived: true` to keep them in a list across projects. The Search page (the `search` call with `all_projects`) still finds them; the Tasks page's title-and-goal filter goes through the task browse and does not. Checked
     by archiving a project with data and reading `project_list`, the navigation, the task lists, search and the row counts
     before and after
     (`internal/core/project_archive_test.go`, `internal/core/archived_tasks_test.go`, `internal/server/admin_data_ui_test.go`).

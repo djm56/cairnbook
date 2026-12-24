@@ -759,7 +759,7 @@ What it changes, so that nothing surprises you:
   textarea of up to 4096 bytes. A multi-line text is matched with its line breaks as CRLF, as LF
   or as a lone CR, whichever the stored value holds. A stored value that mixes styles inside the
   one secret (some breaks LF, some CRLF) is **not** matched, and the page can say that no field
-  holds it while it is stored: search for a part that sits on one line. A multi-line text can be
+  holds it while it is stored: search for a part that sits on one line. A text of any length can be
   refused with "the marker would leave it in place", with nothing written, when the end of
   `[redacted]` plus the text that follows it in the stored value would make the text again;
   redact a shorter part of it.
@@ -992,7 +992,8 @@ format that SQLite older than 3.42 cannot read. Use the upgrade block above, whi
 - **Archive a project** at Admin > Projects. It is hidden from the project lists and the menu
   (the web UI, `project_list` of the API and the CLI) and nothing of it is deleted; unarchive puts
   it back. Archive is a view filter, not a lock (the operator's decision of 2026-12-24): agents
-  can still write to an archived project, and search still finds its tasks. Its tasks are left out of
+  can still write to an archived project, and the Search page still finds its tasks (the Tasks
+  page's title-and-goal filter does not). Its tasks are left out of
   the task lists that span projects by default (the Tasks page with no project filter, the
   dashboard's running list and its running and blocked counts, and `task_browse` without a
   project); a task list filtered to the project still shows them, and `task_browse` takes

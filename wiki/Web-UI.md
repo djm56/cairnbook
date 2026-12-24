@@ -31,7 +31,7 @@ An admin signed in with a password sees an **Admin** item in the top nav, with t
 
 - **Users** (`/ui/admin/users`). Every user, with a link to each and a form to make a user (a name and a role). A new user, and a user whose password is reset, gets a one-time password, shown once on the page that makes it and never again; give it to the user, who has 24 hours to sign in with it, once, and must then set a new password. On a user's page an admin changes the role, disables or enables the user, or resets the password, which also lifts a hold or a lock on the account. A disable, an enable and a reset each need a ticked box; a role change does not. A disable revokes the user's keys; a role change revokes the keys the new role does not allow; both end the user's sessions. The last enabled admin cannot be disabled or demoted, and an admin cannot reset their own password here: use the account page.
 - **Keys** (`/ui/admin/keys`). Every key with its owner, its last-used time and whether it is revoked. An admin revokes any key, or moves one to another user's name, as far as that user's role allows. A move does not change the key's value: whoever held it can still use it, and can sign in to the UI with it again, and what they then do is recorded against the new owner. A move ends the key's open web sessions. To cut the previous holder off, revoke the key and make a new one.
-- **Projects** (`/ui/admin/projects`). Every project, archived ones included, each with an Archive button (it needs a ticked box) or an Unarchive button. An archived project is hidden from the project menu and lists and is kept whole.
+- **Projects** (`/ui/admin/projects`). Every project, archived ones included, each with an Archive button (it needs a ticked box) or an Unarchive button. An archived project is hidden from the project menu and lists and is kept whole. Its tasks leave the Tasks page unless the project is named in the address (`/ui/tasks?project=<name>`).
 - **Redact** (`/ui/admin/redact`). Find text that should not have been stored, tick the places, and replace it with `[redacted]`. [Operations, Redacting a secret](Operations#redacting-a-secret) has the steps and what it does not reach (old backups, a file used before the upgrade).
 - **Audit trail** (`/ui/admin/events`). Every account event, newest first, 20 to a page, redacts and archives included.
 
@@ -72,7 +72,7 @@ The **Prices** item in the nav, at `/ui/prices`, lists each model's price rows, 
 
 ## Tasks
 
-Every task, newest first, filtered by project and status, and searched by words. Above the list:
+Every task of the projects that are not archived, newest first, filtered by project and status, and searched by words. The tasks of an archived project are left out unless the project is named: open `/ui/tasks?project=<name>`, or use the [Search](#search) page, which still finds them (this page's title-and-goal box does not). Above the list:
 
 - a project select and a status select;
 - a search box, `q`: a task matches when its title or goal holds every word typed, ignoring case for ASCII letters only. `%` and `_` match themselves;
