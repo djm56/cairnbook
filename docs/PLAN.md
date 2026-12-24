@@ -833,6 +833,23 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    the HTTPS, redirect, address and size rules and tests against a local test
    server; (b) the job scheduler, with the single-run lock, the run row, restart and
    back-off behaviour; (c) the dashboard notice and the cleared key on a changed URL.*
+   **Cut (a) is built in a draft PR (issue #381), not merged.**
+   `internal/outbound` has `Client.Do` and the `Doer` interface a caller takes, so a test can
+   fake it. HTTPS is required, except to loopback and to a private address in the
+   `Options.AllowPrivate` list (empty by default; each prefix must lie inside 10.0.0.0/8,
+   172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10 or fc00::/7; the admin setting comes with item 10).
+   A redirect is an error. The address is checked after resolution, in the dialer, on the
+   address that is dialled (a second check runs in the dialer's `ControlContext`), and one bad address
+   in an answer refuses the whole answer. Link-local, cloud-metadata (169.254.169.254,
+   fd00:ec2::254, 100.100.100.200, 168.63.129.16), unspecified, multicast and reserved
+   addresses are always refused, an allow list cannot reach them, and a private address is refused
+   unless allowed. The response size and the whole call have limits (defaults 4 MiB and 60 s,
+   both set by the caller), and an error never holds a body, a header value, a URL's query or a
+   key. No code calls it yet. **Left for (b):** the scheduler tests the add-on's `Active` flag and
+   makes no call while it is off (CONTRACT item 94, checked with a fake `Doer` that records calls),
+   and reads `Retry-After` from `Response.Header`. **Left for (c) and items 3 and 10:** clearing the
+   key when the base URL changes, the dashboard notice, where the key comes from, and the admin
+   setting that fills `AllowPrivate`.
 3. **Provider key storage.** Backups contain the database, so a plain-text key
    would be in every backup. Encrypt it with a key held outside the database (a
    0600 file or a systemd credential), or support supplying the key by environment

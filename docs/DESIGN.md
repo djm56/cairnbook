@@ -3107,7 +3107,12 @@ would be the first thing that sends text off the host.
   itself off and asks for the key again; it never runs with a key it cannot read. Where the
   encryption key lives was answered on 2026-12-24 (PLAN §10, question 3): a file outside the
   database, readable only by the service user (0600), or a systemd credential.
-- **Outbound requests.** An admin-set base URL makes the server a client, so the usual
+- **Outbound requests.** *The client is built (M6.8 item 2a, issue #381, draft PR, not merged):
+  `internal/outbound`. Beyond the text below, it refuses a call whose resolved answer holds any
+  bad address, treats 100.100.100.200 (Alibaba) and 168.63.129.16 (Azure) as metadata as well as
+  169.254.169.254 and fd00:ec2::254, accepts an allow list only inside the private ranges, never
+  lets the list reach link-local or metadata, and sets default limits of 4 MiB and 60 s that the
+  caller can change. It has no caller yet, and the base-URL key clearing is not built.* An admin-set base URL makes the server a client, so the usual
   request-forgery rules apply. HTTPS is required, except for loopback or a private address the admin
   has explicitly allowed (never a public host, so the provider key and the learnings are not
   sent in clear text over the internet). Redirects are not followed (`internal/client` already refuses them,

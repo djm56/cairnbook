@@ -1,0 +1,418 @@
+package outbound
+
+import (
+	"context"
+	"crypto/x509"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"net/url"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// fakeLookup returns a LookupIP hook that answers from names, and fails for any other name.
+// The calls counter, when not nil, counts lookups.
+func fakeLookup(names map[string][]string, calls *atomic.Int32) func(context.Context, string) ([]netip.Addr, error) {
+	return func(_ context.Context, host string) ([]netip.Addr, error) {
+		if calls != nil {
+			calls.Add(1)
+		}
+		answer, ok := names[host]
+		if !ok {
+			return nil, errors.New("no such host")
+		}
+		var out []netip.Addr
+		for _, s := range answer {
+			out = append(out, netip.MustParseAddr(s))
+		}
+		return out, nil
+	}
+}
+
+// mustNew builds a Client or fails the test.
+func mustNew(t *testing.T, o Options) *Client {
+	t.Helper()
+	c, err := New(o)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	return c
+}
+
+// trusting returns options that trust the certificate of a test TLS server.
+func trusting(srv *httptest.Server) Options {
+	pool := x509.NewCertPool()
+	pool.AddCert(srv.Certificate())
+	return Options{RootCAs: pool}
+}
+
+// ok answers 200 "ok".
+func ok(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok") }
+
+func TestLoopbackAllowedOverHTTPAndHTTPS(t *testing.T) {
+	var gotMethod, gotAuth, gotBody string
+	h := func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		gotMethod, gotAuth, gotBody = r.Method, r.Header.Get("Authorization"), string(b)
+		_, _ = io.WriteString(w, "ok")
+	}
+	plain := httptest.NewServer(http.HandlerFunc(h))
+	defer plain.Close()
+	secure := httptest.NewTLSServer(http.HandlerFunc(h))
+	defer secure.Close()
+
+	for name, tc := range map[string]struct {
+		url  string
+		opts Options
+	}{
+		"http to loopback":  {plain.URL + "/x", Options{}},
+		"https to loopback": {secure.URL + "/x", trusting(secure)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := mustNew(t, tc.opts)
+			resp, err := c.Do(context.Background(), Request{
+				Method: "POST", URL: tc.url,
+				Header: http.Header{"Authorization": {"Bearer k"}},
+				Body:   []byte("hello"),
+			})
+			if err != nil {
+				t.Fatalf("Do: %v", err)
+			}
+			if resp.StatusCode != 200 || string(resp.Body) != "ok" {
+				t.Fatalf("got %d %q", resp.StatusCode, resp.Body)
+			}
+			if gotMethod != "POST" || gotAuth != "Bearer k" || gotBody != "hello" {
+				t.Fatalf("server saw %q %q %q", gotMethod, gotAuth, gotBody)
+			}
+		})
+	}
+
+	t.Run("a name that resolves to loopback", func(t *testing.T) {
+		u, _ := url.Parse(plain.URL)
+		c := mustNew(t, Options{LookupIP: fakeLookup(map[string][]string{"svc.test": {"127.0.0.1"}}, nil)})
+		if _, err := c.Do(context.Background(), Request{URL: "http://svc.test:" + u.Port() + "/"}); err != nil {
+			t.Fatalf("Do: %v", err)
+		}
+	})
+}
+
+func TestHTTPSRequiredExceptLoopbackAndAllowedPrivate(t *testing.T) {
+	lookup := fakeLookup(map[string][]string{"provider.test": {"93.184.216.34"}}, nil)
+	c := mustNew(t, Options{LookupIP: lookup})
+	for _, u := range []string{"http://provider.test/v1", "http://93.184.216.34/v1", "http://[2606:2800:220:1::1]/v1"} {
+		_, err := c.Do(context.Background(), Request{URL: u})
+		if !errors.Is(err, ErrInsecureScheme) {
+			t.Errorf("%s: want ErrInsecureScheme, got %v", u, err)
+		}
+	}
+
+	// The rule itself, for private addresses, without dialling one.
+	cases := []struct {
+		name      string
+		ip        string
+		allow     []string
+		plaintext bool
+		want      error // nil, ErrBlockedAddress or ErrInsecureScheme
+	}{
+		{"public over tls", "93.184.216.34", nil, false, nil},
+		{"public over http", "93.184.216.34", nil, true, ErrInsecureScheme},
+		{"loopback over http", "127.0.0.1", nil, true, nil},
+		{"loopback v6 over http", "::1", nil, true, nil},
+		{"mapped loopback over http", "::ffff:127.0.0.1", nil, true, nil},
+		{"private, not allowed, tls", "10.0.0.5", nil, false, ErrBlockedAddress},
+		{"private, not allowed, http", "192.168.1.9", nil, true, ErrBlockedAddress},
+		{"private, other prefix allowed", "10.0.0.5", []string{"192.168.0.0/16"}, true, ErrBlockedAddress},
+		{"private, allowed, http", "10.0.0.5", []string{"10.0.0.0/8"}, true, nil},
+		{"private, allowed, tls", "172.16.4.4", []string{"172.16.0.0/12"}, false, nil},
+		{"unique-local, allowed", "fd12:3456::1", []string{"fc00::/7"}, true, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var allow []netip.Prefix
+			for _, s := range tc.allow {
+				allow = append(allow, netip.MustParsePrefix(s))
+			}
+			got := policy{allow: allow, plaintext: tc.plaintext}.check(netip.MustParseAddr(tc.ip))
+			if tc.want == nil && got != nil || tc.want != nil && !errors.Is(got, tc.want) {
+				t.Fatalf("want %v, got %v", tc.want, got)
+			}
+		})
+	}
+}
+
+func TestRedirectRefused(t *testing.T) {
+	var hits atomic.Int32
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		ok(w, nil)
+	}))
+	defer target.Close()
+	for _, code := range []int{301, 302, 303, 307, 308} {
+		redirector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, target.URL+"/next", code)
+		}))
+		c := mustNew(t, Options{})
+		_, err := c.Do(context.Background(), Request{URL: redirector.URL + "/start", Header: http.Header{"Authorization": {"Bearer k"}}})
+		redirector.Close()
+		if !errors.Is(err, ErrRedirect) {
+			t.Errorf("status %d: want ErrRedirect, got %v", code, err)
+		}
+	}
+	if n := hits.Load(); n != 0 {
+		t.Fatalf("the redirect target was called %d times", n)
+	}
+}
+
+func TestSizeCap(t *testing.T) {
+	// Sized: Content-Length is known. Chunked: it is not, so the read path decides.
+	for _, chunked := range []bool{false, true} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			body := strings.Repeat("x", 100)
+			if !chunked {
+				w.Header().Set("Content-Length", "100")
+				_, _ = io.WriteString(w, body)
+				return
+			}
+			_, _ = io.WriteString(w, body[:50])
+			w.(http.Flusher).Flush()
+			_, _ = io.WriteString(w, body[50:])
+		}))
+		atLimit := mustNew(t, Options{MaxResponseBytes: 100})
+		resp, err := atLimit.Do(context.Background(), Request{URL: srv.URL})
+		if err != nil || len(resp.Body) != 100 {
+			t.Errorf("chunked=%v: a body of exactly the limit: %v, %v", chunked, resp, err)
+		}
+		over := mustNew(t, Options{MaxResponseBytes: 99})
+		if _, err := over.Do(context.Background(), Request{URL: srv.URL}); !errors.Is(err, ErrTooLarge) {
+			t.Errorf("chunked=%v: a body over the limit: want ErrTooLarge, got %v", chunked, err)
+		}
+		srv.Close()
+	}
+}
+
+func TestTimeout(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-time.After(5 * time.Second):
+		}
+	}))
+	defer srv.Close()
+	c := mustNew(t, Options{Timeout: 100 * time.Millisecond})
+	start := time.Now()
+	_, err := c.Do(context.Background(), Request{URL: srv.URL})
+	if !errors.Is(err, ErrTimeout) {
+		t.Fatalf("want ErrTimeout, got %v", err)
+	}
+	if time.Since(start) > 3*time.Second {
+		t.Fatalf("took %s", time.Since(start))
+	}
+}
+
+func TestCallerContextEndIsNotATimeout(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { <-r.Context().Done() }))
+	defer srv.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() { time.Sleep(50 * time.Millisecond); cancel() }()
+	_, err := mustNew(t, Options{}).Do(ctx, Request{URL: srv.URL})
+	if !errors.Is(err, context.Canceled) || errors.Is(err, ErrTimeout) {
+		t.Fatalf("want context.Canceled, got %v", err)
+	}
+}
+
+func TestResolvedAddressRefused(t *testing.T) {
+	cases := []struct {
+		name  string
+		ips   []string
+		allow []string
+	}{
+		{"metadata v4", []string{"169.254.169.254"}, nil},
+		{"link-local v4", []string{"169.254.1.1"}, nil},
+		{"link-local v6", []string{"fe80::1"}, nil},
+		{"metadata v6, even with unique-local allowed", []string{"fd00:ec2::254"}, []string{"fc00::/7"}},
+		{"alibaba metadata, even with shared space allowed", []string{"100.100.100.200"}, []string{"100.64.0.0/10"}},
+		{"azure wireserver", []string{"168.63.129.16"}, nil},
+		{"metadata mapped into v6", []string{"::ffff:169.254.169.254"}, nil},
+		{"metadata through nat64", []string{"64:ff9b::a9fe:a9fe"}, nil},
+		{"unspecified v4", []string{"0.0.0.0"}, nil},
+		{"unspecified v6", []string{"::"}, nil},
+		{"this-network", []string{"0.1.2.3"}, nil},
+		{"multicast", []string{"224.0.0.1"}, nil},
+		{"broadcast", []string{"255.255.255.255"}, nil},
+		{"private, not allowed", []string{"10.0.0.5"}, nil},
+		{"private v6, not allowed", []string{"fd12::1"}, nil},
+		{"a bad address hidden among good ones", []string{"127.0.0.1", "169.254.169.254"}, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var allow []netip.Prefix
+			for _, s := range tc.allow {
+				allow = append(allow, netip.MustParsePrefix(s))
+			}
+			c := mustNew(t, Options{AllowPrivate: allow, LookupIP: fakeLookup(map[string][]string{"api.test": tc.ips}, nil)})
+			for _, u := range []string{"https://api.test/v1", "http://api.test/v1"} {
+				if _, err := c.Do(context.Background(), Request{URL: u}); !errors.Is(err, ErrBlockedAddress) {
+					t.Errorf("%s: want ErrBlockedAddress, got %v", u, err)
+				}
+			}
+		})
+	}
+
+	t.Run("a literal address", func(t *testing.T) {
+		c := mustNew(t, Options{})
+		for _, u := range []string{"https://169.254.169.254/latest/meta-data/", "https://[fd00:ec2::254]/", "https://[fe80::1]/"} {
+			if _, err := c.Do(context.Background(), Request{URL: u}); !errors.Is(err, ErrBlockedAddress) {
+				t.Errorf("%s: want ErrBlockedAddress, got %v", u, err)
+			}
+		}
+	})
+}
+
+// TestRebindIsNotSeen: the name is looked up once, and the answer that was checked is the
+// address dialled. A second lookup would get the metadata address the hook returns next.
+func TestRebindIsNotSeen(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(ok))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL)
+	var calls atomic.Int32
+	answers := [][]netip.Addr{
+		{netip.MustParseAddr("127.0.0.1")},
+		{netip.MustParseAddr("169.254.169.254")},
+	}
+	o := trusting(srv)
+	o.LookupIP = func(context.Context, string) ([]netip.Addr, error) {
+		n := int(calls.Add(1)) - 1
+		return answers[min(n, len(answers)-1)], nil
+	}
+	// example.com is a name the test server's certificate is valid for.
+	resp, err := mustNew(t, o).Do(context.Background(), Request{URL: "https://example.com:" + u.Port() + "/"})
+	if err != nil || string(resp.Body) != "ok" {
+		t.Fatalf("Do: %v %v", resp, err)
+	}
+	if n := calls.Load(); n != 1 {
+		t.Fatalf("the name was looked up %d times", n)
+	}
+}
+
+// TestControlRefusesTheSocketAddress: the second check, on the address the system connects to.
+func TestControlRefusesTheSocketAddress(t *testing.T) {
+	p := policy{}
+	for _, a := range []string{"169.254.169.254:80", "[fe80::1]:443", "[fd00:ec2::254]:80", "10.0.0.5:443"} {
+		if err := p.control(context.Background(), "tcp", a, nil); !errors.Is(err, ErrBlockedAddress) {
+			t.Errorf("%s: want ErrBlockedAddress, got %v", a, err)
+		}
+	}
+	if err := p.control(context.Background(), "tcp", "127.0.0.1:80", nil); err != nil {
+		t.Errorf("loopback refused: %v", err)
+	}
+	if err := p.control(context.Background(), "tcp", "not an address", nil); !errors.Is(err, ErrBlockedAddress) {
+		t.Errorf("an unreadable address: want ErrBlockedAddress, got %v", err)
+	}
+}
+
+func TestNon2xxIsAResponse(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Retry-After", "17")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer srv.Close()
+	resp, err := mustNew(t, Options{}).Do(context.Background(), Request{URL: srv.URL})
+	if err != nil || resp.StatusCode != 429 || resp.Header.Get("Retry-After") != "17" {
+		t.Fatalf("got %v, %v", resp, err)
+	}
+}
+
+func TestNewRefusesBadOptions(t *testing.T) {
+	for _, o := range []Options{
+		{Timeout: -1},
+		{MaxResponseBytes: -1},
+		{AllowPrivate: []netip.Prefix{netip.MustParsePrefix("8.8.8.0/24")}},
+		{AllowPrivate: []netip.Prefix{netip.MustParsePrefix("0.0.0.0/0")}},
+		{AllowPrivate: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/4")}},
+		{AllowPrivate: []netip.Prefix{netip.MustParsePrefix("::/0")}},
+		{AllowPrivate: []netip.Prefix{{}}},
+	} {
+		if _, err := New(o); err == nil {
+			t.Errorf("New(%+v) did not fail", o)
+		}
+	}
+	for _, p := range []string{"10.1.0.0/16", "172.20.0.5/32", "192.168.0.0/16", "100.64.0.0/10", "fd00::/8"} {
+		if _, err := New(Options{AllowPrivate: []netip.Prefix{netip.MustParsePrefix(p)}}); err != nil {
+			t.Errorf("%s refused: %v", p, err)
+		}
+	}
+}
+
+func TestMalformedRequestsRefused(t *testing.T) {
+	c := mustNew(t, Options{})
+	for _, u := range []string{"", "/relative", "ftp://x.test/", "https://", "https://user:pw@x.test/", "http://%zz"} {
+		if _, err := c.Do(context.Background(), Request{URL: u}); err == nil {
+			t.Errorf("%q did not fail", u)
+		}
+	}
+	if _, err := c.Do(context.Background(), Request{Method: "BAD METHOD", URL: "https://x.test/"}); err == nil {
+		t.Error("a bad method did not fail")
+	}
+}
+
+// TestErrorsHoldNoSecrets runs every failure the client has and checks that none of the
+// error texts carries the key in a header, the request body, or the URL's query or password.
+func TestErrorsHoldNoSecrets(t *testing.T) {
+	const keyVal, bodyVal, queryVal, passVal = "sk-header-secret-1", "body-secret-2", "query-secret-3", "pw-secret-4"
+	hdr := http.Header{"Authorization": {"Bearer " + keyVal}}
+	body := []byte(`{"prompt":"` + bodyVal + `"}`)
+
+	redirector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/elsewhere?k="+keyVal, http.StatusFound)
+	}))
+	defer redirector.Close()
+	big := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, strings.Repeat("y", 64))
+	}))
+	defer big.Close()
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The body is read first: the server notices a closed connection only after that.
+		_, _ = io.Copy(io.Discard, r.Body)
+		<-r.Context().Done()
+	}))
+	defer slow.Close()
+	dead := httptest.NewServer(http.HandlerFunc(ok))
+	deadURL := dead.URL
+	dead.Close() // nothing listens here any more: connection refused
+	tlsOnly := httptest.NewTLSServer(http.HandlerFunc(ok))
+	defer tlsOnly.Close()
+
+	meta := fakeLookup(map[string][]string{"meta.test": {"169.254.169.254"}, "pub.test": {"93.184.216.34"}}, nil)
+	cases := map[string]struct {
+		opts Options
+		url  string
+	}{
+		"redirect":        {Options{}, redirector.URL + "/p?token=" + queryVal},
+		"too large":       {Options{MaxResponseBytes: 8}, big.URL + "/p?token=" + queryVal},
+		"timeout":         {Options{Timeout: 80 * time.Millisecond}, slow.URL + "/p?token=" + queryVal},
+		"refused":         {Options{}, deadURL + "/p?token=" + queryVal},
+		"blocked":         {Options{LookupIP: meta}, "https://meta.test/p?token=" + queryVal},
+		"insecure":        {Options{LookupIP: meta}, "http://pub.test/p?token=" + queryVal},
+		"password":        {Options{}, "https://user:" + passVal + "@pub.test/p?token=" + queryVal},
+		"bad certificate": {Options{}, tlsOnly.URL + "/p?token=" + queryVal},
+		"bad url":         {Options{}, "http://%zz/p?token=" + queryVal},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := mustNew(t, tc.opts).Do(context.Background(), Request{Method: "POST", URL: tc.url, Header: hdr, Body: body})
+			if err == nil {
+				t.Fatal("no error")
+			}
+			for _, secret := range []string{keyVal, bodyVal, queryVal, passVal, "Bearer"} {
+				if strings.Contains(err.Error(), secret) {
+					t.Errorf("the error holds %q: %v", secret, err)
+				}
+			}
+		})
+	}
+}
