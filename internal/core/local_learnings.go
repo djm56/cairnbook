@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"slices"
 	"unicode/utf8"
 
 	"github.com/djm56/cairnbook/internal/store"
@@ -67,13 +68,9 @@ func checkCategory(c string) error {
 	return nil
 }
 
-// validSuggestion reports whether v is one of the four suggested decisions.
+// validSuggestion reports whether v is one of the suggested decisions Verdicts lists.
 func validSuggestion(v Suggestion) bool {
-	switch v {
-	case SuggestAccept, SuggestReject, SuggestDefer, SuggestSupersede:
-		return true
-	}
-	return false
+	return slices.Contains(Verdicts(), v)
 }
 
 // recommendationFromRow converts a stored recommendation. A cites value that does not parse is

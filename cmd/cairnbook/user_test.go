@@ -218,6 +218,8 @@ func TestUserAddRefusedNameOrPasswordMakesNoDatabase(t *testing.T) {
 	cases := []struct{ what, name, password, want string }{
 		{"a short name", "ab", goodPassword, "3 to 32 letters"},
 		{"the reserved name", "usage-collector", goodPassword, "reserved"},
+		{"the AI review's reserved name", "ai-review", goodPassword, "reserved"},
+		{"the AI review's reserved name in capitals", "AI-REVIEW", goodPassword, "reserved"},
 		{"a key-prefix name", "cairn_bob", goodPassword, "must not begin with"},
 		{"a short password", "ana", "short-pw-1", "at least 12 characters"},
 		{"an empty password", "ana", "", "at least 12 characters"},

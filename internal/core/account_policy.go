@@ -67,8 +67,8 @@ func keptScopes(role string) []string {
 }
 
 // checkNewUsername refuses a username a new user may not have: one that does not fit
-// DESIGN §5.6.1 (invalid) or the reserved name `usage-collector` (invalid, in any case, since
-// names fold). Whether the name is already a username or a key name is read inside the write
+// DESIGN §5.6.1 (invalid) or one of the reserved names `usage-collector` and `ai-review`
+// (invalid, in any case, since names fold; CONTRACT §9 items 79, 80 and 96). Whether the name is already a username or a key name is read inside the write
 // transaction (nameFree), so the check and the insert cannot be raced. The messages do not echo
 // the name. A username may not begin with a key prefix (the same test as the key-name rule,
 // hasKeyPrefix, on the folded name): a user's own keys are named <username>-<label>, and a key
@@ -82,6 +82,9 @@ func checkNewUsername(name string) error {
 	}
 	if store.FoldUsername(name) == CollectorAgent {
 		return Invalid("that username is reserved for the usage collector: choose another")
+	}
+	if isReviewName(name) {
+		return Invalid("that username is reserved for the AI review: choose another")
 	}
 	return nil
 }
@@ -166,7 +169,8 @@ func hasKeyPrefix(name string) bool {
 // prefix (a key pasted into the name position). It is the one key-name rule: ServerKeyCreate
 // applies it, and the server package's AddKey calls it before opening a database so a refused
 // name creates nothing. The prefix test is the same hasKeyPrefix list the username rule uses, on
-// the folded name, so `Cairn_x` is refused as `cairn_x` is. The message never echoes the name.
+// the folded name, so `Cairn_x` is refused as `cairn_x` is. The reserved name `ai-review` is
+// refused in any case (CONTRACT §9 item 96). The messages never echo the name.
 // Whether the name is taken, by a key or a user and compared folded, is nameFree's check inside
 // the write transaction.
 func CheckKeyName(name string) error {
@@ -178,6 +182,9 @@ func CheckKeyName(name string) error {
 	}
 	if !ok || hasKeyPrefix(store.FoldUsername(name)) {
 		return Invalid("the key name must be 1 to 64 letters, digits, dots, hyphens or underscores, starting with a letter or digit, and must not begin with cairnbook_ or cairn_")
+	}
+	if isReviewName(name) {
+		return Invalid("that key name is reserved for the AI review: choose another")
 	}
 	return nil
 }

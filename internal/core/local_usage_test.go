@@ -103,6 +103,36 @@ func TestUsageSummaryOffsetCannotOverflow(t *testing.T) {
 	}
 }
 
+// TestAIReviewNameIsReservedForWrites checks the reserved name of the AI review (CONTRACT §9
+// item 96) against an agent write, usage_report and an operator call, in lower and upper case:
+// each is invalid, and the message does not echo the name. A read is not refused.
+func TestAIReviewNameIsReservedForWrites(t *testing.T) {
+	l, _ := openLocal(t)
+	for _, name := range []string{core.ReviewAgent, "AI-REVIEW", "Ai-Review"} {
+		_, err := l.TaskStart(agent("acme-api", name), core.TaskStartRequest{Title: "t", Goal: "g"})
+		if core.KindOf(err) != core.KindInvalid {
+			t.Errorf("TaskStart as %s: %v, want invalid", name, err)
+		} else if strings.Contains(strings.ToLower(err.Error()), "ai-review") {
+			t.Errorf("TaskStart as %s echoes the name: %v", name, err)
+		}
+		rec := core.UsageRecord{MessageID: "m-" + name, Model: "model-a", SessionID: "s", OccurredAt: "2026-12-15T10:00:00Z"}
+		if _, err := l.UsageReport(agent("acme-api", name), core.UsageReportRequest{Records: []core.UsageRecord{rec}}); core.KindOf(err) != core.KindInvalid {
+			t.Errorf("UsageReport as %s: %v, want invalid (only the collector's name is let through)", name, err)
+		}
+		named := core.WithCaller(context.Background(), core.Caller{Agent: name, Role: core.RoleOperator})
+		if _, err := l.ModelPriceSet(named, pricesFor("2020-01-01")); core.KindOf(err) != core.KindInvalid {
+			t.Errorf("ModelPriceSet named as %s: %v, want invalid", name, err)
+		}
+	}
+	if _, err := l.TaskCurrent(agent("acme-api", core.ReviewAgent)); err != nil {
+		t.Errorf("TaskCurrent as the AI review: %v", err)
+	}
+	// A name that only contains it is an ordinary agent name.
+	if _, err := l.TaskStart(agent("acme-api", "ai-review2"), core.TaskStartRequest{Title: "t", Goal: "g"}); err != nil {
+		t.Errorf("TaskStart as ai-review2: %v", err)
+	}
+}
+
 // TestCollectorNameIsReservedForWrites checks the reserved name against writes that conformance
 // does not reach with a name set at this layer: an agent write, and the operator's name.
 func TestCollectorNameIsReservedForWrites(t *testing.T) {

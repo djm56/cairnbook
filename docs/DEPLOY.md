@@ -594,6 +594,16 @@ sudo -u cairnbook /usr/local/bin/cairnbook user reset-password ana --db /var/lib
 also ends the user's sessions. Password sign-in is on in the server (phase C of M6.6), so
 the accounts these commands make can sign in on the web.
 
+**The name `ai-review` is reserved.** No new user or key can be named `ai-review`, in any
+case (`AI-Review` counts), and no write may name it as its agent. A user or key that was
+given the name before this release is not removed or changed, but it can no longer make an
+operator call: every learning decision, ratify, retire, reaffirm and settings change made
+under it is refused, and the error asks for another name, which the account cannot give
+itself. Before you upgrade, look for the name on the Users and Keys pages (or with `user list` and
+`key list`). If one has it, make a new user or key with another name, give it the same role
+or scope, and remove the old one (disable the user, revoke the key). No migration changes
+these rows.
+
 ## Backup
 
 `cairnbook backup` makes a consistent copy while the server runs. Schedule it with cron, as
@@ -1407,7 +1417,9 @@ after it on a server without the cleanup:
   `sudo cp` into a home folder or `/tmp`: it would be another copy of the live accounts. Then
   remove the folder on the live server straight away: a scratch copy must not stay on the live
   host. Fetching the newest live backup for a check is a copy, never a move: the original stays
-  in `/var/backups/cairnbook`, and its stream goes into `drill` too.
+  in `/var/backups/cairnbook`, and its stream goes into `drill` too, to a file named for the copy:
+  `ssh <live host> sudo -u cairnbook cat /var/backups/cairnbook/cairnbook-<stamp>.db > cairnbook-<stamp>.db`.
+  The restore then reads it from `drill`: `cairnbook restore --db ./restore-check.db ./cairnbook-<stamp>.db`.
 
 ### The byte check
 
