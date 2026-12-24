@@ -789,15 +789,43 @@ restored as the live file, replaces that file by one with none. It was measured 
 `internal/store/redact_upgrade_test.go` on a v12 file upgraded to this version: without the
 step the live `.db` still held the secret after a redact (the test logs it, and the backup made
 after it was clean); with the step, neither the `.db`, the `-wal` nor a backup made afterwards held
-it. Run it once, after the upgrade, before the first redact:
+it. Run it once, after the upgrade, before the first redact.
+
+**Before you start, pause any `/healthz` and `/readyz` monitors** (Uptime Kuma, for example). The
+compaction stops the server, so both answers fail until it is started again, and a monitor left on
+will raise an alarm.
+
+Run these two lines together. In the second, each command runs only if the one before it worked, so
+a failed backup stops the chain before the listing. If it does, the server is stopped: start it
+again with `systemctl start cairnbook`, and find the cause before you retry.
 
 ```bash
 STAMP=$(date -u +%Y%m%dT%H%M%SZ)
-systemctl stop cairnbook
-sudo -u cairnbook /usr/local/bin/cairnbook backup --db /var/lib/cairnbook/cairnbook.db /var/backups/cairnbook/compact-$STAMP.db
+systemctl stop cairnbook && sudo -u cairnbook /usr/local/bin/cairnbook backup --db /var/lib/cairnbook/cairnbook.db /var/backups/cairnbook/compact-$STAMP.db && ls -l /var/backups/cairnbook/compact-$STAMP.db
+```
+
+Check that `ls -l` shows the file, with a size near that of the database. Then run the restore **on
+its own**, in the same shell (so `$STAMP` is still set):
+
+```bash
 sudo -u cairnbook /usr/local/bin/cairnbook restore --db /var/lib/cairnbook/cairnbook.db /var/backups/cairnbook/compact-$STAMP.db
+```
+
+The restore verifies the backup, tells you which file it will move aside, and then waits with
+`To confirm, type the database path exactly as given:`. **Answer that prompt: type
+`/var/lib/cairnbook/cairnbook.db` and press Enter.** Do not paste further commands under it. The
+restore reads one line as the answer. An empty line or the end of the input is refused with "no
+confirmation was given"; any other line that is not the path is refused with "the path typed does
+not match". Either way it moves nothing. If that happens, run the restore again. It has changed
+nothing, except that the `-wal` may have been folded into the database, which alters no data.
+
+When the restore has printed what it moved, start the server:
+
+```bash
 systemctl start cairnbook
 ```
+
+Then check `/readyz` (and `/healthz`) answers, and turn the monitors back on.
 
 The restore moves the old file aside as `cairnbook.db.pre-restore-<UTC time>`. **That file holds the
 old text, and so does `compact-$STAMP.db`.** Keep both, private, until the
@@ -806,6 +834,13 @@ step 5, after the restore drill of a clean off-site copy has passed). Free space
 the step: the size of the database, twice (the backup and the restored copy), until you delete the
 two. Deleting a file does not overwrite its blocks on the disk: that is the file system's business,
 and this procedure does not reach it. Run the restore from an interactive shell, as above.
+
+**Watch the free space.** `cairnbook.db.pre-restore-<UTC time>` stays in `/var/lib/cairnbook`, on the
+database's own file system, until retire step 5, and `compact-$STAMP.db` takes room too when
+`/var/backups` is on the same file system. On a tight disk that can take the free space under
+`--disk-min-free` (default `1GiB`), which raises the dashboard warning "Disk space is low." and makes
+`/readyz` answer 503 (see [Readiness and warnings](#readiness-and-warnings)). Check `df -h
+/var/lib/cairnbook` before you start.
 
 ## Readiness and warnings
 
@@ -851,7 +886,7 @@ reach the server, so behind a proxy it is public unless the proxy hides it. Hide
 same host if you want it private.
 
 To watch the newest backup, add `--backup-dir /var/backups/cairnbook` to the unit's `ExecStart` once
-the folder exists and the cron line above has run once. In the shipped unit it is a commented line:
+the folder exists and the cron line in [Backup](#backup) has run once. In the shipped unit it is a commented line:
 change which `ExecStart` line is active. An override such as the setup (a) or (b) one **replaces**
 `ExecStart`, so it must carry the flag too, or the backup check goes back to `not_configured` without
 a warning:
@@ -1301,9 +1336,11 @@ Every copy of the database from before the redact holds the text, and so may eve
 after it on a server without the cleanup:
 
 - every `cairnbook-*.db` in `/var/backups/cairnbook`;
-- every `pre-upgrade-*.db`, which `backup prune` never deletes, and every
-  `cairnbook.db.pre-restore-*` file a restore left;
-- the `compact-<stamp>.db` that the [compaction](#compacting-a-database-that-was-in-use-before-the-upgrade)
+- every `pre-upgrade-*.db` in `/var/backups/cairnbook`, which `backup prune` never deletes;
+- every `cairnbook.db.pre-restore-*` file a restore left, in `/var/lib/cairnbook` beside the live
+  database (not in the backup folder);
+- the `compact-<stamp>.db` in `/var/backups/cairnbook` that the
+  [compaction](#compacting-a-database-that-was-in-use-before-the-upgrade)
   writes, a full copy made before the first redact;
 - a partial copy in a `.cairnbook-backup-*` folder that a killed backup left beside the
   output (see [Backup](#backup));
@@ -1377,10 +1414,16 @@ byte check is `0` on the new backup. Until then, **delete nothing**.
    at the next drill).
 5. **Delete the local copies from before the redact**, by hand and only after step 4's
    restore drill of the new off-site copy has passed. Delete only the files you can name from
-   before the redact: the `cairnbook-<stamp>.db` backups with a stamp earlier than the new
-   one, the `pre-upgrade-*`, `pre-restore-*` and `compact-*.db` files, any
-   `.cairnbook-backup-*` folder, any kept export, and any `.age` file in
-   `/var/backups/cairnbook-offsite`. List them first and
+   before the redact, by folder:
+   - in `/var/backups/cairnbook`: the `cairnbook-<stamp>.db` backups with a stamp earlier than the
+     new one, the `pre-upgrade-*.db` and `compact-*.db` files, and any `.cairnbook-backup-*`
+     folder;
+   - in `/var/lib/cairnbook`, beside the live database: the `cairnbook.db.pre-restore-*` files
+     (and any `-shm` a restore moved beside one);
+   - in `/var/backups/cairnbook-offsite`: any `.age` file;
+   - wherever you kept it: any export.
+
+   List them first and
    read the list. Run no `backup prune` for this: it picks copies by name but keeps the newest
    copy of each of the latest days, weeks and months, and does not know which copies came
    before the redact, so a narrow policy can delete a good copy made after it.
@@ -1457,7 +1500,18 @@ understand the new schema. Put back the old binary **and** the pre-upgrade backu
 ```bash
 systemctl stop cairnbook
 install -m 0755 /usr/local/bin/cairnbook.prev-<UTC time> /usr/local/bin/cairnbook
+```
+
+Then run the restore **on its own**, and type the database path at its prompt. Paste nothing under
+the prompt: the restore reads the next line you send as the answer.
+
+```bash
 sudo -u cairnbook /usr/local/bin/cairnbook restore --db /var/lib/cairnbook/cairnbook.db /var/backups/cairnbook/pre-upgrade-<UTC time>.db
+```
+
+When it has printed what it moved, start the server:
+
+```bash
 systemctl start cairnbook
 ```
 
