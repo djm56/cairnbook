@@ -519,7 +519,8 @@ come before the pilot.
     (files that do not match its name pattern, and the hidden `.cairnbook-backup-*`
     staging folders, are left alone), and a restore of the newest copy works.
   - A redacted secret is found by no page, search, export or API call, in any table
-    redact covers (`learning_decisions` included, question 12 in §10). That is about
+    redact covers (`learning_decisions` included, question 12 in §10, and `reviews.summary`,
+    question 14 in §10). That is about
     what the application returns. A second check is about the file: after a redact, the
     secret is in neither the `.db`, the `-wal` nor a backup made afterwards, on a
     database made new and on one upgraded from v12 with the compaction of DESIGN §10.2
@@ -529,8 +530,8 @@ come before the pilot.
 - **Next action.** Review and merge the three draft PRs (items 3, 4 and 5, and 6), run the
   operator's tests on them, then the outstanding exit checks of earlier
   milestones, which run alongside and are not a gate (question 10, answered 2026-12-23).
-  Open for the operator: question 14 (`reviews.summary`), the archive-writes answer (DESIGN
-  §10.2) and the wording of CONTRACT item 105.
+  Question 14 (`reviews.summary`), the archive rules (DESIGN §10.2) and the wording of
+  CONTRACT item 105 were decided by the operator on 2026-12-24.
 
 **Items, each about one pull request.**
 
@@ -585,8 +586,10 @@ come before the pilot.
      The operator answered "Secure-delete both" (question 13 in §10): the FTS5
      `secure-delete` option and `PRAGMA secure_delete` on every connection, with an index
      rebuild in migration 0013 and a `wal_checkpoint(TRUNCATE)` after a redact (DESIGN §10.2).
-   - **Archive:** a project is hidden from the nav and lists and kept in the data
-     (migration 0014, Admin > Projects).
+   - **Archive:** a project is hidden from the nav and the project lists and kept in the data
+     (migration 0014, Admin > Projects). The operator decided on 2026-12-24 that archive is a
+     view filter, not a lock: agents still write to it, its tasks leave the task lists that
+     span projects by default, and search still finds them (DESIGN §10.2).
    - **Not in this milestone: export and delete of a project.** It would meet
      the tables whose triggers refuse deletion (`learning_decisions`,
      `model_prices`, `task_price_locks`, `account_events`; migrations 0010 to
@@ -1621,14 +1624,16 @@ proposed, and nothing in them is adopted.* Each entry says what it replaces and 
   An admin password session may redact the agent-written text in a row of any table that
   holds it (`tasks`, `events`, `learnings`, `notes`, `directives`, `task_lessons`,
   `task_mistakes`, `steps`, `task_criteria`, `task_files`, `learning_recommendations`,
-  `directive_proposals`): the text is replaced, what a query returns from the search
+  `directive_proposals`, and the `summary` of `reviews`, question 14, answered 2026-12-24):
+  the text is replaced, what a query returns from the search
   index follows, the row and its id stay, and the audit row does not repeat the text.
   `learning_decisions` is covered by a narrow exception to its trigger (question 12, answered
   2026-12-23). The old text stays readable in the file (FTS5 index shadow tables, core
   free space and WAL) until the cleanup of question 13 (answered 2026-12-23: secure-delete on
   both, with an index rebuild and a checkpoint) has removed it, and every backup taken before
-  that cleanup holds it. A project may be archived (hidden from the nav and lists, kept in the
-  data). Export and delete of a project is not decided here: it meets the four tables
+  that cleanup holds it. A project may be archived (hidden from the nav and the project lists,
+  kept in the data; its tasks leave the cross-project task lists by default, and agents still write to it, as the
+  operator decided on 2026-12-24). Export and delete of a project is not decided here: it meets the four tables
   whose triggers refuse deletion and needs its own decision. *Amends DESIGN §3*
   (`docs/DESIGN.md:249`: "Events are append-only. There is no update or delete tool."):
   redacting event text is an update of an event row, so the line would need an
@@ -1730,7 +1735,7 @@ proposed, and nothing in them is adopted.* Each entry says what it replaces and 
 has a working position the plan is written around, and says what it blocks. Question 8
 was answered on 2026-12-22 (D45, D46 adopted the same day). On 2026-12-23 question 5 was
 answered by D51 and question 10 directly; questions 12 and 13 were answered the same day,
-at the build of M6.7 item 3; question 14 was raised at that build; the others are not answered.
+at the build of M6.7 item 3; question 14 was raised at that build and answered on 2026-12-24; the others are not answered.
 
 - [ ] **1. What goes before the pilot?** Working position: the outstanding exit
   checks, the UI fixes, backup rotation, secret removal, alerts and the per-project AI
@@ -1793,14 +1798,12 @@ adopted the order in §2 but not this scope.
   too). The free space of before the upgrade needs a compaction, a backup restored as the
   live file (DESIGN §10.2 gives the measured steps). *Was blocking:* what the redact exit
   check may claim about the file.
-- [ ] **14. Does redact cover `reviews.summary`?** Not decided. The `reviews` table holds
-  a summary that an agent wrote, and CONTRACT item 106 does not list the table, so the
-  build leaves it uncovered: a secret in a review summary cannot be redacted. A guard test
-  fails when a table is added to the database that is neither covered nor named as left out,
-  and `reviews` is named as an open decision. Options: add `reviews.summary` to the redact
-  list (a small change: one entry in the list and a CONTRACT amendment, no new rule), or
-  state that redact does not cover it. *Open; raised at the build of M6.7 item 3
-  (2026-12-23).* *Blocks:* nothing; the exit check as written does not include it.
+- [x] **14. Does redact cover `reviews.summary`?** **Answered 2026-12-24 by the operator:**
+  yes. The `reviews` table holds a summary that an agent wrote, and a secret in it must be
+  removable like any other. `reviews.summary` is on the redact list (one entry, and CONTRACT
+  item 106 names it); the guard test that fails when a table is neither covered nor named as
+  left out now finds `reviews` covered. Raised at the build of M6.7 item 3 (2026-12-23).
+  *Was blocking:* nothing; the exit check now includes it.
 
 **Other improvements, assessed 2026-12-22 (proposed, awaiting the operator).** Each is
 placed in a milestone or rejected, with a reason. Not all are worth adding.

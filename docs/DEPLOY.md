@@ -722,11 +722,11 @@ Nothing in the CLI does it.
 
 1. **Find.** Type the text and press Find. The search is exact (capital letters count), at least 4
    characters, over what agents and operators wrote: tasks, events, learnings and their decision
-   notes, notes, directives, lessons, mistakes, steps, criteria, key files, recommendations and
-   directive proposals. Each place that holds it is listed with the project and a few words
+   notes, notes, directives, lessons, mistakes, steps, criteria, key files, recommendations,
+   directive proposals and the summary of a task review (`reviews.summary`; the operator decided
+   on 2026-12-24 that redact covers it). Each place that holds it is listed with the project and a few words
    around the text. The text goes in the body of a POST: it is in no address, and the page is not
-   kept by the browser. The review summary of a task review (`reviews.summary`) is **not** searched
-   (PLAN §10, question 14, is open).
+   kept by the browser.
 2. **Redact.** Tick the places and press the button. In each, the text becomes `[redacted]`; a
    learning's decision note becomes `[redacted]` whole. The row and its id stay. One apply takes
    the rows of at most 100 of the searched tables, and stops writing after about 3 seconds (a
@@ -752,7 +752,17 @@ What it changes, so that nothing surprises you:
   search again with your boxes as you left them and the refused field unticked, so press the
   button again for the rest. For the refused field, redact a shorter piece of the text that sits
   inside one value (for a text that ends in the middle of a quote, the part before or after it).
-  The text may be several lines (a private key): the box is a textarea of up to 4096 bytes.
+  A secret made only of JSON punctuation (quotes, colons, brackets) cannot be split that way, so
+  the application has no route for it: the remedy is a direct edit of the database with the server
+  stopped, after a backup.
+- **Several lines and line breaks.** The text may be several lines (a private key): the box is a
+  textarea of up to 4096 bytes. A multi-line text is matched with its line breaks as CRLF, as LF
+  or as a lone CR, whichever the stored value holds. A stored value that mixes styles inside the
+  one secret (some breaks LF, some CRLF) is **not** matched, and the page can say that no field
+  holds it while it is stored: search for a part that sits on one line. A multi-line text can be
+  refused with "the marker would leave it in place", with nothing written, when the end of
+  `[redacted]` plus the text that follows it in the stored value would make the text again;
+  redact a shorter part of it.
 - **Old backups still hold the text.** A backup made before the redact, and every
   `pre-upgrade-*` copy, holds the secret. Retire them: delete them, and see the section on old
   backups and redaction in the off-site copy documentation once PR #368 is merged. A restore of
@@ -981,5 +991,9 @@ format that SQLite older than 3.42 cannot read. Use the upgrade block above, whi
   has run. Run it once, after the upgrade, if you will redact.
 - **Archive a project** at Admin > Projects. It is hidden from the project lists and the menu
   (the web UI, `project_list` of the API and the CLI) and nothing of it is deleted; unarchive puts
-  it back. Agents can still write to an archived project, and its tasks still show in the
-  cross-project lists (DESIGN §10.2 says this is an assumption that awaits the operator).
+  it back. Archive is a view filter, not a lock (the operator's decision of 2026-12-24): agents
+  can still write to an archived project, and search still finds its tasks. Its tasks are left out of
+  the task lists that span projects by default (the Tasks page with no project filter, the
+  dashboard's running list and its running and blocked counts, and `task_browse` without a
+  project); a task list filtered to the project still shows them, and `task_browse` takes
+  `include_archived: true` to keep them in a list across projects.

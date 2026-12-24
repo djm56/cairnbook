@@ -652,12 +652,16 @@ name, `limit` or `cursor`. `not_found` when `project` names no row.
 
 **In:** `project` (optional; an exact name); `status` (a list; empty means all);
 `query` (optional; at most 200 characters); `limit` (default 20); `cursor`;
-`offset` (optional; 0 or more; used instead of `cursor`, see §1.3).
+`offset` (optional; 0 or more; used instead of `cursor`, see §1.3);
+`include_archived` (optional; true or false, default false; see below).
 **Out:** `tasks`, each `{id, project, title, status, priority, updated_at}`, most
 recently updated first, with `id` descending breaking a tie (as `running.tasks` of
 `dashboard` breaks its tie); `next`; and `total`, the number of tasks that match
 `project`, `status` and `query`, counted in the same snapshot as the page. Tasks of every
-project are listed, or only the named project's when `project` is given.
+project are listed, or only the named project's when `project` is given. Without `project`,
+the tasks of an archived project (item 107) are left out of the list and of `total`, unless
+`include_archived` is true; with `project`, the project's tasks are listed whether or not it is
+archived, and `include_archived` changes nothing. A database with no archived project answers as before.
 `query` is split on white space, and a task matches when every word appears
 in its title or its goal, as a substring (so a word's start matches), ignoring case.
 There is no typo tolerance, and `%` and `_` match themselves. A `query` that is blank
@@ -703,15 +707,15 @@ directive of the state is listed, expired ones included.
 the server's time when the read starts. A day is a whole UTC day, and an age is
 whole days, rounded down.
 
-- `running.count` is the number of tasks with status `active`, in every project.
-  `running.tasks` is the first 20 of them, most recently updated first, with `id`
+- `running.count` is the number of tasks with status `active`, in every project that is not
+  archived (item 107). `running.tasks` is the first 20 of them, most recently updated first, with `id`
   descending breaking a tie. Parallel tasks can make the count higher than one per
   project.
 - `waiting.proposed_learnings` is the number of learnings with status `proposed`,
   in every project, leaving out those deferred past now (§9 item 56).
   `waiting.proposed_directives` is the number of directive proposals with
   status `proposed`, in every project (§9 item 59). `waiting.blocked_tasks` is the number of tasks with status
-  `blocked`, in every project. `waiting.expired_directives` is the number of
+  `blocked`, in every project that is not archived. `waiting.expired_directives` is the number of
   active directives that are expired (item 46).
 - `quality_30d` covers the tasks with status `done` or `failed` whose `closed_at`
   is in the window `[now − 30 days, now)`: the lower bound is inclusive, so a task
@@ -1644,10 +1648,10 @@ and are marked *Proposed 2026-12-22, awaiting the operator; not built.* Until th
 adopted they change no item. If items 93 to 99 are adopted, these would be amended: §1.1, Agent (its "one named exception", a second one, item 96), item 79 (a second named exception, item 96),
 item 80 (a second reserved name, item 96). Item 81 (its closed list of admin actions) is widened by item 93, which is proposed, and by item 104,
 which is adopted; and the `project_list` read (its own section, "`project_list` — read") stops returning an archived project (item 107, adopted). The amendments that items 104 and 107 call for were made when they were built.
-Three things are left open on purpose, so no item states them: whether redact reaches
-`reviews.summary` (PLAN §10, question 14); whether an archived project still accepts writes
-(DESIGN §10.2, built as an assumption that awaits the operator); and what PostgreSQL must pass (M9: the same suite, so no new item
-yet). Questions 12 and 13 were answered on 2026-12-23 and are in items 105 and 106. The rule of M6.6b that no page scrolls sideways is a rendering rule and is not in this file; CONTRACT states no
+One thing is left open on purpose, so no item states it: what PostgreSQL must pass (M9: the same suite, so no new item
+yet). Questions 12 and 13 were answered on 2026-12-23 and are in items 105 and 106. Question 14 (redact covers
+`reviews.summary`), the wording of item 105 and the rules for an archived project were decided by the operator on 2026-12-24
+and are in items 105, 106 and 107. The rule of M6.6b that no page scrolls sideways is a rendering rule and is not in this file; CONTRACT states no
 rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
 
 93. **Add-on routes need an admin password session.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D49.*
@@ -1734,9 +1738,9 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     session that is not an admin's is `admin_only`, before any other check. Checked by the table of item 81, run over
     the redact calls (`internal/core/account_rule13_test.go`) and by the route walks of the UI and the server over the real route table.
 105. **The audit row of a redact never repeats the text.** *Adopted 2026-12-23; built in the draft PR for issue #370. See PLAN D53.
-    Wording refined at build 2026-12-23; awaits the operator.*
-    A redact writes one `text.redact` row to `account_events` **for each field it changes** (the text said "one row"; a
-    row for each field is what was built, so that each place is named), in the transaction of the change. It names the table, the row
+    Wording adopted by the operator 2026-12-24: one audit record per changed field.*
+    A redact writes one `text.redact` row to `account_events` **for each field it changes** (one audit record per changed
+    field, so that each place is named), in the transaction of the change. It names the table, the row
     reference and the column, the admin and the time. It never holds the text that was replaced, nor any part of it.
     The same holds for every error and every log line of the call, and for the page that answers: a refusal names the
     table, row and column and never the text. Checked by
@@ -1745,11 +1749,15 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
 106. **The application never returns redacted text, in every covered table.** *Adopted 2026-12-23; built in the draft PR for issue #370. See PLAN D53.*
     A redact replaces the text in a field and keeps the row and its id. The covered tables are `tasks`, `events`,
     `learnings`, `notes`, `directives`, `task_lessons`, `task_mistakes`, `steps`, `task_criteria`, `task_files` (path and
-    note), `learning_recommendations`, `directive_proposals` and, by the narrow exception of PLAN §10 question 12
+    note), `learning_recommendations`, `directive_proposals`, `reviews` (its `summary`, PLAN §10 question 14, answered by the
+    operator 2026-12-24) and, by the narrow exception of PLAN §10 question 12
     (answered 2026-12-23), `learning_decisions` (its note, which a redact replaces whole). The text is replaced as a literal,
     case-sensitive substring. After a redact, no page, search, export or API call
-    returns the old text, and a search for it finds nothing in the indexed tables. `reviews.summary` is not covered
-    (PLAN §10, question 14, open). In a JSON column (`events.data`) the text is replaced inside the strings and keys,
+    returns the old text, and a search for it finds nothing in the indexed tables. A text of several lines is matched
+    with its line breaks as CRLF, as LF or as a lone CR, whichever the stored value holds; a stored value that mixes
+    styles inside the one secret is not matched (the page can say that no field holds it: search for a part that sits on
+    one line). A multi-line text is refused, with nothing written, as "the marker would leave it in place" when the end of
+    `[redacted]` plus the text that follows would make the text again. In a JSON column (`events.data`) the text is replaced inside the strings and keys,
     and the value is written out again, which also sorts its object keys, drops spaces between tokens, turns an invalid
     UTF-8 byte into U+FFFD and turns a number, `true`, `false` or `null` that holds the text into the string
     `[redacted]` (an object that names a key twice keeps both keys, in the order written, and nothing is sorted); a
@@ -1761,15 +1769,18 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     **after the compaction of DEPLOY "Redacting a secret"**; before that compaction, free pages of a file that was in
     use before the upgrade may still hold it, and every earlier backup does. Checked for each covered table by redacting
     a known string and querying every call and route that can return that table
-    (`internal/store/redact_test.go`, `redact_json_test.go`, `redact_json_scalar_test.go`, `redact_upgrade_test.go`,
+    (`internal/store/redact_test.go`, `redact_forms_test.go`, `redact_json_test.go`, `redact_json_scalar_test.go`, `redact_upgrade_test.go`,
     `internal/core/redact_test.go`, `internal/server/admin_data_ui_test.go`).
 107. **A project archive hides and keeps.** *Adopted 2026-12-23; built in the draft PR for issue #370. See PLAN D53.*
     An archived project is absent from the navigation and from every list of projects (the web UI's menu and Projects
     page, and the `project_list` read without a name, which the API and the CLI use), and every row of it stays in the
     data: nothing is deleted, and its tasks, learnings and directives are unchanged. A read that names it still returns
     it, with `archived: true`. Archive and unarchive are admin actions (item 81), and each writes an account event
-    (`project.archive`, `project.unarchive`) naming the project. **Built as an assumption, awaiting the operator:** an
-    archived project still accepts writes from an agent, its tasks and learnings still show in the cross-project lists
-    and in search, and a direct address to it still opens (DESIGN §10.2). Checked by archiving a project with data and
-    reading `project_list`, the navigation and the row counts before and after
-    (`internal/core/project_archive_test.go`, `internal/server/admin_data_ui_test.go`).
+    (`project.archive`, `project.unarchive`) naming the project. **Decided by the operator 2026-12-24:** archive is a
+    view filter, not a lock. An archived project still accepts writes from an agent, and a direct address to it still
+    opens. Its tasks are left out of the task lists that span projects by default (`task_browse` with no project, and the
+    dashboard's running list and its running and blocked counts; its closed-task figures are history and still count them); a list of one named project still shows them, and
+    `task_browse` takes `include_archived: true` to keep them in a list across projects. Search still finds them. Checked
+    by archiving a project with data and reading `project_list`, the navigation, the task lists, search and the row counts
+    before and after
+    (`internal/core/project_archive_test.go`, `internal/core/archived_tasks_test.go`, `internal/server/admin_data_ui_test.go`).

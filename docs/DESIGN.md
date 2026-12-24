@@ -3132,7 +3132,7 @@ would be the first thing that sends text off the host.
   text, so the audit trail does not become a second copy of the secret. It covers every
   table that holds agent-written text (§10.2 lists them), and `learning_decisions` through
   a narrow exception to its trigger (PLAN §10, question 12, answered 2026-12-23); `reviews`
-  is not covered and is an open question (PLAN §10, question 14). It does not reach old
+  is covered too (its `summary`, PLAN §10, question 14, answered 2026-12-24). It does not reach old
   backups: those need the written procedure of §10.2. The live file is cleaned by the
   secure-delete settings, an index rebuild and a checkpoint, and a file that was in use
   before the upgrade needs one compaction (§10.2, PLAN §10, question 13).
@@ -3332,7 +3332,7 @@ index for large runs. Open: which rules to turn on (PLAN §10, question 5).
 
 ### 10.2 Redaction and project archive (M6.7)
 
-*D53 adopted 2026-12-23, as written; built in a draft PR (issue #370, M6.7 item 3). Questions 12 and 13 were answered the same day, "Narrow exception" and "Secure-delete both". Two parts are built as assumptions and await the operator: whether an archived project still accepts writes, and the wording of CONTRACT item 105 (below). Question 14 (`reviews.summary`) is open. See PLAN D53.*
+*D53 adopted 2026-12-23, as written; built in a draft PR (issue #370, M6.7 item 3). Questions 12 and 13 were answered the same day, "Narrow exception" and "Secure-delete both". On 2026-12-24 the operator decided the rest: question 14 (redact covers `reviews.summary`), the wording of CONTRACT item 105 (one audit record per changed field), and that an archived project still accepts writes, with its tasks hidden from cross-project lists by default. See PLAN D53.*
 
 Before this was built nothing could remove a leaked secret or an unwanted project. The only deletes in
 non-test code are of `ui_sessions`, pending `steps`, and the rows rewritten when a task is
@@ -3351,8 +3351,9 @@ trigger, the index option and the rebuild; migration 0014 the `archived_at` colu
   table that holds agent-written text, so a secret has no second place to hide:
   `tasks`, `events`, `learnings` (including `decision_note`), `notes`, `directives`,
   `task_lessons`, `task_mistakes` (all search-indexed), and `steps`, `task_criteria`,
-  `task_files` (its `path` and `note`), `learning_recommendations` (migration 0008) and
-  `directive_proposals` (0009), which are not, and `learning_decisions` (next point). The
+  `task_files` (its `path` and `note`), `learning_recommendations` (migration 0008),
+  `directive_proposals` (0009) and `reviews` (its `summary`), which are not, and
+  `learning_decisions` (next point). The
   search is a literal, case-sensitive substring of at least 4 characters (SQLite `instr`, never
   `LIKE`); it lists at most 500 fields, and a longer result says so. An apply takes at most 500
   fields, in at most 100 rows of the indexed tables, and stops after 3 seconds (the fields it did
@@ -3374,9 +3375,16 @@ trigger, the index option and the rebuild; migration 0014 the `archived_at` colu
   only the typed text, since a trigger cannot know which part to keep. A test holds the
   trigger to every column of the table, so a column added later makes it fail until a
   migration replaces the trigger.
-- **Left out, by decision: `reviews.summary`.** The `reviews` table holds a summary that an
-  agent wrote and CONTRACT item 106 does not list it. It is **not** covered and is an open
-  question for the operator (PLAN §10, question 14). A guard test names it as left out.
+- **`reviews.summary` is covered (PLAN §10, question 14, answered by the operator on
+  2026-12-24).** The `reviews` table holds a summary that an agent wrote; it is on the redact
+  list and CONTRACT item 106 names it. The guard test finds `reviews` covered.
+- **Line breaks.** A text of several lines (a private key) is searched in three forms, with its
+  breaks as CRLF, as LF and as a lone CR, since a browser sends CRLF and a stored value may hold
+  any of the three. One apply replaces all the forms in one pass over each value. A stored value
+  that mixes styles inside the one secret matches none of the forms, so the page can say that no
+  field holds it; the admin searches for a part that sits on one line. A multi-line text is
+  refused, with nothing written, as "the marker would leave it in place" when the end of
+  `[redacted]` plus the text that follows would make the text again.
 - **Old text left in the file.** The application stops returning the text at once, but
   the old text stays readable in the file until a cleanup removes it, in two places:
   the FTS5 index shadow tables, and the core free space. `search_index` is an ordinary
@@ -3446,18 +3454,22 @@ trigger, the index option and the rebuild; migration 0014 the `archived_at` colu
   of the API and the CLI) and is kept in the data: one column (`archived_at`) changes, nothing
   is deleted, and unarchiving puts the project back. An admin password session only; each
   change writes an account event (`project.archive`, `project.unarchive`) naming the project.
-  **Built as an assumption, awaiting the operator:** an archived project still accepts writes
-  from an agent (the project's row is found, `last_seen_at` moves on, claims work as before), a
-  direct address (`/ui/p/<project>/...`, or `project_list` with its name) still opens it, and
-  its tasks and learnings still show in the cross-project lists and in search. Only the lists of
-  projects leave it out. The marks: `project_list` with its name returns `archived: true`, and
+  **Decided by the operator on 2026-12-24: archive is a view filter, not a lock.** An archived
+  project still accepts writes from an agent (the project's row is found, `last_seen_at` moves
+  on, claims work as before), and a direct address (`/ui/p/<project>/...`, or `project_list`
+  with its name) still opens it. Its tasks are left out of the task lists that span projects by
+  default: `task_browse` with no project (the Tasks page with no project filter), and the
+  dashboard's running list and its running and blocked counts. A task list filtered to the
+  project still shows them, `task_browse` takes `include_archived: true` to keep them in a list
+  across projects (the Tasks page has no control for it), and search still finds them. The
+  dashboard's closed-task figures are history and still count them. The marks: `project_list` with its name returns `archived: true`, and
   the pages of that project (its task page, its learnings, its settings, and the task list or
   learnings list filtered to it) carry a note under the header, "This project is archived". The
   project filter of the task and learnings lists is built from the project lists, so an archived
   project is not an option in the menu; one reached by a link or an address stays selected,
   labelled "(archived)". That is a known gap, not a decision: to filter by an archived project
-  from the menu, the filter would have to list it. The other answers (refuse writes to an archived
-  project; hide its tasks from the cross-project lists) are each a small change to build.
+  from the menu, the filter would have to list it. The operator chose not to refuse writes to an
+  archived project.
 - **Why delete needs its own decision.** Export and delete of a project is not proposed
   here. A delete would meet the four tables whose triggers refuse deletion:
   `learning_decisions` (migration 0010), `model_prices` and `task_price_locks` (0011) and
