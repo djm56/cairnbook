@@ -762,7 +762,7 @@ come before the pilot.
 maintenance command and never a request handler. `db status` can come now because
 it only reads.
 
-### M6.8 Add-ons and AI review (order adopted 2026-12-22; item 1 merged, items 2 to 11 in progress)
+### M6.8 Add-ons and AI review (order adopted 2026-12-22; item 1 merged; parts of items 2, 4, 5 and 6 in draft pull requests)
 
 **Order adopted 2026-12-22 (D46).** D47, D48 and D49 were adopted by the operator as written
 on 2026-12-24 (§8), with questions 2, 3 and 4 of §10 answered the same day. The review would deliver part of epic #30 (the operator named it on 2026-12-22 as the issue this work belongs to; not checked here). Classify
@@ -851,7 +851,11 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    Go package folder (for example `internal/review/`), with a test that reads the
    plugin command file and checks the two agree. *Being built in a draft pull request:
    the four verdict lines are `internal/review/rubric.md`, embedded with `go:embed`, and
-   the test fails unless the plugin command carries them word for word.*
+   the test fails unless the plugin command carries them word for word, and fails if the
+   command has any other verdict bullet. The four lines are the verdict rules only. The
+   command also holds rules the server review needs (what makes a learning redundant, the
+   reason length, citing only what was read, and the directive-proposal rules); they are not
+   in `rubric.md` yet, and item 6 adds them there, with a test, as each cut needs them.*
 5. **Secret pattern check, before the first live run.** The server redacts
    Cairnbook's own keys from logs (`handler.go:198-206`) but nothing checks
    learnings or close records for other secrets. Add one pattern check for common
@@ -892,6 +896,12 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    suggestions through the core calls and the run rows; (e) directive proposals from
    repeated lessons; (f) the run history page and the label. Each cut is its own
    review.*
+   *Where the review's rules come from.* The review's rules come from `internal/review`
+   (item 4), in every cut. A rule a cut needs from
+   `review-learnings.md` (redundancy, reason length, cite only what you read, the
+   directive-proposal rules) is added to `rubric.md` and to its drift test, and is never
+   copied into Go. Cut (e) needs the directive-proposal rules of step 5 of the command, and the
+   evidence and output-schema cuts need the rules on what to cite and how long a reason may be.
    *Cut (a) is being built in a draft pull request: `ai-review` is refused as a username, a
    key name, and the agent of every write (CONTRACT item 96 lists what differs from its wording).*
 7. **Directive review.** A second pass in each run that flags directives that

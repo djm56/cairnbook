@@ -1965,7 +1965,8 @@ to them. The call rules are in CONTRACT §9 items 80 to 92. The answer numbers a
 - **Username.** 3 to 32 characters from ASCII letters, digits, dots, hyphens and underscores, starting with a letter or
   digit. Names are compared case-folded: the stored `username_fold` is the ASCII lower case of the name, so `Ana`
   and `ana` collide. ASCII only, so no Unicode folding or look-alike letters arise. `usage-collector`
-  (CONTRACT §9 item 79) is reserved. A username may not equal any key name, and a key name may not equal any
+  (CONTRACT §9 item 79) is reserved as a username. `ai-review` (item 96) is reserved as a username and as a key name,
+  in any case, and no write may name it as its agent. A username may not equal any key name, and a key name may not equal any
   username, so the name a call records (`decided_by`, `ratified_by`) always names one thing.
   **Operator decision, 2026-12-19: key names and usernames compare case-folded on every path, `key add` included.**
   Two keys, or a key and a user, whose names differ only in case clash, and a revoked key's name stays taken. The
@@ -3089,8 +3090,9 @@ nothing in it was built. The admin redact action and the project archive (the bu
 redact action" below, and §10.2) were built in PR #371 (issue #370, merged 2026-12-24).
 Everything else here is adopted (D47, D48) and not built: the provider-key storage, outbound
 requests, the prompt-injection rules, the privacy notice, the log rule and the secret pattern
-check have no code (a search of `internal` and `cmd` finds no add-on, `ai-review` or provider-key
-code), and the server still makes no outbound call. The wording below is otherwise as written
+check have no code (a search of `internal` and `cmd` finds no add-on or provider-key code; correction,
+2026-12-24: the reserved name `ai-review` now exists in `internal/core/reserved_names.go`, and nothing
+writes as it yet), and the server still makes no outbound call. The wording below is otherwise as written
 on 2026-12-22.* It adds the
 rules that the scheduled AI review (§10.4) and the redact action (§10.2) would need.
 The server makes no outbound call today: a search of the non-test Go code on
@@ -3210,10 +3212,10 @@ count of lines the reader skips for size, which is not logged yet.
 
 ## 10. Work after M6.6 (adopted and proposed)
 
-*D45 and D46 were adopted by the operator on 2026-12-22, D50, D51 and D53 on 2026-12-23, and D47, D48 and D49 on 2026-12-24, as written. The design of D52 remains proposed, awaiting the operator. Of what is adopted, `backup prune` (D50, §10.1) is built (PR #364), `cairnbook db status` (§10.1) is built (PR #366), readiness and Admin > System (§10.1) are built (PR #372), and redact and project archive (D53, §10.2) are built (PR #371, issue #370, merged 2026-12-24); the add-on registry and Admin > Add-ons (D49, §10.3) are built in draft PR #375 (M6.8 item 1, not merged); nothing else is. See PLAN D45 to D53.*
+*D45 and D46 were adopted by the operator on 2026-12-22, D50, D51 and D53 on 2026-12-23, and D47, D48 and D49 on 2026-12-24, as written. The design of D52 remains proposed, awaiting the operator. Of what is adopted, `backup prune` (D50, §10.1) is built (PR #364), `cairnbook db status` (§10.1) is built (PR #366), readiness and Admin > System (§10.1) are built (PR #372), and redact and project archive (D53, §10.2) are built (PR #371, issue #370, merged 2026-12-24); the add-on registry and Admin > Add-ons (D49, §10.3) are built (PR #375, M6.8 item 1, merged 4982998, 2026-12-24); nothing else is. See PLAN D45 to D53.*
 
 D45 and D46 were adopted on 2026-12-22, and the order of work is PLAN §2. D50, D51 and D53 were
-adopted on 2026-12-23, and D47, D48 and D49 on 2026-12-24. The designs of D47 and D48 are adopted and unbuilt, that of D49 is adopted and its registry is built in draft PR #375 (§10.3; nothing is registered in it yet), and that of D52 remains proposed and unbuilt. Of the
+adopted on 2026-12-23, and D47, D48 and D49 on 2026-12-24. The designs of D47 and D48 are adopted and unbuilt, that of D49 is adopted and its registry is built (PR #375, merged 4982998, 2026-12-24; §10.3; nothing is registered in it yet), and that of D52 remains proposed and unbuilt. Of the
 rest of §10, `backup prune`, `db status`, and readiness with Admin > System are built, redact and archive are built (PR #371, issue #370), and nothing else is. Nothing in §10 changes what the rest of this
 document describes. Each subsection is an outline: the shape, the rules and the open
 choices, with the detail in the milestone sections of PLAN §3. Where a proposal would
@@ -3546,7 +3548,7 @@ trigger, the index option and the rebuild; migration 0014 the `archived_at` colu
 
 ### 10.3 Add-ons (M6.8)
 
-*Proposed 2026-12-22; adopted by the operator as written, 2026-12-24; the registry, the `addons` table and the Admin page are built in draft PR #375 (M6.8 item 1, CONTRACT item 93); no add-on is registered yet. See PLAN D49.*
+*Proposed 2026-12-22; adopted by the operator as written, 2026-12-24; the registry, the `addons` table and the Admin page are built (PR #375, merged 4982998, 2026-12-24; M6.8 item 1, CONTRACT item 93); no add-on is registered yet. See PLAN D49.*
 
 An add-on is a feature with a switch, compiled into the one binary and registered at start.
 It is not code uploaded at run time. Go's `plugin` package is not used (host and plugin must
@@ -3623,10 +3625,11 @@ and has no code path to `LearningDecide` or `DirectiveRatify`. A test checks thi
 7. The run row records counts, tokens, cost, duration and errors.
 
 **The reserved name.** The scheduler has no key, and `callerFor` reads the project and agent
-from the request context. Only `usage-collector` is reserved today
-(`internal/core/account_policy.go`). A second named exception, `ai-review`, needs the same
-reservation, so that no human key or username can take the name. It would be a second named
-exception to CONTRACT §1.1, which names one (D47).
+from the request context. `usage-collector` is reserved as a username
+(`internal/core/account_policy.go`). `ai-review` is also reserved (CONTRACT item 96, built in
+`internal/core/reserved_names.go`, 2026-12-24): no username or key can take it, in any case, and
+no write may name it as its agent. It is a second named exception to CONTRACT §1.1, which names
+one (D47). Nothing writes as `ai-review` yet.
 
 **The contract gap, for evidence across projects.** `LearningRecommend` and `DirectivePropose`
 are scoped to the caller's project, and another project's id is `not_found`. So a review
