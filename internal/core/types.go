@@ -51,6 +51,9 @@ type Task struct {
 	StartedAt      *time.Time `json:"started_at,omitempty"`
 	ClosedAt       *time.Time `json:"closed_at,omitempty"`
 	UpdatedAt      time.Time  `json:"updated_at"`
+	// Warnings are notes on the write that returned this task: task_update and task_close set
+	// them, when the text written looks like a secret. Every read leaves them out.
+	Warnings []Warning `json:"warnings,omitempty"`
 }
 
 // TaskSummary is one line of a task list.
@@ -147,6 +150,9 @@ type Step struct {
 	Summary   string     `json:"summary,omitempty"`
 	StartedAt *time.Time `json:"started_at,omitempty"`
 	EndedAt   *time.Time `json:"ended_at,omitempty"`
+	// Warnings are notes on the write that returned this step (step_add, step_update), when
+	// the text written looks like a secret. Every read leaves them out.
+	Warnings []Warning `json:"warnings,omitempty"`
 }
 
 type EventKind string
@@ -186,6 +192,9 @@ type Event struct {
 	Text       string          `json:"text"`
 	Data       json.RawMessage `json:"data,omitempty"`
 	OccurredAt time.Time       `json:"occurred_at"`
+	// Warnings are notes on the event_log write that returned this event, when its text looks
+	// like a secret. Every read leaves them out, and nothing stores them.
+	Warnings []Warning `json:"warnings,omitempty"`
 }
 
 type Verdict string
@@ -280,6 +289,10 @@ type Learning struct {
 	// source_learning of the directive, or evidence of the proposal the directive was ratified
 	// from. It is returned with History, and never changes a directive (#320).
 	SourceOf []string `json:"source_of,omitempty"`
+	// Warnings are notes on the write that returned this learning (learning_add,
+	// learning_recommend), when the text written looks like a secret. Every read leaves them
+	// out. A learning that matches is also held back from the AI review (HeldBack).
+	Warnings []Warning `json:"warnings,omitempty"`
 }
 
 // LearningDecision is one decision of the operator on a learning, kept in its history (#320).
@@ -397,6 +410,9 @@ type DirectiveProposal struct {
 	CreatedAt     time.Time      `json:"created_at"`
 	Length        int            `json:"length"`
 	Budget        int            `json:"budget"`
+	// Warnings are notes on the directive_propose write that returned this proposal, when its
+	// text looks like a secret. Every read leaves them out.
+	Warnings []Warning `json:"warnings,omitempty"`
 }
 
 // BrowsedDirective is a directive as directive_browse lists it (CONTRACT §8.1). It has

@@ -3088,8 +3088,8 @@ status; they only recommend.
 nothing in it was built. The admin redact action and the project archive (the bullet "The admin
 redact action" below, and §10.2) were built in PR #371 (issue #370, merged 2026-12-24).
 Everything else here is adopted (D47, D48) and not built: the provider-key storage, outbound
-requests, the prompt-injection rules, the privacy notice, the log rule and the secret pattern
-check have no code (a search of `internal` and `cmd` finds no add-on, `ai-review` or provider-key
+requests, the prompt-injection rules, the privacy notice and the log rule have no code (the secret
+pattern check is built in draft PR #380; see its bullet below) (a search of `internal` and `cmd` finds no add-on, `ai-review` or provider-key
 code), and the server still makes no outbound call. The wording below is otherwise as written
 on 2026-12-22.* It adds the
 rules that the scheduled AI review (§10.4) and the redact action (§10.2) would need.
@@ -3135,12 +3135,32 @@ would be the first thing that sends text off the host.
   existing `redact` (`internal/server/handler.go`, which removes Cairnbook's own keys and
   bearer values) does not cover a provider key, so the provider key is never passed to a
   logger at all; masking is not the control.
-- **Secret pattern check.** Nothing checks learning, event or close-record text for secrets
-  today; only Cairnbook's own keys and bearer values are removed from logs. The proposal is
-  one pattern check for common keys, tokens and private keys. It warns when an agent writes
-  one, and a learning that matches is held back from the AI review. Pattern checks miss
-  things, and the docs say so. It is a net, not the control: the control is that the AI
-  review is opt-in per project.
+- **Secret pattern check.** *Built in draft PR #380 (issue #378), not merged; the operator
+  chose "warn and hold back" on 2026-12-24.* Before it, nothing checked learning, event or
+  close-record text for secrets; only Cairnbook's own keys and bearer values are removed from
+  logs (that removal is unchanged). One pattern check, in `internal/secrets`, finds a PEM
+  private key header, AWS access key ids, GitHub, Slack, Anthropic, OpenAI, Google and Stripe
+  keys, JWTs and Cairnbook's own keys (the two prefixes `internal/auth` defines, with the 43
+  characters of a whole key). It returns a kind and a byte range and never the matched text.
+  **It warns.** Core runs it after an agent write commits, over the free text of the call: a
+  learning's five text fields, an event's text and data, a close record, a step's title and
+  summary, a task's brief and a directive proposal. The write succeeds and is stored as
+  written, and the answer carries `warnings`: for each field and kind, a code, the field
+  (`lessons[2].why`), the kind and a message that names those two and nothing else. The
+  warning is not stored and writes no journal row, so it cannot become a second copy of the
+  secret. The call is in core, so the HTTP API and MCP return the list, and the CLI prints it
+  to stderr (the human form) or leaves it in the JSON (`--json`). **It holds back.**
+  `core.HeldBack` is true for a learning whose title, body, target, rationale or example
+  matches, and `core.SplitHeldBack` separates a list into what the AI review may read and what
+  it may not. Nothing is stored: the answer is computed from the text each time, so it covers a
+  learning written before the check and follows the pattern list as it stands. The review
+  (item 6) must build its input through one of them. The check does not read a task's close
+  record for `HeldBack`; item 6 gathers close records as evidence and checks them with the
+  package itself. **What it cannot do.** A pattern check misses a secret with no fixed shape (a
+  password, a token with no vendor prefix) and matches text that is not one (a documentation
+  example, a test fixture, a long identifier). It is a net, not the control: the control is
+  that the AI review is opt-in per project. Admin > Redact (below) is the remedy for a real
+  leak, after the secret is rotated.
 - **The admin redact action.** The only way to remove a leaked secret from the data (§10.2).
   It needs a signed-in admin password session; an API key of any scope is refused (D44, rule
   13). It replaces text and leaves the row and its id, and its audit row never repeats the

@@ -108,6 +108,7 @@ func eventLog(open Opener, args []string, stdin io.Reader, stdout, stderr io.Wri
 		return writeJSON(stdout, stderr, verb, ev)
 	}
 	fmt.Fprintln(stdout, eventLine(*ev))
+	writeWarnings(stderr, ev.Warnings)
 	return 0
 }
 

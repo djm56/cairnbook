@@ -1819,3 +1819,24 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     "ready"), and by the dashboard of an admin, an operator, a viewer and a key session. A probe of the database, the
     backup folder, the disk or the file sizes is limited to 5 seconds, and a result is never served as ready once it is
     older than the cache time plus two such limits while a refresh is running.
+109. **A write that looks like it holds a secret still succeeds, and its answer carries `warnings`.** *Proposed 2026-12-24 (the operator chose "warn and hold back" for M6.8 item 5); built in PR #380 (issue #378). Not adopted: the operator adopts it, or sends it back.* See PLAN M6.8 item 5 and DESIGN §8.1.
+    Every agent write that takes free text is checked, after it commits, for text that looks like a credential: `task_start`,
+    `task_update`, `task_close`, `step_plan`, `step_add`, `step_update`, `event_log`, `learning_add`, `learning_recommend` and
+    `directive_propose`. A match changes nothing: the call succeeds, the text is stored as written, and no status, error kind or
+    HTTP code differs. The result gains one optional key, `warnings`, a list on `Task`, `Step`, `Event`, `Learning`,
+    `DirectiveProposal`, the `task_start` result and the `step_plan` result. Each warning is
+    `{"code": "possible_secret", "field": <where>, "kind": <what it looks like>, "message": <text>}`. `field` is the request's own
+    name, with a list item numbered from 1 (`body`, `goal`, `lessons[2].why`, `steps[1].title`). `kind` is one of
+    `private-key`, `aws-access-key-id`, `github-token`, `slack-token`, `anthropic-api-key`, `openai-api-key`, `google-api-key`,
+    `stripe-secret-key`, `jwt` and `cairnbook-api-key`. The key is left out when there is no warning, so an answer to a clean write
+    is as it was. There is one warning for each field and kind, and at most 20 to a call. A warning never holds the matched text,
+    a part of it or its position; it is not stored, writes no journal row and no `account_events` row, and no read returns one.
+    A learning whose title, body, target, rationale or example matches is held back from the AI review (PLAN M6.8 item 6): the
+    answer is computed from the stored text, not from a flag, so it needs no schema change. The check is a net. It misses secrets
+    with no fixed shape and it matches text that is not one; Admin > Redact (item 104) is the remedy for a real leak.
+    Checked by a true positive and a near miss for each pattern (`internal/secrets/secrets_test.go`), by every write path
+    returning the warning and still writing, with no event added and the value absent from the warning, and by a clean write
+    returning no `warnings` key (`internal/core/secret_check_test.go`), by the HTTP API, MCP and the served server with a log
+    that holds none of the value (`internal/api`, `internal/mcp` and `internal/server` `secret_warning_test.go`), by the CLI
+    printing the warning to stderr in the human form and carrying it in `--json` (`internal/cli/warnings_test.go`), and by the
+    hold-back keeping a clean learning and excluding a matching one (`internal/core/secret_check_test.go`).

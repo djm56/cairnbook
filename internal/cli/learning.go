@@ -114,6 +114,7 @@ func learningAdd(open Opener, args []string, stdin io.Reader, stdout, stderr io.
 		return writeJSON(stdout, stderr, verb, l)
 	}
 	writeLearning(stdout, l)
+	writeWarnings(stderr, l.Warnings)
 	return 0
 }
 
@@ -314,6 +315,7 @@ func learningRecommend(open Opener, args []string, stdin io.Reader, stdout, stde
 		return writeJSON(stdout, stderr, verb, l)
 	}
 	writeLearning(stdout, l)
+	writeWarnings(stderr, l.Warnings)
 	return 0
 }
 
