@@ -3580,7 +3580,8 @@ ever write add-ons.
   and for a settings change the names of the settings that changed, and never a value.
 - **Recovery.** `CAIRNBOOK_ADDONS=off` disables every add-on, for use when an add-on stops
   the server working. *Built:* `cairnbook serve` reads it (the one environment variable it reads); only
-  the value `off` counts, and any other non-empty value is logged and ignored. While it is set, no add-on
+  the value `off` counts, in any case and with surrounding spaces ignored, and any other non-empty value
+  is logged and ignored. While it is set, no add-on
   is active whatever its row says, Admin > Add-ons shows every add-on as forced off with its controls
   disabled, and a switch or a settings change is refused with a 409. The stored rows are kept, so the
   add-ons come back as they were when the variable is removed and the server restarted.

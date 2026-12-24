@@ -934,7 +934,7 @@ Add-ons** (`/ui/admin/addons`) lists each add-on built into the binary with
 its description, whether it makes network calls, its background job, an on and off switch, and a form for
 its settings if it has any. Only an admin signed in with a password can open it or change anything: an API
 key of any scope is refused. Every change is a row in the audit trail (Admin > Audit trail) that holds the
-add-on's name and never a setting's value. Turning an add-on off stops its job and keeps its settings and
+add-on's key (its short identifier) and never a setting's value. Turning an add-on off stops its job and keeps its settings and
 data.
 
 **Nothing is built in yet.** This version has the switch and the page and no add-on, so the page says "No
@@ -954,7 +954,7 @@ Environment=CAIRNBOOK_ADDONS=off
 
 and then `systemctl restart cairnbook`. While it is set, no add-on runs whatever the page last said, the
 page shows every add-on as forced off with its controls disabled, a switch or a settings change is refused,
-and the log says so at start. Only the value `off` counts: any other value is logged and ignored. Nothing is
+and the log says so at start. Only the value `off` counts, in any case (`OFF` and `Off` work) and with spaces around it ignored; any other value, `0` and `false` included, is logged and ignored. Nothing is
 deleted. Remove the lines (`systemctl edit cairnbook` again, or delete the drop-in file) and restart, and each
 add-on is as it was. A row of the `addons` table whose add-on this version does not have (after a downgrade,
 say) is kept, listed on the page as unknown, and logged once at start; it never stops the server. This

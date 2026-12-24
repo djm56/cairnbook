@@ -90,11 +90,18 @@ func TestAddonsPageForcedOffDisablesTheControls(t *testing.T) {
 	admin := adminSession(hr)
 	fa.addonList = demoAddonList()
 	fa.addonList.ForcedOff = true
+	fa.addonList.Unknown[0].Enabled = false
 	b := hr.do(http.MethodGet, pathAdminAddons, "", admin, nil).body.String()
 	if !strings.Contains(b, "Add-ons are forced off") || !strings.Contains(b, "CAIRNBOOK_ADDONS=off") {
 		t.Error("the page does not say that add-ons are forced off")
 	}
-	if strings.Contains(b, `pill-on">on`) && !strings.Contains(b, `pill-blocked">forced off`) {
+	// Both registered add-ons (one saved on, one never saved) show as forced off, and none shows as on.
+	// The unknown row "ghost" is saved on and always shows its own stored state, so the fixture turns it
+	// off here: any "on" pill left on the page would then be a registered add-on drawn wrongly.
+	if n := strings.Count(b, `pill-blocked">forced off`); n != len(fa.addonList.Addons) {
+		t.Errorf("%d forced-off pills, want %d (one per add-on)", n, len(fa.addonList.Addons))
+	}
+	if strings.Contains(b, `pill-on">on`) {
 		t.Error("an add-on is shown as on while forced off")
 	}
 	// Two switches, three settings fields and the save button of the one settings form: six controls.
