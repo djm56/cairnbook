@@ -804,7 +804,10 @@ STAMP=$(date -u +%Y%m%dT%H%M%SZ)
 systemctl stop cairnbook && sudo -u cairnbook /usr/local/bin/cairnbook backup --db /var/lib/cairnbook/cairnbook.db /var/backups/cairnbook/compact-$STAMP.db && ls -l /var/backups/cairnbook/compact-$STAMP.db
 ```
 
-Check that `ls -l` shows the file, with a size near that of the database. Then run the restore **on
+Check that `ls -l` shows the file. Its size need not be near that of the database: `backup`
+writes a `VACUUM INTO` copy, which has no free pages, so a database with a lot of free space gives a
+much smaller copy (a copy of a database with a large `-wal` can be larger than the `.db` file
+alone). No file, or a file of zero bytes, is a failure. Then run the restore **on
 its own**, in the same shell (so `$STAMP` is still set):
 
 ```bash

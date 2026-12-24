@@ -89,8 +89,18 @@ Then restore the old binary and the database:
 install -m 0755 ~/.local/bin/cairnbook.prev-$STAMP ~/.local/bin/cairnbook
 cairnbook version
 echo ~/cairnbook-data/cairnbook.db
+```
+
+`cairnbook version` should print the old version. Then run the restore **on its own**, and type the database path at its prompt. Paste nothing under the prompt: the restore reads the next line you send as the answer.
+
+```bash
 cairnbook restore --db ~/cairnbook-data/cairnbook.db ~/cairnbook-data/backups/pre-update-$STAMP.db
+```
+
+`restore` asks you to type the database path exactly as the shell expanded it, which is what `echo` printed. A different text is refused and nothing changes. When it has printed what it moved, start the server:
+
+```bash
 cairnbook serve --db ~/cairnbook-data/cairnbook.db
 ```
 
-`cairnbook version` should print the old version. `restore` asks you to type the database path exactly as the shell expanded it, which is what `echo` printed. A different text is refused and nothing changes. It also needs a terminal: a pipe is refused. It moves the upgraded database to `~/cairnbook-data/cairnbook.db.pre-restore-<UTC time>` and never deletes it, so anything written after the upgrade is in that file. Keep it until the restored server is checked, then remove it yourself. If `restore` refuses because a `-wal` or `-shm` file sits beside a path with no database, see [Operations, Restore](https://github.com/djm56/cairnbook/wiki/Operations#restore) and [Upgrade](https://github.com/djm56/cairnbook/wiki/Upgrade): move those files out by hand, then run it again.
+The restore needs a terminal: a pipe is refused. It moves the upgraded database to `~/cairnbook-data/cairnbook.db.pre-restore-<UTC time>` and never deletes it, so anything written after the upgrade is in that file. Keep it until the restored server is checked, then remove it yourself. If `restore` refuses because a `-wal` or `-shm` file sits beside a path with no database, see [Operations, Restore](https://github.com/djm56/cairnbook/wiki/Operations#restore) and [Upgrade](https://github.com/djm56/cairnbook/wiki/Upgrade): move those files out by hand, then run it again.

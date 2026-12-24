@@ -34,10 +34,12 @@ Cairnbook has four jobs:
    findings and ratifies directives. Optional scheduled agents classify
    findings and grade finished tasks (PLAN.md, Later).
 
-   > *Note, 2026-12-22 (proposal, awaiting the operator; not built): this restates D17
+   > *Note, 2026-12-22 (proposal; not built): this restates D17
    > ("No scheduled review agents in v1"), which D47 proposes to amend: a scheduled
    > review that only suggests, run by the server as an add-on, would be built before the
-   > pilot (§10.4). Classify and grade stay in Later. Amended by D47, pending approval.*
+   > pilot (§10.4). Classify and grade stay in Later.* *Dated note, 2026-12-24: D47 was
+   > adopted by the operator as written. This text is not rewritten yet: the amendment lands
+   > with the item that builds the review (M6.8 item 6), and until then the line above stands.*
 
 ### 1.1 Principles
 
@@ -2928,10 +2930,11 @@ repository. PLAN.md lists what Cairnbook must provide for it.
 
 Written fresh after the core is in use, guided by bishop-memory (PLAN.md, Later):
 
-> *Note, 2026-12-22 (proposal, awaiting the operator; not built): D47 proposes to amend
+> *Note, 2026-12-22 (proposal; not built): D47 proposes to amend
 > this heading and the line above. The scheduled review that only suggests (§10.4) would be
 > built before the pilot (M6.8), not later, so "later" would hold only for classify and
-> grade. The heading and line stay as written until the operator decides.*
+> grade.* *Dated note, 2026-12-24: D47 was adopted by the operator as written. The heading and
+> line stay as written until the item that builds the review (M6.8 item 6) lands the amendment.*
 
 - **Classify**: a scheduled agent assigns a category and a confidence to each
   new finding.
@@ -2947,11 +2950,13 @@ The runner is engine-neutral: any client that can run an agent with the
 review-loop MCP profile can drive it. The agents never change a finding's
 status; they only recommend.
 
-> *Note, 2026-12-22 (proposal, awaiting the operator; not built): D47 proposes to amend
+> *Note, 2026-12-22 (proposal; not built): D47 proposes to amend
 > "The runner is engine-neutral" so that the runner may also be the server, driven by a
 > timer, as an add-on (§10.3, §10.4). "The agents never change a finding's status; they
 > only recommend" stays, and gains a test: no code path from the review to `LearningDecide`
-> or `DirectiveRatify`.*
+> or `DirectiveRatify`.* *Dated note, 2026-12-24: D47 was adopted by the operator as written.
+> The wording above is not changed yet; the amendment lands with M6.8 item 6, the item that
+> first runs the review as the server.*
 
 ## 8. Security
 
@@ -3073,9 +3078,9 @@ status; they only recommend.
   - Not covered in v1: a second factor, a breached-password check, email, and a sub-domain that can set cookies
     for the host (§5.6.13).
 
-### 8.1 Security additions: AI provider, secrets and redaction (redaction adopted, not built; the rest proposed)
+### 8.1 Security additions: AI provider, secrets and redaction (redaction built; the rest adopted, not built)
 
-*D53 adopted 2026-12-23, not built. D47 and D48 proposed 2026-12-22, awaiting the operator; not built. See PLAN D47, D48 and D53.*
+*D53 adopted 2026-12-23 and built (PR #371). D47 and D48 proposed 2026-12-22 and adopted by the operator as written on 2026-12-24; not built. See PLAN D47, D48 and D53.*
 
 Nothing in this section is built, and nothing above it is changed by it. It adds the
 rules that the scheduled AI review (§10.4) and the redact action (§10.2) would need.
@@ -3091,7 +3096,8 @@ would be the first thing that sends text off the host.
   stores nothing. The key is write-only: afterwards the page shows set or not set, and the
   last four characters. After a restore without the encryption key, the add-on turns
   itself off and asks for the key again; it never runs with a key it cannot read. Where the
-  encryption key lives is open (PLAN §10, question 3).
+  encryption key lives was answered on 2026-12-24 (PLAN §10, question 3): a file outside the
+  database, readable only by the service user (0600), or a systemd credential.
 - **Outbound requests.** An admin-set base URL makes the server a client, so the usual
   request-forgery rules apply. HTTPS is required, except for loopback or a private address the admin
   has explicitly allowed (never a public host, so the provider key and the learnings are not
@@ -3195,10 +3201,10 @@ count of lines the reader skips for size, which is not logged yet.
 
 ## 10. Work after M6.6 (adopted and proposed)
 
-*D45 and D46 were adopted by the operator on 2026-12-22, and D50, D51 and D53 on 2026-12-23, as written. The designs of D47, D48, D49 and D52 remain proposed, awaiting the operator. Of what is adopted, `backup prune` (D50, §10.1) is built (PR #364), `cairnbook db status` (§10.1) is built (PR #366), readiness and Admin > System (§10.1) are built (PR #372), and redact and project archive (D53, §10.2) are built (PR #371, issue #370, merged 2026-12-24); nothing else is. See PLAN D45 to D53.*
+*D45 and D46 were adopted by the operator on 2026-12-22, D50, D51 and D53 on 2026-12-23, and D47, D48 and D49 on 2026-12-24, as written. The design of D52 remains proposed, awaiting the operator. Of what is adopted, `backup prune` (D50, §10.1) is built (PR #364), `cairnbook db status` (§10.1) is built (PR #366), readiness and Admin > System (§10.1) are built (PR #372), and redact and project archive (D53, §10.2) are built (PR #371, issue #370, merged 2026-12-24); nothing else is. See PLAN D45 to D53.*
 
 D45 and D46 were adopted on 2026-12-22, and the order of work is PLAN §2. D50, D51 and D53 were
-adopted on 2026-12-23. The designs of D47, D48, D49 and D52 remain proposed and unbuilt. Of the
+adopted on 2026-12-23, and D47, D48 and D49 on 2026-12-24. The designs of D47, D48 and D49 are adopted and unbuilt, and that of D52 remains proposed and unbuilt. Of the
 rest of §10, `backup prune`, `db status`, and readiness with Admin > System are built, redact and archive are built (PR #371, issue #370), and nothing else is. Nothing in §10 changes what the rest of this
 document describes. Each subsection is an outline: the shape, the rules and the open
 choices, with the detail in the milestone sections of PLAN §3. Where a proposal would
@@ -3531,7 +3537,7 @@ trigger, the index option and the rebuild; migration 0014 the `archived_at` colu
 
 ### 10.3 Add-ons (M6.8)
 
-*Proposed 2026-12-22, awaiting the operator; not built. See PLAN D49.*
+*Proposed 2026-12-22; adopted by the operator as written, 2026-12-24; not built. See PLAN D49.*
 
 An add-on is a feature with a switch, compiled into the one binary and registered at start.
 It is not code uploaded at run time. Go's `plugin` package is not used (host and plugin must
@@ -3541,7 +3547,7 @@ ever write add-ons.
 
 - **Registry.** Each add-on declares a key, a name, a description, a settings schema, whether
   it makes network calls, its background job if any, and its Admin panel.
-- **`addons` table (migration 0013).** Key, enabled, settings, updated by, updated at. An
+- **`addons` table (migration 0015, the next free number after 0014).** Key, enabled, settings, updated by, updated at. An
   unknown key is ignored and reported, not fatal.
 - **Off by default.** Turning one off stops its job and keeps its data.
 - **Who.** Only an admin password session may see or change an add-on; an API key of any scope
@@ -3554,7 +3560,7 @@ ever write add-ons.
 
 ### 10.4 The scheduled AI review (M6.8)
 
-*Proposed 2026-12-22, awaiting the operator; not built. See PLAN D47 and D48.*
+*Proposed 2026-12-22; adopted by the operator as written, 2026-12-24; not built. See PLAN D47 and D48.*
 
 The first add-on (§10.3). It drafts suggestions on proposed learnings, and on the directives
 in force (§10.5), for the operator to decide. It delivers part of epic #30; classify and grade
@@ -3638,7 +3644,7 @@ call is made.
 
 ### 10.5 The directive review (M6.8)
 
-*Proposed 2026-12-22, awaiting the operator; not built. See PLAN D47 and D16.*
+*Proposed 2026-12-22; adopted by the operator as written (D47), 2026-12-24; not built. See PLAN D47 and D16.*
 
 `/cairnbook:review-learnings` suggests on learnings and drafts new directives. Nothing
 reviews the directives already in force, apart from their `review_by` date. The proposal is a

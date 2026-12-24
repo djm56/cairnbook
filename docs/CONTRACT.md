@@ -75,9 +75,11 @@ client, and a role. The adapter sets it; request types do not carry it.
   (operator-approved 2026-12-15; the server accepts the name since 8b, and the collector hook is built in 8c): the plugin's usage collector, which is a hook
   and not an agent, writes as the reserved name `usage-collector` when `CAIRNBOOK_AGENT`
   is unset (`usage_report`, §4; §9 item 79).
-  *Note, 2026-12-22 (proposed, awaiting the operator; not built):* PLAN D47 proposes a
+  *Note, 2026-12-22 (proposed; not built):* PLAN D47 proposes a
   second named exception, the reserved name `ai-review` (§9 item 96). The text above
-  stays as written until the operator decides.
+  stays as written. *Dated note, 2026-12-24: D47 was adopted by the operator as written.
+  This text is not rewritten yet: the amendment lands with the item that builds the reserved
+  name (M6.8 item 6, cut a).*
 - **Role.** `agent`, `operator` or `viewer`. The MCP adapter always uses
   `agent`. The server derives the role from the API key's scope, never from the
   request: `viewer` reads and does not write (§1.2, `read_only`). Operator calls
@@ -1414,9 +1416,11 @@ DESIGN §9 holds the operator's answers each item depends on.
     collector only. `usage-collector` is reserved: any other write that names it as the
     agent is `invalid`. It is stored in `recorded_by`. The server's
     no-guess rule is otherwise unchanged. *Operator-approved (2026-12-15).*
-    *Note, 2026-12-22 (proposed, awaiting the operator; not built):* PLAN D47 proposes a
+    *Note, 2026-12-22 (proposed; not built):* PLAN D47 proposes a
     second named exception, `ai-review` (item 96), so "the one named exception" above would
-    read two. The text of this item stays as written until the operator decides.
+    read two. The text of this item stays as written. *Dated note, 2026-12-24: D47 was adopted
+    by the operator as written. This item is not rewritten yet: the amendment lands with the
+    item that builds the reserved name (M6.8 item 6, cut a).*
 
 Items 80 to 92 are M6.6 Accounts (D44, issue #330), phase A. The design is DESIGN §5.6 and §8. The operator's
 answers are PLAN §3, Accounts milestone. Every item is *Approved by the operator on 2026-12-15 (M6.6 phase A).*
@@ -1643,8 +1647,9 @@ counter), while **a refused forced change is silent**
 Items 93 to 107 were proposed 2026-12-22. They come from PLAN D47 to D53 and the milestones M6.6b to M9,
 and DESIGN §8.1 and §10. Each is the rule a conformance case, or a core, store or CLI test, would check once it is built.
 **Items 100 to 107 were adopted 2026-12-23**, when the operator adopted PLAN D50, D51 and D53 as written; items 100 to 102
-are built (PR #364, M6.7 item 1), item 103 is built (PR #366, M6.7 item 2), and items 104 to 107 are built (PR #371, issue #370, M6.7 item 3, merged 2026-12-24). Item 108 was proposed 2026-12-23, adopted by the operator 2026-12-24 and is built (PR #372, M6.7 items 4 and 5). **Items 93 to 99 are still proposed and not adopted**: they come from D47, D48, D49 and D52,
-and are marked *Proposed 2026-12-22, awaiting the operator; not built.* Until they are
+are built (PR #364, M6.7 item 1), item 103 is built (PR #366, M6.7 item 2), and items 104 to 107 are built (PR #371, issue #370, M6.7 item 3, merged 2026-12-24). Item 108 was proposed 2026-12-23, adopted by the operator 2026-12-24 and is built (PR #372, M6.7 items 4 and 5). **Items 93 to 99 are still proposed and not adopted**: they come from D47, D48, D49 and D52.
+*Dated note, 2026-12-24: the operator adopted D47, D48 and D49 as written. That adopts the decisions, not the wording of these items, which the operator has not been asked to adopt; they stay as written below, and each is settled with the item that builds it (item 93 with M6.8 item 1).* They
+are marked *Proposed 2026-12-22, awaiting the operator; not built.* Until they are
 adopted they change no item. If items 93 to 99 are adopted, these would be amended: §1.1, Agent (its "one named exception", a second one, item 96), item 79 (a second named exception, item 96),
 item 80 (a second reserved name, item 96). Item 81 (its closed list of admin actions) is widened by item 93, which is proposed, and by item 104,
 which is adopted; and the `project_list` read (its own section, "`project_list` — read") stops returning an archived project (item 107, adopted). The amendments that items 104 and 107 call for were made when they were built.

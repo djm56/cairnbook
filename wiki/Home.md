@@ -11,7 +11,7 @@ A cairn is a pile of stones left on a trail for whoever comes next: each stone r
 - **Task state.** The current task, its brief, its steps and a journal. A new session continues where the last one stopped.
 - **Learning.** Agents propose findings, patterns and notes about agents. Agents suggest a decision on each, at close or on request; the operator accepts, rejects or defers it. Where two or more say one thing, an agent drafts a directive and the operator ratifies it: a rule agents read before they work. See [Learnings-Review](Learnings-Review).
 - **Recall.** Before a task starts, Cairnbook returns the directives, lessons and similar past tasks that apply.
-- **Review.** A web UI to follow tasks, decide on learnings and ratify directives. See [Web-UI](Web-UI). Scheduled review agents are optional and come later. A per-project AI review that only suggests is placed in M6.8 (the order was adopted 2026-12-22; the review's design, D47, is still proposed); nothing is built yet (see the [Roadmap](Roadmap)).
+- **Review.** A web UI to follow tasks, decide on learnings and ratify directives. See [Web-UI](Web-UI). Scheduled review agents are optional and come later. A per-project AI review that only suggests is placed in M6.8 (the order was adopted 2026-12-22; the review's design, D47, was adopted 2026-12-24); nothing is built yet (see the [Roadmap](Roadmap)).
 
 ![The dashboard](https://raw.githubusercontent.com/djm56/cairnbook/main/docs/images/ui/dashboard.png)
 

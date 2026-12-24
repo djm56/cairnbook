@@ -106,7 +106,7 @@ now says so. The rule is "No horizontal scrolling at any width" below.
 
 *Operator-approved 2026-12-22 (D45, D46). Built in M6.6b: the no-scroll rule in item 3 (merged, PR #357), the form,
 card and section-nav rules in items 1 and 2 (merged, PR #359, 634556a), and the leftovers of item 4 (the key-session label, the
-Move menu, the key-cell gap and the project settings button, in a draft PR). A browser check of PR #359 in Chromium,
+Move menu, the key-cell gap and the project settings button; merged, PR #361, eeb305e). A browser check of PR #359 in Chromium,
 at 1440, 1024, 768 and 320px, found the Admin cards, section nav and audit detail as written and the form spacing as written
 except the row gap of a wrapped row form, which was 8 to 12px (build 518a1e4); the row-gap rule below is the fix. A re-check
 of the fix in Chromium (build 63e019e, same four widths) found the row gap of wrapped or stacked row forms at 16px: the Tasks,
