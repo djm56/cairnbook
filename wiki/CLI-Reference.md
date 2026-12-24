@@ -98,6 +98,7 @@ A close is a write, so it needs the caller's name: `--agent main` here, or `CAIR
 - With `--json`, a failed call prints the HTTP API's error body as one line on stdout, and nothing on stderr: for example `{"error":{"kind":"not_found","message":"task task-20261106-09 not found"}}`. `missing` appears only for a refused close.
 - A usage error (exit 2) prints its message on stderr, with no JSON, even when `--json` is given. `cairnbook --help` says so too, so a script must read stderr for it.
 - Without `--json`, the output is a short text form, not JSON.
+- A write whose text looks like a key, a token or a private key still succeeds, with exit 0. In the text form each warning is a `warning: ...` line on stderr after the result, so stdout is as it was; with `--json` the warnings are the `warnings` list inside the one object on stdout and nothing goes to stderr. A warning names the field and the kind of key, never the text. The check is a pattern check and misses things; Admin > Redact is the remedy for a real leak. Built in [PR #380](https://github.com/djm56/cairnbook/pull/380), not yet merged; the list is proposed as CONTRACT item 109.
 
 ## Verbs
 

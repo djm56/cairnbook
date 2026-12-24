@@ -851,6 +851,20 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    keys, tokens and private keys: warn when an agent writes one, and hold back any
    learning that matches from the AI review. Pattern checks miss things, and the
    docs say so.
+   **Built in draft PR #380 (issue #378), not merged.** The operator chose "warn and hold back" on
+   2026-12-24. `internal/secrets` finds ten kinds (a PEM private key header, AWS access key ids,
+   GitHub, Slack, Anthropic, OpenAI, Google and Stripe keys, JWTs and Cairnbook's own keys) and returns
+   a kind and a byte range, never the text. Core checks the free text of every agent write after it
+   commits (`task_start`, `task_update`, `task_close`, `step_plan`, `step_add`, `step_update`,
+   `event_log`, `learning_add`, `learning_recommend`, `directive_propose`). The write succeeds, and the
+   answer carries a `warnings` list that names the field and the kind and never the value, so the API,
+   MCP and the CLI (which prints it to stderr) all get it. The list is proposed as CONTRACT item 109.
+   `core.HeldBack` and `core.SplitHeldBack` hold back a learning whose title, body, target, rationale
+   or example matches; they are computed from the text, so there is no column and no migration, and
+   item 6 must build its input through one of them. The Learnings page marks a held-back proposed
+   learning. Not covered: close records of a task are not read by `HeldBack` (item 6 gathers them as
+   evidence and must check them with `secrets.Scan` or `secrets.Contains` itself), and a secret with no
+   fixed shape is missed. Admin > Redact is the remedy for a real leak.
 6. **Per-project learnings review.** The scheduler needs a caller with no key.
    `callerFor(ctx, true)` (`internal/core/local_learnings.go:114`) reads the
    project and agent from the request context, and only `usage-collector` is
