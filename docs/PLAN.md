@@ -614,7 +614,7 @@ come before the pilot.
    <backup>` exists (`cmd/cairnbook/restore.go:28`). Write an encrypted off-site
    copy and a restore drill procedure in DEPLOY.md and the wiki. M8's exit check
    ("backups verified by a restore to a scratch server") already needs it and has
-   no written procedure.
+   no written procedure. *Documented in PR #368, merged (issue #367).*
 
 **Detail.** Facts about SQLite that shape the later compaction (After the pilot):
 `VACUUM` rewrites the file, needs spare disk and blocks writers, so it is a
