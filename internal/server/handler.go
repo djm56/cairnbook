@@ -70,8 +70,8 @@ type AddonSetup struct {
 // core's PasswordSignIn (which carries the key route's throttle reservation) and PasswordChanger,
 // the sign-in dummy hash is made now (DESIGN §5.6.2: made once, at server start), and the timer
 // that writes each minute's suppressed-failures summary is started. The returned function stops
-// that timer and writes the summary of the minute in progress; it is a no-op without
-// passwordSignIn. Nothing is prepared or started when it is off, so the key-only handler of the
+// that timer and writes the summary of the minute in progress, and stops the job scheduler that
+// passwordSignIn also starts (scheduler.go); it is a no-op without passwordSignIn. Nothing is prepared or started when it is off, so the key-only handler of the
 // tests (NewHandler, in handler_test.go) does no start-up hashing. A failure to make the dummy hash is logged and not fatal: the
 // first sign-in makes it itself, and fails if entropy is still unavailable. ready is passed on to
 // handler. ad is given to the core before it serves, and with passwordSignIn the keys of the addons
@@ -97,6 +97,14 @@ func buildHandler(st *store.Store, logger *slog.Logger, tr Transport, passwordSi
 			logger.Error("the sign-in summary timer did not start", "cause", redact(err.Error()))
 		} else {
 			stop = s
+		}
+		// The job scheduler runs for the life of the server and starts no job until an add-on that declares
+		// one is active (none is registered in this build). Its stop runs with the sign-in timer's.
+		stopSched := NewScheduler(st, local, ad.Registry, logger, SchedulerConfig{}).Start(context.Background())
+		stopSignIn := stop
+		stop = func() {
+			stopSched()
+			stopSignIn()
 		}
 	}
 	return handler(api.NewStoreLookup(st), NewSessionStore(st), local, accounts, changer, keys, admin, logger, tr, ready), stop

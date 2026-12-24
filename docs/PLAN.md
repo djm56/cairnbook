@@ -810,8 +810,8 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    settings schema, the job declaration and `ForcedOff`), migration 0015, `Local.AddonList`,
    `AddonSet` and `AddonSettingsSet`, and the page with four routes. Production registers no add-on
    yet (`addons.Builtin()` is empty), so the page says "No add-ons are built in yet"; a test registers
-   its own. A job is only declared (`addons.Job`): no scheduler exists, and the add-on's `Active` flag
-   (on, and not forced off) is what item 2's scheduler must test before it starts one. The three
+   its own. A job is only declared (`addons.Job`): the scheduler is item 2 cut (b), and the add-on's `Active` flag
+   (on, and not forced off) is what it tests before it starts one. The three
    audit actions are `addon.enable`, `addon.disable` and `addon.settings`. `serve` reads
    `CAIRNBOOK_ADDONS` (the one environment variable it reads) and, set to `off`, shows every add-on as
    forced off, refuses a switch and a settings change, and says so on the page and in the log.
@@ -833,6 +833,22 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    the HTTPS, redirect, address and size rules and tests against a local test
    server; (b) the job scheduler, with the single-run lock, the run row, restart and
    back-off behaviour; (c) the dashboard notice and the cleared key on a changed URL.*
+   **Cut (b), the job scheduler, is built in this PR (issue #379); (a) and (c) are not.**
+   `Scheduler` in `internal/server/scheduler.go`, started by `cairnbook serve` (inside `buildHandler`) and stopped
+   with it, and migration 0016 (`jobs`, `job_runs`; one way). It wakes every 30 seconds. A job runs only when
+   its add-on is active, asked through `Local.AddonActive`, which shares one expression with `AddonList`'s
+   `Active` (`addonActive`) and needs no admin session. `next_run_at` and the lock are in the database; the
+   lock is one row update in a write transaction, so two schedulers or two ticks never overlap, and it lapses
+   after the run's time limit (30 minutes) plus a minute, so a dead process does not hold it for good. A job seen
+   for the first time is due one interval later (`addons.Job.Every`, 24 hours when 0); after downtime it runs
+   once and is due one interval after that run. A failure backs off 1, 2, 4, 8 minutes (cap one hour),
+   waits at least the job's `addons.RetryAfter` (cap 24 hours), and the fifth failure in a row pauses the job:
+   `jobs.paused` is set, and nothing resumes it yet. A run still under way when its add-on is turned off is
+   cancelled at the next tick and recorded `canceled` (not a failure), and one under way at shutdown is cancelled
+   and recorded the same way; the job keeps its due time in both. Each run writes a `job_runs` row, which has a
+   `detail` JSON object for the counts, tokens and cost of item 6. Production registers no job
+   (`addons.Builtin()` is empty). Left for (c): the dashboard notice for a paused job, a way to resume one, and
+   pruning old run rows.
 3. **Provider key storage.** Backups contain the database, so a plain-text key
    would be in every backup. Encrypt it with a key held outside the database (a
    0600 file or a systemd credential), or support supplying the key by environment

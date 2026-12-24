@@ -935,8 +935,9 @@ its description, whether it makes network calls, its background job, an on and o
 its settings if it has any. Only an admin signed in with a password can open it or change anything: an API
 key of any scope is refused. Every change is a row in the audit trail (Admin > Audit trail) that holds the
 add-on's key (its short identifier) and never a setting's value. Turning an add-on off stores the switch
-and keeps its settings and data. A job must check that its add-on is active before it starts, so turning
-one off stops later starts and not a run already under way.
+and keeps its settings and data. A job is started only while its add-on is active, so turning one off
+stops later starts, and a run already under way is cancelled within about 30 seconds (its context ends,
+and the run is recorded as `canceled`, not as a failure).
 
 **Nothing is built in yet.** This version has the switch and the page and no add-on and no job, so
 the page says "No add-ons are built in yet" and there is nothing to turn on or off. The first
@@ -944,6 +945,19 @@ add-on, the scheduled AI review, comes in a later version of M6.8. An upgrade to
 applies migration 0015 (the `addons` table, empty) when the server starts, and like the
 migrations before it, it cannot be undone by running the old binary: going back means restoring
 the backup taken before the upgrade ([Upgrade](#upgrade)).
+
+**The server now runs a job scheduler, with nothing scheduled.** `cairnbook serve` starts one background
+scheduler, which wakes every 30 seconds, looks for an active add-on that has a job, and starts it when it is
+due. No add-on in this build has a job, so it starts nothing and makes no outbound call. An upgrade to this
+version also applies **migration 0016** (the `jobs` and `job_runs` tables, empty). **It is one way:** the
+previous binary refuses the database, and going back means restoring the backup taken before the upgrade,
+which loses what the scheduler recorded after it. When a job exists, the schedule and the lock are in the
+database, so a restart neither loses a run nor repeats one, and a job that was due while the server was down
+runs once and does not catch up. A failed run is retried after 1, 2, 4 and 8 minutes (or the wait the job asks
+for, up to 24 hours), and the fifth failure in a row pauses the job; a paused job is recorded in the `jobs`
+table and is not started again, and this version has no page or button to resume one (a later change adds the
+dashboard notice). A stop or restart of the server cancels a run under way and waits up to 10 seconds for it to
+be recorded.
 
 **`CAIRNBOOK_ADDONS=off` turns every add-on off, for recovery.** Use it when an add-on stops the server from
 working and you cannot reach the page to turn it off. Set it in the environment of `cairnbook serve`, for a

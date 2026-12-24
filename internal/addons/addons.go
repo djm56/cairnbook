@@ -8,8 +8,9 @@
 // (the addons table, migration 0015) and are read and changed by internal/core. The package imports
 // no store and opens no listener, so the reach guard keeps it clean.
 //
-// No scheduler exists yet. A Job is a declaration: a later item starts the job of an add-on that is
-// active (on, and not forced off by CAIRNBOOK_ADDONS=off) and does not start the job of one that is not.
+// A Job is a declaration. The scheduler in internal/server (migration 0016, the jobs table) starts the job
+// of an add-on that is active (on, and not forced off by CAIRNBOOK_ADDONS=off) and does not start the job
+// of one that is not.
 package addons
 
 import (
@@ -20,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // EnvAddons is the environment variable that disables every add-on, for recovery when an add-on stops
@@ -146,14 +148,56 @@ func Format(v any) string {
 	return ""
 }
 
-// Job is the background job of an add-on, declared and not yet scheduled. Run is the hook a later
-// item's scheduler calls, only while the add-on is active; nothing calls it in this item.
+// DefaultEvery is the time between two runs of a job that declares none: 24 hours (PLAN M6.8 item 10).
+const DefaultEvery = 24 * time.Hour
+
+// Job is the background job of an add-on. Run is the hook the scheduler of cairnbook serve
+// (internal/server, M6.8 item 2 cut b) calls, in the background and never inside a request, only while the
+// add-on is active (on, and not forced off). A job whose Run is nil is declared and never started.
 type Job struct {
 	// Name and Description say what the job does, in fixed text shown on the add-on's card.
 	Name, Description string
-	// Run does one run of the job. It must stop when ctx ends. It may be nil until the item that
-	// builds the job.
+	// Every is the time from the end of one run to the next one's due time; 0 means DefaultEvery.
+	Every time.Duration
+	// Run does one run of the job. It must stop when ctx ends: ctx ends when the server stops, when the
+	// add-on is turned off while the run is under way, and when the run has taken longer than the
+	// scheduler allows. A returned error is a failed run and is backed off from; wrap it with RetryAfter
+	// to say how long to wait at least. It may be nil until the item that builds the job.
 	Run func(ctx context.Context) error
+}
+
+// Interval returns the time between runs of the job: Every, or DefaultEvery when Every is not above 0.
+func (j Job) Interval() time.Duration {
+	if j.Every > 0 {
+		return j.Every
+	}
+	return DefaultEvery
+}
+
+// RetryAfterError is an error from a job's Run that asks the scheduler not to start the job again
+// before After has passed, as a provider's Retry-After header does. The scheduler waits at least After
+// (cut to its own ceiling) and at least its own back-off, whichever is longer.
+type RetryAfterError struct {
+	After time.Duration
+	Err   error
+}
+
+// Error returns the wrapped error's text, with the wait.
+func (e *RetryAfterError) Error() string {
+	return fmt.Sprintf("%v (retry after %s)", e.Err, e.After)
+}
+
+// Unwrap returns the wrapped error, so errors.Is and errors.As see through it.
+func (e *RetryAfterError) Unwrap() error { return e.Err }
+
+// RetryAfter wraps err so the scheduler waits at least after before it runs the job again. A nil err
+// is returned as nil: a run that did not fail asks for no wait. The scheduler finds the wrapper with
+// errors.As, so it may itself be wrapped further.
+func RetryAfter(after time.Duration, err error) error {
+	if err == nil {
+		return nil
+	}
+	return &RetryAfterError{After: after, Err: err}
 }
 
 // Addon is what an add-on declares about itself. Key, Name and Description are required.
@@ -181,6 +225,9 @@ func (a Addon) validate() error {
 	}
 	if strings.TrimSpace(a.Name) == "" || strings.TrimSpace(a.Description) == "" {
 		return fmt.Errorf("addons: %s needs a name and a description", a.Key)
+	}
+	if a.Job != nil && a.Job.Every < 0 {
+		return fmt.Errorf("addons: %s: the job's interval is negative", a.Key)
 	}
 	seen := map[string]bool{}
 	for _, s := range a.Settings {

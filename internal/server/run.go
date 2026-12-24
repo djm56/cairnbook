@@ -126,7 +126,8 @@ func Run(ctx context.Context, o Options) error {
 		DB: o.DB, BackupDir: o.BackupDir, BackupMaxAge: maxAge, DiskMinFree: o.DiskMinFree, Version: o.Version, Logger: logger,
 	})
 	h, stopSignIn := productionHandler(st, logger, transport, ready, addonSetup(o.AddonsEnv, logger))
-	// Deferred after st.Close, so it runs first: the sign-in timer's last write needs the store.
+	// Deferred after st.Close, so it runs first: the sign-in timer's last write and the scheduler's record
+	// of a canceled run need the store.
 	defer stopSignIn()
 	if err := Serve(ctx, ln, h, tlsCfg, logger); err != nil {
 		return fmt.Errorf("cairnbook serve: %w", err)

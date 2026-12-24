@@ -97,10 +97,10 @@ func buildPreAccountsDB(t *testing.T, path string) {
 			t.Fatal(err)
 		}
 	}
-	// 0013 (redact), 0014 (project archive) and 0015 (add-ons) were checked when they were added: the test
-	// opens the old file with the current store, which now runs 0012 to 0015, and asserts "12 or more", so
-	// none of them changes any of its steps.
-	if len(files) != 15 {
+	// 0013 (redact), 0014 (project archive), 0015 (add-ons) and 0016 (jobs) were checked when they were added:
+	// the test opens the old file with the current store, which now runs 0012 to 0016, and asserts "12 or
+	// more", so none of them changes any of its steps.
+	if len(files) != 16 {
 		t.Fatalf("the migration directory holds %d files; this test describes the upgrade across 0012 and must be revisited when another is added", len(files))
 	}
 }
