@@ -1,0 +1,708 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/djm56/cairnbook/internal/addons"
+	"github.com/djm56/cairnbook/internal/auth"
+	"github.com/djm56/cairnbook/internal/core"
+	"github.com/djm56/cairnbook/internal/store"
+)
+
+// The job scheduler (PLAN M6.8 item 2 cut b). Production registers no add-on, so every test registers a fake
+// add-on, "fake", whose job counts its calls and does what the test says, over a fake clock the test moves.
+// A scheduler's tick starts the due jobs and returns; runDue also waits for them to end.
+
+// fakeClock is a clock the test sets by hand. It is safe for use from the scheduler's goroutines.
+type fakeClock struct {
+	mu sync.Mutex
+	t  time.Time
+}
+
+// Now returns the fake time.
+func (c *fakeClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.t
+}
+
+// Advance moves the fake time on by d.
+func (c *fakeClock) Advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.t = c.t.Add(d)
+}
+
+// AdvanceTo sets the fake time to t.
+func (c *fakeClock) AdvanceTo(t time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.t = t
+}
+
+// fakeJob is the Run of the fake add-on. calls counts its calls; started gets a value as each call begins;
+// run, when set, is what the call does, given the context and the number of the call (1 for the first).
+type fakeJob struct {
+	calls   atomic.Int32
+	started chan struct{}
+	run     func(ctx context.Context, n int) error
+}
+
+// Run is the job's hook: it counts the call, announces it and does what run says.
+func (j *fakeJob) Run(ctx context.Context) error {
+	n := int(j.calls.Add(1))
+	j.started <- struct{}{}
+	if j.run == nil {
+		return nil
+	}
+	return j.run(ctx, n)
+}
+
+// t0 is the fake time every scheduler test starts at.
+var schedT0 = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+
+// schedRig is a database, a registry with the fake add-on and a core over them, with the fake clock at
+// schedT0. The fake add-on's job runs every hour.
+type schedRig struct {
+	t     *testing.T
+	path  string
+	st    *store.Store
+	local *core.Local
+	reg   *addons.Registry
+	clock *fakeClock
+	job   *fakeJob
+	log   *syncBuffer
+}
+
+// newSchedRig builds the rig with the fake add-on registered, off (no row).
+func newSchedRig(t *testing.T) *schedRig {
+	t.Helper()
+	r := &schedRig{t: t, clock: &fakeClock{t: schedT0}, log: &syncBuffer{},
+		job: &fakeJob{started: make(chan struct{}, 64)}, path: filepath.Join(t.TempDir(), "cairnbook.db")}
+	r.st = r.open()
+	r.reg = addons.NewRegistry()
+	if err := r.reg.Register(addons.Addon{
+		Key: "fake", Name: "Fake", Description: "A test add-on with a job.", Network: true,
+		Job: &addons.Job{Name: "fake", Description: "Counts its calls.", Every: time.Hour, Run: r.job.Run},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	r.local = core.NewLocal(r.st)
+	r.local.SetAddons(r.reg, false)
+	return r
+}
+
+// open opens the rig's database file (a new handle on the same file each time, as a second process would).
+func (r *schedRig) open() *store.Store {
+	r.t.Helper()
+	st, err := store.Open(r.path)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	r.t.Cleanup(func() { st.Close() })
+	return st
+}
+
+// scheduler returns a scheduler over the rig, on the fake clock, with the owner name given. mut may change
+// its config.
+func (r *schedRig) scheduler(owner string, mut func(*SchedulerConfig)) *Scheduler {
+	cfg := SchedulerConfig{Clock: r.clock.Now, Owner: owner}
+	if mut != nil {
+		mut(&cfg)
+	}
+	return NewScheduler(r.st, r.local, r.reg, testLogger(r.log), cfg)
+}
+
+// setAddon writes the stored switch of the fake add-on.
+func (r *schedRig) setAddon(on bool) {
+	r.t.Helper()
+	ctx := context.Background()
+	err := r.st.WithTx(ctx, func(q store.Querier) error {
+		return store.SetAddon(ctx, q, store.AddonRow{Key: "fake", Enabled: on, UpdatedAt: r.clock.Now()})
+	})
+	if err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+// runDue is one tick of s, then a wait for the runs it started.
+func runDue(s *Scheduler) {
+	s.tick(context.Background())
+	s.wg.Wait()
+}
+
+// jobRow reads the fake job's row.
+func (r *schedRig) jobRow() store.JobRow {
+	r.t.Helper()
+	row, err := store.GetJob(context.Background(), r.st, "fake")
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return row
+}
+
+// runs reads the fake job's runs, newest first.
+func (r *schedRig) runs() []store.JobRunRow {
+	r.t.Helper()
+	runs, err := store.ListJobRuns(context.Background(), r.st, "fake", 0)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return runs
+}
+
+// wantCalls fails the test unless the job has been called want times.
+func (r *schedRig) wantCalls(want int, why string) {
+	r.t.Helper()
+	if got := int(r.job.calls.Load()); got != want {
+		r.t.Fatalf("%s: the job was called %d times, want %d", why, got, want)
+	}
+}
+
+// waitStarted waits for a call of the job to begin.
+func (r *schedRig) waitStarted() {
+	r.t.Helper()
+	select {
+	case <-r.job.started:
+	case <-time.After(10 * time.Second):
+		r.t.Fatal("the job was not started")
+	}
+}
+
+// TestSchedulerRunsAJobAtItsNextRunTime: an add-on that is switched on gets a job row due one interval
+// later, and nothing runs before that time. At next_run_at the job runs once, writes a run row that is
+// completed, and is due again one interval after it ended.
+func TestSchedulerRunsAJobAtItsNextRunTime(t *testing.T) {
+	r := newSchedRig(t)
+	s := r.scheduler("a", nil)
+	r.setAddon(true)
+
+	runDue(s)
+	r.wantCalls(0, "first sight")
+	if row := r.jobRow(); !row.NextRunAt.Equal(schedT0.Add(time.Hour)) {
+		t.Fatalf("first run is due %v, want one interval after the first sight", row.NextRunAt)
+	}
+	r.clock.Advance(59 * time.Minute)
+	runDue(s)
+	r.wantCalls(0, "a minute early")
+
+	r.clock.Advance(time.Minute)
+	runDue(s)
+	r.wantCalls(1, "at next_run_at")
+	row := r.jobRow()
+	if row.LastResult != store.JobOK || row.Failures != 0 || row.LockedBy != "" || !row.NextRunAt.Equal(schedT0.Add(2*time.Hour)) {
+		t.Fatalf("row after the run = %+v, want ok, unlocked and due an hour later", row)
+	}
+	runs := r.runs()
+	if len(runs) != 1 || runs[0].Result != store.JobOK || runs[0].RunBy != "a" || runs[0].FinishedAt == nil || runs[0].DurationMS == nil || runs[0].Error != "" {
+		t.Fatalf("runs = %+v, want one ok run by a, with its end and duration", runs)
+	}
+	runDue(s)
+	r.wantCalls(1, "straight after the run")
+}
+
+// TestSchedulerNeverOverlapsAcrossSchedulersAndTicks: two schedulers on one database (two handles on the
+// file, as two processes would be), ticking at the same moment, run a due job once; while that slow run is
+// under way, further ticks of either start nothing, even after the clock has moved on within the lock.
+func TestSchedulerNeverOverlapsAcrossSchedulersAndTicks(t *testing.T) {
+	r := newSchedRig(t)
+	release := make(chan struct{})
+	r.job.run = func(ctx context.Context, n int) error {
+		select {
+		case <-release:
+		case <-ctx.Done():
+		}
+		return nil
+	}
+	a := r.scheduler("a", nil)
+	other := core.NewLocal(r.open())
+	other.SetAddons(r.reg, false)
+	b := NewScheduler(r.open(), other, r.reg, testLogger(r.log), SchedulerConfig{Clock: r.clock.Now, Owner: "b"})
+	r.setAddon(true)
+	runDue(a)
+	r.clock.Advance(time.Hour)
+
+	var wg sync.WaitGroup
+	for _, s := range []*Scheduler{a, b} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			s.tick(context.Background())
+		}()
+	}
+	wg.Wait()
+	r.waitStarted()
+	r.clock.Advance(10 * time.Minute) // inside the lock, which lasts MaxRun and a minute
+	a.tick(context.Background())
+	b.tick(context.Background())
+	r.wantCalls(1, "two schedulers and later ticks while the run is under way")
+	if row := r.jobRow(); row.LockedBy != "a" && row.LockedBy != "b" {
+		t.Fatalf("the lock is held by %q, want one of the schedulers", row.LockedBy)
+	}
+
+	close(release)
+	a.wg.Wait()
+	b.wg.Wait()
+	r.wantCalls(1, "after the run ended")
+	if runs := r.runs(); len(runs) != 1 || runs[0].Result != store.JobOK {
+		t.Fatalf("runs = %+v, want the one ok run", runs)
+	}
+}
+
+// TestSchedulerRestartKeepsTheScheduleAndDoesNotRepeat: next_run_at is in the database, so a new scheduler (a
+// restart) does not run the job early, runs it when it is due, and does not run it a second time for the same
+// due time.
+func TestSchedulerRestartKeepsTheScheduleAndDoesNotRepeat(t *testing.T) {
+	r := newSchedRig(t)
+	r.setAddon(true)
+	runDue(r.scheduler("before", nil)) // first sight: due in an hour
+
+	r.clock.Advance(30 * time.Minute)
+	restarted := r.scheduler("after", nil)
+	runDue(restarted)
+	r.wantCalls(0, "a restart halfway to the due time")
+
+	r.clock.Advance(30 * time.Minute)
+	runDue(restarted)
+	r.wantCalls(1, "the restarted scheduler at the due time")
+
+	runDue(r.scheduler("again", nil)) // another restart, the same moment
+	r.wantCalls(1, "a second restart after the run")
+}
+
+// TestSchedulerDoesNotCatchUpAfterALongGap: after ten days with no scheduler running, the job runs once and is
+// due one interval from then, not ten days' worth of runs.
+func TestSchedulerDoesNotCatchUpAfterALongGap(t *testing.T) {
+	r := newSchedRig(t)
+	r.setAddon(true)
+	s := r.scheduler("a", nil)
+	runDue(s)
+	r.clock.Advance(time.Hour)
+	runDue(s)
+	r.wantCalls(1, "the first due time")
+
+	r.clock.Advance(10 * 24 * time.Hour)
+	restarted := r.scheduler("b", nil)
+	for i := 0; i < 5; i++ {
+		runDue(restarted)
+	}
+	r.wantCalls(2, "after ten days of downtime, five ticks")
+	if row := r.jobRow(); !row.NextRunAt.Equal(r.clock.Now().Add(time.Hour)) {
+		t.Fatalf("next_run_at = %v, want one interval after now (%v)", row.NextRunAt, r.clock.Now())
+	}
+}
+
+// TestSchedulerBacksOffThenPausesAfterFiveFailures: a job that always fails is retried after 1, 2, 4 and 8
+// minutes (the wait doubles), is never started earlier, and is paused by the fifth failure in a row. A paused
+// job stays paused: no later tick starts it, nor does a new scheduler (a restart).
+func TestSchedulerBacksOffThenPausesAfterFiveFailures(t *testing.T) {
+	r := newSchedRig(t)
+	r.job.run = func(ctx context.Context, n int) error { return errors.New("provider unreachable") }
+	s := r.scheduler("a", nil)
+	r.setAddon(true)
+	runDue(s)
+	r.clock.Advance(time.Hour)
+
+	wait := []time.Duration{time.Minute, 2 * time.Minute, 4 * time.Minute, 8 * time.Minute}
+	for i := 1; i <= 5; i++ {
+		runDue(s)
+		r.wantCalls(i, fmt.Sprintf("failure %d", i))
+		row := r.jobRow()
+		if row.Failures != i || row.LastResult != store.JobError || !strings.Contains(row.LastError, "provider unreachable") {
+			t.Fatalf("after failure %d the row = %+v", i, row)
+		}
+		if i == 5 {
+			break
+		}
+		if row.Paused || !row.NextRunAt.Equal(r.clock.Now().Add(wait[i-1])) {
+			t.Fatalf("after failure %d: paused = %v, next_run_at = %v, want %v from now", i, row.Paused, row.NextRunAt, wait[i-1])
+		}
+		r.clock.AdvanceTo(row.NextRunAt.Add(-time.Second))
+		runDue(s)
+		r.wantCalls(i, fmt.Sprintf("a second before the back-off of failure %d ends", i))
+		r.clock.Advance(time.Second)
+	}
+	row := r.jobRow()
+	if !row.Paused || row.PausedAt == nil || !row.PausedAt.Equal(r.clock.Now()) || row.Failures != 5 {
+		t.Fatalf("after the fifth failure the row = %+v, want it paused now", row)
+	}
+	if !strings.Contains(r.log.String(), "paused after repeated failures") {
+		t.Error("the pause was not logged")
+	}
+	r.clock.Advance(1000 * time.Hour)
+	runDue(s)
+	runDue(r.scheduler("restarted", nil))
+	r.wantCalls(5, "a paused job, long after")
+	if row := r.jobRow(); !row.Paused {
+		t.Fatal("the pause did not survive")
+	}
+}
+
+// TestSchedulerASuccessSetsTheFailuresBackToZero: failures count the runs in a row that failed, so a run
+// that succeeds in between starts the count again and the job is not paused by failures that are far apart.
+func TestSchedulerASuccessSetsTheFailuresBackToZero(t *testing.T) {
+	r := newSchedRig(t)
+	r.job.run = func(ctx context.Context, n int) error {
+		if n == 3 {
+			return nil
+		}
+		return errors.New("failed")
+	}
+	s := r.scheduler("a", nil)
+	r.setAddon(true)
+	runDue(s)
+	for i := 1; i <= 3; i++ {
+		r.clock.AdvanceTo(r.jobRow().NextRunAt)
+		runDue(s)
+	}
+	row := r.jobRow()
+	if row.Failures != 0 || row.LastResult != store.JobOK || row.Paused || row.LastError != "" {
+		t.Fatalf("after two failures and a success the row = %+v, want failures back at 0", row)
+	}
+}
+
+// TestSchedulerHonoursRetryAfter: a job that returns addons.RetryAfter is not started before that time when it
+// is longer than the back-off, the back-off holds when the job asks for less, a request past the ceiling is cut
+// to 24 hours, and a negative one counts as none. It is still a failure and counts toward the pause.
+func TestSchedulerHonoursRetryAfter(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		after time.Duration
+		want  time.Duration // from the end of the run
+	}{
+		{"longer than the back-off", 10 * time.Minute, 10 * time.Minute},
+		{"shorter than the back-off", 10 * time.Second, time.Minute},
+		{"past the ceiling", 1000 * time.Hour, 24 * time.Hour},
+		{"negative", -time.Hour, time.Minute},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := newSchedRig(t)
+			r.job.run = func(ctx context.Context, n int) error {
+				return fmt.Errorf("call: %w", addons.RetryAfter(c.after, errors.New("rate limited")))
+			}
+			s := r.scheduler("a", nil)
+			r.setAddon(true)
+			runDue(s)
+			r.clock.Advance(time.Hour)
+			runDue(s)
+			row := r.jobRow()
+			if want := r.clock.Now().Add(c.want); !row.NextRunAt.Equal(want) || row.Failures != 1 {
+				t.Fatalf("next_run_at = %v, failures = %d; want %v and 1", row.NextRunAt, row.Failures, want)
+			}
+			r.clock.AdvanceTo(row.NextRunAt.Add(-time.Second))
+			runDue(s)
+			r.wantCalls(1, "a second before the Retry-After ends")
+			r.clock.Advance(time.Second)
+			runDue(s)
+			r.wantCalls(2, "when the Retry-After ends")
+		})
+	}
+}
+
+// TestSchedulerStartsNothingForAnAddonThatIsOffOrForcedOff: the job of an add-on with no row, one that is
+// switched off, and one that is on but forced off by CAIRNBOOK_ADDONS=off never starts, however long the
+// clock runs on, and the scheduler does not even make its job row. Switched on and no longer forced off, it
+// is scheduled as one seen for the first time.
+func TestSchedulerStartsNothingForAnAddonThatIsOffOrForcedOff(t *testing.T) {
+	r := newSchedRig(t)
+	s := r.scheduler("a", nil)
+	tickLong := func(why string) {
+		t.Helper()
+		for i := 0; i < 3; i++ {
+			r.clock.Advance(48 * time.Hour)
+			runDue(s)
+		}
+		r.wantCalls(0, why)
+		if _, err := store.GetJob(context.Background(), r.st, "fake"); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("%s: a job row was made: %v", why, err)
+		}
+	}
+	tickLong("no row")
+	r.setAddon(false)
+	tickLong("switched off")
+	r.setAddon(true)
+	r.local.SetAddons(r.reg, true)
+	tickLong("on but forced off")
+
+	r.local.SetAddons(r.reg, false)
+	runDue(s)
+	r.wantCalls(0, "just switched on")
+	r.clock.Advance(time.Hour)
+	runDue(s)
+	r.wantCalls(1, "an hour after it was switched on")
+}
+
+// TestSchedulerSkipsAJobThatIsNotRunnable: an add-on whose job has no Run, and one with no job at all, are
+// never started and leave no row, even when they are on.
+func TestSchedulerSkipsAJobThatIsNotRunnable(t *testing.T) {
+	r := newSchedRig(t)
+	reg := addons.NewRegistry()
+	for _, a := range []addons.Addon{
+		{Key: "declared", Name: "D", Description: "A job with no Run.", Job: &addons.Job{Name: "j"}},
+		{Key: "plain", Name: "P", Description: "No job."},
+	} {
+		if err := reg.Register(a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.local.SetAddons(reg, false)
+	ctx := context.Background()
+	for _, k := range []string{"declared", "plain"} {
+		if err := r.st.WithTx(ctx, func(q store.Querier) error {
+			return store.SetAddon(ctx, q, store.AddonRow{Key: k, Enabled: true, UpdatedAt: schedT0})
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := NewScheduler(r.st, r.local, reg, testLogger(r.log), SchedulerConfig{Clock: r.clock.Now})
+	r.clock.Advance(100 * time.Hour)
+	runDue(s)
+	var n int
+	if err := r.st.QueryRowContext(ctx, `SELECT COUNT(*) FROM jobs`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("job rows = %d, %v; want none", n, err)
+	}
+}
+
+// TestSchedulerCancelsARunWhenItsAddonIsTurnedOff: a run under way when the add-on is switched off has its
+// context ended at the next tick, so it makes no more calls (CONTRACT item 94). It is recorded as canceled, not
+// failed, and the job keeps the due time it had, so nothing starts while it is off and it runs once when it is
+// switched on again.
+func TestSchedulerCancelsARunWhenItsAddonIsTurnedOff(t *testing.T) {
+	r := newSchedRig(t)
+	r.job.run = func(ctx context.Context, n int) error {
+		if n == 1 {
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		return nil
+	}
+	s := r.scheduler("a", nil)
+	r.setAddon(true)
+	runDue(s)
+	r.clock.Advance(time.Hour)
+	s.tick(context.Background())
+	r.waitStarted()
+
+	r.setAddon(false)
+	s.tick(context.Background())
+	s.wg.Wait()
+	runs := r.runs()
+	if len(runs) != 1 || runs[0].Result != store.JobCanceled || !strings.Contains(runs[0].Error, "turned off") || runs[0].FinishedAt == nil {
+		t.Fatalf("runs = %+v, want one canceled run that says the add-on was turned off", runs)
+	}
+	// The run's own end keeps the due time it had; a tick while the add-on is off may already have moved it on
+	// (deferIdle), so only the result and the lock are fixed here.
+	row := r.jobRow()
+	if row.Failures != 0 || row.Paused || row.LockedBy != "" || row.LastResult != store.JobCanceled || row.NextRunAt.Before(schedT0.Add(time.Hour)) {
+		t.Fatalf("row after the cancel = %+v, want no failure, unlocked and not due before it was", row)
+	}
+	runDue(s)
+	r.wantCalls(1, "while it is off")
+
+	// Turned back on, the job waits one interval from the tick that saw it off, and then runs once.
+	r.setAddon(true)
+	runDue(s)
+	r.wantCalls(1, "switched on again, before an interval")
+	r.clock.Advance(time.Hour)
+	runDue(s)
+	r.wantCalls(2, "an interval after it was seen off")
+	runDue(s)
+	r.wantCalls(2, "once only")
+}
+
+// TestSchedulerWaitsAnIntervalAfterAnAddonIsTurnedBackOn: turn on, run, turn off, let the job's due time pass
+// while it is off, turn on again: nothing runs until one interval after the tick that saw it off, not at
+// once. A job that is not yet due when seen off is left alone.
+func TestSchedulerWaitsAnIntervalAfterAnAddonIsTurnedBackOn(t *testing.T) {
+	r := newSchedRig(t)
+	s := r.scheduler("a", nil)
+	r.setAddon(true)
+	runDue(s)
+	r.clock.Advance(time.Hour)
+	runDue(s)
+	r.wantCalls(1, "the first run")
+
+	r.setAddon(false)
+	r.clock.Advance(30 * time.Minute)
+	runDue(s) // not yet due: left alone
+	if row := r.jobRow(); !row.NextRunAt.Equal(schedT0.Add(2 * time.Hour)) {
+		t.Fatalf("next_run_at = %v, want it unchanged while the job is not yet due", row.NextRunAt)
+	}
+	r.clock.Advance(10 * time.Hour) // the due time passes while it is off
+	runDue(s)
+	if row := r.jobRow(); !row.NextRunAt.Equal(r.clock.Now().Add(time.Hour)) {
+		t.Fatalf("next_run_at = %v, want one interval from the tick that saw it off (%v)", row.NextRunAt, r.clock.Now())
+	}
+	r.wantCalls(1, "while it is off")
+
+	r.setAddon(true)
+	runDue(s)
+	r.wantCalls(1, "turned back on")
+	r.clock.Advance(59 * time.Minute)
+	runDue(s)
+	r.wantCalls(1, "a minute before the interval ends")
+	r.clock.Advance(time.Minute)
+	runDue(s)
+	r.wantCalls(2, "an interval after it was seen off")
+}
+
+// TestSchedulerStopsCleanlyAndRecordsTheCancel: stopping a started scheduler ends the run under way, waits for
+// it to be recorded, and returns well inside the shutdown time. The run is canceled, the lock is released and
+// the due time is kept, so the next start runs it.
+func TestSchedulerStopsCleanlyAndRecordsTheCancel(t *testing.T) {
+	r := newSchedRig(t)
+	r.job.run = func(ctx context.Context, n int) error {
+		if n == 1 {
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		return nil
+	}
+	r.setAddon(true)
+	s := r.scheduler("a", func(c *SchedulerConfig) { c.Poll = 5 * time.Millisecond })
+	stop := s.Start(context.Background())
+	defer stop()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if _, err := store.GetJob(context.Background(), r.st, "fake"); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the scheduler did not see the add-on")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	r.clock.Advance(time.Hour)
+	r.waitStarted()
+
+	began := time.Now()
+	stop()
+	if took := time.Since(began); took > shutdownTimeout/2 {
+		t.Fatalf("stop took %v", took)
+	}
+	runs := r.runs()
+	if len(runs) != 1 || runs[0].Result != store.JobCanceled || !strings.Contains(runs[0].Error, "server was stopping") {
+		t.Fatalf("runs = %+v, want one run canceled by the stop", runs)
+	}
+	row := r.jobRow()
+	if row.LockedBy != "" || row.Failures != 0 || !row.NextRunAt.Equal(schedT0.Add(time.Hour)) {
+		t.Fatalf("row after the stop = %+v, want unlocked, no failure and the due time kept", row)
+	}
+	// The next start runs it once.
+	runDue(r.scheduler("b", nil))
+	r.wantCalls(2, "the next start")
+	stop() // a second stop is harmless
+}
+
+// TestSchedulerTakesOverALapsedLockAndAbandonsTheDeadRun: a scheduler that died mid-run leaves its lock. While
+// the lock holds nothing else starts the job; once it has lapsed the job runs, and the dead run is recorded as
+// abandoned.
+func TestSchedulerTakesOverALapsedLockAndAbandonsTheDeadRun(t *testing.T) {
+	r := newSchedRig(t)
+	r.setAddon(true)
+	ctx := context.Background()
+	err := r.st.WithTx(ctx, func(q store.Querier) error {
+		_, ok, err := store.ClaimJob(ctx, q, "fake", "dead", schedT0, schedT0, schedT0.Add(31*time.Minute))
+		if err == nil && !ok {
+			err = errors.New("the setup claim was refused")
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := r.scheduler("a", nil)
+	r.clock.Advance(10 * time.Minute)
+	runDue(s)
+	r.wantCalls(0, "while the dead scheduler's lock holds")
+	r.clock.Advance(22 * time.Minute)
+	runDue(s)
+	r.wantCalls(1, "after the lock lapsed")
+	runs := r.runs()
+	if len(runs) != 2 || runs[0].Result != store.JobOK || runs[1].Result != store.JobAbandoned || runs[1].RunBy != "dead" {
+		t.Fatalf("runs = %+v, want the new run ok and the dead one abandoned", runs)
+	}
+}
+
+// TestSchedulerFailsARunThatTakesTooLong: a run that outlasts MaxRun has its context ended and is a failure
+// whose text says so.
+func TestSchedulerFailsARunThatTakesTooLong(t *testing.T) {
+	r := newSchedRig(t)
+	r.job.run = func(ctx context.Context, n int) error {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	s := r.scheduler("a", func(c *SchedulerConfig) { c.MaxRun = 30 * time.Millisecond })
+	r.setAddon(true)
+	runDue(s)
+	r.clock.Advance(time.Hour)
+	runDue(s)
+	row := r.jobRow()
+	if row.LastResult != store.JobError || row.Failures != 1 || !strings.Contains(row.LastError, "took longer") {
+		t.Fatalf("row = %+v, want a failure that says the run took too long", row)
+	}
+}
+
+// TestSchedulerTurnsAPanicIntoAFailure: a job that panics fails its run, and the scheduler goes on.
+func TestSchedulerTurnsAPanicIntoAFailure(t *testing.T) {
+	r := newSchedRig(t)
+	r.job.run = func(ctx context.Context, n int) error { panic("kaboom") }
+	s := r.scheduler("a", nil)
+	r.setAddon(true)
+	runDue(s)
+	r.clock.Advance(time.Hour)
+	runDue(s)
+	row := r.jobRow()
+	if row.LastResult != store.JobError || !strings.Contains(row.LastError, "panicked") || row.LockedBy != "" {
+		t.Fatalf("row = %+v, want a failed, unlocked run", row)
+	}
+}
+
+// TestSchedulerStoresARedactedShortErrorText: the failure text that is stored has an API key removed and is cut
+// to a fixed length, so neither a key in a provider's message nor a long body is kept.
+func TestSchedulerStoresARedactedShortErrorText(t *testing.T) {
+	key := auth.KeyPrefix + "abcdefghijklmnopqrstuvwxyz0123456789"
+	for name, text := range map[string]string{
+		"a key":     "provider said no to " + key,
+		"too long":  strings.Repeat("x", 5000),
+		"multibyte": strings.Repeat("é", 2000),
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newSchedRig(t)
+			r.job.run = func(ctx context.Context, n int) error { return errors.New(text) }
+			s := r.scheduler("a", nil)
+			r.setAddon(true)
+			runDue(s)
+			r.clock.Advance(time.Hour)
+			runDue(s)
+			got := r.jobRow().LastError
+			if strings.Contains(got, key) || len(got) > maxJobError+3 || got == "" {
+				t.Fatalf("stored error text = %q (%d bytes)", got, len(got))
+			}
+			if name == "a key" && !strings.Contains(got, "<redacted>") {
+				t.Errorf("stored error text = %q, want the key marked as removed", got)
+			}
+			if runs := r.runs(); len(runs) != 1 || runs[0].Error != got {
+				t.Errorf("the run row's error differs from the job's: %+v", runs)
+			}
+		})
+	}
+}
+
+// TestBuiltinRegistersNoJob: production registers no add-on with a job yet, so cairnbook serve runs a scheduler
+// with nothing scheduled.
+func TestBuiltinRegistersNoJob(t *testing.T) {
+	for _, a := range addons.Builtin().All() {
+		if a.Job != nil {
+			t.Errorf("the production registry holds a job: %s", a.Key)
+		}
+	}
+}

@@ -127,9 +127,9 @@ func (l *Local) AddonList(ctx context.Context) (*AddonListResult, error) {
 			if err != nil {
 				return fmt.Errorf("core: settings of add-on %s: %w", a.Key, err)
 			}
+			info.Active = l.addonActive(row, stored)
 			if stored {
 				info.Enabled = row.Enabled
-				info.Active = row.Enabled && !l.addonsOff
 				info.UpdatedBy = row.UpdatedByName
 				at := row.UpdatedAt
 				info.UpdatedAt = &at
@@ -154,6 +154,32 @@ func (l *Local) AddonList(ctx context.Context) (*AddonListResult, error) {
 		return nil, err
 	}
 	return res, nil
+}
+
+// addonActive is the one expression of Active: the add-on has a stored row, the row is on, and
+// CAIRNBOOK_ADDONS=off is not in force. AddonList and AddonActive both use it, so what the page shows
+// as active and what the scheduler starts cannot drift apart.
+func (l *Local) addonActive(row store.AddonRow, stored bool) bool {
+	return stored && row.Enabled && !l.addonsOff
+}
+
+// AddonActive reports whether the add-on with key is active now: registered in this build, on, and not
+// forced off by CAIRNBOOK_ADDONS=off. An add-on this build does not register, and one with no stored row,
+// is not active, and neither is an error. It is not a call a caller makes and takes no session: the
+// scheduler asks it before it starts a job, and again while the job runs. It writes nothing, and reads
+// the row afresh each time, so a switch an admin has just changed is seen by the next call.
+func (l *Local) AddonActive(ctx context.Context, key string) (bool, error) {
+	if _, ok := l.addons.Get(key); !ok {
+		return false, nil
+	}
+	row, err := store.GetAddon(ctx, l.st, key)
+	if errors.Is(err, store.ErrNotFound) {
+		return l.addonActive(row, false), nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return l.addonActive(row, true), nil
 }
 
 // AddonUnknownKeys returns the keys in the addons table that no add-on of this build registers, in key

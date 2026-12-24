@@ -1,0 +1,427 @@
+package server
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/djm56/cairnbook/internal/addons"
+	"github.com/djm56/cairnbook/internal/store"
+)
+
+// The job scheduler (PLAN M6.8 item 2 cut b, DESIGN §10.3, CONTRACT items 94 and 98). cairnbook serve runs
+// one Scheduler in the background. It wakes every Poll, and for each registered add-on that declares a
+// job and is active (on, and not forced off by CAIRNBOOK_ADDONS=off) it starts the job if it is due.
+// Nothing here runs inside a request: the write timeout of a request is 30 s, and a job may take longer.
+//
+// The schedule and the lock live in the database (migration 0016), not in memory:
+//   - next_run_at is stored, so a restart does not lose a run, and after downtime a job runs once and does
+//     not catch up on the runs it missed. A run is at least once, not exactly once: a crash, or an
+//     end-of-run write that fails all its tries, leaves the run row running, and once the lock lapses the
+//     next claim abandons it and runs the job again;
+//   - the lock is a row update inside a write transaction, so two schedulers, in two processes or in one,
+//     never run the same job at once, as long as the job returns when its context ends. The lock lapses after
+//     MaxRun plus a minute and is not renewed (there is no heartbeat), and every run is given a context that
+//     ends after MaxRun, so a job that obeys it ends before its lock can lapse. The processes' clocks must
+//     agree to within that minute (lockSlack);
+//   - while an add-on is not active, a due job that is not locked has its next_run_at moved to one interval
+//     from now at each tick (deferIdle), so turning the add-on back on waits an interval;
+//   - each run writes a job_runs row, completed when it ends.
+//
+// A failed run is backed off from, doubling from BackoffBase up to BackoffMax; a job that asks for a wait
+// (addons.RetryAfter) waits at least that long, at most MaxRetryAfter; and after MaxFailures failures in a
+// row the job is paused, which the table records and which only a later change resumes. A run is
+// canceled, not failed, when its add-on is turned off while it is under way or the server stops.
+
+// The scheduler's defaults. A SchedulerConfig field that is zero takes the default.
+const (
+	// DefaultSchedulerPoll is how often the scheduler looks for a due job, and for a running job whose
+	// add-on has been turned off.
+	DefaultSchedulerPoll = 30 * time.Second
+	// DefaultMaxFailures is the number of failed runs in a row after which a job is paused. Five gives the
+	// default back-off (1, 2, 4 and 8 minutes) a fair try over about a quarter of an hour, which covers a
+	// short outage of a provider, and stops a job that is broken for good from calling out all day.
+	DefaultMaxFailures = 5
+	// DefaultBackoffBase is the wait after the first failure, doubled after each next one.
+	DefaultBackoffBase = time.Minute
+	// DefaultBackoffMax is the longest the back-off alone grows to.
+	DefaultBackoffMax = time.Hour
+	// DefaultMaxRetryAfter is the longest a job's own Retry-After is honoured: a provider that asks for more
+	// is waited on for this long, not for as long as it asks.
+	DefaultMaxRetryAfter = 24 * time.Hour
+	// DefaultMaxRun is the longest a run may take. Its context ends then, and the run is a failure.
+	DefaultMaxRun = 30 * time.Minute
+
+	// lockSlack is added to MaxRun for the lock, so a run's own deadline comes first.
+	lockSlack = time.Minute
+	// maxJobError is the longest failure text the scheduler stores.
+	maxJobError = 500
+	// finishTimeout bounds the write that records the end of a run, which is made after the run's context
+	// has ended (at shutdown, for one).
+	finishTimeout = 10 * time.Second
+	// finishTries is how many times the end-of-run write is tried, finishRetryWait apart, all inside finishTimeout.
+	finishTries     = 3
+	finishRetryWait = 500 * time.Millisecond
+)
+
+// errAddonOff is the cause a run's context is canceled with when its add-on stops being active.
+var errAddonOff = errors.New("the add-on was turned off")
+
+// AddonGate says whether an add-on is active now. *core.Local is one (AddonActive); a test passes its own.
+type AddonGate interface {
+	AddonActive(ctx context.Context, key string) (bool, error)
+}
+
+// SchedulerConfig holds the scheduler's tunables. The zero value of each field means its default, so the
+// server passes the zero config and a test sets only what it needs.
+type SchedulerConfig struct {
+	// Clock returns the time. A test sets it to step time by hand; nil means the wall clock. The stored
+	// times and the lock follow it, so a test with a fake clock decides when a job is due.
+	Clock func() time.Time
+	// Poll is the interval of Run's loop.
+	Poll time.Duration
+	// MaxFailures is the number of failures in a row that pauses a job.
+	MaxFailures int
+	// BackoffBase and BackoffMax bound the back-off after a failure; MaxRetryAfter caps a job's own request.
+	BackoffBase, BackoffMax, MaxRetryAfter time.Duration
+	// MaxRun is the longest a run may take.
+	MaxRun time.Duration
+	// Owner names this scheduler in the lock and the run rows; empty makes a unique name.
+	Owner string
+}
+
+// withDefaults returns c with every zero field set to its default.
+func (c SchedulerConfig) withDefaults() SchedulerConfig {
+	if c.Clock == nil {
+		c.Clock = time.Now
+	}
+	if c.Poll <= 0 {
+		c.Poll = DefaultSchedulerPoll
+	}
+	if c.MaxFailures <= 0 {
+		c.MaxFailures = DefaultMaxFailures
+	}
+	if c.BackoffBase <= 0 {
+		c.BackoffBase = DefaultBackoffBase
+	}
+	if c.BackoffMax <= 0 {
+		c.BackoffMax = DefaultBackoffMax
+	}
+	if c.MaxRetryAfter <= 0 {
+		c.MaxRetryAfter = DefaultMaxRetryAfter
+	}
+	if c.MaxRun <= 0 {
+		c.MaxRun = DefaultMaxRun
+	}
+	if c.Owner == "" {
+		c.Owner = newSchedulerOwner()
+	}
+	return c
+}
+
+// newSchedulerOwner returns a name unique to this scheduler: the process id and eight random bytes.
+func newSchedulerOwner() string {
+	b := make([]byte, 8)
+	if _, err := rand.Read(b); err != nil {
+		// Never expected: the process id alone still tells two processes apart.
+		return fmt.Sprintf("pid-%d", os.Getpid())
+	}
+	return fmt.Sprintf("pid-%d-%s", os.Getpid(), hex.EncodeToString(b))
+}
+
+// Scheduler starts the jobs of the active add-ons when they are due. Make one with NewScheduler; run it
+// with Start or Run. It is safe for use from several goroutines, and several Schedulers may share one
+// database: the lock in the jobs table keeps them from running one job twice.
+type Scheduler struct {
+	st   *store.Store
+	gate AddonGate
+	reg  *addons.Registry
+	log  *slog.Logger
+	cfg  SchedulerConfig
+
+	mu      sync.Mutex
+	running map[string]context.CancelCauseFunc // a job running in this scheduler, by add-on key
+	wg      sync.WaitGroup                     // every run in progress
+}
+
+// NewScheduler returns a scheduler over st for the jobs of the add-ons in reg, asking gate whether each is
+// active. A nil reg has no job. Nothing runs until Start or Run.
+func NewScheduler(st *store.Store, gate AddonGate, reg *addons.Registry, logger *slog.Logger, cfg SchedulerConfig) *Scheduler {
+	return &Scheduler{st: st, gate: gate, reg: reg, log: logger, cfg: cfg.withDefaults(), running: map[string]context.CancelCauseFunc{}}
+}
+
+// Start runs the scheduler in a goroutine and returns the function that stops it: the function cancels
+// every run under way, waits for them to record how they ended (at most shutdownTimeout) and returns. It
+// may be called more than once. The server calls it before it returns, and before the store is closed.
+func (s *Scheduler) Start(ctx context.Context) (stop func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		s.Run(ctx)
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
+}
+
+// Run looks for due jobs now and then every Poll until ctx ends. When it ends, the runs under way are
+// canceled (their context comes from ctx) and Run waits for them to record it, for at most shutdownTimeout:
+// a job that does not stop in that time is left, its run row still running, and the next claim marks it
+// abandoned.
+func (s *Scheduler) Run(ctx context.Context) {
+	jobs := 0
+	for _, a := range s.reg.All() {
+		if a.Job != nil && a.Job.Run != nil {
+			jobs++
+		}
+	}
+	s.log.Info("job scheduler started", "jobs", jobs, "poll", s.cfg.Poll.String())
+	t := time.NewTicker(s.cfg.Poll)
+	defer t.Stop()
+	s.tick(ctx)
+	for {
+		select {
+		case <-ctx.Done():
+			s.waitForRuns()
+			return
+		case <-t.C:
+			s.tick(ctx)
+		}
+	}
+}
+
+// waitForRuns waits for the runs in progress to end, for at most shutdownTimeout.
+func (s *Scheduler) waitForRuns() {
+	done := make(chan struct{})
+	go func() {
+		s.wg.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(shutdownTimeout):
+		s.log.Error("a job did not stop when the server stopped: it is left running", "wait", shutdownTimeout.String())
+	}
+}
+
+// tick is one look at the jobs. It cancels the runs whose add-on is no longer active, then starts, in the
+// background, every job that is active and due. It returns when the runs are started, not when they end.
+func (s *Scheduler) tick(ctx context.Context) {
+	s.cancelInactive(ctx)
+	for _, a := range s.reg.All() {
+		if ctx.Err() != nil {
+			return
+		}
+		if a.Job == nil || a.Job.Run == nil {
+			continue
+		}
+		active, err := s.gate.AddonActive(ctx, a.Key)
+		if err != nil {
+			s.log.Error("the scheduler could not read whether an add-on is on", "addon", a.Key, "cause", redact(err.Error()))
+			continue
+		}
+		if !active {
+			s.deferIdle(ctx, a)
+			continue
+		}
+		s.start(ctx, a)
+	}
+}
+
+// deferIdle is what a tick does for an add-on that is not active: if its job row exists, is due and is not
+// locked, the next run is moved to one interval from now. Without it the due time of a job that was turned
+// off would go stale, and turning the add-on back on would start the job on the next tick (within 30
+// seconds), when the first sighting waits a full interval. A run cancelled by the turn-off keeps its past
+// due time when it ends, and this moves it at the following tick. A failure is logged and the next tick
+// tries again.
+func (s *Scheduler) deferIdle(ctx context.Context, a addons.Addon) {
+	now := s.cfg.Clock()
+	err := s.st.WithTx(ctx, func(q store.Querier) error {
+		_, err := store.DeferIdleJob(ctx, q, a.Key, now, now.Add(a.Job.Interval()))
+		return err
+	})
+	if err != nil && ctx.Err() == nil {
+		s.log.Error("the scheduler could not move the due time of a job whose add-on is off", "addon", a.Key, "cause", redact(err.Error()))
+	}
+}
+
+// cancelInactive cancels each run under way whose add-on is no longer active (it was turned off, or the
+// server is in recovery), so an add-on that is off makes no more calls (CONTRACT item 94). The run
+// records itself as canceled, not as a failure. A read that fails leaves the run alone: the next tick asks again.
+func (s *Scheduler) cancelInactive(ctx context.Context) {
+	s.mu.Lock()
+	keys := make([]string, 0, len(s.running))
+	for k := range s.running {
+		keys = append(keys, k)
+	}
+	s.mu.Unlock()
+	for _, key := range keys {
+		active, err := s.gate.AddonActive(ctx, key)
+		if err != nil || active {
+			continue
+		}
+		s.mu.Lock()
+		cancel := s.running[key]
+		s.mu.Unlock()
+		if cancel != nil {
+			cancel(errAddonOff)
+		}
+	}
+}
+
+// start claims the job of a if it is due and runs it in a goroutine. A job seen for the first time is made
+// due one interval from now, so turning an add-on on does not start its job before its settings are saved.
+func (s *Scheduler) start(ctx context.Context, a addons.Addon) {
+	s.mu.Lock()
+	_, busy := s.running[a.Key]
+	s.mu.Unlock()
+	if busy {
+		return
+	}
+	now := s.cfg.Clock()
+	var claim store.JobClaim
+	var claimed bool
+	err := s.st.WithTx(ctx, func(q store.Querier) error {
+		var err error
+		claim, claimed, err = store.ClaimJob(ctx, q, a.Key, s.cfg.Owner, now.Add(a.Job.Interval()), now, now.Add(s.cfg.MaxRun+lockSlack))
+		return err
+	})
+	if err != nil {
+		if ctx.Err() == nil {
+			s.log.Error("the scheduler could not claim a job", "addon", a.Key, "cause", redact(err.Error()))
+		}
+		return
+	}
+	if !claimed {
+		return
+	}
+	runCtx, cancel := context.WithCancelCause(ctx)
+	s.mu.Lock()
+	s.running[a.Key] = cancel
+	s.mu.Unlock()
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		defer func() {
+			s.mu.Lock()
+			delete(s.running, a.Key)
+			s.mu.Unlock()
+			cancel(nil)
+		}()
+		s.runJob(ctx, runCtx, a, claim, now)
+	}()
+}
+
+// runJob calls the job's Run with a context that ends after MaxRun, and records how it ended. parent is
+// the scheduler's context and runCtx the run's own; the write that ends the run is made on a context that
+// outlives both, so a run canceled at shutdown is still recorded.
+func (s *Scheduler) runJob(parent, runCtx context.Context, a addons.Addon, claim store.JobClaim, started time.Time) {
+	timed, stop := context.WithTimeout(runCtx, s.cfg.MaxRun)
+	defer stop()
+	err := callJob(timed, a.Job.Run)
+	end := s.cfg.Clock()
+	out := s.outcome(a, claim, runCtx, timed, err, end)
+	out.Duration = max(end.Sub(started), 0)
+
+	fctx, cancel := context.WithTimeout(context.WithoutCancel(parent), finishTimeout)
+	defer cancel()
+	// The write is tried up to finishTries times: a lost end-of-run write makes the run repeat once its lock
+	// lapses. A lost lock is final and is not retried.
+	var ferr error
+	for try := 1; try <= finishTries; try++ {
+		ferr = s.st.WithTx(fctx, func(q store.Querier) error {
+			return store.FinishJob(fctx, q, a.Key, claim.RunID, s.cfg.Owner, end, out)
+		})
+		if ferr == nil || errors.Is(ferr, store.ErrJobLockLost) || try == finishTries {
+			break
+		}
+		select {
+		case <-fctx.Done():
+		case <-time.After(finishRetryWait):
+		}
+	}
+	switch {
+	case errors.Is(ferr, store.ErrJobLockLost):
+		s.log.Warn("a job run outlived its lock and was taken over: its end is not recorded", "addon", a.Key)
+	case ferr != nil:
+		s.log.Error("the end of a job run was not recorded", "addon", a.Key, "cause", redact(ferr.Error()))
+	case out.Result == store.JobError:
+		s.log.Warn("a job run failed", "addon", a.Key, "failures", out.Failures, "next_run_at", out.NextRunAt.UTC().Format(time.RFC3339), "cause", out.Error)
+	}
+	if ferr == nil && out.Paused {
+		s.log.Error("a job is paused after repeated failures: it will not start again until it is resumed", "addon", a.Key, "failures", out.Failures)
+	}
+}
+
+// outcome decides how a run ended and what schedule follows. err is what Run returned. runCtx is the run's
+// context, canceled from outside (add-on off, shutdown); timed is that context with the time limit.
+//   - no error: a success, due again one interval after end, with the failure count back at 0;
+//   - an error and runCtx canceled: canceled, with the schedule it had (so the run is still due, and a
+//     restart runs it once). When the add-on was turned off, deferIdle then moves that due time to an
+//     interval from now at the next tick, so turning it back on does not start the job at once;
+//   - any other error: a failure. The next run is after the back-off, or after the job's Retry-After when
+//     that is longer, and the job is paused when this makes MaxFailures failures in a row.
+func (s *Scheduler) outcome(a addons.Addon, claim store.JobClaim, runCtx, timed context.Context, err error, end time.Time) store.JobOutcome {
+	switch {
+	case err == nil:
+		return store.JobOutcome{Result: store.JobOK, NextRunAt: end.Add(a.Job.Interval())}
+	case runCtx.Err() != nil:
+		why := "the server was stopping"
+		if errors.Is(context.Cause(runCtx), errAddonOff) {
+			why = "the add-on was turned off during the run"
+		}
+		return store.JobOutcome{Result: store.JobCanceled, Error: why, NextRunAt: claim.NextRunAt, Failures: claim.Failures}
+	}
+	text := clipError(redact(err.Error()))
+	if timed.Err() != nil {
+		text = fmt.Sprintf("the run took longer than %s and was stopped", s.cfg.MaxRun)
+	}
+	failures := claim.Failures + 1
+	wait := s.backoff(failures)
+	var ra *addons.RetryAfterError
+	if errors.As(err, &ra) {
+		wait = max(wait, min(max(ra.After, 0), s.cfg.MaxRetryAfter))
+	}
+	return store.JobOutcome{
+		Result: store.JobError, Error: text, NextRunAt: end.Add(wait),
+		Failures: failures, Paused: failures >= s.cfg.MaxFailures,
+	}
+}
+
+// backoff returns the wait after the failures-th failure in a row: BackoffBase for the first, doubled for
+// each next one, and never more than BackoffMax.
+func (s *Scheduler) backoff(failures int) time.Duration {
+	d := s.cfg.BackoffBase
+	for i := 1; i < failures && d < s.cfg.BackoffMax; i++ {
+		d *= 2
+	}
+	return min(d, s.cfg.BackoffMax)
+}
+
+// callJob calls run and turns a panic into an error, so a fault in one job fails its run and does not
+// stop the server.
+func callJob(ctx context.Context, run func(context.Context) error) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("the job panicked: %v", r)
+		}
+	}()
+	return run(ctx)
+}
+
+// clipError cuts text to maxJobError bytes, on a character boundary, and marks the cut.
+func clipError(text string) string {
+	if len(text) <= maxJobError {
+		return text
+	}
+	return strings.ToValidUTF8(text[:maxJobError], "") + "..."
+}
