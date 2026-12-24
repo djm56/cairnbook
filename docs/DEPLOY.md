@@ -817,14 +817,15 @@ this was run here; check each against your provider's documentation):
   **versioning** (an overwrite then keeps the old version) with `DeleteObjectVersion` denied
   to the key, or with **object lock**. The key must also be denied every right to change the
   bucket's protection: `PutBucketVersioning` (versioning), `PutBucketObjectLockConfiguration`
-  and `PutObjectRetention` (object lock settings and retention), `BypassGovernanceRetention`
-  (governance bypass), `PutLifecycleConfiguration` (lifecycle rules), and `PutBucketPolicy`
-  and `DeleteBucketPolicy` (the bucket policy). A stolen key that can change these can turn
+  and `PutObjectRetention` (object lock settings and retention), `PutObjectLegalHold` (legal
+  holds), `BypassGovernanceRetention` (governance bypass), `PutLifecycleConfiguration`
+  (lifecycle rules), and `PutBucketPolicy` and `DeleteBucketPolicy` (the bucket policy). A stolen key that can change these can turn
   the protection off, then overwrite or delete.
 - **Backblaze B2.** B2 keeps every version of a file, so a key without the `deleteFiles`
   capability behaves as add-only: an overwrite or a delete leaves the earlier versions. Give
-  the key none of `writeBuckets` (bucket settings), `writeBucketRetentions` and
-  `writeFileRetentions` (object lock), or `bypassGovernance`, for the same reason.
+  the key none of `writeBuckets` (bucket settings), `writeBucketRetentions`,
+  `writeFileRetentions` and `writeFileLegalHolds` (object lock and legal holds), or
+  `bypassGovernance`, for the same reason.
 - **Other backends** (an SFTP host, a cloud drive): look for a version history or a
   write-once mode the account can be limited to. With none, treat the copy as not surviving a
   break-in.
@@ -1196,8 +1197,9 @@ byte check is `0` on the new backup. Until then, **delete nothing**.
    before the redact: the `cairnbook-<stamp>.db` backups with a stamp earlier than the new
    one, the `pre-upgrade-*` and `pre-restore-*` files, any `.cairnbook-backup-*` folder, any
    kept export, and any `.age` file in `/var/backups/cairnbook-offsite`. List them first and
-   read the list. Run no `backup prune` for this: it keeps by age, not by name, so it can
-   delete a good copy made after the redact.
+   read the list. Run no `backup prune` for this: it picks copies by name but keeps the newest
+   copy of each of the latest days, weeks and months, and does not know which copies came
+   before the redact, so a narrow policy can delete a good copy made after it.
 6. **Delete the off-site copies from before the redact**, from your own machine, with the
    delete-capable credential. This may run days after step 3, and the nightly job will have
    sent clean copies since, and a first-of-the-month copy may have gone to `monthly/`. So
