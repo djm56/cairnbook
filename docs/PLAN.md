@@ -1797,10 +1797,15 @@ proposed, awaiting the operator, and nothing in it is adopted.* Each entry says 
   with item 3, which is the first to use it. *Replaces nothing else: no
   code deletes or redacts a learning, event, task or project today. Why: an agent that
   records a password or key leaves it in its table, the search index and every backup.*
+**Adopted 2026-12-24: D54.** The entry below is not part of the proposal above ("D47 to D53");
+it was decided on its own.
+
 - **D54 (adopted, operator decision 2026-12-24). Cairnbook is licensed FSL-1.1-ALv2.**
   The Functional Source License, Version 1.1, with Apache 2.0 as the future licence,
   replaces MIT. The source is public, anyone may use, copy, change and self-host it, no one
-  may offer it as a competing commercial hosted service, and each version becomes Apache 2.0
+  may make it available to others in a commercial product or service that competes with it
+  (one that substitutes for it or offers the same or substantially similar functionality,
+  hosted or not; `LICENSE` has the exact terms), and each version becomes Apache 2.0
   two years after its release. The product was not launched and had no other users, so the
   change was made before release. Copies published before it stay under MIT. The other form,
   FSL-1.1-MIT, was not chosen. *Amends the MIT licence of Phase 0 (§3).*

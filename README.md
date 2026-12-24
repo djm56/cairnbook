@@ -298,7 +298,9 @@ Cairnbook is source-available under the
 (FSL-1.1-ALv2). In plain words:
 
 - You may use, copy, change and self-host it, including at work.
-- You may not offer it as a competing commercial hosted service.
+- You may not make it available to others in a commercial product or service that
+  competes with it, meaning one that substitutes for it or offers the same or
+  substantially similar functionality, hosted or not.
 - Each version becomes Apache 2.0 two years after its release.
 
 Copies published before this change stay under MIT. The full terms are in
