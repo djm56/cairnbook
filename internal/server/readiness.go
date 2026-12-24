@@ -442,7 +442,9 @@ const reasonPanicked = "the check failed unexpectedly (a panic in its probe was 
 // the flag when it does. A panic in f is recovered in that goroutine, since nothing above it could
 // recover one: it clears the flag and gives probePanicked, so a bug in a probe fails its check and
 // does not end the process. onPanic, when not nil, is called in that goroutine with the recovered
-// value, so the caller can log it: the value is otherwise dropped.
+// value, so the caller can log it: the value is otherwise dropped. A panic in onPanic is itself
+// recovered and dropped, so a faulty hook or logger cannot end the process either, and the flag is
+// still cleared and probePanicked still given.
 func guarded[T any](busy *atomic.Bool, d time.Duration, onPanic func(recovered any), f func() T) (res T, out probeOutcome) {
 	if !busy.CompareAndSwap(false, true) {
 		return res, probeStuck
@@ -459,7 +461,14 @@ func guarded[T any](busy *atomic.Bool, d time.Duration, onPanic func(recovered a
 				if v := recover(); v != nil {
 					r.panicked = true
 					if onPanic != nil {
-						onPanic(v)
+						// onPanic runs after recover has returned, so a panic in it would have
+						// nothing above it to catch it and would end the process. This inner
+						// recover drops that second panic, so the flag below is still cleared
+						// and the result is still sent.
+						func() {
+							defer func() { _ = recover() }()
+							onPanic(v)
+						}()
 					}
 				}
 			}()

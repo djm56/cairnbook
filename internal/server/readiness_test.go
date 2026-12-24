@@ -541,6 +541,30 @@ func TestAPanickingProbeFailsItsCheck(t *testing.T) {
 	}
 }
 
+// TestAPanickingHookDoesNotEndTheProcess: when the onPanic hook itself panics (a faulty logger, say),
+// that second panic is recovered too. The process survives, the outcome is probePanicked, and the
+// busy flag is cleared so the next run is not refused as stuck.
+func TestAPanickingHookDoesNotEndTheProcess(t *testing.T) {
+	var busy atomic.Bool
+	hookRan := false
+	_, out := guarded(&busy, time.Second, func(any) {
+		hookRan = true
+		panic("the hook failed too")
+	}, func() int { panic("the probe failed") })
+	if out != probePanicked {
+		t.Errorf("outcome %v, want probePanicked", out)
+	}
+	if !hookRan {
+		t.Error("the hook was not called")
+	}
+	if busy.Load() {
+		t.Error("a panicking hook left the busy flag set")
+	}
+	if v, out := guarded(&busy, time.Second, nil, func() int { return 7 }); out != probeDone || v != 7 {
+		t.Errorf("the next run gave %d, %v, want 7, probeDone", v, out)
+	}
+}
+
 // TestSlowRefreshDoesNotHoldCallers: while one caller is refreshing a stale result, another is given
 // the last result at once, so a slow probe never holds up a dashboard.
 func TestSlowRefreshDoesNotHoldCallers(t *testing.T) {
