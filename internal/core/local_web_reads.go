@@ -51,12 +51,13 @@ func projectFromRow(r store.ProjectRow) (Project, error) {
 	}
 	return Project{
 		Name: r.Name, DisplayName: r.DisplayName, Settings: settings,
-		CreatedAt: r.CreatedAt, LastSeenAt: r.LastSeenAt,
+		CreatedAt: r.CreatedAt, LastSeenAt: r.LastSeenAt, Archived: r.ArchivedAt != nil,
 	}, nil
 }
 
-// ProjectList returns the projects, ordered by name, one page at a time, or the one
-// project that req.Project names (CONTRACT §8.1). It creates no project row.
+// ProjectList returns the projects that are not archived, ordered by name, one page at a time, or the
+// one project that req.Project names, archived or not, with Archived set (CONTRACT §8.1, §9 item 107).
+// It creates no project row.
 func (l *Local) ProjectList(ctx context.Context, req ProjectListRequest) (*ProjectList, error) {
 	if _, err := readerFor(ctx); err != nil {
 		return nil, err
@@ -112,7 +113,9 @@ func (l *Local) ProjectList(ctx context.Context, req ProjectListRequest) (*Proje
 }
 
 // TaskBrowse returns the tasks of every project, or of req.Project, most recently updated
-// first, with id descending breaking a tie (CONTRACT §8.1). A named project with no row is
+// first, with id descending breaking a tie (CONTRACT §8.1). Across projects it leaves out the
+// tasks of archived projects unless req.IncludeArchived is set; a named project lists whether or
+// not it is archived. A named project with no row is
 // not_found, and no row is created. req.Query keeps the tasks whose title or goal holds every
 // word of it; req.Offset pages by position, and with a cursor it is invalid. The answer's
 // Total counts every task that matches, from the same snapshot as the page.
@@ -162,6 +165,7 @@ func (l *Local) TaskBrowse(ctx context.Context, req TaskBrowseRequest) (*TaskBro
 		}
 		filter := store.TaskBrowseFilter{
 			Project: req.Project, Statuses: statuses, Terms: strings.Fields(req.Query),
+			IncludeArchived: req.IncludeArchived,
 		}
 		total, err := store.CountBrowseTasks(ctx, q, filter)
 		if err != nil {

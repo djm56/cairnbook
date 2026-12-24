@@ -1,0 +1,23 @@
+{{define "body"}}<h1>Projects</h1>
+{{template "admin-nav" "projects"}}
+{{with .Page}}{{with .Done}}<p class="muted" role="status">{{.}}</p>
+{{end}}<section class="card" aria-labelledby="projects-title">
+<h2 id="projects-title">All projects</h2>
+<p class="muted">Archiving hides a project from the project lists and the menu. Nothing is deleted, its pages still open by address, and agents can still write to it. Unarchive puts it back.</p>
+{{if .Projects}}<div class="fit"><table class="stack">
+<thead><tr><th>Project</th><th>State</th><th>Action</th></tr></thead>
+<tbody>
+{{range $p := .Projects}}<tr><td class="id lead"><a href="/ui/projects/{{$p.Name}}/settings">{{$p.Name}}</a></td><td data-label="State"><div class="cell-items">{{if $p.Archived}}<span class="pill pill-off">archived</span> {{template "stamp" $p.Archived}}{{else}}<span class="pill pill-on">active</span>{{end}}</div></td><td data-label="Action"><div class="cell-items">{{if $p.Archived}}<form method="post" action="/ui/admin/projects/{{$p.Name}}/unarchive" class="inline-form">
+<input type="hidden" name="csrf" value="{{$.Page.CSRF}}">
+<button type="submit" class="quiet">Unarchive<span class="visually-hidden"> {{$p.Name}}</span></button>
+</form>{{else}}<form method="post" action="/ui/admin/projects/{{$p.Name}}/archive" class="inline-form">
+<input type="hidden" name="csrf" value="{{$.Page.CSRF}}">
+<input type="checkbox" id="confirm-{{$p.Name}}" name="confirm" value="yes" required><label for="confirm-{{$p.Name}}">Sure</label>
+<button type="submit" class="quiet">Archive<span class="visually-hidden"> {{$p.Name}}</span></button>
+</form>{{end}}</div></td></tr>
+{{end}}</tbody>
+</table></div>
+{{else}}<p class="muted">There are no projects.</p>{{end}}
+</section>
+{{end}}{{end}}
+{{define "help"}}<p>An archived project is kept whole. It is left out of the project lists, the menu and the project list of the API, and it stays out of your way until you unarchive it.</p>{{end}}

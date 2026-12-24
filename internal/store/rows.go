@@ -18,13 +18,16 @@ import "time"
 //     unknown value, and core validates before it writes.
 
 // ProjectRow is one row of projects (DESIGN §3.6). Settings is the JSON the
-// caller passes in; the store does not read it.
+// caller passes in; the store does not read it. ArchivedAt is when an admin archived the project
+// (migration 0014), nil for a project that is not archived; EnsureProject and UpdateProject never
+// write it, only SetProjectArchived does.
 type ProjectRow struct {
 	Name        string
 	DisplayName string
 	CreatedAt   time.Time
 	LastSeenAt  time.Time
 	Settings    string
+	ArchivedAt  *time.Time
 }
 
 // SessionRow is one row of sessions (DESIGN §3.6).

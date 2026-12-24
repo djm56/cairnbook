@@ -717,7 +717,97 @@ already have been printed.
 
 Exit codes: 0 done, 1 refused or failed, 2 usage.
 
-### Readiness and warnings
+## Redacting a secret
+
+An admin can replace a leaked secret, such as a key or a password an agent wrote into a task, a
+note or an event, with `[redacted]`. It is a page of the web UI, **Admin > Redact**
+(`/ui/admin/redact`), for an admin signed in with a password; a key of any scope is refused.
+Nothing in the CLI does it.
+
+1. **Find.** Type the text and press Find. The search is exact (capital letters count), at least 4
+   characters, over what agents and operators wrote: tasks, events, learnings and their decision
+   notes, notes, directives, lessons, mistakes, steps, criteria, key files, recommendations,
+   directive proposals and the summary of a task review (`reviews.summary`; the operator decided
+   on 2026-12-24 that redact covers it). Each place that holds it is listed with the project and a few words
+   around the text. The text goes in the body of a POST: it is in no address, and the page is not
+   kept by the browser.
+2. **Redact.** Tick the places and press the button. In each, the text becomes `[redacted]`; a
+   learning's decision note becomes `[redacted]` whole. The row and its id stay. One apply takes
+   the rows of at most 100 of the searched tables, and stops writing after about 3 seconds (a
+   large file is slower, because each changed row of an indexed table rescans the search
+   index); the page then says how many places it did not reach, and lists them again: press
+   the button again until none is left. At 35 MB, a changed row took about 17 to 20 ms; at 111 MB
+   about three times that.
+3. **Read the answer.** It says how many fields changed, and whether the write-ahead log was
+   emptied. If it says the database was in use, press *Empty the log again* when the server is
+   quiet: until then the old text may still be in the `-wal` file.
+
+What it changes, so that nothing surprises you:
+
+- The audit trail (Admin > Audit trail) gets one `text.redact` row for each changed field. It
+  names the table, the row and the column, never the text.
+- **Event data and other JSON.** Text inside an event's `data` is replaced inside the JSON, and the
+  value is written out again: object keys come out in sorted order, spaces between tokens are
+  dropped, an invalid UTF-8 byte becomes U+FFFD, and a number, `true`, `false` or `null` that holds
+  the text becomes the string `[redacted]`. A field whose JSON names one key twice is written out
+  token by token instead: both keys stay, in the order written (nothing is sorted), so a secret in
+  either of them is replaced. A field where the text runs across a quote, a bracket or a colon is
+  refused with its table, row and column named, and nothing is written; the page then shows the
+  search again with your boxes as you left them and the refused field unticked, so press the
+  button again for the rest. For the refused field, redact a shorter piece of the text that sits
+  inside one value (for a text that ends in the middle of a quote, the part before or after it).
+  A secret made only of JSON punctuation (quotes, colons, brackets) cannot be split that way, so
+  the application has no route for it: the remedy is a direct edit of the database with the server
+  stopped, after a backup.
+- **Several lines and line breaks.** The text may be several lines (a private key): the box is a
+  textarea of up to 4096 bytes. A multi-line text is matched with its line breaks as CRLF, as LF
+  or as a lone CR, whichever the stored value holds. A stored value that mixes styles inside the
+  one secret (some breaks LF, some CRLF) is **not** matched, and the page can say that no field
+  holds it while it is stored: search for a part that sits on one line. A text of any length can be
+  refused with "the marker would leave it in place", with nothing written, when the end of
+  `[redacted]` plus the text that follows it in the stored value would make the text again;
+  redact a shorter part of it.
+- **Old backups still hold the text.** A backup made before the redact, every `pre-upgrade-*`
+  copy, and the copy the compaction below makes (`compact-<stamp>.db`) hold the secret. **Do not
+  delete them yet**: until a clean backup made after the redact has been checked, sent off-site
+  and restored in a drill, they may be the only copies you have. [Old backups and
+  redaction](#old-backups-and-redaction) is the one procedure; it says when, and in what order,
+  to delete them. A restore of such a backup brings the text back, and it is not redacted again
+  until you run the redact again.
+- **The file itself.** From migration 0013 on, deletes and updates overwrite what they free
+  (`PRAGMA secure_delete` on every connection, and the search index's own `secure-delete`
+  option), and the upgrade rebuilds the search index and empties the `-wal`. A database that
+  was in use before the upgrade can still hold the secret in free pages that it left behind,
+  which only a compaction removes (below).
+
+### Compacting a database that was in use before the upgrade
+
+The redact, the index and the log are clean after the upgrade. What is not clean is free space
+in the file that held text from before the upgrade: no setting can overwrite what was freed
+before it was on. A backup (it is written with `VACUUM INTO`, which copies no free pages),
+restored as the live file, replaces that file by one with none. It was measured in
+`internal/store/redact_upgrade_test.go` on a v12 file upgraded to this version: without the
+step the live `.db` still held the secret after a redact (the test logs it, and the backup made
+after it was clean); with the step, neither the `.db`, the `-wal` nor a backup made afterwards held
+it. Run it once, after the upgrade, before the first redact:
+
+```bash
+STAMP=$(date -u +%Y%m%dT%H%M%SZ)
+systemctl stop cairnbook
+sudo -u cairnbook /usr/local/bin/cairnbook backup --db /var/lib/cairnbook/cairnbook.db /var/backups/cairnbook/compact-$STAMP.db
+sudo -u cairnbook /usr/local/bin/cairnbook restore --db /var/lib/cairnbook/cairnbook.db /var/backups/cairnbook/compact-$STAMP.db
+systemctl start cairnbook
+```
+
+The restore moves the old file aside as `cairnbook.db.pre-restore-<UTC time>`. **That file holds the
+old text, and so does `compact-$STAMP.db`.** Keep both, private, until the
+[Old backups and redaction](#old-backups-and-redaction) procedure says to delete them (retire
+step 5, after the restore drill of a clean off-site copy has passed). Free space for
+the step: the size of the database, twice (the backup and the restored copy), until you delete the
+two. Deleting a file does not overwrite its blocks on the disk: that is the file system's business,
+and this procedure does not reach it. Run the restore from an interactive shell, as above.
+
+## Readiness and warnings
 
 `/healthz` answers whether the process is alive and touches nothing. `/readyz` answers whether the
 server can do its job, and a monitor such as Uptime Kuma can watch it. It needs no key and is read
@@ -1193,14 +1283,19 @@ file: in the search index's shadow tables, in the write-ahead log and in free sp
 file"). `cairnbook backup` is `VACUUM INTO`, which copies the shadow tables as they are. So
 which backups are clean depends on what the server did to its file after the redact:
 
-- **A server without the file cleanup of M6.7 item 3** (built in a separate change; it turns
-  on secure-delete for the search index and for the core file, and checkpoints the log after a
-  redact): **a backup taken after a redact may still hold the text.** Do not retire any older
-  copy on the strength of a newer one.
+- **A server without the file cleanup of M6.7 item 3** (it turns on secure-delete for the
+  search index and for the core file, and checkpoints the log after a redact): **a backup taken
+  after a redact may still hold the text.** Do not retire any older copy on the strength of a
+  newer one.
 - **A server with it:** a backup taken after the redact has finished is the clean copy that
   item 3's test describes (the text absent from the raw bytes of the database, its log and a
-  backup made afterwards). Item 3's own documentation says how to confirm that; until it does,
-  the byte check below is the only check this page has.
+  backup made afterwards). The cleanup came in migration 0013, so a server has it when
+  `cairnbook db status` prints a schema version of 13 or later. A version below 13 means it has
+  not: upgrade first. The check you run is the byte check below. The live `.db` of a database
+  that was in use before the upgrade can still hold the text until the one-time
+  [compaction](#compacting-a-database-that-was-in-use-before-the-upgrade) has run, so the byte
+  check on the live file may find it until then; that does not make a backup made after the
+  redact on a server with the cleanup unclean, since `backup` copies no free pages.
 
 Every copy of the database from before the redact holds the text, and so may every copy made
 after it on a server without the cleanup:
@@ -1208,6 +1303,8 @@ after it on a server without the cleanup:
 - every `cairnbook-*.db` in `/var/backups/cairnbook`;
 - every `pre-upgrade-*.db`, which `backup prune` never deletes, and every
   `cairnbook.db.pre-restore-*` file a restore left;
+- the `compact-<stamp>.db` that the [compaction](#compacting-a-database-that-was-in-use-before-the-upgrade)
+  writes, a full copy made before the first redact;
 - a partial copy in a `.cairnbook-backup-*` folder that a killed backup left beside the
   output (see [Backup](#backup));
 - every file a `cairnbook export` made that you kept;
@@ -1239,7 +1336,8 @@ hold no run of bytes that equals the text, as you typed it. What it does not:
   tokenizer has folded them, and compresses neighbouring terms inside a page. The text in
   `search_index_data` almost never appears as the run of bytes you typed, so a `0` says nothing
   about the index, which is the place DESIGN §10.2 names. The check covers the text in the
-  tables, the log and free space. Only item 3's own check speaks for the index.
+  tables, the log and free space. For the index, the only evidence is that the server has the
+  file cleanup (schema version 13 or later): the byte check cannot show it.
 - It is a byte search, so it does not see a copy that is compressed or encrypted, text in
   another case or encoding, or text split by a page boundary.
 
@@ -1280,8 +1378,9 @@ byte check is `0` on the new backup. Until then, **delete nothing**.
 5. **Delete the local copies from before the redact**, by hand and only after step 4's
    restore drill of the new off-site copy has passed. Delete only the files you can name from
    before the redact: the `cairnbook-<stamp>.db` backups with a stamp earlier than the new
-   one, the `pre-upgrade-*` and `pre-restore-*` files, any `.cairnbook-backup-*` folder, any
-   kept export, and any `.age` file in `/var/backups/cairnbook-offsite`. List them first and
+   one, the `pre-upgrade-*`, `pre-restore-*` and `compact-*.db` files, any
+   `.cairnbook-backup-*` folder, any kept export, and any `.age` file in
+   `/var/backups/cairnbook-offsite`. List them first and
    read the list. Run no `backup prune` for this: it picks copies by name but keeps the newest
    copy of each of the latest days, weeks and months, and does not know which copies came
    before the redact, so a narrow policy can delete a good copy made after it.
@@ -1441,3 +1540,32 @@ keys.** The wiki's [Upgrade page](https://github.com/djm56/cairnbook/wiki/Upgrad
   server that still mints ownerless keys unless you mean to.
 - Key names and user names now compare without regard to case. A new key whose name differs
   from an existing key's or user's only in case is refused.
+
+**Upgrade note: Redact and project archive (M6.7 item 3, migrations 0013 and 0014).** The two
+migrations run at the first start. They are **one-way**: the previous binary refuses the database
+(`database is at schema version 14, newer than this build`), and the search index is written in a
+format that SQLite older than 3.42 cannot read. Use the upgrade block above, which backs up first.
+
+- **Rollback is a restore of the pre-upgrade backup**, as above, and it brings back every secret
+  that was redacted after the upgrade. Redact again after a rollback and a second upgrade.
+- **Migration 0013 rebuilds the search index** (so that the index forgets text it kept from before)
+  and replaces one trigger (a decision note may become `[redacted]`, nothing else about it may
+  change). Measured on a test database, the rebuild took 211 ms for 44,000 rows in a 35 MB file
+  and 675 ms for a 111 MB file. It writes into the `-wal`: 6.1 MB for a 61.7 MB file (40,000 notes),
+  about a tenth of the file, and the server then empties the `-wal` at the end of the start. **Keep
+  free disk space of at least the size of the database** (the pre-upgrade backup needs that anyway):
+  a full disk makes the migration fail and roll back, and the server then does not start, on the
+  database as it was.
+- **Migration 0014** adds one column to `projects` (`archived_at`) and rewrites nothing.
+- **The old text from before the upgrade** stays in free pages of a database that was in use, until
+  the compaction in [Redacting a secret](#compacting-a-database-that-was-in-use-before-the-upgrade)
+  has run. Run it once, after the upgrade, if you will redact.
+- **Archive a project** at Admin > Projects. It is hidden from the project lists and the menu
+  (the web UI, `project_list` of the API and the CLI) and nothing of it is deleted; unarchive puts
+  it back. Archive is a view filter, not a lock (the operator's decision of 2026-12-24): agents
+  can still write to an archived project, and the Search page still finds its tasks (the Tasks
+  page's title-and-goal filter does not). Its tasks are left out of
+  the task lists that span projects by default (the Tasks page with no project filter, the
+  dashboard's running list and its running and blocked counts, and `task_browse` without a
+  project); a task list filtered to the project still shows them, and `task_browse` takes
+  `include_archived: true` to keep them in a list across projects.

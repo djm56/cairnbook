@@ -32,6 +32,7 @@
 </header>
 {{end}}{{end}}<main id="main">
 {{with .Notice}}<p class="error" role="alert">{{.}}</p>
+{{end}}{{if .Archived}}<p class="archived-note"><span class="pill pill-off">archived</span> This project is archived: it is left out of the project lists and the menu.</p>
 {{end}}{{block "body" .}}{{end}}
 {{if .Nav}}<details class="help" id="help">
 <summary>Help on this page</summary>
@@ -176,6 +177,8 @@ more link here, with a name of its own. */}}
 {{define "admin-nav"}}<nav class="admin-nav" aria-label="Admin">
 <a href="/ui/admin/users"{{if eq . "users"}} aria-current="page"{{end}}>Users</a>
 <a href="/ui/admin/keys"{{if eq . "keys"}} aria-current="page"{{end}}>Keys</a>
+<a href="/ui/admin/projects"{{if eq . "projects"}} aria-current="page"{{end}}>Projects</a>
+<a href="/ui/admin/redact"{{if eq . "redact"}} aria-current="page"{{end}}>Redact</a>
 <a href="/ui/admin/events"{{if eq . "events"}} aria-current="page"{{end}}>Audit trail</a>
 <a href="/ui/admin/system"{{if eq . "system"}} aria-current="page"{{end}}>System</a>
 </nav>{{end}}

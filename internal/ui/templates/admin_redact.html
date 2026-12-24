@@ -1,0 +1,47 @@
+{{define "body"}}<h1>Redact</h1>
+{{template "admin-nav" "redact"}}
+{{with .Page}}{{with .Applied}}<section class="card" aria-labelledby="applied-title" role="status">
+<h2 id="applied-title">Redact done</h2>
+<p>{{.Changed}} field{{if ne .Changed 1}}s{{end}} changed{{if .Skipped}}, {{.Skipped}} left alone because {{if eq .Skipped 1}}it no longer held{{else}}they no longer held{{end}} the text{{end}}.{{if .Deferred}} {{.Deferred}} field{{if ne .Deferred 1}}s were{{else}} was{{end}} not reached before the time limit: {{if eq .Deferred 1}}it is{{else}}they are{{end}} still below, so apply again.{{end}}</p>
+{{if eq .Checkpoint "complete"}}<p>The write-ahead log was written into the database file and emptied, so the old text is not in it.</p>
+{{else if eq .Checkpoint "busy"}}<p class="blocked">The write-ahead log could not be emptied because the database was in use. The old text may still be in it until it is. Run the check again, or wait.</p>
+<form method="post" action="/ui/admin/redact/checkpoint"><input type="hidden" name="csrf" value="{{$.Page.CSRF}}"><button type="submit">Empty the log again</button></form>
+{{else if eq .Checkpoint "failed"}}<p class="blocked">Emptying the write-ahead log failed. The redact stands, but the old text may still be in the log. Run the check again.</p>
+<form method="post" action="/ui/admin/redact/checkpoint"><input type="hidden" name="csrf" value="{{$.Page.CSRF}}"><button type="submit">Empty the log again</button></form>
+{{end}}</section>
+{{end}}{{with .Checkpoint}}<section class="card" aria-labelledby="checkpoint-title" role="status">
+<h2 id="checkpoint-title">Write-ahead log</h2>
+{{if eq . "complete"}}<p>The write-ahead log was written into the database file and emptied.</p>
+{{else if eq . "busy"}}<p class="blocked">The database was in use, so the log could not be emptied. Run the check again later.</p>
+<form method="post" action="/ui/admin/redact/checkpoint"><input type="hidden" name="csrf" value="{{$.Page.CSRF}}"><button type="submit">Empty the log again</button></form>
+{{else}}<p class="blocked">Emptying the log failed. Run the check again.</p>
+<form method="post" action="/ui/admin/redact/checkpoint"><input type="hidden" name="csrf" value="{{$.Page.CSRF}}"><button type="submit">Empty the log again</button></form>
+{{end}}</section>
+{{end}}<section class="card" aria-labelledby="find-title">
+<h2 id="find-title">Find text</h2>
+<p class="muted">Type text that should not have been stored, such as a key or a password. The search is exact, with capital letters counting, over what agents and operators wrote. It needs at least {{.MinRunes}} characters. The text is sent in the form and is never put in an address or a log; this page is not kept by the browser.</p>
+<form method="post" action="/ui/admin/redact/find">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<label for="redact-text">Text to find</label>
+<textarea id="redact-text" name="text" rows="3" maxlength="{{.TextCap}}" autocomplete="off" spellcheck="false" required>{{.Text}}</textarea>
+<button type="submit">Find</button>
+</form>
+</section>
+{{if .Searched}}<section class="card" aria-labelledby="found-title">
+<h2 id="found-title">Where it is</h2>
+{{if .Matches}}<p class="muted">{{len .Matches}} field{{if ne (len .Matches) 1}}s{{end}} hold the text{{if .Truncated}} (more were found than are listed: redact these, then search again){{end}}. Tick the fields to change: the text becomes <code>[redacted]</code> in each. A decision note on a learning is replaced whole. Each apply takes the rows of at most {{.MaxRows}} searched fields; the first {{.MaxRows}} start ticked.</p>
+<form method="post" action="/ui/admin/redact/apply">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="text" value="{{.Text}}">
+<div class="fit wide"><table class="stack">
+<thead><tr><th>Redact</th><th>Where</th><th>Project</th><th>Text around it</th></tr></thead>
+<tbody>
+{{range .Matches}}<tr><td data-label="Redact"><input type="checkbox" id="t-{{.Table}}-{{.Row}}-{{.Column}}" name="target" value="{{.Value}}"{{if .Checked}} checked{{end}}><label class="visually-hidden" for="t-{{.Table}}-{{.Row}}-{{.Column}}">Redact {{.Table}} {{.Row}} {{.Column}}</label></td><td class="id lead" data-label="Where">{{.Table}} {{.Row}}, {{.Column}}</td><td class="id" data-label="Project">{{if .Project}}{{.Project}}{{else}}none{{end}}</td><td data-label="Text around it"><code>{{.Snippet}}</code></td></tr>
+{{end}}</tbody>
+</table></div>
+<button type="submit">Redact the ticked fields</button>
+</form>
+{{else}}<p class="muted">No field holds that text. If the text runs over several lines and it was stored with mixed line breaks, nothing matches it as a whole: search for a part of it that sits on one line.</p>{{end}}
+</section>
+{{end}}{{end}}{{end}}
+{{define "help"}}<p>Redact replaces text in the stored records with <code>[redacted]</code> and keeps every row. The search index follows, the old text is overwritten in the file, and each change is recorded in the audit trail by place only, never by text. Old backups still hold the text.</p>{{end}}

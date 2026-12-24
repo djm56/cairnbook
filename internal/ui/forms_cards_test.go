@@ -422,15 +422,15 @@ func TestAdminPagesAreCardsUnderASectionNav(t *testing.T) {
 		}
 		checkCards(t, name, body[last:], content, open, &checked)
 	}
-	if checked < 10 || navs != 6 {
-		t.Errorf("checked %d tables, facts lists and forms on %d Admin pages, want at least 10 on 6: the scan is not reading the templates", checked, navs)
+	if checked < 10 || navs != 8 {
+		t.Errorf("checked %d tables, facts lists and forms on %d Admin pages, want at least 10 on 8: the scan is not reading the templates", checked, navs)
 	}
 
 	layout := readTemplates(t)["templates/layout.html"]
 	nav := layout[strings.Index(layout, `{{define "admin-nav"}}`):]
 	nav = nav[:strings.Index(nav, "</nav>")]
-	if strings.Contains(nav, `class="button`) || strings.Count(nav, `aria-current="page"`) != 4 || strings.Count(nav, "<a ") != 4 {
-		t.Errorf("the admin-nav define must be four plain links, each with aria-current when current, no buttons:\n%s", nav)
+	if strings.Contains(nav, `class="button`) || strings.Count(nav, `aria-current="page"`) != 6 || strings.Count(nav, "<a ") != 6 {
+		t.Errorf("the admin-nav define must be six plain links, each with aria-current when current, no buttons:\n%s", nav)
 	}
 	want := map[string]string{
 		".admin-nav":                        "background: var(--cb-surface)",

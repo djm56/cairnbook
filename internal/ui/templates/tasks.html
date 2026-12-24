@@ -19,4 +19,4 @@
 {{else if .PastEnd}}<section class="card notice"><p>There is no page {{.Requested}}. These filters match {{.Pager.Count}}, on {{.Pager.Pages}} {{if eq .Pager.Pages 1}}page{{else}}pages{{end}}.</p><p><a class="button quiet" href="{{.Pager.First}}">Go to page 1</a></p></section>
 {{else}}<section class="card notice"><p>No task matches these filters.</p></section>{{end}}
 {{end}}{{end}}
-{{define "help"}}<p>Every task across projects, newest first, 20 to a page. Filter by project and status, or search the words of a title or goal; the title opens the task with its steps and journal.</p>{{end}}
+{{define "help"}}<p>Every task of the projects that are not archived, newest first, 20 to a page. Filter by project and status, or search the words of a title or goal; the title opens the task with its steps and journal.</p><p>The tasks of an archived project are left out unless the project is named: open <code>/ui/tasks?project=</code> followed by its name. The Search page finds them too; this page's title-and-goal box does not.</p>{{end}}

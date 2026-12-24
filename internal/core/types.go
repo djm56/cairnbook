@@ -458,4 +458,7 @@ type Project struct {
 	Settings    ProjectSettings `json:"settings"`
 	CreatedAt   time.Time       `json:"created_at"`
 	LastSeenAt  time.Time       `json:"last_seen_at"`
+	// Archived is true for an archived project (CONTRACT §9 item 107). A project list never holds
+	// one; a read of a project by name does, with this set.
+	Archived bool `json:"archived,omitempty"`
 }

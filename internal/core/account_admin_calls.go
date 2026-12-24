@@ -29,6 +29,18 @@ type AdminAccounts interface {
 	KeyReassign(ctx context.Context, req KeyReassignRequest) error
 	// AccountEventList reads one page of the account audit trail. See Local.AccountEventList.
 	AccountEventList(ctx context.Context, req AccountEventListRequest) (*AccountEventPage, error)
+	// RedactFind lists every field that holds a text. See Local.RedactFind.
+	RedactFind(ctx context.Context, req RedactFindRequest) (*RedactFindResult, error)
+	// RedactApply replaces a text with the marker in the chosen fields. See Local.RedactApply.
+	RedactApply(ctx context.Context, req RedactApplyRequest) (*RedactApplyResult, error)
+	// RedactCheckpoint runs the -wal checkpoint again after a busy one. See Local.RedactCheckpoint.
+	RedactCheckpoint(ctx context.Context) (string, error)
+	// ProjectAdminList lists every project, archived ones included. See Local.ProjectAdminList.
+	ProjectAdminList(ctx context.Context) ([]AdminProject, error)
+	// ProjectArchive hides a project from the lists. See Local.ProjectArchive.
+	ProjectArchive(ctx context.Context, req ProjectArchiveRequest) error
+	// ProjectUnarchive puts an archived project back. See Local.ProjectUnarchive.
+	ProjectUnarchive(ctx context.Context, req ProjectArchiveRequest) error
 }
 
 var _ AdminAccounts = (*Local)(nil)

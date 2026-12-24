@@ -205,7 +205,7 @@ the only thing that moves the status line (§9).
 | M6.5 Token usage | New (#325, D43, operator-approved 2026-12-15) | **Operator-approved 2026-12-15 (D43). 8b (store, core and HTTP), 8c (the plugin collector) and 8d (the web UI) are built; the operator's check of the three pages of 8d is still to do, so 8d's exit check is not fully met yet.** Three phases, built in order, detailed under Token usage milestone below: 8b the store, API and core (migration 0011 with `token_usage`, `model_prices` and `task_price_locks`; `usage_report`, `ModelPriceSet`, `model_price_list` and `usage_summary`; CONTRACT §9 items 64 to 79 and DESIGN §3.8); 8c the plugin collector (`cairnbook hook usage` on five registrations, the `usage` setting, offset files); 8d the web UI (the `tokens` tab, the dashboard card, `/ui/prices`). Prices are locked per task (item 78). Outside M6's exit check | The conformance suite passes in process and over HTTP with the cases of 8b, including the price lock; the hook tests of 8c pass, and a live run on `cairnbook-test` gives server totals for one session equal to `tokenscan`'s for the same transcript and its subagents, to the token, with a real resumed session checked for repeated message ids; the UI tests of 8d pass and the operator checks the three pages at desktop and 320 wide, with JavaScript on and off. The price-lock test: a price added after a task's lock leaves that task's cost unchanged, and a task that locks after it uses it; a future `effective_from` is refused (a v1 limit, operator-approved 2026-12-15); a backdated row older than the model's latest is refused; a first price for an unpriced model with a past date is accepted and locks. Migration 0011 is tried on a copy of the live database, after a backup, with the server stopped; `go test -race` is clean |
 | M6.6 Accounts | New (#330, D44, operator-approved 2026-12-15) | **Operator-approved 2026-12-15 (D44); phase B built (#341, merged as #348), phase C built (#342, merged as #349), phase D built (#343, merged as #350) and phase E built (#351, merged 2026-12-22 as 0dce707). M6.6 is closed by operator decision on 2026-12-22; the exit check was not fully met: step 7 (the upgrade and rollback of a copy of a real database) was not run, the JavaScript-on page checks were run by an agent QA pass, not the operator, JavaScript off was a shortened set, no `200` was recorded for 3.3 (the agent key against the old server) or for 6.5 (the agent key after the rollback), and 4.12 was not run (row E has the record).** Users with passwords, an admin role, keys each owned by a person, and self-service keys, in five phases A to E, detailed under Accounts milestone below: A design and sign-off, B store and core, C UI sign-in and self-service keys, D admin pages, E migration and operator check. API-key sign-in stays for a transition and is retired at M8. Phase A may run alongside M6.5's build | Each phase's exit check passes (below): the design signed off in writing; users, roles, owned keys and the audit trail in the store; sign-in, session and self-service keys in the UI, with CSRF and origin checks on every form; admin pages; an API key of any scope refused on every admin route; the upgrade run on a copy of a real database and rolled back from the backup; and the operator's own run of the check guide, with JavaScript on and off |
 | M6.6b UI fit and finish | New (D45, D46; **operator-approved 2026-12-22; items 1 to 5 built, exit check met with operator decisions on 2026-12-23: items 1, 2, 3 and 5 merged (PR #357, e4684ca, and PR #359, 634556a, both 2026-12-23), item 4 merged in PR #361 (merge eeb305e, issue #360); the evidence and the operator's decisions are in the M6.6b section below; M6.6b closed 2026-12-23**) | Form spacing, Admin pages in cards with a section nav, the M6.6 QA follow-ups, and no horizontal scrolling on any page. Detail: M6.6b section below | At 1440, 1024, 768 and 320 px, with long real data, no page under `/ui` has a sideways scroll bar; the gap from the last field to its button is at least `--cb-space-4`; every Admin page's content is in a card; the current Admin section is visible |
-| M6.7 Database care | New (D46; **order adopted 2026-12-22; not built**; D50, D51 and D53 adopted 2026-12-23; item 1, `backup prune`, is merged (PR #364); item 2, `db status`, is in a draft PR, issue #365) | Backup rotation, `db status`, redact and archive, a readiness check with dashboard warnings, Admin > System, and an off-site backup and restore drill. Detail: M6.7 section below | Backup prune leaves exactly the expected set in a fixture folder and a restore of the newest copy works; a redacted secret is found by no page, search, export or API call; a stopped backup job, a full disk and an unreadable database each raise a warning |
+| M6.7 Database care | New (D46; **order adopted 2026-12-22; not built**; D50, D51 and D53 adopted 2026-12-23; item 1, `backup prune`, is merged (PR #364); item 2, `db status`, is merged (PR #366); item 3, redact and archive, is in a draft PR (issue #370); items 4 and 5 are merged (PR #372; issue #369); item 6 is merged (PR #368; issue #367)) | Backup rotation, `db status`, redact and archive, a readiness check with dashboard warnings, Admin > System, and an off-site backup and restore drill. Detail: M6.7 section below | Backup prune leaves exactly the expected set in a fixture folder and a restore of the newest copy works; a redacted secret is found by no page, search, export or API call; a stopped backup job, a full disk and an unreadable database each raise a warning |
 | M6.8 Add-ons and AI review | New (D46; **order adopted 2026-12-22; not built**; D47 to D49 are still proposed) | A built-in add-on registry switched on in Admin; the scheduled per-project AI review of learnings and directives as its first add-on, suggestions only. Detail: M6.8 section below | With a fake provider in CI, a run over three projects gives every eligible learning one valid suggestion and changes no status; with the add-on off no outbound call is made; an API key of any scope is refused on every add-on route; a live run on `cairnbook-test` that the operator works through |
 | M7 Pilot | New | One pilot project, two developers, one operator; daily review of findings; weekly look at the dashboard with a teammate | Two weeks of real tasks; every finding decided within 48 hours; five directives ratified; a teammate can answer 'what is running' from the dashboard alone |
 | M8 Roll-out | Cut-over (§5.3) | `.cairnbook.toml` in every active project; operator keys to the people who rule on findings, viewer keys to the people who only read; harnesses move between tasks; bishop-memory read-only, then archived, with its history left there (D42) | No harness writes to bishop-memory; backups verified by a restore to a scratch server |
@@ -510,21 +510,28 @@ come before the pilot.
   working.
 - **Status (2026-12-23).** Its place in the order is adopted (D46); not built as a
   milestone. D50, D51 and D53 are adopted (2026-12-23). Item 1, `backup prune`, is merged
-  (PR #364, issue #363, 2026-12-23). Item 2, `db status`, is in a draft PR (issue #365).
+  (PR #364, issue #363, 2026-12-23). Item 2, `db status`, is merged (PR #366, issue #365,
+  2026-12-23). Item 3, redact and archive, is in a draft PR (issue #370). Items 4 and 5, the
+  readiness check, the dashboard warnings and Admin > System, are merged (PR #372, issue #369).
+  Item 6, the off-site copy and the restore drill, is merged (PR #368, issue #367).
 - **Exit check.**
   - `cairnbook backup prune` leaves exactly the expected set in a fixture folder
     (files that do not match its name pattern, and the hidden `.cairnbook-backup-*`
     staging folders, are left alone), and a restore of the newest copy works.
   - A redacted secret is found by no page, search, export or API call, in any table
-    redact covers (`learning_decisions` is open, question 12 in §10). That is about
-    what the application returns. Whether the text can still be found in the file or in
-    a backup made after the cleanup chosen under question 13 is a separate check, added
-    once question 13 is decided.
+    redact covers (`learning_decisions` included, question 12 in §10, and `reviews.summary`,
+    question 14 in §10). That is about
+    what the application returns. A second check is about the file: after a redact, the
+    secret is in neither the `.db`, the `-wal` nor a backup made afterwards, on a
+    database made new and on one upgraded from v12 with the compaction of DESIGN §10.2
+    (`internal/store/redact_test.go` and `redact_upgrade_test.go`).
   - A stopped backup job, a full disk and an unreadable database each raise a
     warning.
-- **Next action.** Merge item 2, then build item 3 (redact and archive), which first needs
-  Q12 and Q13 settled with the operator. The outstanding exit checks of earlier milestones
-  run alongside, not as a gate (question 10, answered 2026-12-23).
+- **Next action.** Review and merge the one remaining draft PR (item 3), run the
+  operator's tests on it, then the outstanding exit checks of earlier
+  milestones, which run alongside and are not a gate (question 10, answered 2026-12-23).
+  Question 14 (`reviews.summary`), the archive rules (DESIGN §10.2) and the wording of
+  CONTRACT item 105 were decided by the operator on 2026-12-24.
 
 **Items, each about one pull request.**
 
@@ -550,14 +557,15 @@ come before the pilot.
    failure table, `internal/core/signin_budget.go:14`, is unrelated; the `os.Remove`
    calls clean temporary and staging files), and DEPLOY.md says "Nothing deletes old
    copies. Prune them yourself" (`docs/DEPLOY.md:627-628`).
-2. **`cairnbook db status`.** *Built in a draft PR (issue #365, 2026-12-23).* Read-only: file size,
+2. **`cairnbook db status`.** *Built and merged (PR #366, issue #365, 2026-12-23).* Read-only: file size,
    WAL size, free pages, rows per table, oldest row. No compaction here. It reads through
    the WAL when a `-wal` or `-shm` sits beside the file, and as the file alone, immutable,
    when neither does, because SQLite's read-only open of a WAL database with no `-wal`
    creates an empty `-wal` and a `-shm` and leaves them (operator decision, 2026-12-23).
    It refuses a file the running user does not own a symbolic link at `--db`, and (on Unix) a file with more than one hard link. DESIGN §10.1 and CONTRACT item 103 have the rules.
-3. **Redact and archive.** Nothing can remove a leaked secret or an unwanted
-   project today. The only deletes in non-test code are `ui_sessions`, pending
+3. **Redact and archive.** *Built in a draft PR (issue #370, 2026-12-23); the text below is
+   what was planned, and DESIGN §10.2 and CONTRACT items 104 to 107 say what was built.* Nothing could remove a leaked secret or an unwanted
+   project before it. The only deletes in non-test code are `ui_sessions`, pending
    `steps`, and the replace-on-write rows `task_criteria`, `task_files`,
    `task_lessons` and `task_mistakes` (re-closing a task rewrites its lessons and
    mistakes, so close records are never pruned but are not append-only). An
@@ -568,23 +576,26 @@ come before the pilot.
      holds agent-written text: `tasks`, `events`, `learnings`, `notes`, `directives`,
      `task_lessons`, `task_mistakes`, `steps`, `task_criteria`, `task_files` (path and
      note), `learning_recommendations` and `directive_proposals`.
-     **`learning_decisions` is the exception:** a trigger
-     refuses UPDATE (migration 0010), so a secret in a decision note cannot be redacted
-     until the operator decides how (question 12 in §10).
+     **`learning_decisions` was the exception:** a trigger
+     refused UPDATE (migration 0010). The operator answered "Narrow exception" (question 12
+     in §10): migration 0013 allows the one update that makes a note the marker.
    - **Old text left in the file.** The application stops returning the text at once, but
      it stays readable in the file until a cleanup removes it: in the FTS5 index shadow
      tables (SQL can read them) and in the core free space (WAL frames, the pre-redact
      page, free blocks in the page). Every backup taken before the cleanup holds it too.
-     Open. FTS5 cleanups: `secure-delete`, `optimize` or `rebuild`. Core-file cleanups
-     (they leave the FTS5 entries): `PRAGMA secure_delete`, or `wal_checkpoint(TRUNCATE)`,
-     `VACUUM`, `wal_checkpoint(TRUNCATE)` again (question 13 in §10; DESIGN §10.2).
-   - **Archive:** a project is hidden from the nav and lists and kept in the data.
+     The operator answered "Secure-delete both" (question 13 in §10): the FTS5
+     `secure-delete` option and `PRAGMA secure_delete` on every connection, with an index
+     rebuild in migration 0013 and a `wal_checkpoint(TRUNCATE)` after a redact (DESIGN §10.2).
+   - **Archive:** a project is hidden from the nav and the project lists and kept in the data
+     (migration 0014, Admin > Projects). The operator decided on 2026-12-24 that archive is a
+     view filter, not a lock: agents still write to it, its tasks leave the task lists that
+     span projects by default, and search still finds them (DESIGN §10.2).
    - **Not in this milestone: export and delete of a project.** It would meet
      the tables whose triggers refuse deletion (`learning_decisions`,
      `model_prices`, `task_price_locks`, `account_events`; migrations 0010 to
      0012), so it needs its own decision first (open question in §10).
    - A written procedure for old backups that still hold the secret.
-4. **Readiness and warnings.** *Built in a draft PR (issue #369, 2026-12-23).* `/healthz` stays the liveness check: a fixed
+4. **Readiness and warnings.** *Merged in PR #372 (issue #369; built 2026-12-23).* `/healthz` stays the liveness check: a fixed
    `{"status":"ok"}` that does not touch the database (`internal/server/handler.go:143-153`).
    Add a readiness check that reads the database, and dashboard warnings for: last
    good backup too old and disk space low. ("Last review failed or overdue" and
@@ -606,7 +617,7 @@ come before the pilot.
    flags; the results are cached for 30 seconds; a failed check is a dashboard warning for
    every signed-in user, with its reason for an admin. The folder note is in DEPLOY.md and
    says the permissions reasoning is **not tested on a real unit**.
-5. **Admin > System.** *Built in a draft PR (issue #369, 2026-12-23).* A read-only page: version, backend, database size, last
+5. **Admin > System.** *Merged in PR #372 (issue #369; built 2026-12-23).* A read-only page: version, backend, database size, last
    backup, readiness. Later items add the last review run and the retention
    summary. The backend is server configuration shown here, never a switch (D49,
    D52).
@@ -1615,18 +1626,21 @@ proposed, and nothing in them is adopted.* Each entry says what it replaces and 
   stands. *Why: the code is coupled to the concrete store (454 lines in core), and
   writing every query twice costs more than rebinding placeholders.*
 - **D53. Redaction and project archive. *Proposed 2026-12-22; adopted by the operator
-  as written, 2026-12-23. Questions 12 and 13 are settled when M6.7 item 3 is built, with
-  options and evidence brought to the operator.***
+  as written, 2026-12-23. Questions 12 and 13 were answered the same day, at the build of
+  M6.7 item 3 ("Narrow exception" and "Secure-delete both"); see §10.***
   An admin password session may redact the agent-written text in a row of any table that
   holds it (`tasks`, `events`, `learnings`, `notes`, `directives`, `task_lessons`,
   `task_mistakes`, `steps`, `task_criteria`, `task_files`, `learning_recommendations`,
-  `directive_proposals`): the text is replaced, what a query returns from the search
-  index follows, the row and its id stay, and the audit row does not repeat the text. `learning_decisions` is not
-  covered, because a trigger refuses UPDATE (migration 0010); how to meet that is open
-  (question 12). The old text stays readable in the file (FTS5 index shadow tables, core
-  free space and WAL) until a cleanup removes it, and every backup taken before that
-  cleanup holds it; the cleanup is open too (question 13). A project may be archived (hidden from the nav and lists, kept in the
-  data). Export and delete of a project is not decided here: it meets the four tables
+  `directive_proposals`, and the `summary` of `reviews`, question 14, answered 2026-12-24):
+  the text is replaced, what a query returns from the search
+  index follows, the row and its id stay, and the audit row does not repeat the text.
+  `learning_decisions` is covered by a narrow exception to its trigger (question 12, answered
+  2026-12-23). The old text stays readable in the file (FTS5 index shadow tables, core
+  free space and WAL) until the cleanup of question 13 (answered 2026-12-23: secure-delete on
+  both, with an index rebuild and a checkpoint) has removed it, and every backup taken before
+  that cleanup holds it. A project may be archived (hidden from the nav and the project lists,
+  kept in the data; its tasks leave the cross-project task lists by default, and agents still write to it, as the
+  operator decided on 2026-12-24). Export and delete of a project is not decided here: it meets the four tables
   whose triggers refuse deletion and needs its own decision. *Amends DESIGN §3*
   (`docs/DESIGN.md:249`: "Events are append-only. There is no update or delete tool."):
   redacting event text is an update of an event row, so the line would need an
@@ -1727,8 +1741,8 @@ proposed, and nothing in them is adopted.* Each entry says what it replaces and 
 **Proposed 2026-12-22, awaiting the operator.** The questions behind D45 to D53. Each
 has a working position the plan is written around, and says what it blocks. Question 8
 was answered on 2026-12-22 (D45, D46 adopted the same day). On 2026-12-23 question 5 was
-answered by D51 and question 10 directly; questions 12 and 13 are decided at the build of
-M6.7 item 3; the others are not answered.
+answered by D51 and question 10 directly; questions 12 and 13 were answered the same day,
+at the build of M6.7 item 3; question 14 was raised at that build and answered on 2026-12-24; the others are not answered.
 
 - [ ] **1. What goes before the pilot?** Working position: the outstanding exit
   checks, the UI fixes, backup rotation, secret removal, alerts and the per-project AI
@@ -1775,28 +1789,28 @@ adopted the order in §2 but not this scope.
   `learning_decisions`, `model_prices`, `task_price_locks` and `account_events` refuse
   deletion by trigger. M6.7 ships archive and redact only. *Blocks:* any project export
   and delete (D53).
-- [ ] **12. How does redact meet `learning_decisions`?** Not decided. A trigger refuses
-  every UPDATE of the table (migration 0010), so a secret in a decision note cannot be
-  redacted. Options include a narrow exception to the trigger for the admin redact action,
-  or stating that redact does not cover decision notes. *Open; decided at the build of
-  M6.7 item 3, with options and evidence brought to the operator (D53, 2026-12-23).*
-  *Blocks:* the redact exit check for that table (D53, M6.7 item 3).
-- [ ] **13. How is the old text removed from the file after a redact?** Not decided.
-  The redact turns into a delete and an insert on the FTS5 `search_index`, and FTS5 keeps
-  the old entries in its shadow tables until a merge removes them; the core file also
-  keeps the pre-redact page and WAL frames, and free space inside the page. `VACUUM` alone
-  clears neither the FTS5 index entries nor the WAL. A `VACUUM INTO` backup carries no WAL
-  frames or free space, but copies the FTS5 shadow tables as they are, so a backup holds
-  the text until an FTS5 cleanup has run, and a core-only cleanup does not protect later
-  backups. Options, none chosen. FTS5 cleanups: `secure-delete` on `search_index`
-  (covers deletes made after it is on); an `optimize` or `rebuild` after a redact.
-  Core-file cleanups (they leave the FTS5 entries): `PRAGMA secure_delete`;
-  `wal_checkpoint(TRUNCATE)`, `VACUUM`, `wal_checkpoint(TRUNCATE)` again. Or the compaction of
-  After the pilot, item 1. The SQLite FTS5 documentation, "The 'secure-delete'
-  Configuration Option" (to check at build), states that both the FTS5 option and the
-  core pragma are needed to protect the file. *Open; decided at the build of M6.7 item 3,
-  with options and evidence brought to the operator (D53, 2026-12-23).* *Blocks:* what the
-  redact exit check may claim about the file (D53, M6.7 item 3).
+- [x] **12. How does redact meet `learning_decisions`?** **Answered 2026-12-23:** "Narrow
+  exception". A trigger refused every UPDATE of the table (migration 0010), so a secret in
+  a decision note could not be redacted. Migration 0013 replaces the trigger with one that
+  allows exactly one shape of update: the note held text and becomes the marker
+  `[redacted]`, and every other column is unchanged. Every other change is still refused.
+  A redact replaces the whole note (a trigger cannot know which part to keep). Built in the
+  draft PR for issue #370. *Was blocking:* the redact exit check for that table.
+- [x] **13. How is the old text removed from the file after a redact?** **Answered
+  2026-12-23:** "Secure-delete both". The FTS5 `secure-delete` option is set on
+  `search_index` and `PRAGMA secure_delete=ON` is set on every connection, so a delete or
+  an update made from then on overwrites what it frees. Neither reaches text freed before
+  they were on, so migration 0013 also rebuilds the index, and a redact runs a best-effort
+  `wal_checkpoint(TRUNCATE)` afterwards (and an upgrade that applies a migration runs one
+  too). The free space of before the upgrade needs a compaction, a backup restored as the
+  live file (DESIGN §10.2 gives the measured steps). *Was blocking:* what the redact exit
+  check may claim about the file.
+- [x] **14. Does redact cover `reviews.summary`?** **Answered 2026-12-24 by the operator:**
+  yes. The `reviews` table holds a summary that an agent wrote, and a secret in it must be
+  removable like any other. `reviews.summary` is on the redact list (one entry, and CONTRACT
+  item 106 names it); the guard test that fails when a table is neither covered nor named as
+  left out now finds `reviews` covered. Raised at the build of M6.7 item 3 (2026-12-23).
+  *Was blocking:* nothing; the exit check now includes it.
 
 **Other improvements, assessed 2026-12-22 (proposed, awaiting the operator).** Each is
 placed in a milestone or rejected, with a reason. Not all are worth adding.

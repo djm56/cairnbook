@@ -6,6 +6,7 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -33,7 +34,10 @@ const connectRetries = 10
 //   - _txlock=immediate: every transaction takes the write lock when it begins.
 //     A deferred transaction that reads and then writes can fail at once with
 //     SQLITE_BUSY in WAL mode, ignoring the busy timeout, so it is avoided.
-const dsnOptions = "_busy_timeout=5000&_foreign_keys=1&_journal_mode=WAL&_txlock=immediate"
+//   - _pragma=secure_delete(1): a deleted or replaced value is overwritten with zeros in
+//     its page, not left in the free space, so a redact leaves no copy there (PLAN §10,
+//     question 13). The setting is per connection, which is why it is in the DSN.
+const dsnOptions = "_busy_timeout=5000&_foreign_keys=1&_journal_mode=WAL&_txlock=immediate&_pragma=secure_delete(1)"
 
 // Store is an open Cairnbook database, with its schema at the current version.
 // Use it from many goroutines: the underlying pool is safe for concurrent use.
@@ -79,9 +83,18 @@ func Open(path string) (*Store, error) {
 		// The close error is joined, as on the migrate path below.
 		return nil, errors.Join(fmt.Errorf("store: open %s: %w", path, err), db.Close())
 	}
+	before, _ := currentVersion(context.Background(), db) // an error is a new file: version 0
 	if err := migrate(db, migrations); err != nil {
 		// The close error is joined, not dropped. errors.Join ignores a nil one.
 		return nil, errors.Join(fmt.Errorf("store: migrate %s: %w", path, err), db.Close())
+	}
+	if after, err := currentVersion(context.Background(), db); err == nil && before > 0 && after > before {
+		// An upgrade of a database in use: migration 0013 rebuilds the search index, which writes about
+		// twice the index's size into the -wal. Fold it into the file and empty it now, so the -wal does
+		// not stay that large and no frame of the old index stays in it. Best effort: a busy result or an
+		// error leaves the -wal for the ordinary checkpoints, and the upgrade stands.
+		var busy, logged, done int
+		_ = db.QueryRow("PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &logged, &done)
 	}
 	return &Store{db: db}, nil
 }

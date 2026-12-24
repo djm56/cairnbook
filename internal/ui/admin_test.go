@@ -45,17 +45,83 @@ type fakeAdmin struct {
 	eventReqs []core.AccountEventListRequest
 	reads     int
 	callers   []core.Caller
+
+	// The redact and project calls: what each answers, and what it was asked.
+	found       *core.RedactFindResult
+	findErr     error
+	applied     *core.RedactApplyResult
+	applyErr    error
+	checkpoint  string
+	projects    []core.AdminProject
+	finds       []core.RedactFindRequest
+	applies     []core.RedactApplyRequest
+	checkpoints int
+	archives    []core.ProjectArchiveRequest
+	unarchives  []core.ProjectArchiveRequest
 }
 
 // calls is how many calls of any kind reached the fake.
 func (f *fakeAdmin) calls() int {
 	return f.reads + len(f.creates) + len(f.roles) + len(f.disables) + len(f.enables) + len(f.resets) +
-		len(f.revokes) + len(f.reassigns) + len(f.eventReqs)
+		len(f.revokes) + len(f.reassigns) + len(f.eventReqs) + len(f.finds) + len(f.applies) + f.checkpoints +
+		len(f.archives) + len(f.unarchives)
 }
 
 // writes is how many calls that change something reached the fake.
 func (f *fakeAdmin) writes() int {
-	return len(f.creates) + len(f.roles) + len(f.disables) + len(f.enables) + len(f.resets) + len(f.revokes) + len(f.reassigns)
+	return len(f.creates) + len(f.roles) + len(f.disables) + len(f.enables) + len(f.resets) + len(f.revokes) + len(f.reassigns) +
+		len(f.applies) + len(f.archives) + len(f.unarchives)
+}
+
+// RedactFind records req and answers as set.
+func (f *fakeAdmin) RedactFind(ctx context.Context, req core.RedactFindRequest) (*core.RedactFindResult, error) {
+	f.finds = append(f.finds, req)
+	f.note(ctx)
+	if f.found == nil && f.findErr == nil {
+		return &core.RedactFindResult{}, nil
+	}
+	return f.found, f.findErr
+}
+
+// RedactApply records req and answers as set.
+func (f *fakeAdmin) RedactApply(ctx context.Context, req core.RedactApplyRequest) (*core.RedactApplyResult, error) {
+	f.applies = append(f.applies, req)
+	f.note(ctx)
+	if f.applied == nil && f.applyErr == nil {
+		return &core.RedactApplyResult{Changed: len(req.Targets), Checkpoint: core.CheckpointComplete}, nil
+	}
+	return f.applied, f.applyErr
+}
+
+// RedactCheckpoint answers as set.
+func (f *fakeAdmin) RedactCheckpoint(ctx context.Context) (string, error) {
+	f.checkpoints++
+	f.note(ctx)
+	if f.checkpoint == "" {
+		return core.CheckpointComplete, f.err
+	}
+	return f.checkpoint, f.err
+}
+
+// ProjectAdminList answers as set.
+func (f *fakeAdmin) ProjectAdminList(ctx context.Context) ([]core.AdminProject, error) {
+	f.reads++
+	f.note(ctx)
+	return f.projects, nil
+}
+
+// ProjectArchive records req and answers as set.
+func (f *fakeAdmin) ProjectArchive(ctx context.Context, req core.ProjectArchiveRequest) error {
+	f.archives = append(f.archives, req)
+	f.note(ctx)
+	return f.err
+}
+
+// ProjectUnarchive records req and answers as set.
+func (f *fakeAdmin) ProjectUnarchive(ctx context.Context, req core.ProjectArchiveRequest) error {
+	f.unarchives = append(f.unarchives, req)
+	f.note(ctx)
+	return f.err
 }
 
 // note records the caller in ctx.
@@ -222,11 +288,12 @@ func TestEveryAdminRouteIsForAnAdminSessionOnly(t *testing.T) {
 	hr, fa := adminHarness(t)
 	routes := adminRoutes(hr)
 	// The three users pages, the make route, four actions, the keys page and two actions, the trail,
-	// and the System page.
-	if len(routes) != 13 {
-		t.Fatalf("the route table has %d /ui/admin routes, want 13: %+v", len(routes), routes)
+	// the redact page with its find, apply and checkpoint, the projects page with its two actions, and
+	// the System page.
+	if len(routes) != 20 {
+		t.Fatalf("the route table has %d /ui/admin routes, want 20: %+v", len(routes), routes)
 	}
-	fill := strings.NewReplacer("{id}", "2")
+	fill := strings.NewReplacer("{id}", "2", "{project}", "demo")
 	do := func(r route, cookie *http.Cookie, form url.Values, hdr map[string]string) *recorder {
 		path := fill.Replace(r.pattern)
 		if r.method == http.MethodGet {
@@ -304,7 +371,7 @@ func TestEveryAdminPostChecksOriginAndCSRF(t *testing.T) {
 			continue
 		}
 		posts++
-		path := strings.NewReplacer("{id}", "2").Replace(r.pattern)
+		path := strings.NewReplacer("{id}", "2", "{project}", "demo").Replace(r.pattern)
 		form := func(c *http.Cookie) url.Values {
 			return csrfForm(c, "username", "newbie", "role", "viewer", "confirm", "yes", "owner", "3")
 		}
@@ -328,8 +395,8 @@ func TestEveryAdminPostChecksOriginAndCSRF(t *testing.T) {
 			}
 		}
 	}
-	if posts != 7 {
-		t.Fatalf("the route table has %d admin POST routes, want 7", posts)
+	if posts != 12 {
+		t.Fatalf("the route table has %d admin POST routes, want 12", posts)
 	}
 	if fa.calls() != 0 {
 		t.Errorf("a refused form reached the admin calls %d times", fa.calls())

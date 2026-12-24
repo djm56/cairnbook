@@ -131,7 +131,8 @@ func (e *adminEnv) adminEvents() int {
 	e.t.Helper()
 	var n int
 	if err := e.st.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM account_events WHERE action IN
-		('user.create','user.role_set','user.disable','user.enable','user.password_reset','key.revoke_other','key.reassign')`).Scan(&n); err != nil {
+		('user.create','user.role_set','user.disable','user.enable','user.password_reset','key.revoke_other','key.reassign',
+		 'text.redact','project.archive','project.unarchive')`).Scan(&n); err != nil {
 		e.t.Fatal(err)
 	}
 	return n
@@ -171,7 +172,7 @@ func shownPassword(body string) string {
 
 // idPath is path with its {id} part filled in.
 func idPath(pattern string, id int64) string {
-	return strings.Replace(pattern, "{id}", strconv.FormatInt(id, 10), 1)
+	return strings.Replace(strings.Replace(pattern, "{id}", strconv.FormatInt(id, 10), 1), "{project}", "demo", 1)
 }
 
 // adminRoute is one /ui/admin entry of the UI's route table.
@@ -182,7 +183,7 @@ type adminRoute struct{ method, pattern string }
 // package, so the test reads its source: each `route{http.MethodX, pathAdminY, ...}` line, with the
 // pathAdminY constant resolved from internal/ui/admin.go. It fails when it finds none or when a
 // route names a constant it cannot resolve, so a change in the table's shape cannot make the walk
-// quietly empty. The UI's own TestEveryAdminRouteIsForAnAdminSessionOnly pins the count at 13.
+// quietly empty. The UI's own TestEveryAdminRouteIsForAnAdminSessionOnly pins the count at 20.
 func uiAdminRoutes(t *testing.T) []adminRoute {
 	t.Helper()
 	consts := map[string]string{}
@@ -205,8 +206,8 @@ func uiAdminRoutes(t *testing.T) []adminRoute {
 		}
 		out = append(out, adminRoute{strings.ToUpper(m[1]), pattern})
 	}
-	if len(out) != 13 {
-		t.Fatalf("read %d /ui/admin routes from the UI's route table, want 13: a route was added or removed, or the table changed shape", len(out))
+	if len(out) != 20 {
+		t.Fatalf("read %d /ui/admin routes from the UI's route table, want 20: a route was added or removed, or the table changed shape", len(out))
 	}
 	return out
 }

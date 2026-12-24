@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 )
 
 // EnsureProject creates the project row if it is absent, with settings as its
@@ -31,26 +32,32 @@ func EnsureProject(ctx context.Context, q Querier, p ProjectRow) error {
 //
 // Read function: call it on s, outside a transaction.
 func GetProject(ctx context.Context, q Querier, name string) (ProjectRow, error) {
-	var p ProjectRow
-	var display sql.NullString
-	var created, seen string
-	err := q.QueryRowContext(ctx, `SELECT name, display_name, created_at, last_seen_at, settings
-		FROM projects WHERE name = ?`, name).
-		Scan(&p.Name, &display, &created, &seen, &p.Settings)
+	p, err := scanProject(q.QueryRowContext(ctx, `SELECT `+projectColumns+` FROM projects WHERE name = ?`, name))
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, fmt.Errorf("store: project %s: %w", name, ErrNotFound)
 	}
 	if err != nil {
 		return p, fmt.Errorf("store: get project %s: %w", name, err)
 	}
-	p.DisplayName = nullString(display)
-	if p.CreatedAt, err = parseTime(created); err != nil {
-		return p, fmt.Errorf("store: project %s created_at: %w", name, err)
-	}
-	if p.LastSeenAt, err = parseTime(seen); err != nil {
-		return p, fmt.Errorf("store: project %s last_seen_at: %w", name, err)
-	}
 	return p, nil
+}
+
+// SetProjectArchived archives the project named name at the given time, or unarchives it when at is
+// nil. It changes only archived_at: no other column and no row of another table. It returns
+// ErrNotFound (wrapped) when there is no such project. Archiving an archived project moves its time on,
+// and unarchiving one that is not archived changes nothing; core decides whether either is an error.
+//
+// Write function: call it through WithTx.
+func SetProjectArchived(ctx context.Context, q Querier, name string, at *time.Time) error {
+	var v any
+	if at != nil {
+		v = formatTime(*at)
+	}
+	res, err := q.ExecContext(ctx, `UPDATE projects SET archived_at = ? WHERE name = ?`, v, name)
+	if err != nil {
+		return fmt.Errorf("store: archive project %s: %w", name, err)
+	}
+	return requireOneRow(res, fmt.Sprintf("project %s", name))
 }
 
 // UpdateProject replaces the display name and settings of the project named

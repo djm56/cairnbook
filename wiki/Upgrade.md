@@ -188,6 +188,15 @@ This section is for a server that runs a build from before migration 0012 (M6.6,
 
 **Roll back** with step 9, and read the paragraph there that says the old binary runs the restore. [DEPLOY.md, Upgrade](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#upgrade) has the same steps in its Accounts upgrade note; the two change together.
 
+## Upgrading to Redact and project archive (migrations 0013 and 0014)
+
+Both migrations run at the first start and are **one-way**: the older binary refuses the database, and the search index is written in a format that SQLite older than 3.42 cannot read. Use the backup steps above first.
+
+- **Rollback** is a restore of the pre-upgrade backup (step 9), which brings back every secret redacted since. Redact again after a second upgrade.
+- **Migration 0013 rebuilds the search index.** On a test database it took 211 ms for 44,000 rows in a 35 MB file and 675 ms for a 111 MB file, and wrote a `-wal` of about a tenth of the file (6.1 MB for 61.7 MB), which the server empties at the end of the start. Keep free disk space of at least the size of the database: a full disk makes the migration roll back and the server not start.
+- **Migration 0014** adds one column to `projects` and rewrites nothing.
+- **Before the first redact on an existing database**, run the compaction in [DEPLOY.md, Redacting a secret](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#compacting-a-database-that-was-in-use-before-the-upgrade) (stop the server, a backup, a restore of it, start). Without it, free pages from before the upgrade can still hold the old text. [DEPLOY.md, Upgrade](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#upgrade) has the same note; the two change together.
+
 ## Can a newer schema run on an older binary?
 
 **No.** The older build refuses. Its migrator reads the schema version, and when the database is newer than the build it stops with `database is at schema version N, newer than this build (M)`. That check runs on every command that opens the database. It was tested on a copy of a database at version 8, with a build at 7: `cairnbook key list` and `cairnbook key add` both refused, with exit code 1.

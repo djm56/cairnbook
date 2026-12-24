@@ -210,6 +210,13 @@ func (u *ui) routes() []route {
 			route{http.MethodPost, pathAdminKeyRevoke, u.adminForm(u.adminKeyRevoke)},
 			route{http.MethodPost, pathAdminKeyReassign, u.adminForm(u.adminKeyReassign)},
 			route{http.MethodGet, pathAdminEvents, u.adminPage(u.adminEvents)},
+			route{http.MethodGet, pathAdminRedact, u.adminPage(u.adminRedactGet)},
+			route{http.MethodPost, pathAdminRedactFind, u.adminForm(u.adminRedactFind)},
+			route{http.MethodPost, pathAdminRedactApply, u.adminForm(u.adminRedactApply)},
+			route{http.MethodPost, pathAdminRedactCheckpoint, u.adminForm(u.adminRedactCheckpoint)},
+			route{http.MethodGet, pathAdminProjects, u.adminPage(u.adminProjects)},
+			route{http.MethodPost, pathAdminProjectArchive, u.adminForm(u.adminProjectArchive)},
+			route{http.MethodPost, pathAdminProjectUnarchive, u.adminForm(u.adminProjectUnarchive)},
 		)
 		// The System page needs the server's readiness checks, so it is routed with them. It is written
 		// out here, like the other admin routes, so the route walks of the tests (item 81) reach it.
@@ -300,7 +307,10 @@ type view struct {
 	// data-refresh attribute (#324). It is set only by the dashboard, the tasks list and the task
 	// page, and only when the browser's cookie asks for it; "" draws no attribute.
 	Refresh string
-	Page    any
+	// Archived marks a page of one archived project (its tasks, learnings and settings): the layout
+	// shows a note under the header, since the project is left out of the project lists and the menu.
+	Archived bool
+	Page     any
 }
 
 // sections maps each page to the nav item it sits under. A page not listed marks none.
@@ -327,6 +337,8 @@ var sections = map[string]string{
 	"admin_user":     "admin",
 	"admin_keys":     "admin",
 	"admin_events":   "admin",
+	"admin_redact":   "admin",
+	"admin_projects": "admin",
 	"admin_system":   "admin",
 }
 
@@ -355,6 +367,8 @@ var pages = map[string]*template.Template{
 	"admin_user":       parsePage("admin_user"),
 	"admin_keys":       parsePage("admin_keys"),
 	"admin_events":     parsePage("admin_events"),
+	"admin_redact":     parsePage("admin_redact"),
+	"admin_projects":   parsePage("admin_projects"),
 	"admin_system":     parsePage("admin_system"),
 }
 
