@@ -3296,10 +3296,12 @@ database. ("Last review failed or overdue" and "budget reached" come with §10.4
   switch), database size, last backup, readiness. Later milestones add the last review run
   and the retention summary.
 
-**Off-site copy and restore drill (M6.7).** `cairnbook restore --db <file> <backup>`
-exists. The proposal writes an encrypted off-site copy and a restore drill in DEPLOY.md
-and the wiki. M8's exit check ("backups verified by a restore to a scratch server")
-already needs it and has no written procedure.
+**Off-site copy and restore drill (M6.7, item 6; documented in PR #368, merged; issue #367).**
+`cairnbook restore --db <file> <backup>` exists. `docs/DEPLOY.md` and the wiki's Operations
+page write an encrypted off-site copy and a restore drill, with no Go change. The copy is
+encrypted with `age` to a public key whose private half stays off the server, and sent with
+`rclone` as the one worked example; `cairnbook` itself encrypts and sends nothing. M8's exit
+check ("backups verified by a restore to a scratch server") is the drill.
 
 **Compaction (After the pilot).** `cairnbook db compact`, a maintenance command run with
 the server stopped or at a quiet time, never a request handler. `VACUUM` rewrites the file,
@@ -3477,7 +3479,12 @@ trigger, the index option and the rebuild; migration 0014 the `archived_at` colu
   exists to keep the history honest, or leaving rows behind. That choice is the operator's
   (PLAN §10, question 11).
 - **Old backups.** Redaction does not reach them. A written procedure says which backups
-  hold the secret and how to retire them (the prune of §10.1, then the off-site copy).
+  hold the secret and how to retire them (by name and by hand, the local copies and then the
+  off-site copy; not the prune of §10.1, which keeps by a count of days, weeks and months and
+  cannot tell which copies came before the redact). It
+  starts only after the live-file cleanup above, since a backup made before that cleanup
+  holds the text too; `docs/DEPLOY.md` "Old backups and redaction" says so and gives a byte
+  check (documented in PR #368, merged; issue #367).
 
 ### 10.3 Add-ons (M6.8)
 
