@@ -936,7 +936,9 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
     own usage is recorded. A model with no price has no cost cap: fall back to the
     token cap and say so. Anthropic's Batches API (50% of the standard price, up to
     24 hours, not eligible for zero data retention) is a later option, not part of the
-    first version.
+    first version. The settings list also holds the allowed private address ranges (empty by
+    default; each inside 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10 or fc00::/7),
+    which fill `outbound.Options.AllowPrivate` (item 2a).
 11. **Bulk decisions and a duplicate check.** Assessed under "Other improvements" in
     §10; if the operator accepts them they land here, as two more items.
 

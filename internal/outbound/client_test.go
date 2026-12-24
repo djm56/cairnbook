@@ -1,10 +1,13 @@
 package outbound
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/x509"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -49,6 +52,21 @@ func trusting(srv *httptest.Server) Options {
 	pool := x509.NewCertPool()
 	pool.AddCert(srv.Certificate())
 	return Options{RootCAs: pool}
+}
+
+// errDialReached is what the hook of noDial returns: a dial got past the address checks.
+var errDialReached = errors.New("test: a dial reached past the address check")
+
+// noDial makes o fail the test, at once and without the network, if any dial gets past the
+// address checks. A broken rule then fails fast with a clear message, instead of waiting
+// for a real connection to time out (or, worse, making one).
+func noDial(t *testing.T, o Options) Options {
+	t.Helper()
+	o.dialFunc = func(_ context.Context, network, address string) (net.Conn, error) {
+		t.Errorf("a dial to %s %s got past the address check", network, address)
+		return nil, errDialReached
+	}
+	return o
 }
 
 // ok answers 200 "ok".
@@ -103,7 +121,7 @@ func TestLoopbackAllowedOverHTTPAndHTTPS(t *testing.T) {
 
 func TestHTTPSRequiredExceptLoopbackAndAllowedPrivate(t *testing.T) {
 	lookup := fakeLookup(map[string][]string{"provider.test": {"93.184.216.34"}}, nil)
-	c := mustNew(t, Options{LookupIP: lookup})
+	c := mustNew(t, noDial(t, Options{LookupIP: lookup}))
 	for _, u := range []string{"http://provider.test/v1", "http://93.184.216.34/v1", "http://[2606:2800:220:1::1]/v1"} {
 		_, err := c.Do(context.Background(), Request{URL: u})
 		if !errors.Is(err, ErrInsecureScheme) {
@@ -130,6 +148,21 @@ func TestHTTPSRequiredExceptLoopbackAndAllowedPrivate(t *testing.T) {
 		{"private, allowed, http", "10.0.0.5", []string{"10.0.0.0/8"}, true, nil},
 		{"private, allowed, tls", "172.16.4.4", []string{"172.16.0.0/12"}, false, nil},
 		{"unique-local, allowed", "fd12:3456::1", []string{"fc00::/7"}, true, nil},
+		// A NAT64 address is dialled as itself, to the gateway: no allowance through it.
+		{"nat64 with loopback inside, http", "64:ff9b::7f00:1", nil, true, ErrBlockedAddress},
+		{"nat64 with loopback inside, tls", "64:ff9b::7f00:1", nil, false, ErrBlockedAddress},
+		{"nat64 with allowed private inside", "64:ff9b::a00:5", []string{"10.0.0.0/8"}, true, ErrBlockedAddress},
+		{"nat64 with private inside, not allowed", "64:ff9b::a00:5", nil, false, ErrBlockedAddress},
+		{"nat64 with public inside, tls", "64:ff9b::5db8:d822", nil, false, nil},
+		{"nat64 with public inside, http", "64:ff9b::5db8:d822", nil, true, ErrInsecureScheme},
+		// In each local-use case below, the place that is not under test holds the public
+		// address 93.184.216.34, so the refusal can only come from the place that is.
+		{"local-use nat64, public in both places", "64:ff9b:1:5db8:d8:2200:5db8:d822", nil, false, nil},
+		{"local-use nat64, loopback in the last bytes", "64:ff9b:1:5db8:d8:2200:7f00:1", nil, true, ErrBlockedAddress},
+		{"local-use nat64, private in the last bytes", "64:ff9b:1:5db8:d8:2200:a00:5", []string{"10.0.0.0/8"}, true, ErrBlockedAddress},
+		{"local-use nat64, metadata in the last bytes", "64:ff9b:1:5db8:d8:2200:a9fe:a9fe", nil, false, ErrBlockedAddress},
+		{"local-use nat64, loopback in the /48 place", "64:ff9b:1:7f00:0:100:5db8:d822", nil, true, ErrBlockedAddress},
+		{"local-use nat64, private in the /48 place", "64:ff9b:1:a00:0:500:5db8:d822", []string{"10.0.0.0/8"}, true, ErrBlockedAddress},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -195,6 +228,53 @@ func TestSizeCap(t *testing.T) {
 	}
 }
 
+// TestHeaderSizeCap: a server that sends more header than DefaultMaxHeaderBytes is refused,
+// and one that sends a normal header is not.
+func TestHeaderSizeCap(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/big" {
+			w.Header().Set("X-Filler", strings.Repeat("h", int(DefaultMaxHeaderBytes)+1024))
+		}
+		_, _ = io.WriteString(w, "ok")
+	}))
+	defer srv.Close()
+	c := mustNew(t, Options{Timeout: 5 * time.Second})
+	if resp, err := c.Do(context.Background(), Request{URL: srv.URL + "/small"}); err != nil || string(resp.Body) != "ok" {
+		t.Fatalf("a small header: %v, %v", resp, err)
+	}
+	_, err := c.Do(context.Background(), Request{URL: srv.URL + "/big"})
+	if err == nil || !strings.Contains(err.Error(), "exceeded") || errors.Is(err, ErrTimeout) {
+		t.Fatalf("an oversized header: want a header-size error, got %v", err)
+	}
+}
+
+// TestSizeCapCountsDecompressedBytes: the body cap applies to the bytes after gzip is
+// undone, so a small compressed body cannot expand past the cap.
+func TestSizeCapCountsDecompressedBytes(t *testing.T) {
+	const capBytes = 1000
+	var packed bytes.Buffer
+	zw := gzip.NewWriter(&packed)
+	_, _ = zw.Write([]byte(strings.Repeat("a", 50*capBytes)))
+	_ = zw.Close()
+	if packed.Len() >= capBytes {
+		t.Fatalf("the test body does not compress under the cap: %d bytes", packed.Len())
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Encoding", "gzip")
+		_, _ = w.Write(packed.Bytes())
+	}))
+	defer srv.Close()
+	_, err := mustNew(t, Options{MaxResponseBytes: capBytes}).Do(context.Background(), Request{URL: srv.URL})
+	if !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("a gzip body that expands past the cap: want ErrTooLarge, got %v", err)
+	}
+	// The same body is fine when the cap is above its decompressed size.
+	resp, err := mustNew(t, Options{MaxResponseBytes: 100 * capBytes}).Do(context.Background(), Request{URL: srv.URL})
+	if err != nil || len(resp.Body) != 50*capBytes {
+		t.Fatalf("a gzip body under the cap: %v, %v", resp, err)
+	}
+}
+
 func TestTimeout(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		select {
@@ -239,6 +319,8 @@ func TestResolvedAddressRefused(t *testing.T) {
 		{"azure wireserver", []string{"168.63.129.16"}, nil},
 		{"metadata mapped into v6", []string{"::ffff:169.254.169.254"}, nil},
 		{"metadata through nat64", []string{"64:ff9b::a9fe:a9fe"}, nil},
+		{"loopback through nat64", []string{"64:ff9b::7f00:1"}, nil},
+		{"private through nat64, even when allowed", []string{"64:ff9b::a00:5"}, []string{"10.0.0.0/8"}},
 		{"unspecified v4", []string{"0.0.0.0"}, nil},
 		{"unspecified v6", []string{"::"}, nil},
 		{"this-network", []string{"0.1.2.3"}, nil},
@@ -254,7 +336,7 @@ func TestResolvedAddressRefused(t *testing.T) {
 			for _, s := range tc.allow {
 				allow = append(allow, netip.MustParsePrefix(s))
 			}
-			c := mustNew(t, Options{AllowPrivate: allow, LookupIP: fakeLookup(map[string][]string{"api.test": tc.ips}, nil)})
+			c := mustNew(t, noDial(t, Options{AllowPrivate: allow, LookupIP: fakeLookup(map[string][]string{"api.test": tc.ips}, nil)}))
 			for _, u := range []string{"https://api.test/v1", "http://api.test/v1"} {
 				if _, err := c.Do(context.Background(), Request{URL: u}); !errors.Is(err, ErrBlockedAddress) {
 					t.Errorf("%s: want ErrBlockedAddress, got %v", u, err)
@@ -264,7 +346,7 @@ func TestResolvedAddressRefused(t *testing.T) {
 	}
 
 	t.Run("a literal address", func(t *testing.T) {
-		c := mustNew(t, Options{})
+		c := mustNew(t, noDial(t, Options{}))
 		for _, u := range []string{"https://169.254.169.254/latest/meta-data/", "https://[fd00:ec2::254]/", "https://[fe80::1]/"} {
 			if _, err := c.Do(context.Background(), Request{URL: u}); !errors.Is(err, ErrBlockedAddress) {
 				t.Errorf("%s: want ErrBlockedAddress, got %v", u, err)
@@ -396,8 +478,8 @@ func TestErrorsHoldNoSecrets(t *testing.T) {
 		"too large":       {Options{MaxResponseBytes: 8}, big.URL + "/p?token=" + queryVal},
 		"timeout":         {Options{Timeout: 80 * time.Millisecond}, slow.URL + "/p?token=" + queryVal},
 		"refused":         {Options{}, deadURL + "/p?token=" + queryVal},
-		"blocked":         {Options{LookupIP: meta}, "https://meta.test/p?token=" + queryVal},
-		"insecure":        {Options{LookupIP: meta}, "http://pub.test/p?token=" + queryVal},
+		"blocked":         {noDial(t, Options{LookupIP: meta}), "https://meta.test/p?token=" + queryVal},
+		"insecure":        {noDial(t, Options{LookupIP: meta}), "http://pub.test/p?token=" + queryVal},
 		"password":        {Options{}, "https://user:" + passVal + "@pub.test/p?token=" + queryVal},
 		"bad certificate": {Options{}, tlsOnly.URL + "/p?token=" + queryVal},
 		"bad url":         {Options{}, "http://%zz/p?token=" + queryVal},

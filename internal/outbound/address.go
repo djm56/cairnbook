@@ -59,20 +59,58 @@ var reservedBlocks = []netip.Prefix{
 	netip.MustParsePrefix("240.0.0.0/4"),
 }
 
-// nat64 is the well-known NAT64 prefix of RFC 6052. An address in it carries an IPv4
-// address in its last four bytes, so it is judged as that IPv4 address.
-var nat64 = netip.MustParsePrefix("64:ff9b::/96")
+// nat64 is the well-known NAT64 prefix of RFC 6052, and nat64Local is the local-use
+// prefix of RFC 8215. An address in either carries an IPv4 address, which the policy
+// reads (see nat64Embedded) so that it can only add refusals.
+var (
+	nat64      = netip.MustParsePrefix("64:ff9b::/96")
+	nat64Local = netip.MustParsePrefix("64:ff9b:1::/48")
+)
+
+// nat64Embedded returns the IPv4 addresses a NAT64 address may carry, or nil when ip is not
+// in a NAT64 prefix. For 64:ff9b::/96 that is the last four bytes. For the local-use prefix
+// 64:ff9b:1::/48 the operator of the network chooses how the prefix is cut (RFC 8215 defers
+// to RFC 6052), so both likely places are returned: the last four bytes, and the /48 form
+// of RFC 6052 (bytes 6, 7, 9 and 10, skipping the reserved byte 8).
+func nat64Embedded(ip netip.Addr) []netip.Addr {
+	if !ip.Is6() {
+		return nil
+	}
+	b := ip.As16()
+	low := netip.AddrFrom4([4]byte{b[12], b[13], b[14], b[15]})
+	switch {
+	case nat64.Contains(ip):
+		return []netip.Addr{low}
+	case nat64Local.Contains(ip):
+		return []netip.Addr{low, netip.AddrFrom4([4]byte{b[6], b[7], b[9], b[10]})}
+	}
+	return nil
+}
 
 // classify sorts an address into a kind, with the reason when it is blocked, and
-// returns the address it judged (IPv4-in-IPv6 and NAT64 forms are reduced to the IPv4
-// address inside). The order matters: metadata and link-local come before the private
-// test, so an allowed private range can never reach them.
+// returns the address it judged (an IPv4-mapped form is reduced to the IPv4 address
+// inside). The order matters: metadata and link-local come before the private test, so an
+// allowed private range can never reach them.
+//
+// A NAT64 address is dialled as itself, to the NAT64 gateway, and never to the IPv4 address
+// inside it. So reading the inside address may only add refusals: when it is blocked, the
+// NAT64 address is blocked; when it is loopback or private, there is no allowance and the
+// NAT64 address is blocked too; only when it is public does the NAT64 address stay public.
 func classify(ip netip.Addr) (kind addrKind, why string, eff netip.Addr) {
 	ip = ip.WithZone("").Unmap()
-	if ip.Is6() && nat64.Contains(ip) {
-		b := ip.As16()
-		ip = netip.AddrFrom4([4]byte{b[12], b[13], b[14], b[15]})
+	for _, in := range nat64Embedded(ip) {
+		switch k, w, e := classifyDirect(in); k {
+		case kindBlocked:
+			return kindBlocked, w + ", inside a NAT64 address", e
+		case kindLoopback, kindPrivate:
+			return kindBlocked, "loopback or private address inside a NAT64 address", e
+		}
 	}
+	return classifyDirect(ip)
+}
+
+// classifyDirect is classify without the NAT64 step: the kind of ip as it stands.
+func classifyDirect(ip netip.Addr) (kind addrKind, why string, eff netip.Addr) {
 	switch {
 	case !ip.IsValid():
 		return kindBlocked, "not an address", ip

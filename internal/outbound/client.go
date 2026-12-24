@@ -10,8 +10,13 @@
 //     name that resolves to a link-local, cloud-metadata, unspecified, multicast or
 //     reserved address is refused, and so is a private address the caller did not allow.
 //     Link-local and metadata addresses cannot be allowed.
+//   - A NAT64 address (64:ff9b::/96, and the local-use 64:ff9b:1::/48) is dialled as itself,
+//     to the gateway, so it gets no allowance: one that carries a blocked, loopback or
+//     private IPv4 address is refused. A network's own NAT64 prefix, if it is neither of
+//     these, cannot be known to the client and is judged as an ordinary public address.
 //   - The whole call, body read included, has a time limit, and the response has a size
-//     limit that is an error and not a silent cut.
+//     limit that is an error and not a silent cut. The response headers have their own
+//     limit, DefaultMaxHeaderBytes.
 //   - An error never holds a request body, a header value or a key.
 //
 // The package has no caller in this build. It knows nothing about add-ons: that an
@@ -41,6 +46,10 @@ const DefaultTimeout = 60 * time.Second
 
 // DefaultMaxResponseBytes caps a response body when Options.MaxResponseBytes is 0.
 const DefaultMaxResponseBytes int64 = 4 << 20
+
+// DefaultMaxHeaderBytes caps the response headers. net/http's own default is 10 MiB, which
+// would let a hostile server hold one call open on far more header than body.
+const DefaultMaxHeaderBytes int64 = 64 << 10
 
 // ErrRedirect is returned when the server answers with a redirect. It is never followed:
 // the next address was not checked, and a followed redirect could carry a key to it.
@@ -95,6 +104,11 @@ type Options struct {
 	// LookupIP resolves a host name. nil means the system resolver. It is a hook for tests
 	// and for a caller with its own resolver; its answers get the same address checks.
 	LookupIP func(ctx context.Context, host string) ([]netip.Addr, error)
+
+	// dialFunc, when not nil, replaces the final connect, after every address check has
+	// passed. It is unexported so that only this package's tests can set it: a test uses
+	// it to prove that a refused address never reaches a dial, with no network involved.
+	dialFunc func(ctx context.Context, network, address string) (net.Conn, error)
 }
 
 // Client sends Requests under the rules in the package comment. Build one with New. It is
@@ -147,15 +161,20 @@ func newHTTPClient(p policy, opts Options) *http.Client {
 		}
 	}
 	dialer := &net.Dialer{ControlContext: p.control}
+	connect := dialer.DialContext
+	if opts.dialFunc != nil {
+		connect = opts.dialFunc
+	}
 	tr := &http.Transport{
 		// No proxy: an environment proxy would dial the proxy, not the checked address,
 		// and the checks below would judge the wrong host.
 		Proxy: nil,
 		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-			return p.dial(ctx, dialer, lookup, network, addr)
+			return p.dial(ctx, connect, lookup, network, addr)
 		},
-		TLSClientConfig:   &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: opts.RootCAs},
-		ForceAttemptHTTP2: true,
+		MaxResponseHeaderBytes: DefaultMaxHeaderBytes,
+		TLSClientConfig:        &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: opts.RootCAs},
+		ForceAttemptHTTP2:      true,
 		// One call at a time to a host, rarely: no pool to keep, and no idle connection
 		// to outlive a change of the allow list or of the answer of a name.
 		DisableKeepAlives: true,
@@ -168,7 +187,7 @@ func newHTTPClient(p policy, opts Options) *http.Client {
 // answer is refused, the whole answer is refused, so a mixed answer cannot be used to reach
 // its bad half. Dialling the number and not the name means no second lookup happens, so a
 // name that changes its answer between a check and a connect (a DNS rebind) cannot slip past.
-func (p policy) dial(ctx context.Context, d *net.Dialer, lookup func(context.Context, string) ([]netip.Addr, error), network, addr string) (net.Conn, error) {
+func (p policy) dial(ctx context.Context, connect func(context.Context, string, string) (net.Conn, error), lookup func(context.Context, string) ([]netip.Addr, error), network, addr string) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
 		return nil, err
@@ -189,7 +208,7 @@ func (p policy) dial(ctx context.Context, d *net.Dialer, lookup func(context.Con
 	}
 	var last error
 	for _, ip := range ips {
-		conn, err := d.DialContext(ctx, network, net.JoinHostPort(ip.WithZone("").String(), port))
+		conn, err := connect(ctx, network, net.JoinHostPort(ip.WithZone("").String(), port))
 		if err == nil {
 			return conn, nil
 		}
