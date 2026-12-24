@@ -797,7 +797,9 @@ systemctl start cairnbook
 ```
 
 The restore moves the old file aside as `cairnbook.db.pre-restore-<UTC time>`. **That file holds the
-old text. Delete it, and `compact-$STAMP.db` too**, once the server runs cleanly. Free space for
+old text, and so does `compact-$STAMP.db`.** Keep both, private, until the
+[Old backups and redaction](#old-backups-and-redaction) procedure says to delete them (retire
+step 5, after the restore drill of a clean off-site copy has passed). Free space for
 the step: the size of the database, twice (the backup and the restored copy), until you delete the
 two. Deleting a file does not overwrite its blocks on the disk: that is the file system's business,
 and this procedure does not reach it. Run the restore from an interactive shell, as above.
