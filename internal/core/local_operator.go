@@ -32,6 +32,9 @@ func operatorFor(ctx context.Context) (Caller, error) {
 	if c.Agent == CollectorAgent {
 		return c, Invalid("the name %q is reserved for the usage collector: give the operator another name", c.Agent)
 	}
+	if isReviewName(c.Agent) {
+		return c, Invalid("that name is reserved for the AI review: give the operator another name")
+	}
 	return c, nil
 }
 

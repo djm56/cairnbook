@@ -1407,7 +1407,9 @@ after it on a server without the cleanup:
   `sudo cp` into a home folder or `/tmp`: it would be another copy of the live accounts. Then
   remove the folder on the live server straight away: a scratch copy must not stay on the live
   host. Fetching the newest live backup for a check is a copy, never a move: the original stays
-  in `/var/backups/cairnbook`, and its stream goes into `drill` too.
+  in `/var/backups/cairnbook`, and its stream goes into `drill` too, to a file named for the copy:
+  `ssh <live host> sudo -u cairnbook cat /var/backups/cairnbook/cairnbook-<stamp>.db > cairnbook-<stamp>.db`.
+  The restore then reads it from `drill`: `cairnbook restore --db ./restore-check.db ./cairnbook-<stamp>.db`.
 
 ### The byte check
 

@@ -1,0 +1,4 @@
+- **accept**: one fact, still true, and not said by any directive or accepted learning.
+- **reject**: no longer true, work still to do, a slip of one task only, or already said by a directive.
+- **supersede**: another learning says the same or more. Pass its id as `superseded_by`.
+- **defer**: it may hold, but only later work will show it. Say what would settle it.
