@@ -804,7 +804,10 @@ STAMP=$(date -u +%Y%m%dT%H%M%SZ)
 systemctl stop cairnbook && sudo -u cairnbook /usr/local/bin/cairnbook backup --db /var/lib/cairnbook/cairnbook.db /var/backups/cairnbook/compact-$STAMP.db && ls -l /var/backups/cairnbook/compact-$STAMP.db
 ```
 
-Check that `ls -l` shows the file, with a size near that of the database. Then run the restore **on
+Check that `ls -l` shows the file. Its size need not be near that of the database: `backup`
+writes a `VACUUM INTO` copy, which has no free pages, so a database with a lot of free space gives a
+much smaller copy (a copy of a database with a large `-wal` can be larger than the `.db` file
+alone). No file, or a file of zero bytes, is a failure. Then run the restore **on
 its own**, in the same shell (so `$STAMP` is still set):
 
 ```bash
@@ -923,6 +926,44 @@ read." An admin also sees the reason and a link to **Admin > System**, a read-on
 version, the backend (`sqlite`, which is server configuration and not a switch), the sizes of the
 database file and its `-wal`, the time and age of the last backup, the free disk space and each
 check with its reason. The page and the warnings are as old as the cached result, up to 30 seconds.
+
+## Add-ons
+
+An add-on is a feature compiled into the server and switched on by an admin, off until then. **Admin >
+Add-ons** (`/ui/admin/addons`) lists each add-on built into the binary with
+its description, whether it makes network calls, its background job, an on and off switch, and a form for
+its settings if it has any. Only an admin signed in with a password can open it or change anything: an API
+key of any scope is refused. Every change is a row in the audit trail (Admin > Audit trail) that holds the
+add-on's key (its short identifier) and never a setting's value. Turning an add-on off stores the switch
+and keeps its settings and data. A job must check that its add-on is active before it starts, so turning
+one off stops later starts and not a run already under way.
+
+**Nothing is built in yet.** This version has the switch and the page and no add-on and no job, so
+the page says "No add-ons are built in yet" and there is nothing to turn on or off. The first
+add-on, the scheduled AI review, comes in a later version of M6.8. An upgrade to this version
+applies migration 0015 (the `addons` table, empty) when the server starts, and like the
+migrations before it, it cannot be undone by running the old binary: going back means restoring
+the backup taken before the upgrade ([Upgrade](#upgrade)).
+
+**`CAIRNBOOK_ADDONS=off` turns every add-on off, for recovery.** Use it when an add-on stops the server from
+working and you cannot reach the page to turn it off. Set it in the environment of `cairnbook serve`, for a
+systemd unit with `systemctl edit cairnbook`, adding
+
+```ini
+[Service]
+Environment=CAIRNBOOK_ADDONS=off
+```
+
+and then `systemctl restart cairnbook`. While it is set, no add-on runs whatever the page last
+said, the page shows every add-on as forced off with its controls disabled, a switch or a
+settings change is refused, and the log says so at start. Only the value `off` counts, in any
+case (`OFF` and `Off` work) and with spaces around it ignored; any other non-empty value, `0`
+and `false` included, is logged and ignored. Nothing is deleted. Remove the lines
+(`systemctl edit cairnbook` again, or delete the drop-in file) and restart, and each add-on is
+as it was. A row of the `addons` table whose add-on this version does not have (after a
+downgrade, say) is kept, listed on the page as unknown, and logged once at start; it never
+stops the server. This description is from the code and its tests; the `systemctl edit` steps
+were **not tested on a real unit in this build**.
 
 ## Restore
 
@@ -1348,7 +1389,25 @@ after it on a server without the cleanup:
 - every off-site copy, in `daily/` and in `monthly/`, and any `.age` file in
   `/var/backups/cairnbook-offsite`, where a failed off-site run can leave one (the script
   above removes it on exit, but a run killed outright cannot);
-- any copy a restore drill left on another machine.
+- any copy a restore drill left on another machine;
+- a scratch copy made for a check (such as the M6.7 exit-check runs), on the scratch machine or,
+  if it was not removed at once, in a `scratch-*` folder in `/var/backups/cairnbook`. Make such
+  a copy as the service user into a 0700 folder, and bring it to the scratch machine with one
+  transfer that stages no readable copy, from the scratch machine, into a 0700 folder there
+  (as in "Restore drill", step 1: `mkdir -m 0700 drill && cd drill`, and keep every later
+  file, the restore and the `-wal` and `-shm` included, inside `drill`):
+  `ssh <live host> sudo -u cairnbook cat <the copy> > scratch-copy.db`. A non-zero exit from
+  `ssh` means the file is partial: delete it and run the stream again. The login needs
+  passwordless sudo, since ssh has no terminal for a prompt (`ssh -t` would mix the prompt into
+  the stream and turn line endings into CRLF, which breaks a binary file). A login that has
+  it already needs nothing more. A sudoers rule made only for this, such as `cat` under the
+  backups folder with a wildcard, lets that login read anything the `cairnbook` user can,
+  the live database included, because the wildcard matches `/` and `..`: add it only for the
+  check and remove it right after. Make no intermediate copy on the live host, such as a
+  `sudo cp` into a home folder or `/tmp`: it would be another copy of the live accounts. Then
+  remove the folder on the live server straight away: a scratch copy must not stay on the live
+  host. Fetching the newest live backup for a check is a copy, never a move: the original stays
+  in `/var/backups/cairnbook`, and its stream goes into `drill` too.
 
 ### The byte check
 
@@ -1416,8 +1475,8 @@ byte check is `0` on the new backup. Until then, **delete nothing**.
    restore drill of the new off-site copy has passed. Delete only the files you can name from
    before the redact, by folder:
    - in `/var/backups/cairnbook`: the `cairnbook-<stamp>.db` backups with a stamp earlier than the
-     new one, the `pre-upgrade-*.db` and `compact-*.db` files, and any `.cairnbook-backup-*`
-     folder;
+     new one, the `pre-upgrade-*.db` and `compact-*.db` files, any `scratch-*` folder, and any
+     `.cairnbook-backup-*` folder;
    - in `/var/lib/cairnbook`, beside the live database: the `cairnbook.db.pre-restore-*` files
      (and any `-shm` a restore moved beside one);
    - in `/var/backups/cairnbook-offsite`: any `.age` file;

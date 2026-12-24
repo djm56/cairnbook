@@ -87,7 +87,10 @@ adopted D46, the order below, on 2026-12-22. None of the new milestones is built
 order was proposed. "After the pilot" stays proposed, because question 7 of §10 is
 open. D47 to D53 and the other open questions stay proposed.* *Dated note, 2026-12-23:
 the operator then adopted D50, D51 and D53 as written, and answered question 5 (by D51)
-and question 10; D47 to D49, D52 and the other open questions stay proposed.*
+and question 10; D47 to D49, D52 and the other open questions stay proposed.* *Dated note,
+2026-12-24: the operator adopted D47, D48 and D49 as written, adopted CONTRACT items 93 to 98 (item 99 is
+superseded by item 108), and answered questions 2, 3 and 4. D52 and the other open questions (1, 6, 7, 9
+and 11, and item 11 of M6.8) stay proposed or open.*
 
 ```
 M6.6 Accounts → M6.6b UI fit and finish → M6.7 Database care
@@ -205,8 +208,8 @@ the only thing that moves the status line (§9).
 | M6.5 Token usage | New (#325, D43, operator-approved 2026-12-15) | **Operator-approved 2026-12-15 (D43). 8b (store, core and HTTP), 8c (the plugin collector) and 8d (the web UI) are built; the operator's check of the three pages of 8d is still to do, so 8d's exit check is not fully met yet.** Three phases, built in order, detailed under Token usage milestone below: 8b the store, API and core (migration 0011 with `token_usage`, `model_prices` and `task_price_locks`; `usage_report`, `ModelPriceSet`, `model_price_list` and `usage_summary`; CONTRACT §9 items 64 to 79 and DESIGN §3.8); 8c the plugin collector (`cairnbook hook usage` on five registrations, the `usage` setting, offset files); 8d the web UI (the `tokens` tab, the dashboard card, `/ui/prices`). Prices are locked per task (item 78). Outside M6's exit check | The conformance suite passes in process and over HTTP with the cases of 8b, including the price lock; the hook tests of 8c pass, and a live run on `cairnbook-test` gives server totals for one session equal to `tokenscan`'s for the same transcript and its subagents, to the token, with a real resumed session checked for repeated message ids; the UI tests of 8d pass and the operator checks the three pages at desktop and 320 wide, with JavaScript on and off. The price-lock test: a price added after a task's lock leaves that task's cost unchanged, and a task that locks after it uses it; a future `effective_from` is refused (a v1 limit, operator-approved 2026-12-15); a backdated row older than the model's latest is refused; a first price for an unpriced model with a past date is accepted and locks. Migration 0011 is tried on a copy of the live database, after a backup, with the server stopped; `go test -race` is clean |
 | M6.6 Accounts | New (#330, D44, operator-approved 2026-12-15) | **Operator-approved 2026-12-15 (D44); phase B built (#341, merged as #348), phase C built (#342, merged as #349), phase D built (#343, merged as #350) and phase E built (#351, merged 2026-12-22 as 0dce707). M6.6 is closed by operator decision on 2026-12-22; the exit check was not fully met: step 7 (the upgrade and rollback of a copy of a real database) was not run, the JavaScript-on page checks were run by an agent QA pass, not the operator, JavaScript off was a shortened set, no `200` was recorded for 3.3 (the agent key against the old server) or for 6.5 (the agent key after the rollback), and 4.12 was not run (row E has the record).** Users with passwords, an admin role, keys each owned by a person, and self-service keys, in five phases A to E, detailed under Accounts milestone below: A design and sign-off, B store and core, C UI sign-in and self-service keys, D admin pages, E migration and operator check. API-key sign-in stays for a transition and is retired at M8. Phase A may run alongside M6.5's build | Each phase's exit check passes (below): the design signed off in writing; users, roles, owned keys and the audit trail in the store; sign-in, session and self-service keys in the UI, with CSRF and origin checks on every form; admin pages; an API key of any scope refused on every admin route; the upgrade run on a copy of a real database and rolled back from the backup; and the operator's own run of the check guide, with JavaScript on and off |
 | M6.6b UI fit and finish | New (D45, D46; **operator-approved 2026-12-22; items 1 to 5 built, exit check met with operator decisions on 2026-12-23: items 1, 2, 3 and 5 merged (PR #357, e4684ca, and PR #359, 634556a, both 2026-12-23), item 4 merged in PR #361 (merge eeb305e, issue #360); the evidence and the operator's decisions are in the M6.6b section below; M6.6b closed 2026-12-23**) | Form spacing, Admin pages in cards with a section nav, the M6.6 QA follow-ups, and no horizontal scrolling on any page. Detail: M6.6b section below | At 1440, 1024, 768 and 320 px, with long real data, no page under `/ui` has a sideways scroll bar; the gap from the last field to its button is at least `--cb-space-4`; every Admin page's content is in a card; the current Admin section is visible |
-| M6.7 Database care | New (D46; **order adopted 2026-12-22; items 1 to 6 are built and merged, and the exit check is not met yet: the warnings bullet has no evidence, the redact bullet has only Go tests behind it, and the prune-and-restore bullet lacks a prune run with `--apply` and a pasted restore of the newest copy; the record is in the M6.7 section below**; D50, D51 and D53 adopted 2026-12-23; item 1, `backup prune`, is merged (PR #364); item 2, `db status`, is merged (PR #366); item 3, redact and archive, is merged (PR #371; issue #370); items 4 and 5 are merged (PR #372; issue #369); item 6 is merged (PR #368; issue #367)) | Backup rotation, `db status`, redact and archive, a readiness check with dashboard warnings, Admin > System, and an off-site backup and restore drill. Detail: M6.7 section below | Backup prune leaves exactly the expected set in a fixture folder and a restore of the newest copy works; a redacted secret is found by no page, search, export or API call; a stopped backup job, a full disk and an unreadable database each raise a warning |
-| M6.8 Add-ons and AI review | New (D46; **order adopted 2026-12-22; not built**; D47 to D49 are still proposed) | A built-in add-on registry switched on in Admin; the scheduled per-project AI review of learnings and directives as its first add-on, suggestions only. Detail: M6.8 section below | With a fake provider in CI, a run over three projects gives every eligible learning one valid suggestion and changes no status; with the add-on off no outbound call is made; an API key of any scope is refused on every add-on route; a live run on `cairnbook-test` that the operator works through |
+| M6.7 Database care | New (D46; **order adopted 2026-12-22; items 1 to 6 are built and merged, and the exit check is not met yet: the warnings bullet has no evidence, the redact bullet has only Go tests behind it, and the prune-and-restore bullet lacks a prune run with `--apply` and a pasted restore of the newest copy; the off-site copy and restore drill (item 6) were deferred by the operator on 2026-12-24, and the open checks run alongside M6.8, not as a gate; the record is in the M6.7 section below**; D50, D51 and D53 adopted 2026-12-23; item 1, `backup prune`, is merged (PR #364); item 2, `db status`, is merged (PR #366); item 3, redact and archive, is merged (PR #371; issue #370); items 4 and 5 are merged (PR #372; issue #369); item 6 is merged (PR #368; issue #367)) | Backup rotation, `db status`, redact and archive, a readiness check with dashboard warnings, Admin > System, and an off-site backup and restore drill. Detail: M6.7 section below | Backup prune leaves exactly the expected set in a fixture folder and a restore of the newest copy works; a redacted secret is found by no page, search, export or API call; a stopped backup job, a full disk and an unreadable database each raise a warning |
+| M6.8 Add-ons and AI review | New (D46; **order adopted 2026-12-22; D47 to D49 adopted 2026-12-24; item 1, the add-on registry, is built in draft PR #375 (issue #374) and not yet merged; items 2 to 11 are not built**) | A built-in add-on registry switched on in Admin; the scheduled per-project AI review of learnings and directives as its first add-on, suggestions only. Detail: M6.8 section below | With a fake provider in CI, a run over three projects gives every eligible learning one valid suggestion and changes no status; with the add-on off no outbound call is made; an API key of any scope is refused on every add-on route; a live run on `cairnbook-test` that the operator works through |
 | M7 Pilot | New | One pilot project, two developers, one operator; daily review of findings; weekly look at the dashboard with a teammate | Two weeks of real tasks; every finding decided within 48 hours; five directives ratified; a teammate can answer 'what is running' from the dashboard alone |
 | M8 Roll-out | Cut-over (§5.3) | `.cairnbook.toml` in every active project; operator keys to the people who rule on findings, viewer keys to the people who only read; harnesses move between tasks; bishop-memory read-only, then archived, with its history left there (D42) | No harness writes to bishop-memory; backups verified by a restore to a scratch server |
 | After the pilot | New (D46, D51; *Proposed 2026-12-22, awaiting the operator; not built; its place is open question 7*) | Compaction, retention rules, global directives drawn from several projects, optional key expiry. Recommended as a small milestone after M8, not part of M8. Detail: After the pilot section below | On a copy of the live database, prune reports what it would remove and changes nothing without the apply flag; after an applied run conformance passes, task and cost totals are unchanged, search finds no deleted row and the file is smaller |
@@ -515,7 +518,9 @@ come before the pilot.
   operator's database. Its first bullet has the prune fixture as a Go test, and a restore of
   the newest copy only as the compaction restore the operator reported (no output pasted); a
   prune run with `--apply` was not reported. The off-site copy and the restore drill (item 6)
-  have not been run either, but they are not part of the exit check. M6.7 is not closed. Item 1, `backup prune`, is merged
+  have not been run either, and the operator deferred them to later on 2026-12-24; they are not
+  part of the exit check. M6.7 is not closed, and its open exit checks run alongside M6.8 and
+  are not a gate (see question 10, §10). Item 1, `backup prune`, is merged
   (PR #364, issue #363, 2026-12-23). Item 2, `db status`, is merged (PR #366, issue #365,
   2026-12-23). Item 3, redact and archive, is merged (PR #371, issue #370, 2026-12-24,
   merge 9dedb5c). Items 4 and 5, the readiness check, the dashboard warnings and Admin > System,
@@ -527,8 +532,8 @@ come before the pilot.
     was only reported, it is said so. Nothing is recorded as passed that this evidence does
     not cover, and the check as a whole is not recorded as met.
     - **Item 1, `backup prune`.** 2026-12-23, operator, server: the upgrade to the build with
-      item 1, the prune dry run, and the backup cron (02:30 SAST) and the prune cron (02:45
-      SAST) put in `/etc/cron.d/cairnbook-backup`. 2026-12-24, operator, server, output
+      item 1, the prune dry run, and the backup cron (02:30 server time) and the prune cron (02:45
+      server time) put in `/etc/cron.d/cairnbook-backup`. 2026-12-24, operator, server, output
       pasted: the backup folder holds the nightly `cairnbook-20261224T003001Z.db`, which is
       the cron's name form. Not reported: the result of a prune run with `--apply`, or of the
       prune cron's first run. The first exit bullet's fixture-folder test is a Go test
@@ -561,8 +566,9 @@ come before the pilot.
       warning) has no operator evidence for a failing state; only the `ok` state of the backup
       check was reported. The folder-permission note, which DEPLOY says was reasoned and not
       tested on a real unit, is supported only by that report (no pasted output).
-    - **Item 6, off-site copy and restore drill.** **Not run**: the off-site copy (age and
-      rclone) and the restore drill. The restore of a backup onto the live path was run once
+    - **Item 6, off-site copy and restore drill.** **Not run**, and **deferred by the operator
+      on 2026-12-24** ("the offsite backup I would like to test later … move ahead"): the
+      off-site copy (age and rclone) and the restore drill. The restore of a backup onto the live path was run once
       for the compaction (above), which is not the drill.
     - **Not run yet, in short:** the off-site copy, the restore drill, a redact of a real
       secret, and the retirement of old backups. Until the first two have been run and
@@ -583,8 +589,35 @@ come before the pilot.
   - A stopped backup job, a full disk and an unreadable database each raise a
     warning.
 - **Next action.** To record the exit check, the operator (1) sees each of the three
-  warnings on a scratch copy, never the live server: run `cairnbook serve` on a copy of the
-  database (the restore drill makes one), on its own loopback port, with
+  warnings on a scratch copy, run on a scratch machine and never the live server. DEPLOY.md,
+  "Restore drill", is the rule and the procedure: the copy carries the live accounts, so
+  the scratch `serve` accepts the live passwords and keys, and it is bound to
+  `127.0.0.1` only, with no proxy and no tunnel, on a machine other people cannot reach. Make
+  the copy on the live server **as the service user**, in a folder only that user can read
+  (`sudo -u cairnbook mkdir -m 0700 /var/backups/cairnbook/scratch-<stamp>`, then
+  `sudo -u cairnbook /usr/local/bin/cairnbook backup --db /var/lib/cairnbook/cairnbook.db
+  /var/backups/cairnbook/scratch-<stamp>/scratch-copy.db`; the copy is new, so the live file is only
+  read). The folder and its parent are 0700 and owned by `cairnbook`, so an ordinary login (an
+  `scp`) cannot read the copy. Bring it to the scratch machine with one transfer that stages no
+  readable copy: on the scratch machine, `mkdir -m 0700 drill && cd drill` (as DEPLOY.md's drill
+  does; every file below is made inside `drill`), then
+  `ssh <live host> sudo -u cairnbook cat /var/backups/cairnbook/scratch-<stamp>/scratch-copy.db >
+  scratch-copy.db`. A non-zero exit from `ssh` means the file is partial: delete it and run the
+  stream again. (`sudo -u cairnbook cat` can read the 0700 folder. ssh has no terminal for a
+  password, and `ssh -t` is no fix, since it would mix the prompt into the stream and turn line
+  endings into CRLF, which breaks a binary file. So the login needs passwordless sudo. If it
+  has that already, nothing more is needed. If you add a sudoers rule only for this, such as
+  `cat` under the backups folder with a wildcard, know that the wildcard also matches `/` and
+  `..`, so that login can then read anything the `cairnbook` user can, the live database
+  included: add it only for the check and remove it right after.) Make no
+  intermediate copy on the live host, such as a `sudo cp` into a home folder or `/tmp`: it
+  would be a second copy of the live accounts, outside every list of copies to retire. Then
+  **remove the folder on the live server at once** (`sudo rm -r
+  /var/backups/cairnbook/scratch-<stamp>`): a copy left there holds the live accounts and, after a
+  redact, the old text, and is on DEPLOY.md's list of copies to retire. Still in `drill` on the
+  scratch machine, restore it to `./scratch.db` and run
+  `cairnbook serve --addr 127.0.0.1:18080 --db ./scratch.db` (Restore drill, steps 3 and 5),
+  and open `http://127.0.0.1:18080/ui/` in a browser on that machine. Run it with
   `--backup-dir` set to an empty folder (the backup check fails: no copy found), then with
   `--disk-min-free 100TiB` (the disk check fails: free space is under the floor), and read
   `/readyz` (503 `not_ready`; the results are cached for 30 seconds) and the dashboard or
@@ -593,13 +626,38 @@ come before the pilot.
   on an unreadable file and a file changed afterwards may not be seen. That state is covered
   only by the Go tests (`internal/server/readiness_test.go`) and is left for the operator to
   decide. (2) Runs a redact of a real secret if one needs it, and the byte check, on the
-  operator's database. (3) Runs `backup prune --apply` and a restore of the newest copy, and
-  pastes the output. The off-site copy and the restore drill (DEPLOY.md, "Off-site copy" and
-  "Restore drill", M6.7 item 6) and the retirement of the old backups by the DEPLOY procedure
-  are still to run, but they are not the exit check. Then the operator reports, so the exit
-  check can be recorded; M6.7 stays open until then. The outstanding exit
-  checks of earlier milestones run alongside and are not a gate (question 10, answered
-  2026-12-23). Question 14 (`reviews.summary`), the archive rules (DESIGN §10.2) and the
+  operator's database. If no real secret ever needs redacting, the redact bullet closes on a
+  scratch run instead, all on the scratch machine and the scratch copy made above: plant a test
+  secret (a made-up string, never a real one) as a note on an **open** task of the copy (a note on
+  a done or abandoned task is refused; pick an open one, or start one on the scratch server first,
+  with `cairnbook task start --queue --title <t> --goal <g> --agent <a>`), with
+  `cairnbook event log <task-id> --kind note --text '<made-up string>'` against the scratch `serve`
+  (it needs `CAIRNBOOK_SERVER=http://127.0.0.1:18080`, the project, an agent name and a key; the copy
+  carries the live keys, and DEPLOY.md, "Keys", says how to add one to the copy alone),
+  redact the string through Admin > Redact on the scratch server, stop the scratch server, and run
+  DEPLOY.md's byte check ("The byte check", under Old backups and redaction) on the scratch
+  `.db` and its `-wal`, if one is there, and on a `cairnbook backup` of the scratch copy taken
+  after the redact. The byte check is a `grep` of a file for the lines of a text file, so it
+  works on any file, a scratch copy included.
+  `0` on each closes the bullet's file check on that run; the application check (no page,
+  search, export or API call returns it) is made on the same scratch server before it is
+  stopped. (3) Runs `backup prune --apply` and a restore of the newest copy **to a scratch
+  path on the scratch machine, never over the live database** (**copy, not move**, the newest
+  `cairnbook-<stamp>.db` into `drill` with the same `ssh ... sudo -u cairnbook cat` stream,
+  naming that file in `/var/backups/cairnbook` and redirecting to `drill`; the original stays in
+  place, because the local copies are the only backups until the off-site copy runs. Then, in
+  `drill`, `cairnbook restore --db ./restore-check.db <newest copy>`, as DEPLOY.md's restore
+  drill does, typing the path at the prompt), and pastes the output. When all three are done, the
+  operator goes up one folder (`cd ..`) and removes `drill` from the scratch machine
+  (`rm -r drill`, Restore drill, step 6); the `.db` files and the `-wal` and `-shm` beside them
+  are all inside it, so no copy of the live accounts stays there. The
+  off-site copy and the restore drill (DEPLOY.md, "Off-site copy" and "Restore drill", M6.7
+  item 6) were **deferred by the operator on 2026-12-24** ("the offsite backup I would like to
+  test later … move ahead"). They and the retirement of the old backups by the DEPLOY
+  procedure are still to run, but they are not the exit check. Then the operator reports, so
+  the exit check can be recorded; M6.7 stays open until then, and its open checks run
+  alongside M6.8 and are not a gate, following how question 10 treated the older checks
+  (answered 2026-12-23, §10). Question 14 (`reviews.summary`), the archive rules (DESIGN §10.2) and the
   wording of CONTRACT item 105 were decided by the operator on 2026-12-24.
 
 **Items, each about one pull request.**
@@ -666,7 +724,7 @@ come before the pilot.
    - A written procedure for old backups that still hold the secret: [DEPLOY.md, Old backups
      and redaction](DEPLOY.md#old-backups-and-redaction).
 4. **Readiness and warnings.** *Merged in PR #372 (issue #369; built 2026-12-23).* `/healthz` stays the liveness check: a fixed
-   `{"status":"ok"}` that does not touch the database (`internal/server/handler.go:143-153`).
+   `{"status":"ok"}` that does not touch the database (`internal/server/handler.go:186-196`).
    Add a readiness check that reads the database, and dashboard warnings for: last
    good backup too old and disk space low. ("Last review failed or overdue" and
    "budget reached" arrive with M6.8.) A first version is one URL that fails when
@@ -702,17 +760,22 @@ come before the pilot.
 maintenance command and never a request handler. `db status` can come now because
 it only reads.
 
-### M6.8 Add-ons and AI review (order adopted 2026-12-22, not built)
+### M6.8 Add-ons and AI review (order adopted 2026-12-22; item 1 built in draft PR #375, items 2 to 11 not built)
 
-**Order adopted 2026-12-22 (D46).** Still proposed, awaiting the operator: D47 to D49.
-The review would deliver part of epic #30 (the operator named it on 2026-12-22 as the issue this work belongs to; not checked here). Classify
+**Order adopted 2026-12-22 (D46).** D47, D48 and D49 were adopted by the operator as written
+on 2026-12-24 (§8), with questions 2, 3 and 4 of §10 answered the same day. The review would deliver part of epic #30 (the operator named it on 2026-12-22 as the issue this work belongs to; not checked here). Classify
 and grade stay in Later.
 
 - **Goal.** An admin can switch features on from the web UI, and the first one,
   an AI review, drafts suggestions on proposed learnings and on the directives in
   force, for the operator to decide.
-- **Status (2026-12-22).** Its place in the order is adopted (D46); not built. D47 to
-  D49 are still proposed.
+- **Status (2026-12-24).** Its place in the order is adopted (D46), and so are D47, D48 and
+  D49 (2026-12-24), and CONTRACT items 93 to 98, their contract wording, the same day. Item 1, the
+  add-on registry, is built in draft PR #375 (issue #374) and not yet merged: it makes CONTRACT item 93 true,
+  and no add-on is registered in the production build yet. Items 2 to 11 are not built.
+  Open still: question 1 (the scope of M7),
+  question 7 (After the pilot), question 6 and D52 (Postgres), and item 11 below (bulk
+  decisions and the duplicate check).
 - **Exit check.**
   - With a fake provider in CI, a run over three projects gives every eligible
     learning one valid suggestion, changes no status, survives a restart, never
@@ -724,9 +787,10 @@ and grade stay in Later.
     (a test).
   - In a live run on `cairnbook-test`, the operator works through one night's
     suggestions and records how many they agreed with.
-- **Next action.** The operator decides D47 to D49 and the questions in §10 that
-  this milestone blocks (outside provider, key location, budget). The first issue is
-  the add-on registry (item 1).
+- **Next action.** Item 1, the add-on registry (draft PR #375, issue #374), is built against CONTRACT
+  item 93 and waits for review and merge. Then build items 2 and 3. The questions that blocked them are answered
+  (outside provider: yes, opt-in per project; key location: a file outside the database,
+  0600, or a systemd credential; budget: $1 a day and $10 a month to start).
 
 **The hard rule: it only suggests.** The review never decides a learning, never
 ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRatify`.
@@ -736,18 +800,27 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
 1. **Add-on registry.** A feature with a switch, compiled in and registered at
    start (D49). Each add-on declares a key, a name, a description, a settings
    schema, whether it makes network calls, its background job if any, and its
-   Admin panel. An `addons` table (migration 0013): key, enabled, settings, updated
+   Admin panel. An `addons` table (migration 0015, the next free number after 0014): key, enabled, settings, updated
    by, updated at. An unknown key is ignored and reported, not fatal. Off by
    default; turning one off stops its job and keeps its data. Only an admin
    password session may see or change it. Every change writes an `account_events`
    row with secrets left out. `CAIRNBOOK_ADDONS=off` disables all add-ons, for
    recovery. The Admin > Add-ons page.
+   **Built in draft PR #375 (issue #374), not merged.** `internal/addons` (the registry, with the
+   settings schema, the job declaration and `ForcedOff`), migration 0015, `Local.AddonList`,
+   `AddonSet` and `AddonSettingsSet`, and the page with four routes. Production registers no add-on
+   yet (`addons.Builtin()` is empty), so the page says "No add-ons are built in yet"; a test registers
+   its own. A job is only declared (`addons.Job`): no scheduler exists, and the add-on's `Active` flag
+   (on, and not forced off) is what item 2's scheduler must test before it starts one. The three
+   audit actions are `addon.enable`, `addon.disable` and `addon.settings`. `serve` reads
+   `CAIRNBOOK_ADDONS` (the one environment variable it reads) and, set to `off`, shows every add-on as
+   forced off, refuses a switch and a settings change, and says so on the page and in the log.
 2. **Outbound client and background job.** The server makes no outbound call today
    and has no job scheduler. The only timer is the sign-in failure summary
-   (`internal/server/handler.go:75-83`); the sessions sweep runs from requests; and the
+   (`internal/server/handler.go:93-101`); the sessions sweep runs from requests; and the
    only HTTP clients in non-test code are in `internal/client` and `cmd/cairnbook`. A job in
    `cairnbook serve` wakes, takes a single-run lock and writes a run row. It never
-   runs inside a request (the write timeout is 30 s, `handler.go:22`). `next_run_at`
+   runs inside a request (the write timeout is 30 s, `handler.go:24`). `next_run_at`
    lives in the database, so a restart neither loses nor repeats a run; after
    downtime it runs once and does not catch up; it never overlaps; it backs off on
    errors, honours `Retry-After`, and pauses after repeated failures with a notice
@@ -773,7 +846,7 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    Go package folder (for example `internal/review/`), with a test that reads the
    plugin command file and checks the two agree.
 5. **Secret pattern check, before the first live run.** The server redacts
-   Cairnbook's own keys from logs (`handler.go:165-170`) but nothing checks
+   Cairnbook's own keys from logs (`handler.go:198-206`) but nothing checks
    learnings or close records for other secrets. Add one pattern check for common
    keys, tokens and private keys: warn when an agent writes one, and hold back any
    learning that matches from the AI review. Pattern checks miss things, and the
@@ -1030,7 +1103,7 @@ needs.
 | Accounts: users with passwords, an admin role, keys each owned by a person, self-service keys (M6.6, D44, answer 10) | | |
 | | | Import from bishop-memory (Later, D42) |
 
-*Operator-approved 2026-12-22 (D46); D50, D51 and D53 adopted 2026-12-23; D47 to D49 and D52 stay proposed.* With the adopted order, v1
+*Operator-approved 2026-12-22 (D46); D50, D51 and D53 adopted 2026-12-23; D47, D48 and D49 adopted 2026-12-24; D52 stays proposed.* With the adopted order, v1
 also holds M6.6b UI fit and finish, M6.7 Database care and M6.8 Add-ons and
 AI review (per-project suggestions on learnings and directives, never decisions). The
 Deferred column then reads: classify and grade (Later); global directives from several
@@ -1082,7 +1155,7 @@ v1 keep each of these cheap.
   recommendations only, once the daily human review is routine and the
   dashboard shows the backlog is stable. *Operator-approved 2026-12-22 (D46): the
   per-project review of learnings and directives moves out of Later into M6.8 (the
-  review's design is D47, still proposed). Classify and grade stay here.*
+  review's design is D47, adopted 2026-12-24). Classify and grade stay here.*
 
 ## 4. What Bishop needs from Cairnbook
 
@@ -1605,13 +1678,14 @@ both on 2026-12-22, with the name M6.6b (question 8 of §10).
   decision with its check not fully met, §3), and more code on top raises the cost of
   finding a fault.*
 
-**Proposed 2026-12-22, awaiting the operator: D47 to D53.** *Dated note, 2026-12-23: the
-operator adopted D50, D51 and D53 as written; each says so below. D47 to D49 and D52 stay
-proposed, and nothing in them is adopted.* Each entry says what it replaces and why. The facts were checked against `main` at
+**Proposed 2026-12-22: D47 to D53.** *Dated note, 2026-12-23: the
+operator adopted D50, D51 and D53 as written; each says so below.* *Dated note, 2026-12-24:
+the operator adopted D47, D48 and D49 as written; each says so below. D52 (PostgreSQL) stays
+proposed, awaiting the operator, and nothing in it is adopted.* Each entry says what it replaces and why. The facts were checked against `main` at
 `60dc436`. Each is short; the milestone sections in §3 hold the detail.
 
-- **D47. A scheduled AI review that only suggests. *Proposed 2026-12-22, awaiting the
-  operator.*** An add-on (D49) runs a background job in `cairnbook serve` that reviews
+- **D47. A scheduled AI review that only suggests. *Proposed 2026-12-22; adopted by the
+  operator as written, 2026-12-24.*** An add-on (D49) runs a background job in `cairnbook serve` that reviews
   proposed learnings and the directives in force, per project, and writes suggestions
   through the existing core calls under a reserved name such as `ai-review`. It has no
   code path to `LearningDecide` or `DirectiveRatify` (tested); the operator decides.
@@ -1630,13 +1704,18 @@ proposed, and nothing in them is adopted.* Each entry says what it replaces and 
   §1.1* (`docs/CONTRACT.md:74`: "There is one named exception", meaning the reserved
   name `usage-collector`) and *§9 item 79* (`docs/CONTRACT.md:1406-1407`: "This is the one named exception
   to §1.1"): a reserved `ai-review` name is a second named exception, written under the
-  server's own reservation, and item 79's wording would say two. The provider key is stored encrypted with a key held outside the database, or
+  server's own reservation, and item 79's wording would say two. *Dated note, 2026-12-24:
+  D47 is adopted, but none of these amendments is written yet. Each lands with the item that
+  builds it: the reserved name, with CONTRACT §1.1 and item 79, in M6.8 item 6 (cut a), and the
+  DESIGN §7 wording with the item that first runs the review as the server (M6.8 item 6).
+  Until then the texts it amends stand as they are.*
+  The provider key is stored encrypted with a key held outside the database, or
   supplied by environment or file only, and never logged. Classify and grade stay in
   Later. *Why: the operator wants the backlog reviewed across all projects without
   starting a session; the pieces (`learning_recommend`, `directive_propose`, the pages
   where the operator agrees or overrides) already exist.*
 - **D48. Learnings may go to an outside AI provider only per project, by opt-in.
-  *Proposed 2026-12-22, awaiting the operator.*** Each project starts off. Enabling it
+  *Proposed 2026-12-22; adopted by the operator as written, 2026-12-24.*** Each project starts off. Enabling it
   shows a notice of what is sent (learnings and close records, never the provider key),
   records the admin who accepted it, and is documented. Work projects need the
   employer's approval first, or a local model through an `openai-compatible` URL.
@@ -1645,8 +1724,8 @@ proposed, and nothing in them is adopted.* Each entry says what it replaces and 
   true of it; the server has made no outbound call at all until now, and this is the
   first thing that sends text off the host. *Why: sending text to a third party is a
   privacy change the operator, not a default, should make for each project.*
-- **D49. Add-ons are built in, switched on in Admin. *Proposed 2026-12-22, awaiting the
-  operator.*** An add-on is a feature with a switch, compiled into the one binary and
+- **D49. Add-ons are built in, switched on in Admin. *Proposed 2026-12-22; adopted by the
+  operator as written, 2026-12-24.*** An add-on is a feature with a switch, compiled into the one binary and
   registered at start. No Go `plugin` package: host and plugin must be built with the
   same toolchain, build tags and dependency versions, which does not suit a shipped
   binary. No RPC plugin system now; it is an option if third parties ever write
@@ -1808,25 +1887,26 @@ proposed, and nothing in them is adopted.* Each entry says what it replaces and 
   an in-process `httptest` server. M1 adds no listener to the shipped binary and no `cairnbook serve`. The
   live run against `cairnbook serve` on another machine moves to M2's exit check (#19).
 
-**Proposed 2026-12-22, awaiting the operator.** The questions behind D45 to D53. Each
+**Proposed 2026-12-22.** The questions behind D45 to D53. Each
 has a working position the plan is written around, and says what it blocks. Question 8
 was answered on 2026-12-22 (D45, D46 adopted the same day). On 2026-12-23 question 5 was
 answered by D51 and question 10 directly; questions 12 and 13 were answered the same day,
-at the build of M6.7 item 3; question 14 was raised at that build and answered on 2026-12-24; the others are not answered.
+at the build of M6.7 item 3; question 14 was raised at that build and answered on 2026-12-24;
+questions 2, 3 and 4 were answered on 2026-12-24; the others are not answered (1, 6, 7, 9
+and 11 stay open).
 
 - [ ] **1. What goes before the pilot?** Working position: the outstanding exit
   checks, the UI fixes, backup rotation, secret removal, alerts and the per-project AI
   review; the rest after. *Blocks:* the scope of M7. Still open on 2026-12-22: D46
 adopted the order in §2 but not this scope.
-- [ ] **2. May learnings go to an outside AI provider?** Working position: yes, but
-  opt-in per project; work projects need the employer's approval first, or a local
-  model. *Blocks:* the first live run of M6.8 and the privacy item (D48).
-- [ ] **3. Where is the key that encrypts the stored provider key?** Working position:
-  a file outside the database, readable only by the service user (or a systemd
-  credential, or supply the provider key by environment or file and store nothing).
-  *Blocks:* M6.8 item 3, the provider key storage (D47).
-- [ ] **4. What is the default budget?** Working position: about $1 a day and $10 a
-  month, a starting guess to revise after two weeks of real figures. *Blocks:* M6.8
+- [x] **2. May learnings go to an outside AI provider?** **Answered 2026-12-24:** "Yes,
+  opt-in per project". Each project starts off. Work projects need the employer's approval
+  first, or a local model. *Was blocking:* the first live run of M6.8 and the privacy item (D48).
+- [x] **3. Where is the key that encrypts the stored provider key?** **Answered
+  2026-12-24:** "A file outside the database", readable only by the service user (0600), or
+  a systemd credential. *Was blocking:* M6.8 item 3, the provider key storage (D47).
+- [x] **4. What is the default budget?** **Answered 2026-12-24:** "$1 a day and $10 a
+  month to start", to revise after two weeks of real figures. *Was blocking:* M6.8
   item 10, the limits (D47).
 - [x] **5. What may be deleted automatically?** **Answered 2026-12-23 by D51:** keep
   everything by default; only expired web sessions and old AI run logs are deleted

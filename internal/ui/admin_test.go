@@ -58,19 +58,48 @@ type fakeAdmin struct {
 	checkpoints int
 	archives    []core.ProjectArchiveRequest
 	unarchives  []core.ProjectArchiveRequest
+
+	// The add-on calls: what the list answers, and what each change was asked.
+	addonList    *core.AddonListResult
+	addonSets    []core.AddonSetRequest
+	addonSetting []core.AddonSettingsRequest
 }
 
 // calls is how many calls of any kind reached the fake.
 func (f *fakeAdmin) calls() int {
 	return f.reads + len(f.creates) + len(f.roles) + len(f.disables) + len(f.enables) + len(f.resets) +
 		len(f.revokes) + len(f.reassigns) + len(f.eventReqs) + len(f.finds) + len(f.applies) + f.checkpoints +
-		len(f.archives) + len(f.unarchives)
+		len(f.archives) + len(f.unarchives) + len(f.addonSets) + len(f.addonSetting)
 }
 
 // writes is how many calls that change something reached the fake.
 func (f *fakeAdmin) writes() int {
 	return len(f.creates) + len(f.roles) + len(f.disables) + len(f.enables) + len(f.resets) + len(f.revokes) + len(f.reassigns) +
-		len(f.applies) + len(f.archives) + len(f.unarchives)
+		len(f.applies) + len(f.archives) + len(f.unarchives) + len(f.addonSets) + len(f.addonSetting)
+}
+
+// AddonList answers as set: an empty list when none is set, which is a build with no add-on.
+func (f *fakeAdmin) AddonList(ctx context.Context) (*core.AddonListResult, error) {
+	f.reads++
+	f.note(ctx)
+	if f.addonList == nil {
+		return &core.AddonListResult{}, nil
+	}
+	return f.addonList, nil
+}
+
+// AddonSet records req and answers as set.
+func (f *fakeAdmin) AddonSet(ctx context.Context, req core.AddonSetRequest) error {
+	f.addonSets = append(f.addonSets, req)
+	f.note(ctx)
+	return f.err
+}
+
+// AddonSettingsSet records req and answers as set.
+func (f *fakeAdmin) AddonSettingsSet(ctx context.Context, req core.AddonSettingsRequest) error {
+	f.addonSetting = append(f.addonSetting, req)
+	f.note(ctx)
+	return f.err
 }
 
 // RedactFind records req and answers as set.
@@ -288,12 +317,12 @@ func TestEveryAdminRouteIsForAnAdminSessionOnly(t *testing.T) {
 	hr, fa := adminHarness(t)
 	routes := adminRoutes(hr)
 	// The three users pages, the make route, four actions, the keys page and two actions, the trail,
-	// the redact page with its find, apply and checkpoint, the projects page with its two actions, and
-	// the System page.
-	if len(routes) != 20 {
-		t.Fatalf("the route table has %d /ui/admin routes, want 20: %+v", len(routes), routes)
+	// the redact page with its find, apply and checkpoint, the projects page with its two actions, the
+	// Add-ons page with its on, off and settings forms, and the System page.
+	if len(routes) != 24 {
+		t.Fatalf("the route table has %d /ui/admin routes, want 24: %+v", len(routes), routes)
 	}
-	fill := strings.NewReplacer("{id}", "2", "{project}", "demo")
+	fill := strings.NewReplacer("{id}", "2", "{project}", "demo", "{key}", "demo-addon")
 	do := func(r route, cookie *http.Cookie, form url.Values, hdr map[string]string) *recorder {
 		path := fill.Replace(r.pattern)
 		if r.method == http.MethodGet {
@@ -371,7 +400,7 @@ func TestEveryAdminPostChecksOriginAndCSRF(t *testing.T) {
 			continue
 		}
 		posts++
-		path := strings.NewReplacer("{id}", "2", "{project}", "demo").Replace(r.pattern)
+		path := strings.NewReplacer("{id}", "2", "{project}", "demo", "{key}", "demo-addon").Replace(r.pattern)
 		form := func(c *http.Cookie) url.Values {
 			return csrfForm(c, "username", "newbie", "role", "viewer", "confirm", "yes", "owner", "3")
 		}
@@ -395,8 +424,8 @@ func TestEveryAdminPostChecksOriginAndCSRF(t *testing.T) {
 			}
 		}
 	}
-	if posts != 12 {
-		t.Fatalf("the route table has %d admin POST routes, want 12", posts)
+	if posts != 15 {
+		t.Fatalf("the route table has %d admin POST routes, want 15", posts)
 	}
 	if fa.calls() != 0 {
 		t.Errorf("a refused form reached the admin calls %d times", fa.calls())

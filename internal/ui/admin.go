@@ -40,6 +40,12 @@ const (
 	pathAdminProjectArchive   = "/ui/admin/projects/{project}/archive"
 	pathAdminProjectUnarchive = "/ui/admin/projects/{project}/unarchive"
 
+	// The Add-ons page (admin_addons.go): the list, the switch of one add-on, and its settings.
+	pathAdminAddons        = "/ui/admin/addons"
+	pathAdminAddonEnable   = "/ui/admin/addons/{key}/enable"
+	pathAdminAddonDisable  = "/ui/admin/addons/{key}/disable"
+	pathAdminAddonSettings = "/ui/admin/addons/{key}/settings"
+
 	// pathAdminSystem is the System page (health.go). It is routed only when the UI has a Health.
 	pathAdminSystem = "/ui/admin/system"
 )

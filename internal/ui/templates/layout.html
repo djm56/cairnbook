@@ -171,7 +171,7 @@ no backdrop-close: a click on the backdrop leaves it open, so a typed day or a t
 </div>
 </dialog>{{end}}
 {{/* admin-nav draws the section nav between the admin pages, a white block under the page title (app.css,
-.admin-nav). It takes the name of the page it is on, "users", "keys", "projects", "redact", "events" or "system",
+.admin-nav). It takes the name of the page it is on, "users", "keys", "projects", "redact", "addons", "events" or "system",
 and marks that link as the current one with aria-current, which the stylesheet draws. A later Admin page is one
 more link here, with a name of its own. */}}
 {{define "admin-nav"}}<nav class="admin-nav" aria-label="Admin">
@@ -179,6 +179,7 @@ more link here, with a name of its own. */}}
 <a href="/ui/admin/keys"{{if eq . "keys"}} aria-current="page"{{end}}>Keys</a>
 <a href="/ui/admin/projects"{{if eq . "projects"}} aria-current="page"{{end}}>Projects</a>
 <a href="/ui/admin/redact"{{if eq . "redact"}} aria-current="page"{{end}}>Redact</a>
+<a href="/ui/admin/addons"{{if eq . "addons"}} aria-current="page"{{end}}>Add-ons</a>
 <a href="/ui/admin/events"{{if eq . "events"}} aria-current="page"{{end}}>Audit trail</a>
 <a href="/ui/admin/system"{{if eq . "system"}} aria-current="page"{{end}}>System</a>
 </nav>{{end}}

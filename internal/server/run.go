@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/djm56/cairnbook/internal/addons"
 	"github.com/djm56/cairnbook/internal/store"
 )
 
@@ -38,6 +39,9 @@ type Options struct {
 	DiskMinFree uint64
 	// Version is the build's version string, shown on Admin > System.
 	Version string
+	// AddonsEnv is the value of CAIRNBOOK_ADDONS as the command read it. "off" forces every add-on off,
+	// for recovery; any other non-empty value is logged at start and changes nothing.
+	AddonsEnv string
 }
 
 // Run serves the API until ctx is done or a SIGINT or SIGTERM arrives, then shuts down
@@ -121,7 +125,7 @@ func Run(ctx context.Context, o Options) error {
 	ready := NewReadiness(st, ReadinessConfig{
 		DB: o.DB, BackupDir: o.BackupDir, BackupMaxAge: maxAge, DiskMinFree: o.DiskMinFree, Version: o.Version, Logger: logger,
 	})
-	h, stopSignIn := productionHandler(st, logger, transport, ready)
+	h, stopSignIn := productionHandler(st, logger, transport, ready, addonSetup(o.AddonsEnv, logger))
 	// Deferred after st.Close, so it runs first: the sign-in timer's last write needs the store.
 	defer stopSignIn()
 	if err := Serve(ctx, ln, h, tlsCfg, logger); err != nil {
@@ -129,6 +133,16 @@ func Run(ctx context.Context, o Options) error {
 	}
 	logger.Info("stopped")
 	return nil
+}
+
+// addonSetup is the add-ons Run starts the handler with: the registry compiled into this build, and
+// ForcedOff when env, the value of CAIRNBOOK_ADDONS, is "off". Any other non-empty value changes nothing
+// and is logged, so a typo such as "of" is seen at start instead of silently leaving add-ons on.
+func addonSetup(env string, logger *slog.Logger) AddonSetup {
+	if env != "" && !addons.ForcedOff(env) {
+		logger.Warn(addons.EnvAddons + " is set to a value other than off: it is ignored")
+	}
+	return AddonSetup{Registry: addons.Builtin(), ForcedOff: addons.ForcedOff(env)}
 }
 
 // checkOptions refuses the option values that are wrong whatever the bind is. The

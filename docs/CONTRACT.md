@@ -14,7 +14,7 @@ collector (8c); the web UI (8d) is built too, with the operator's check of its t
 price lock, and the collector's reserved agent name. Items 80–92 (M6.6 Accounts, phase A,
 D44) were **approved by the operator on 2026-12-15 (M6.6 phase A)** and are **built** in M6.6
 phases B to E (B merged as #348, C as #349, D as #350, E as #351); the tests are named in the phase-E paragraph before item 80.
-Items 93–107 were proposed on 2026-12-22. Items 100–107 were adopted on 2026-12-23 (with D50, D51 and D53), and items 100–102 are built (PR #364), item 103 is built (PR #366), and items 104–107 are built (PR #371, merged 2026-12-24); items 93–99 await the operator and are not built. Item 108 was proposed 2026-12-23 with the build of M6.7 items 4 and 5, adopted by the operator 2026-12-24 and is built (PR #372).
+Items 93–107 were proposed on 2026-12-22. Items 100–107 were adopted on 2026-12-23 (with D50, D51 and D53), and items 100–102 are built (PR #364), item 103 is built (PR #366), and items 104–107 are built (PR #371, merged 2026-12-24). Items 93–98 were adopted on 2026-12-24 (with D47, D48 and D49); item 93 is built (PR #375) and items 94–98 are not; item 99 (the readiness URL) is superseded by item 108. Item 108 was proposed 2026-12-23 with the build of M6.7 items 4 and 5, adopted by the operator 2026-12-24 and is built (PR #372).
 *Corrected 2026-12-22: the sentence on items 80–92 read "nothing in them is built"; the rest
 of this header is as of 2026-12-15.*
 `core.Local` passes every case in `internal/conformance` (117 as of
@@ -75,9 +75,11 @@ client, and a role. The adapter sets it; request types do not carry it.
   (operator-approved 2026-12-15; the server accepts the name since 8b, and the collector hook is built in 8c): the plugin's usage collector, which is a hook
   and not an agent, writes as the reserved name `usage-collector` when `CAIRNBOOK_AGENT`
   is unset (`usage_report`, §4; §9 item 79).
-  *Note, 2026-12-22 (proposed, awaiting the operator; not built):* PLAN D47 proposes a
+  *Note, 2026-12-22 (proposed; not built):* PLAN D47 proposes a
   second named exception, the reserved name `ai-review` (§9 item 96). The text above
-  stays as written until the operator decides.
+  stays as written. *Dated note, 2026-12-24: D47 was adopted by the operator as written.
+  This text is not rewritten yet: the amendment lands with the item that builds the reserved
+  name (M6.8 item 6, cut a).*
 - **Role.** `agent`, `operator` or `viewer`. The MCP adapter always uses
   `agent`. The server derives the role from the API key's scope, never from the
   request: `viewer` reads and does not write (§1.2, `read_only`). Operator calls
@@ -1414,9 +1416,11 @@ DESIGN §9 holds the operator's answers each item depends on.
     collector only. `usage-collector` is reserved: any other write that names it as the
     agent is `invalid`. It is stored in `recorded_by`. The server's
     no-guess rule is otherwise unchanged. *Operator-approved (2026-12-15).*
-    *Note, 2026-12-22 (proposed, awaiting the operator; not built):* PLAN D47 proposes a
+    *Note, 2026-12-22 (proposed; not built):* PLAN D47 proposes a
     second named exception, `ai-review` (item 96), so "the one named exception" above would
-    read two. The text of this item stays as written until the operator decides.
+    read two. The text of this item stays as written. *Dated note, 2026-12-24: D47 was adopted
+    by the operator as written. This item is not rewritten yet: the amendment lands with the
+    item that builds the reserved name (M6.8 item 6, cut a).*
 
 Items 80 to 92 are M6.6 Accounts (D44, issue #330), phase A. The design is DESIGN §5.6 and §8. The operator's
 answers are PLAN §3, Accounts milestone. Every item is *Approved by the operator on 2026-12-15 (M6.6 phase A).*
@@ -1464,7 +1468,8 @@ counter), while **a refused forced change is silent**
 81. **Admin actions need a password session (rule 13).** *Approved by the operator on 2026-12-15 (M6.6 phase A); built (M6.6 phases B to D).*
     The admin actions are `UserCreate`, `UserDisable`, `UserEnable`, `UserRoleSet`, `UserPasswordReset`, `UserList`,
     `KeyListAll`, `KeyRevokeAny`, `KeyReassign` and `AccountEventList`, and, from M6.7 item 3 (items 104 and 107),
-    `RedactFind`, `RedactApply`, `RedactCheckpoint`, `ProjectAdminList`, `ProjectArchive` and `ProjectUnarchive`.
+    `RedactFind`, `RedactApply`, `RedactCheckpoint`, `ProjectAdminList`, `ProjectArchive` and `ProjectUnarchive`, and,
+    from M6.8 item 1 (item 93), `AddonList`, `AddonSet` and `AddonSettingsSet`.
     The own-account actions are `PasswordChange`,
     `OwnKeyCreate`, `OwnKeyList` and `OwnKeyRevoke`. All are `core.Service` calls with no `/v1/` route. A call from a
     caller that signed in with a key, of any scope, is `session_required`, an owner who is an admin included. A
@@ -1643,53 +1648,60 @@ counter), while **a refused forced change is silent**
 Items 93 to 107 were proposed 2026-12-22. They come from PLAN D47 to D53 and the milestones M6.6b to M9,
 and DESIGN §8.1 and §10. Each is the rule a conformance case, or a core, store or CLI test, would check once it is built.
 **Items 100 to 107 were adopted 2026-12-23**, when the operator adopted PLAN D50, D51 and D53 as written; items 100 to 102
-are built (PR #364, M6.7 item 1), item 103 is built (PR #366, M6.7 item 2), and items 104 to 107 are built (PR #371, issue #370, M6.7 item 3, merged 2026-12-24). Item 108 was proposed 2026-12-23, adopted by the operator 2026-12-24 and is built (PR #372, M6.7 items 4 and 5). **Items 93 to 99 are still proposed and not adopted**: they come from D47, D48, D49 and D52,
-and are marked *Proposed 2026-12-22, awaiting the operator; not built.* Until they are
-adopted they change no item. If items 93 to 99 are adopted, these would be amended: §1.1, Agent (its "one named exception", a second one, item 96), item 79 (a second named exception, item 96),
-item 80 (a second reserved name, item 96). Item 81 (its closed list of admin actions) is widened by item 93, which is proposed, and by item 104,
-which is adopted; and the `project_list` read (its own section, "`project_list` — read") stops returning an archived project (item 107, adopted). The amendments that items 104 and 107 call for were made when they were built.
+are built (PR #364, M6.7 item 1), item 103 is built (PR #366, M6.7 item 2), and items 104 to 107 are built (PR #371, issue #370, M6.7 item 3, merged 2026-12-24). Item 108 was proposed 2026-12-23, adopted by the operator 2026-12-24 and is built (PR #372, M6.7 items 4 and 5).
+**Items 93 to 98 were adopted 2026-12-24**, when the operator adopted PLAN D47, D48 and D49 and the wording of these six items as written; item 93 is built (PR #375, M6.8 item 1) and items 94 to 98 are not built yet. They come from D47 (items 94 to 97), D48 (item 98) and D49 (items 93 and 94).
+**Item 99 is superseded by item 108** (the operator's decision of 2026-12-24): it came from PLAN D50 and M6.7 item 4, not from D47 to D49, and item 108 is the readiness rule as adopted and built.
+Items 94 to 98 are marked *Adopted 2026-12-24; not built.* The amendments they call for are not written yet and land with the items that build them: §1.1, Agent (its "one named exception", a second one, item 96), item 79 (a second named exception, item 96),
+item 80 (a second reserved name, item 96). Item 81 (its closed list of admin actions) was widened by item 93 (built, PR #375) and by item 104,
+which is adopted and built; and the `project_list` read (its own section, "`project_list` — read") stops returning an archived project (item 107, adopted). The amendments that items 93, 104 and 107 call for were made when they were built.
 One thing is left open on purpose, so no item states it: what PostgreSQL must pass (M9: the same suite, so no new item
 yet). Questions 12 and 13 were answered on 2026-12-23 and are in items 105 and 106. Question 14 (redact covers
 `reviews.summary`), the wording of item 105 and the rules for an archived project were decided by the operator on 2026-12-24
 and are in items 105, 106 and 107. The rule of M6.6b that no page scrolls sideways is a rendering rule and is not in this file; CONTRACT states no
 rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
 
-93. **Add-on routes need an admin password session.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D49.*
+93. **Add-on routes need an admin password session.** *Adopted 2026-12-24; built in PR #375 (M6.8 item 1). See PLAN D49.*
     Every add-on call and route, to see or to change an add-on or its settings, is an admin action in the sense of item 81.
     A call from a caller that signed in with a key, of any scope, an admin's key included, is `session_required`; a
     password session that is not an admin's is `admin_only`; both checks come before every other check (§1.2). Checked by
     the table of item 81 run over every add-on call and route.
-94. **An add-on that is off makes no outbound call.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D47 and D49.*
+    Built as three `core` calls, `AddonList`, `AddonSet` and `AddonSettingsSet`, with no `/v1/` route, and four `/ui/admin`
+    routes (`GET /ui/admin/addons` and `POST` of `/ui/admin/addons/{key}/enable`, `/disable` and `/settings`). Each call
+    reads the caller again inside its transaction before it checks the add-on's key, the `CAIRNBOOK_ADDONS=off` refusal
+    or any value, so a user demoted since the session was read gets `admin_only` whatever else is wrong with the call.
+    Each change writes an `account_events` row (`addon.enable`, `addon.disable` or `addon.settings`) that names the
+    add-on and, for a settings change, the names of the settings that changed, and never a setting's value.
+94. **An add-on that is off makes no outbound call.** *Adopted 2026-12-24; not built. See PLAN D47 and D49.*
     An add-on is off until an admin turns it on. While it is off, the server makes no outbound network call for it, its
     job does not run, and its data is kept. The AI review is one such add-on. Checked with a fake outbound client that
     records every call: a started server with the add-on off, a run triggered by the clock, and a turn-off in the middle
     of a run each leave the record empty from then on.
-95. **The AI review never changes a status.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D47.*
+95. **The AI review never changes a status.** *Adopted 2026-12-24; not built. See PLAN D47.*
     A run of the AI review writes suggestions only (for example `LearningRecommend` and `DirectivePropose`, under the reserved name of item
     96; the directive review of DESIGN §10.5 would add a directive-suggestion call, not yet defined, and it is also a
     suggestion path). It never decides a learning and never ratifies a directive: after any run, every learning has the status it had
     before, and no directive's status was changed by it. No code path of the review reaches `LearningDecide`
     or `DirectiveRatify`. Checked by a run with a fake provider over learnings and directives of each status, and by a
     test that fails if the review's package can call either.
-96. **The reserved name `ai-review`.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D47.* The name
+96. **The reserved name `ai-review`.** *Adopted 2026-12-24; not built. See PLAN D47.* The name
     `ai-review` is reserved for the AI review, a second named exception to §1.1 beside `usage-collector` (item 79).
     No key name and no username may equal it, compared case-folded, as for `usage-collector` in item 80; the refusal is
     `invalid` and does not echo the name. A write by any other caller that names `ai-review` as its agent is `invalid`,
     as item 79 says for `usage-collector`. (PLAN says only that no human key or username can take the name; the write
-    refusal is the same rule as item 79 and is the operator's to confirm.) Checked by a key add, a key made by a user, a
+    refusal is the same rule as item 79, and the operator adopted it with this item on 2026-12-24.) Checked by a key add, a key made by a user, a
     user add and a write naming the agent, each with the name in lower and upper case.
-97. **AI review output is validated before anything is written.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D47.*
+97. **AI review output is validated before anything is written.** *Adopted 2026-12-24; not built. See PLAN D47.*
     Core validates the model's output and does not trust the provider's schema enforcement alone. An entry that names an
     id that does not exist, an id outside the evidence the server supplied for that learning, or a reason over 2000
     runes (the `LearningRecommend` cap, `maxReasonRunes`) is refused, and nothing from that output is written: no
     suggestion, no proposal, no status change. Checked with a fake provider that returns each fault in turn, and one
     that returns valid output for the same input, which writes one suggestion for each eligible learning.
-98. **A project's AI review is off until enabled, and enabling it records the admin.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D48.*
+98. **A project's AI review is off until enabled, and enabling it records the admin.** *Adopted 2026-12-24; not built. See PLAN D48.*
     A new project, and every project that exists when the add-on is turned on, has the AI review off. The review sends
     nothing from a project that is off, and skips it. Enabling a project is an add-on change (item 93) and records the admin who
     accepted the notice of what is sent, and the change writes an `account_events` row that holds no secret (PLAN D49; DESIGN §10.3). Checked by a run over three projects of which one is enabled: only that one is read and sent, and the
     row names the admin.
-99. **The readiness URL.** *Proposed 2026-12-22, awaiting the operator; not built. See PLAN D50 and M6.7 item 4.*
+99. **The readiness URL.** *Superseded 2026-12-24 by item 108, which the operator adopted and which is built (PR #372). Proposed 2026-12-22 from PLAN D50 and M6.7 item 4; the text below is kept as it was proposed, and item 108 is the rule.*
     `/healthz` is unchanged: a fixed `{"status":"ok"}` that does not touch the database. A separate readiness URL reads
     the database and answers success only when it can; an unreadable database makes it answer a failure
     status, so a monitor can watch it. Its path, whether it needs a sign-in, and the exact body are not decided here and

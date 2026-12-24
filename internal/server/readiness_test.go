@@ -638,7 +638,7 @@ func TestParseByteSize(t *testing.T) {
 // checks r, and returns its base address.
 func serveReady(t *testing.T, st *store.Store, r *Readiness) string {
 	t.Helper()
-	h, stop := buildHandler(st, testLogger(io.Discard), Transport{}, true, r)
+	h, stop := buildHandler(st, testLogger(io.Discard), Transport{}, true, r, AddonSetup{})
 	t.Cleanup(stop)
 	return startServer(t, h, nil)
 }

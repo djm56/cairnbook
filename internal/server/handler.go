@@ -1,12 +1,14 @@
 package server
 
 import (
+	"context"
 	"io"
 	"log/slog"
 	"net/http"
 	"regexp"
 	"time"
 
+	"github.com/djm56/cairnbook/internal/addons"
 	"github.com/djm56/cairnbook/internal/api"
 	"github.com/djm56/cairnbook/internal/auth"
 	"github.com/djm56/cairnbook/internal/core"
@@ -50,9 +52,18 @@ type Transport struct {
 // handler_test.go: they have none of those sign-in protections and are not in the production build.
 //
 // ready is the readiness checks: they answer /readyz, feed the dashboard's warnings and the Admin
-// > System page. Nil leaves all three out, which only the tests build.
-func productionHandler(st *store.Store, logger *slog.Logger, tr Transport, ready *Readiness) (http.Handler, func()) {
-	return buildHandler(st, logger, tr, true, ready)
+// > System page. Nil leaves all three out, which only the tests build. ad is the add-ons of this
+// build and whether CAIRNBOOK_ADDONS=off forces them off.
+func productionHandler(st *store.Store, logger *slog.Logger, tr Transport, ready *Readiness, ad AddonSetup) (http.Handler, func()) {
+	return buildHandler(st, logger, tr, true, ready, ad)
+}
+
+// AddonSetup is the add-ons a server starts with (PLAN D49): the registry of those compiled into the
+// build, and whether CAIRNBOOK_ADDONS=off forces every one off. The zero value is a build with no
+// add-on, which is what the tests that are not about add-ons pass.
+type AddonSetup struct {
+	Registry  *addons.Registry
+	ForcedOff bool
 }
 
 // buildHandler builds the server's handler, and with passwordSignIn set it wires the accounts: the UI gets
@@ -63,9 +74,11 @@ func productionHandler(st *store.Store, logger *slog.Logger, tr Transport, ready
 // passwordSignIn. Nothing is prepared or started when it is off, so the key-only handler of the
 // tests (NewHandler, in handler_test.go) does no start-up hashing. A failure to make the dummy hash is logged and not fatal: the
 // first sign-in makes it itself, and fails if entropy is still unavailable. ready is passed on to
-// handler.
-func buildHandler(st *store.Store, logger *slog.Logger, tr Transport, passwordSignIn bool, ready *Readiness) (http.Handler, func()) {
+// handler. ad is given to the core before it serves, and with passwordSignIn the keys of the addons
+// table that this build does not register are logged, one line each (never fatal).
+func buildHandler(st *store.Store, logger *slog.Logger, tr Transport, passwordSignIn bool, ready *Readiness, ad AddonSetup) (http.Handler, func()) {
 	local := core.NewLocal(st)
+	local.SetAddons(ad.Registry, ad.ForcedOff)
 	var accounts core.PasswordSignIn
 	var changer core.PasswordChanger
 	var keys core.OwnKeys
@@ -73,6 +86,7 @@ func buildHandler(st *store.Store, logger *slog.Logger, tr Transport, passwordSi
 	stop := func() {}
 	if passwordSignIn {
 		accounts, changer, keys, admin = local, local, local, local
+		logAddonStart(context.Background(), local, logger, ad.ForcedOff)
 		if err := local.PrepareSignIn(); err != nil {
 			logger.Error("the sign-in dummy hash was not made at start", "cause", redact(err.Error()))
 		}
@@ -86,6 +100,24 @@ func buildHandler(st *store.Store, logger *slog.Logger, tr Transport, passwordSi
 		}
 	}
 	return handler(api.NewStoreLookup(st), NewSessionStore(st), local, accounts, changer, keys, admin, logger, tr, ready), stop
+}
+
+// logAddonStart reports the add-on state at start: a line when CAIRNBOOK_ADDONS=off forces every add-on
+// off, and a line for each row of the addons table that no add-on of this build registers. Such a row is
+// ignored (it may belong to an add-on removed from this build, or one not yet added), so a failure to read
+// it is logged and the server starts all the same.
+func logAddonStart(ctx context.Context, local *core.Local, logger *slog.Logger, forcedOff bool) {
+	if forcedOff {
+		logger.Warn("every add-on is forced off by " + addons.EnvAddons + "=off: none runs, and Admin > Add-ons cannot change them")
+	}
+	unknown, err := local.AddonUnknownKeys(ctx)
+	if err != nil {
+		logger.Error("the add-ons table was not read at start", "cause", redact(err.Error()))
+		return
+	}
+	for _, key := range unknown {
+		logger.Warn("a row of the addons table names an add-on this build does not have: ignored", "addon", key)
+	}
 }
 
 // handler builds the server's handler over a key lookup, a session store and a Service.

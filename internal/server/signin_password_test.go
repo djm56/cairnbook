@@ -32,9 +32,16 @@ func signinCSRFValue(cookie string) string {
 // so every test of the password path that is not about the served server goes through here.
 func signInHandler(t *testing.T, st *store.Store, logger *slog.Logger, tr Transport) http.Handler {
 	t.Helper()
+	return signInHandlerWith(t, st, logger, tr, AddonSetup{})
+}
+
+// signInHandlerWith is signInHandler with the add-ons ad: the registry the server was built with (a test
+// registers its own add-on) and whether CAIRNBOOK_ADDONS=off holds them all off.
+func signInHandlerWith(t *testing.T, st *store.Store, logger *slog.Logger, tr Transport, ad AddonSetup) http.Handler {
+	t.Helper()
 	// With readiness checks (a fake disk, no backup folder), as the served server has, so the System
 	// page is routed and the admin route walks reach it.
-	h, stop := buildHandler(st, logger, tr, true, newReadinessOver(t, st, ""))
+	h, stop := buildHandler(st, logger, tr, true, newReadinessOver(t, st, ""), ad)
 	t.Cleanup(stop)
 	return h
 }
@@ -50,7 +57,7 @@ func TestProductionHandlerHasSignInOn(t *testing.T) {
 	addPasswordUser(t, st, "ana", "operator", "a long enough password")
 	op := addKey(t, st, "ops", auth.ScopeOperator)
 
-	prod, stop := productionHandler(st, testLogger(&syncBuffer{}), Transport{}, nil)
+	prod, stop := productionHandler(st, testLogger(&syncBuffer{}), Transport{}, nil, AddonSetup{})
 	t.Cleanup(stop)
 	base := startServer(t, prod, nil)
 	c := noRedirect()

@@ -217,6 +217,10 @@ func (u *ui) routes() []route {
 			route{http.MethodGet, pathAdminProjects, u.adminPage(u.adminProjects)},
 			route{http.MethodPost, pathAdminProjectArchive, u.adminForm(u.adminProjectArchive)},
 			route{http.MethodPost, pathAdminProjectUnarchive, u.adminForm(u.adminProjectUnarchive)},
+			route{http.MethodGet, pathAdminAddons, u.adminPage(u.adminAddons)},
+			route{http.MethodPost, pathAdminAddonEnable, u.adminForm(u.adminAddonEnable)},
+			route{http.MethodPost, pathAdminAddonDisable, u.adminForm(u.adminAddonDisable)},
+			route{http.MethodPost, pathAdminAddonSettings, u.adminForm(u.adminAddonSettings)},
 		)
 		// The System page needs the server's readiness checks, so it is routed with them. It is written
 		// out here, like the other admin routes, so the route walks of the tests (item 81) reach it.
@@ -339,6 +343,7 @@ var sections = map[string]string{
 	"admin_events":   "admin",
 	"admin_redact":   "admin",
 	"admin_projects": "admin",
+	"admin_addons":   "admin",
 	"admin_system":   "admin",
 }
 
@@ -369,6 +374,7 @@ var pages = map[string]*template.Template{
 	"admin_events":     parsePage("admin_events"),
 	"admin_redact":     parsePage("admin_redact"),
 	"admin_projects":   parsePage("admin_projects"),
+	"admin_addons":     parsePage("admin_addons"),
 	"admin_system":     parsePage("admin_system"),
 }
 

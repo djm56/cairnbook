@@ -34,10 +34,12 @@ Cairnbook has four jobs:
    findings and ratifies directives. Optional scheduled agents classify
    findings and grade finished tasks (PLAN.md, Later).
 
-   > *Note, 2026-12-22 (proposal, awaiting the operator; not built): this restates D17
+   > *Note, 2026-12-22 (proposal; not built): this restates D17
    > ("No scheduled review agents in v1"), which D47 proposes to amend: a scheduled
    > review that only suggests, run by the server as an add-on, would be built before the
-   > pilot (§10.4). Classify and grade stay in Later. Amended by D47, pending approval.*
+   > pilot (§10.4). Classify and grade stay in Later.* *Dated note, 2026-12-24: D47 was
+   > adopted by the operator as written. This text is not rewritten yet: the amendment lands
+   > with the item that builds the review (M6.8 item 6), and until then the line above stands.*
 
 ### 1.1 Principles
 
@@ -2460,6 +2462,8 @@ hash or a username typed at sign-in.
 | `password.change` | A user changes their own password | forced or normal |
 | `key.create`, `key.revoke` | A user's own key (`actor_kind` `user`), or a server command: `key add --owner`, `key add` before the first user, `key revoke` (`actor_kind` `server`) | scope; name |
 | `key.revoke_other`, `key.reassign` | Admin action | the key; old and new owner |
+| `addon.enable`, `addon.disable` | Admin action: an add-on is turned on or off (§10.3) | the add-on's key |
+| `addon.settings` | Admin action: an add-on's settings are saved and at least one value changed (§10.3) | the add-on's key and the names of the settings that changed, never a value |
 
 **The bound on failure rows.** A flood of failures must not grow `account_events` without limit, and the table cannot be
 pruned (it is append-only). Failures have **two budgets, so a flood of one kind cannot hide the other**: at most
@@ -2928,10 +2932,11 @@ repository. PLAN.md lists what Cairnbook must provide for it.
 
 Written fresh after the core is in use, guided by bishop-memory (PLAN.md, Later):
 
-> *Note, 2026-12-22 (proposal, awaiting the operator; not built): D47 proposes to amend
+> *Note, 2026-12-22 (proposal; not built): D47 proposes to amend
 > this heading and the line above. The scheduled review that only suggests (§10.4) would be
 > built before the pilot (M6.8), not later, so "later" would hold only for classify and
-> grade. The heading and line stay as written until the operator decides.*
+> grade.* *Dated note, 2026-12-24: D47 was adopted by the operator as written. The heading and
+> line stay as written until the item that builds the review (M6.8 item 6) lands the amendment.*
 
 - **Classify**: a scheduled agent assigns a category and a confidence to each
   new finding.
@@ -2947,11 +2952,13 @@ The runner is engine-neutral: any client that can run an agent with the
 review-loop MCP profile can drive it. The agents never change a finding's
 status; they only recommend.
 
-> *Note, 2026-12-22 (proposal, awaiting the operator; not built): D47 proposes to amend
+> *Note, 2026-12-22 (proposal; not built): D47 proposes to amend
 > "The runner is engine-neutral" so that the runner may also be the server, driven by a
 > timer, as an add-on (§10.3, §10.4). "The agents never change a finding's status; they
 > only recommend" stays, and gains a test: no code path from the review to `LearningDecide`
-> or `DirectiveRatify`.*
+> or `DirectiveRatify`.* *Dated note, 2026-12-24: D47 was adopted by the operator as written.
+> The wording above is not changed yet; the amendment lands with M6.8 item 6, the item that
+> first runs the review as the server.*
 
 ## 8. Security
 
@@ -3073,11 +3080,18 @@ status; they only recommend.
   - Not covered in v1: a second factor, a breached-password check, email, and a sub-domain that can set cookies
     for the host (§5.6.13).
 
-### 8.1 Security additions: AI provider, secrets and redaction (redaction adopted, not built; the rest proposed)
+### 8.1 Security additions: AI provider, secrets and redaction (redaction built; the rest adopted, not built)
 
-*D53 adopted 2026-12-23, not built. D47 and D48 proposed 2026-12-22, awaiting the operator; not built. See PLAN D47, D48 and D53.*
+*D53 adopted 2026-12-23 and built (PR #371). D47 and D48 proposed 2026-12-22 and adopted by the operator as written on 2026-12-24; not built. See PLAN D47, D48 and D53.*
 
-Nothing in this section is built, and nothing above it is changed by it. It adds the
+*Dated correction, 2026-12-24: this section was written as a proposal on 2026-12-22, when
+nothing in it was built. The admin redact action and the project archive (the bullet "The admin
+redact action" below, and §10.2) were built in PR #371 (issue #370, merged 2026-12-24).
+Everything else here is adopted (D47, D48) and not built: the provider-key storage, outbound
+requests, the prompt-injection rules, the privacy notice, the log rule and the secret pattern
+check have no code (a search of `internal` and `cmd` finds no add-on, `ai-review` or provider-key
+code), and the server still makes no outbound call. The wording below is otherwise as written
+on 2026-12-22.* It adds the
 rules that the scheduled AI review (§10.4) and the redact action (§10.2) would need.
 The server makes no outbound call today: a search of the non-test Go code on
 `main` at `60dc436` (2026-12-22) found an HTTP client only in `internal/client` and
@@ -3091,7 +3105,8 @@ would be the first thing that sends text off the host.
   stores nothing. The key is write-only: afterwards the page shows set or not set, and the
   last four characters. After a restore without the encryption key, the add-on turns
   itself off and asks for the key again; it never runs with a key it cannot read. Where the
-  encryption key lives is open (PLAN §10, question 3).
+  encryption key lives was answered on 2026-12-24 (PLAN §10, question 3): a file outside the
+  database, readable only by the service user (0600), or a systemd credential.
 - **Outbound requests.** An admin-set base URL makes the server a client, so the usual
   request-forgery rules apply. HTTPS is required, except for loopback or a private address the admin
   has explicitly allowed (never a public host, so the provider key and the learnings are not
@@ -3195,10 +3210,10 @@ count of lines the reader skips for size, which is not logged yet.
 
 ## 10. Work after M6.6 (adopted and proposed)
 
-*D45 and D46 were adopted by the operator on 2026-12-22, and D50, D51 and D53 on 2026-12-23, as written. The designs of D47, D48, D49 and D52 remain proposed, awaiting the operator. Of what is adopted, `backup prune` (D50, §10.1) is built (PR #364), `cairnbook db status` (§10.1) is built (PR #366), readiness and Admin > System (§10.1) are built (PR #372), and redact and project archive (D53, §10.2) are built (PR #371, issue #370, merged 2026-12-24); nothing else is. See PLAN D45 to D53.*
+*D45 and D46 were adopted by the operator on 2026-12-22, D50, D51 and D53 on 2026-12-23, and D47, D48 and D49 on 2026-12-24, as written. The design of D52 remains proposed, awaiting the operator. Of what is adopted, `backup prune` (D50, §10.1) is built (PR #364), `cairnbook db status` (§10.1) is built (PR #366), readiness and Admin > System (§10.1) are built (PR #372), and redact and project archive (D53, §10.2) are built (PR #371, issue #370, merged 2026-12-24); the add-on registry and Admin > Add-ons (D49, §10.3) are built in draft PR #375 (M6.8 item 1, not merged); nothing else is. See PLAN D45 to D53.*
 
 D45 and D46 were adopted on 2026-12-22, and the order of work is PLAN §2. D50, D51 and D53 were
-adopted on 2026-12-23. The designs of D47, D48, D49 and D52 remain proposed and unbuilt. Of the
+adopted on 2026-12-23, and D47, D48 and D49 on 2026-12-24. The designs of D47 and D48 are adopted and unbuilt, that of D49 is adopted and its registry is built in draft PR #375 (§10.3; nothing is registered in it yet), and that of D52 remains proposed and unbuilt. Of the
 rest of §10, `backup prune`, `db status`, and readiness with Admin > System are built, redact and archive are built (PR #371, issue #370), and nothing else is. Nothing in §10 changes what the rest of this
 document describes. Each subsection is an outline: the shape, the rules and the open
 choices, with the detail in the milestone sections of PLAN §3. Where a proposal would
@@ -3531,7 +3546,7 @@ trigger, the index option and the rebuild; migration 0014 the `archived_at` colu
 
 ### 10.3 Add-ons (M6.8)
 
-*Proposed 2026-12-22, awaiting the operator; not built. See PLAN D49.*
+*Proposed 2026-12-22; adopted by the operator as written, 2026-12-24; the registry, the `addons` table and the Admin page are built in draft PR #375 (M6.8 item 1, CONTRACT item 93); no add-on is registered yet. See PLAN D49.*
 
 An add-on is a feature with a switch, compiled into the one binary and registered at start.
 It is not code uploaded at run time. Go's `plugin` package is not used (host and plugin must
@@ -3540,21 +3555,44 @@ shipped binary), and no RPC plugin system is built now; that stays an option if 
 ever write add-ons.
 
 - **Registry.** Each add-on declares a key, a name, a description, a settings schema, whether
-  it makes network calls, its background job if any, and its Admin panel.
-- **`addons` table (migration 0013).** Key, enabled, settings, updated by, updated at. An
-  unknown key is ignored and reported, not fatal.
-- **Off by default.** Turning one off stops its job and keeps its data.
+  it makes network calls, its background job if any, and its Admin panel. *Built:* the package
+  `internal/addons` holds the declarations (`Addon`, `Setting`, `Job`) and `Registry`. `addons.Builtin()`
+  is the registry of this build and is empty today. A settings schema is a list of settings of three
+  kinds, a line of text, a switch and a whole number, each with a label and its limits; a setting
+  holds no secret. A `Job` is a declaration (name, description and a `Run` hook) and nothing runs it
+  yet. The panel is a title and no route.
+- **`addons` table (migration 0015, the next free number after 0014).** Key, enabled, settings, updated by, updated at. An
+  unknown key is ignored and reported, not fatal. *Built:* `key` is the primary key, `enabled` is 0 or 1,
+  `settings` is a JSON object (a `CHECK` holds it), `updated_by` is the admin's user id and `updated_at` is
+  in the stored form of the other times. An add-on with no row is off, with its default settings. The
+  table is not covered by a redact (it holds no agent text) and `db status` shows it without an oldest row.
+  The migration is one way: a v14 binary refuses a v15 database, so going back means restoring the backup
+  taken before the upgrade.
+- **Off by default.** Turning one off keeps its settings and data, and stops its job from starting
+  again, not a run already under way. *Built:* a row is written the first time an admin turns an
+  add-on on or saves its settings, and turning off sets `enabled` to 0 and keeps the row. No add-on
+  and no job exist in this build. `Active` (on, and not forced off) is the flag a job must test
+  before it starts; nothing in this build enforces that, so a later job must.
 - **Who.** Only an admin password session may see or change an add-on; an API key of any scope
-  is refused on every add-on route (D44, rule 13).
-- **Audit.** Every change writes an `account_events` row, with secrets left out.
+  is refused on every add-on route (D44, rule 13). *Built:* `Local.AddonList`, `AddonSet` and
+  `AddonSettingsSet`, and the routes `GET /ui/admin/addons` and `POST /ui/admin/addons/{key}/enable`,
+  `/disable` and `/settings`, all behind `adminPage` and `adminForm` like the other Admin pages.
+- **Audit.** Every change writes an `account_events` row, with secrets left out. *Built:* the actions
+  are `addon.enable`, `addon.disable` and `addon.settings` (§5.6.9). The detail holds the add-on's key,
+  and for a settings change the names of the settings that changed, and never a value.
 - **Recovery.** `CAIRNBOOK_ADDONS=off` disables every add-on, for use when an add-on stops
-  the server working.
+  the server working. *Built:* `cairnbook serve` reads it (the one environment variable it reads); only
+  the value `off` counts, in any case and with surrounding spaces ignored, and any other non-empty value
+  is logged and ignored. While it is set, no add-on
+  is active whatever its row says, Admin > Add-ons shows every add-on as forced off with its controls
+  disabled, and a switch or a settings change is refused with a 409. The stored rows are kept, so the
+  add-ons come back as they were when the variable is removed and the server restarted.
 - **PostgreSQL is not an add-on.** The switch would be stored in the database it would
   choose. The backend is server configuration, shown read-only on Admin > System (§10.1).
 
 ### 10.4 The scheduled AI review (M6.8)
 
-*Proposed 2026-12-22, awaiting the operator; not built. See PLAN D47 and D48.*
+*Proposed 2026-12-22; adopted by the operator as written, 2026-12-24; not built. See PLAN D47 and D48.*
 
 The first add-on (§10.3). It drafts suggestions on proposed learnings, and on the directives
 in force (§10.5), for the operator to decide. It delivers part of epic #30; classify and grade
@@ -3638,7 +3676,7 @@ call is made.
 
 ### 10.5 The directive review (M6.8)
 
-*Proposed 2026-12-22, awaiting the operator; not built. See PLAN D47 and D16.*
+*Proposed 2026-12-22; adopted by the operator as written (D47), 2026-12-24; not built. See PLAN D47 and D16.*
 
 `/cairnbook:review-learnings` suggests on learnings and drafts new directives. Nothing
 reviews the directives already in force, apart from their `review_by` date. The proposal is a

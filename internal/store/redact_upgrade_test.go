@@ -41,7 +41,9 @@ func redactUpgradeFlow(t *testing.T, rebuild bool, compact string) (leaks, befor
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(list) != 14 || list[12].name != "redact" {
+	// 0014 and 0015 sit after 0013 and the test only reads and edits list[12], so a later migration is
+	// applied on top and changes none of its steps: it asks for at least 14 and for 0013 at index 12.
+	if len(list) < 14 || list[12].name != "redact" {
 		t.Fatalf("%d migrations: this test upgrades from v12 through 0013 and must be revisited", len(list))
 	}
 	// The v12 database, written by a build with neither setting: no secure_delete in the DSN, and an
