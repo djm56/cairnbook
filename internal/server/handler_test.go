@@ -22,6 +22,6 @@ func Handler(st *store.Store, logger *slog.Logger) http.Handler {
 // same way, with none of the sign-in protections of productionHandler (see Handler); the tests use
 // it to reach the UI's headers and cookie flags over each Transport.
 func NewHandler(st *store.Store, logger *slog.Logger, tr Transport) http.Handler {
-	h, _ := buildHandler(st, logger, tr, false, nil)
+	h, _ := buildHandler(st, logger, tr, false, nil, AddonSetup{})
 	return h
 }

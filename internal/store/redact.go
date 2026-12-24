@@ -230,6 +230,7 @@ var redactUncoveredTables = map[string]string{
 	"token_usage":              "model names and counts",
 	"users":                    "account data, not agent text",
 	"account_events":           "the audit trail: append-only, and it never holds the redacted text (item 105)",
+	"addons":                   "an add-on's switch and its non-secret settings, chosen by an admin; no free text of an agent, and no secret is kept in it (M6.8 item 3)",
 	"schema_migrations":        "the schema version",
 }
 

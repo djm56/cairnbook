@@ -14,7 +14,7 @@ collector (8c); the web UI (8d) is built too, with the operator's check of its t
 price lock, and the collector's reserved agent name. Items 80–92 (M6.6 Accounts, phase A,
 D44) were **approved by the operator on 2026-12-15 (M6.6 phase A)** and are **built** in M6.6
 phases B to E (B merged as #348, C as #349, D as #350, E as #351); the tests are named in the phase-E paragraph before item 80.
-Items 93–107 were proposed on 2026-12-22. Items 100–107 were adopted on 2026-12-23 (with D50, D51 and D53), and items 100–102 are built (PR #364), item 103 is built (PR #366), and items 104–107 are built (PR #371, merged 2026-12-24). Items 93–98 were adopted on 2026-12-24 (with D47, D48 and D49) and are not built; item 99 (the readiness URL) is superseded by item 108. Item 108 was proposed 2026-12-23 with the build of M6.7 items 4 and 5, adopted by the operator 2026-12-24 and is built (PR #372).
+Items 93–107 were proposed on 2026-12-22. Items 100–107 were adopted on 2026-12-23 (with D50, D51 and D53), and items 100–102 are built (PR #364), item 103 is built (PR #366), and items 104–107 are built (PR #371, merged 2026-12-24). Items 93–98 were adopted on 2026-12-24 (with D47, D48 and D49); item 93 is built (PR #375) and items 94–98 are not; item 99 (the readiness URL) is superseded by item 108. Item 108 was proposed 2026-12-23 with the build of M6.7 items 4 and 5, adopted by the operator 2026-12-24 and is built (PR #372).
 *Corrected 2026-12-22: the sentence on items 80–92 read "nothing in them is built"; the rest
 of this header is as of 2026-12-15.*
 `core.Local` passes every case in `internal/conformance` (117 as of
@@ -1468,7 +1468,8 @@ counter), while **a refused forced change is silent**
 81. **Admin actions need a password session (rule 13).** *Approved by the operator on 2026-12-15 (M6.6 phase A); built (M6.6 phases B to D).*
     The admin actions are `UserCreate`, `UserDisable`, `UserEnable`, `UserRoleSet`, `UserPasswordReset`, `UserList`,
     `KeyListAll`, `KeyRevokeAny`, `KeyReassign` and `AccountEventList`, and, from M6.7 item 3 (items 104 and 107),
-    `RedactFind`, `RedactApply`, `RedactCheckpoint`, `ProjectAdminList`, `ProjectArchive` and `ProjectUnarchive`.
+    `RedactFind`, `RedactApply`, `RedactCheckpoint`, `ProjectAdminList`, `ProjectArchive` and `ProjectUnarchive`, and,
+    from M6.8 item 1 (item 93), `AddonList`, `AddonSet` and `AddonSettingsSet`.
     The own-account actions are `PasswordChange`,
     `OwnKeyCreate`, `OwnKeyList` and `OwnKeyRevoke`. All are `core.Service` calls with no `/v1/` route. A call from a
     caller that signed in with a key, of any scope, is `session_required`, an owner who is an admin included. A
@@ -1648,22 +1649,28 @@ Items 93 to 107 were proposed 2026-12-22. They come from PLAN D47 to D53 and the
 and DESIGN §8.1 and §10. Each is the rule a conformance case, or a core, store or CLI test, would check once it is built.
 **Items 100 to 107 were adopted 2026-12-23**, when the operator adopted PLAN D50, D51 and D53 as written; items 100 to 102
 are built (PR #364, M6.7 item 1), item 103 is built (PR #366, M6.7 item 2), and items 104 to 107 are built (PR #371, issue #370, M6.7 item 3, merged 2026-12-24). Item 108 was proposed 2026-12-23, adopted by the operator 2026-12-24 and is built (PR #372, M6.7 items 4 and 5).
-**Items 93 to 98 were adopted 2026-12-24**, when the operator adopted PLAN D47, D48 and D49 and the wording of these six items as written; none is built yet (item 93 is built with M6.8 item 1). They come from D47 (items 94 to 97), D48 (item 98) and D49 (items 93 and 94).
+**Items 93 to 98 were adopted 2026-12-24**, when the operator adopted PLAN D47, D48 and D49 and the wording of these six items as written; item 93 is built (PR #375, M6.8 item 1) and items 94 to 98 are not built yet. They come from D47 (items 94 to 97), D48 (item 98) and D49 (items 93 and 94).
 **Item 99 is superseded by item 108** (the operator's decision of 2026-12-24): it came from PLAN D50 and M6.7 item 4, not from D47 to D49, and item 108 is the readiness rule as adopted and built.
-Items 93 to 98 are marked *Adopted 2026-12-24; not built.* The amendments they call for are not written yet and land with the items that build them: §1.1, Agent (its "one named exception", a second one, item 96), item 79 (a second named exception, item 96),
-item 80 (a second reserved name, item 96). Item 81 (its closed list of admin actions) is widened by item 93 (adopted, not built) and by item 104,
-which is adopted and built; and the `project_list` read (its own section, "`project_list` — read") stops returning an archived project (item 107, adopted). The amendments that items 104 and 107 call for were made when they were built.
+Items 94 to 98 are marked *Adopted 2026-12-24; not built.* The amendments they call for are not written yet and land with the items that build them: §1.1, Agent (its "one named exception", a second one, item 96), item 79 (a second named exception, item 96),
+item 80 (a second reserved name, item 96). Item 81 (its closed list of admin actions) was widened by item 93 (built, PR #375) and by item 104,
+which is adopted and built; and the `project_list` read (its own section, "`project_list` — read") stops returning an archived project (item 107, adopted). The amendments that items 93, 104 and 107 call for were made when they were built.
 One thing is left open on purpose, so no item states it: what PostgreSQL must pass (M9: the same suite, so no new item
 yet). Questions 12 and 13 were answered on 2026-12-23 and are in items 105 and 106. Question 14 (redact covers
 `reviews.summary`), the wording of item 105 and the rules for an archived project were decided by the operator on 2026-12-24
 and are in items 105, 106 and 107. The rule of M6.6b that no page scrolls sideways is a rendering rule and is not in this file; CONTRACT states no
 rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
 
-93. **Add-on routes need an admin password session.** *Adopted 2026-12-24; not built. See PLAN D49.*
+93. **Add-on routes need an admin password session.** *Adopted 2026-12-24; built in PR #375 (M6.8 item 1). See PLAN D49.*
     Every add-on call and route, to see or to change an add-on or its settings, is an admin action in the sense of item 81.
     A call from a caller that signed in with a key, of any scope, an admin's key included, is `session_required`; a
     password session that is not an admin's is `admin_only`; both checks come before every other check (§1.2). Checked by
     the table of item 81 run over every add-on call and route.
+    Built as three `core` calls, `AddonList`, `AddonSet` and `AddonSettingsSet`, with no `/v1/` route, and four `/ui/admin`
+    routes (`GET /ui/admin/addons` and `POST` of `/ui/admin/addons/{key}/enable`, `/disable` and `/settings`). Each call
+    reads the caller again inside its transaction before it checks the add-on's key, the `CAIRNBOOK_ADDONS=off` refusal
+    or any value, so a user demoted since the session was read gets `admin_only` whatever else is wrong with the call.
+    Each change writes an `account_events` row (`addon.enable`, `addon.disable` or `addon.settings`) that names the
+    add-on and, for a settings change, the names of the settings that changed, and never a setting's value.
 94. **An add-on that is off makes no outbound call.** *Adopted 2026-12-24; not built. See PLAN D47 and D49.*
     An add-on is off until an admin turns it on. While it is off, the server makes no outbound network call for it, its
     job does not run, and its data is kept. The AI review is one such add-on. Checked with a fake outbound client that

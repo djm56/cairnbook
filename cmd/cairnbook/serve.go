@@ -6,7 +6,9 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 
+	"github.com/djm56/cairnbook/internal/addons"
 	"github.com/djm56/cairnbook/internal/server"
 )
 
@@ -77,6 +79,8 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 		BackupMaxAge: *backupMaxAge,
 		DiskMinFree:  minFree,
 		Version:      version,
+		// The one environment variable serve reads: "off" disables every add-on, for recovery (PLAN D49).
+		AddonsEnv: os.Getenv(addons.EnvAddons),
 	})
 	if err != nil {
 		fmt.Fprintln(stderr, err)

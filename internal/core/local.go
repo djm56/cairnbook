@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/djm56/cairnbook/internal/addons"
 	"github.com/djm56/cairnbook/internal/store"
 )
 
@@ -42,6 +43,11 @@ type Local struct {
 	acctMu  sync.Mutex
 	acct    *accounts
 	acctCfg accountsConfig
+
+	// addons is the add-ons registered in this build, and addonsOff says CAIRNBOOK_ADDONS=off forces them
+	// all off. Both are set once by SetAddons before the server serves; nil is an empty registry.
+	addons    *addons.Registry
+	addonsOff bool
 }
 
 var _ Service = (*Local)(nil)

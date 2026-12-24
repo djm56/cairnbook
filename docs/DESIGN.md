@@ -2462,6 +2462,8 @@ hash or a username typed at sign-in.
 | `password.change` | A user changes their own password | forced or normal |
 | `key.create`, `key.revoke` | A user's own key (`actor_kind` `user`), or a server command: `key add --owner`, `key add` before the first user, `key revoke` (`actor_kind` `server`) | scope; name |
 | `key.revoke_other`, `key.reassign` | Admin action | the key; old and new owner |
+| `addon.enable`, `addon.disable` | Admin action: an add-on is turned on or off (§10.3) | the add-on's key |
+| `addon.settings` | Admin action: an add-on's settings are saved and at least one value changed (§10.3) | the add-on's key and the names of the settings that changed, never a value |
 
 **The bound on failure rows.** A flood of failures must not grow `account_events` without limit, and the table cannot be
 pruned (it is append-only). Failures have **two budgets, so a flood of one kind cannot hide the other**: at most
@@ -3208,10 +3210,10 @@ count of lines the reader skips for size, which is not logged yet.
 
 ## 10. Work after M6.6 (adopted and proposed)
 
-*D45 and D46 were adopted by the operator on 2026-12-22, D50, D51 and D53 on 2026-12-23, and D47, D48 and D49 on 2026-12-24, as written. The design of D52 remains proposed, awaiting the operator. Of what is adopted, `backup prune` (D50, §10.1) is built (PR #364), `cairnbook db status` (§10.1) is built (PR #366), readiness and Admin > System (§10.1) are built (PR #372), and redact and project archive (D53, §10.2) are built (PR #371, issue #370, merged 2026-12-24); nothing else is. See PLAN D45 to D53.*
+*D45 and D46 were adopted by the operator on 2026-12-22, D50, D51 and D53 on 2026-12-23, and D47, D48 and D49 on 2026-12-24, as written. The design of D52 remains proposed, awaiting the operator. Of what is adopted, `backup prune` (D50, §10.1) is built (PR #364), `cairnbook db status` (§10.1) is built (PR #366), readiness and Admin > System (§10.1) are built (PR #372), and redact and project archive (D53, §10.2) are built (PR #371, issue #370, merged 2026-12-24); the add-on registry and Admin > Add-ons (D49, §10.3) are built in draft PR #375 (M6.8 item 1, not merged); nothing else is. See PLAN D45 to D53.*
 
 D45 and D46 were adopted on 2026-12-22, and the order of work is PLAN §2. D50, D51 and D53 were
-adopted on 2026-12-23, and D47, D48 and D49 on 2026-12-24. The designs of D47, D48 and D49 are adopted and unbuilt, and that of D52 remains proposed and unbuilt. Of the
+adopted on 2026-12-23, and D47, D48 and D49 on 2026-12-24. The designs of D47 and D48 are adopted and unbuilt, that of D49 is adopted and its registry is built in draft PR #375 (§10.3; nothing is registered in it yet), and that of D52 remains proposed and unbuilt. Of the
 rest of §10, `backup prune`, `db status`, and readiness with Admin > System are built, redact and archive are built (PR #371, issue #370), and nothing else is. Nothing in §10 changes what the rest of this
 document describes. Each subsection is an outline: the shape, the rules and the open
 choices, with the detail in the milestone sections of PLAN §3. Where a proposal would
@@ -3544,7 +3546,7 @@ trigger, the index option and the rebuild; migration 0014 the `archived_at` colu
 
 ### 10.3 Add-ons (M6.8)
 
-*Proposed 2026-12-22; adopted by the operator as written, 2026-12-24; not built. See PLAN D49.*
+*Proposed 2026-12-22; adopted by the operator as written, 2026-12-24; the registry, the `addons` table and the Admin page are built in draft PR #375 (M6.8 item 1, CONTRACT item 93); no add-on is registered yet. See PLAN D49.*
 
 An add-on is a feature with a switch, compiled into the one binary and registered at start.
 It is not code uploaded at run time. Go's `plugin` package is not used (host and plugin must
@@ -3553,15 +3555,35 @@ shipped binary), and no RPC plugin system is built now; that stays an option if 
 ever write add-ons.
 
 - **Registry.** Each add-on declares a key, a name, a description, a settings schema, whether
-  it makes network calls, its background job if any, and its Admin panel.
+  it makes network calls, its background job if any, and its Admin panel. *Built:* the package
+  `internal/addons` holds the declarations (`Addon`, `Setting`, `Job`) and `Registry`. `addons.Builtin()`
+  is the registry of this build and is empty today. A settings schema is a list of settings of three
+  kinds, a line of text, a switch and a whole number, each with a label and its limits; a setting
+  holds no secret. A `Job` is a declaration (name, description and a `Run` hook) and nothing runs it
+  yet. The panel is a title and no route.
 - **`addons` table (migration 0015, the next free number after 0014).** Key, enabled, settings, updated by, updated at. An
-  unknown key is ignored and reported, not fatal.
-- **Off by default.** Turning one off stops its job and keeps its data.
+  unknown key is ignored and reported, not fatal. *Built:* `key` is the primary key, `enabled` is 0 or 1,
+  `settings` is a JSON object (a `CHECK` holds it), `updated_by` is the admin's user id and `updated_at` is
+  in the stored form of the other times. An add-on with no row is off, with its default settings. The
+  table is not covered by a redact (it holds no agent text) and `db status` shows it without an oldest row.
+  The migration is one way: a v14 binary refuses a v15 database, so going back means restoring the backup
+  taken before the upgrade.
+- **Off by default.** Turning one off stops its job and keeps its data. *Built:* a row is written the
+  first time an admin turns an add-on on or saves its settings, and turning off sets `enabled` to 0 and
+  keeps the row. `Active` (on, and not forced off) is the flag a job must test before it starts.
 - **Who.** Only an admin password session may see or change an add-on; an API key of any scope
-  is refused on every add-on route (D44, rule 13).
-- **Audit.** Every change writes an `account_events` row, with secrets left out.
+  is refused on every add-on route (D44, rule 13). *Built:* `Local.AddonList`, `AddonSet` and
+  `AddonSettingsSet`, and the routes `GET /ui/admin/addons` and `POST /ui/admin/addons/{key}/enable`,
+  `/disable` and `/settings`, all behind `adminPage` and `adminForm` like the other Admin pages.
+- **Audit.** Every change writes an `account_events` row, with secrets left out. *Built:* the actions
+  are `addon.enable`, `addon.disable` and `addon.settings` (§5.6.9). The detail holds the add-on's key,
+  and for a settings change the names of the settings that changed, and never a value.
 - **Recovery.** `CAIRNBOOK_ADDONS=off` disables every add-on, for use when an add-on stops
-  the server working.
+  the server working. *Built:* `cairnbook serve` reads it (the one environment variable it reads); only
+  the value `off` counts, and any other non-empty value is logged and ignored. While it is set, no add-on
+  is active whatever its row says, Admin > Add-ons shows every add-on as forced off with its controls
+  disabled, and a switch or a settings change is refused with a 409. The stored rows are kept, so the
+  add-ons come back as they were when the variable is removed and the server restarted.
 - **PostgreSQL is not an add-on.** The switch would be stored in the database it would
   choose. The backend is server configuration, shown read-only on Admin > System (§10.1).
 

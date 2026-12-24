@@ -927,6 +927,40 @@ version, the backend (`sqlite`, which is server configuration and not a switch),
 database file and its `-wal`, the time and age of the last backup, the free disk space and each
 check with its reason. The page and the warnings are as old as the cached result, up to 30 seconds.
 
+## Add-ons
+
+An add-on is a feature compiled into the server and switched on by an admin, off until then. **Admin >
+Add-ons** (`/ui/admin/addons`) lists each add-on built into the binary with
+its description, whether it makes network calls, its background job, an on and off switch, and a form for
+its settings if it has any. Only an admin signed in with a password can open it or change anything: an API
+key of any scope is refused. Every change is a row in the audit trail (Admin > Audit trail) that holds the
+add-on's name and never a setting's value. Turning an add-on off stops its job and keeps its settings and
+data.
+
+**Nothing is built in yet.** This version has the switch and the page and no add-on, so the page says "No
+add-ons are built in yet" and there is nothing to turn on. The first add-on, the scheduled AI review, comes
+in a later version of M6.8. An upgrade to this version applies migration 0015 (the `addons` table, empty)
+when the server starts, and like the migrations before it, it cannot be undone by running the old binary:
+going back means restoring the backup taken before the upgrade ([Upgrade](#upgrade)).
+
+**`CAIRNBOOK_ADDONS=off` turns every add-on off, for recovery.** Use it when an add-on stops the server from
+working and you cannot reach the page to turn it off. Set it in the environment of `cairnbook serve`, for a
+systemd unit with `systemctl edit cairnbook`, adding
+
+```ini
+[Service]
+Environment=CAIRNBOOK_ADDONS=off
+```
+
+and then `systemctl restart cairnbook`. While it is set, no add-on runs whatever the page last said, the
+page shows every add-on as forced off with its controls disabled, a switch or a settings change is refused,
+and the log says so at start. Only the value `off` counts: any other value is logged and ignored. Nothing is
+deleted. Remove the lines (`systemctl edit cairnbook` again, or delete the drop-in file) and restart, and each
+add-on is as it was. A row of the `addons` table whose add-on this version does not have (after a downgrade,
+say) is kept, listed on the page as unknown, and logged once at start; it never stops the server. This
+description is from the code and its tests; the `systemctl edit` steps were **not tested on a real unit in
+this build**.
+
 ## Restore
 
 `cairnbook restore` replaces the database. It is confirmed at a terminal, by typing the

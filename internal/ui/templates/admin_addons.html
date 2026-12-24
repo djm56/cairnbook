@@ -1,0 +1,53 @@
+{{define "body"}}<h1>Add-ons</h1>
+{{template "admin-nav" "addons"}}
+{{with .Page}}{{with .Done}}<p class="muted" role="status">{{.}}</p>
+{{end}}{{if .ForcedOff}}<section class="card" aria-labelledby="forced-title" role="status">
+<h2 id="forced-title">Add-ons are forced off</h2>
+<p>The server was started with <span class="id">CAIRNBOOK_ADDONS=off</span>, so no add-on runs and none can be changed here. Unset it and restart the server to use add-ons again. What was chosen before is kept.</p>
+</section>
+{{end}}{{if .Cards}}{{range $a := .Cards}}<section class="card" aria-labelledby="addon-{{$a.Key}}-title">
+<h2 id="addon-{{$a.Key}}-title">{{$a.Name}} {{if $.Page.ForcedOff}}<span class="pill pill-blocked">forced off</span>{{else if $a.Enabled}}<span class="pill pill-on">on</span>{{else}}<span class="pill pill-off">off</span>{{end}}</h2>
+<p>{{$a.Description}}</p>
+<dl class="facts">
+<dt>Key</dt><dd class="id">{{$a.Key}}</dd>
+<dt>Makes network calls</dt><dd>{{if $a.Network}}yes, only while it is on{{else}}no{{end}}</dd>
+<dt>Background job</dt><dd>{{if $a.Job}}{{$a.Job}} <span class="muted">{{$a.JobText}}</span>{{else}}none{{end}}</dd>
+<dt>Last changed</dt><dd>{{if $a.Updated}}{{template "stamp" $a.Updated}}{{if $a.UpdatedBy}} <span class="muted">by {{$a.UpdatedBy}}</span>{{end}}{{else}}never{{end}}</dd>
+</dl>
+{{if $a.Enabled}}<form method="post" action="/ui/admin/addons/{{$a.Key}}/disable" class="inline-form">
+<input type="hidden" name="csrf" value="{{$.Page.CSRF}}">
+<button type="submit" class="quiet"{{if $.Page.ForcedOff}} disabled{{end}}>Turn off<span class="visually-hidden"> {{$a.Name}}</span></button>
+</form>
+{{else}}<form method="post" action="/ui/admin/addons/{{$a.Key}}/enable" class="inline-form">
+<input type="hidden" name="csrf" value="{{$.Page.CSRF}}">
+<button type="submit"{{if $.Page.ForcedOff}} disabled{{end}}>Turn on<span class="visually-hidden"> {{$a.Name}}</span></button>
+</form>
+{{end}}<p class="muted">Turning an add-on off stops its job and keeps its settings and data.</p>
+{{if $a.Fields}}<h3>Settings</h3>
+<form method="post" action="/ui/admin/addons/{{$a.Key}}/settings">
+<input type="hidden" name="csrf" value="{{$.Page.CSRF}}">
+{{range $a.Fields}}<label for="{{.ID}}">{{.Label}}</label>
+{{if eq .Kind "bool"}}<input type="checkbox" id="{{.ID}}" name="{{.Name}}" value="true"{{if .Checked}} checked{{end}}{{if $.Page.ForcedOff}} disabled{{end}}>
+{{else if eq .Kind "int"}}<input type="number" id="{{.ID}}" name="{{.Name}}" value="{{.Value}}" min="{{.Min}}" max="{{.Max}}"{{if $.Page.ForcedOff}} disabled{{end}} required>
+{{else}}<input type="text" id="{{.ID}}" name="{{.Name}}" value="{{.Value}}" maxlength="{{.MaxLen}}" autocomplete="off"{{if $.Page.ForcedOff}} disabled{{end}}>
+{{end}}{{if .Help}}<p class="hint">{{.Help}}</p>
+{{end}}{{end}}<button type="submit"{{if $.Page.ForcedOff}} disabled{{end}}>Save settings<span class="visually-hidden"> {{$a.Name}}</span></button>
+</form>
+{{else}}<p class="muted">This add-on has no settings.</p>
+{{end}}</section>
+{{end}}{{else}}<section class="card" aria-labelledby="none-title">
+<h2 id="none-title">No add-ons are built in yet</h2>
+<p class="muted">An add-on is a feature compiled into the server and switched on here. This build has none, so there is nothing to turn on. Each add-on that arrives is off until you turn it on.</p>
+</section>
+{{end}}{{if .Unknown}}<section class="card" aria-labelledby="unknown-title">
+<h2 id="unknown-title">Unknown add-ons</h2>
+<p class="muted">These saved rows name an add-on this server does not have. They are ignored and kept, and the server logged each one at start.</p>
+<div class="fit"><table class="stack">
+<thead><tr><th>Key</th><th>Saved as</th><th>Last changed</th></tr></thead>
+<tbody>
+{{range .Unknown}}<tr><td class="id lead">{{.Key}}</td><td data-label="Saved as">{{if .Enabled}}<span class="pill pill-on">on</span>{{else}}<span class="pill pill-off">off</span>{{end}}</td><td data-label="Last changed">{{template "stamp" .Updated}}</td></tr>
+{{end}}</tbody>
+</table></div>
+</section>
+{{end}}{{end}}{{end}}
+{{define "help"}}<p>An add-on is a feature built into the server, off until you turn it on. Only an admin signed in with a password sees this page: an API key cannot, whatever its scope. Every change is written to the audit trail, with no setting's value in it.</p>{{end}}

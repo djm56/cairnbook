@@ -78,6 +78,16 @@ var accountCalls = []accountCall{
 	{"ProjectUnarchive", true, func(r *siRig, ctx context.Context, _, _ int64) error {
 		return r.l.ProjectUnarchive(ctx, ProjectArchiveRequest{Project: "no-such-project"})
 	}},
+	{"AddonList", true, func(r *siRig, ctx context.Context, _, _ int64) error {
+		_, err := r.l.AddonList(ctx)
+		return err
+	}},
+	{"AddonSet", true, func(r *siRig, ctx context.Context, _, _ int64) error {
+		return r.l.AddonSet(ctx, AddonSetRequest{Key: "no-such-addon", Enabled: true})
+	}},
+	{"AddonSettingsSet", true, func(r *siRig, ctx context.Context, _, _ int64) error {
+		return r.l.AddonSettingsSet(ctx, AddonSettingsRequest{Key: "no-such-addon"})
+	}},
 	{"PasswordChange", false, func(r *siRig, ctx context.Context, _, _ int64) error {
 		_, err := r.l.PasswordChange(ctx, PasswordChangeRequest{CurrentPassword: "wrong current!!", NewPassword: newPassphrase})
 		return err

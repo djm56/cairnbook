@@ -209,7 +209,7 @@ the only thing that moves the status line (§9).
 | M6.6 Accounts | New (#330, D44, operator-approved 2026-12-15) | **Operator-approved 2026-12-15 (D44); phase B built (#341, merged as #348), phase C built (#342, merged as #349), phase D built (#343, merged as #350) and phase E built (#351, merged 2026-12-22 as 0dce707). M6.6 is closed by operator decision on 2026-12-22; the exit check was not fully met: step 7 (the upgrade and rollback of a copy of a real database) was not run, the JavaScript-on page checks were run by an agent QA pass, not the operator, JavaScript off was a shortened set, no `200` was recorded for 3.3 (the agent key against the old server) or for 6.5 (the agent key after the rollback), and 4.12 was not run (row E has the record).** Users with passwords, an admin role, keys each owned by a person, and self-service keys, in five phases A to E, detailed under Accounts milestone below: A design and sign-off, B store and core, C UI sign-in and self-service keys, D admin pages, E migration and operator check. API-key sign-in stays for a transition and is retired at M8. Phase A may run alongside M6.5's build | Each phase's exit check passes (below): the design signed off in writing; users, roles, owned keys and the audit trail in the store; sign-in, session and self-service keys in the UI, with CSRF and origin checks on every form; admin pages; an API key of any scope refused on every admin route; the upgrade run on a copy of a real database and rolled back from the backup; and the operator's own run of the check guide, with JavaScript on and off |
 | M6.6b UI fit and finish | New (D45, D46; **operator-approved 2026-12-22; items 1 to 5 built, exit check met with operator decisions on 2026-12-23: items 1, 2, 3 and 5 merged (PR #357, e4684ca, and PR #359, 634556a, both 2026-12-23), item 4 merged in PR #361 (merge eeb305e, issue #360); the evidence and the operator's decisions are in the M6.6b section below; M6.6b closed 2026-12-23**) | Form spacing, Admin pages in cards with a section nav, the M6.6 QA follow-ups, and no horizontal scrolling on any page. Detail: M6.6b section below | At 1440, 1024, 768 and 320 px, with long real data, no page under `/ui` has a sideways scroll bar; the gap from the last field to its button is at least `--cb-space-4`; every Admin page's content is in a card; the current Admin section is visible |
 | M6.7 Database care | New (D46; **order adopted 2026-12-22; items 1 to 6 are built and merged, and the exit check is not met yet: the warnings bullet has no evidence, the redact bullet has only Go tests behind it, and the prune-and-restore bullet lacks a prune run with `--apply` and a pasted restore of the newest copy; the off-site copy and restore drill (item 6) were deferred by the operator on 2026-12-24, and the open checks run alongside M6.8, not as a gate; the record is in the M6.7 section below**; D50, D51 and D53 adopted 2026-12-23; item 1, `backup prune`, is merged (PR #364); item 2, `db status`, is merged (PR #366); item 3, redact and archive, is merged (PR #371; issue #370); items 4 and 5 are merged (PR #372; issue #369); item 6 is merged (PR #368; issue #367)) | Backup rotation, `db status`, redact and archive, a readiness check with dashboard warnings, Admin > System, and an off-site backup and restore drill. Detail: M6.7 section below | Backup prune leaves exactly the expected set in a fixture folder and a restore of the newest copy works; a redacted secret is found by no page, search, export or API call; a stopped backup job, a full disk and an unreadable database each raise a warning |
-| M6.8 Add-ons and AI review | New (D46; **order adopted 2026-12-22; D47 to D49 adopted 2026-12-24; not built**; item 1, the add-on registry, is next) | A built-in add-on registry switched on in Admin; the scheduled per-project AI review of learnings and directives as its first add-on, suggestions only. Detail: M6.8 section below | With a fake provider in CI, a run over three projects gives every eligible learning one valid suggestion and changes no status; with the add-on off no outbound call is made; an API key of any scope is refused on every add-on route; a live run on `cairnbook-test` that the operator works through |
+| M6.8 Add-ons and AI review | New (D46; **order adopted 2026-12-22; D47 to D49 adopted 2026-12-24; item 1, the add-on registry, is built in draft PR #375 (issue #374) and not yet merged; items 2 to 11 are not built**) | A built-in add-on registry switched on in Admin; the scheduled per-project AI review of learnings and directives as its first add-on, suggestions only. Detail: M6.8 section below | With a fake provider in CI, a run over three projects gives every eligible learning one valid suggestion and changes no status; with the add-on off no outbound call is made; an API key of any scope is refused on every add-on route; a live run on `cairnbook-test` that the operator works through |
 | M7 Pilot | New | One pilot project, two developers, one operator; daily review of findings; weekly look at the dashboard with a teammate | Two weeks of real tasks; every finding decided within 48 hours; five directives ratified; a teammate can answer 'what is running' from the dashboard alone |
 | M8 Roll-out | Cut-over (§5.3) | `.cairnbook.toml` in every active project; operator keys to the people who rule on findings, viewer keys to the people who only read; harnesses move between tasks; bishop-memory read-only, then archived, with its history left there (D42) | No harness writes to bishop-memory; backups verified by a restore to a scratch server |
 | After the pilot | New (D46, D51; *Proposed 2026-12-22, awaiting the operator; not built; its place is open question 7*) | Compaction, retention rules, global directives drawn from several projects, optional key expiry. Recommended as a small milestone after M8, not part of M8. Detail: After the pilot section below | On a copy of the live database, prune reports what it would remove and changes nothing without the apply flag; after an applied run conformance passes, task and cost totals are unchanged, search finds no deleted row and the file is smaller |
@@ -703,7 +703,7 @@ come before the pilot.
    - A written procedure for old backups that still hold the secret: [DEPLOY.md, Old backups
      and redaction](DEPLOY.md#old-backups-and-redaction).
 4. **Readiness and warnings.** *Merged in PR #372 (issue #369; built 2026-12-23).* `/healthz` stays the liveness check: a fixed
-   `{"status":"ok"}` that does not touch the database (`internal/server/handler.go:143-153`).
+   `{"status":"ok"}` that does not touch the database (`internal/server/handler.go:186-196`).
    Add a readiness check that reads the database, and dashboard warnings for: last
    good backup too old and disk space low. ("Last review failed or overdue" and
    "budget reached" arrive with M6.8.) A first version is one URL that fails when
@@ -739,7 +739,7 @@ come before the pilot.
 maintenance command and never a request handler. `db status` can come now because
 it only reads.
 
-### M6.8 Add-ons and AI review (order adopted 2026-12-22, not built)
+### M6.8 Add-ons and AI review (order adopted 2026-12-22; item 1 built in draft PR #375, items 2 to 11 not built)
 
 **Order adopted 2026-12-22 (D46).** D47, D48 and D49 were adopted by the operator as written
 on 2026-12-24 (§8), with questions 2, 3 and 4 of §10 answered the same day. The review would deliver part of epic #30 (the operator named it on 2026-12-22 as the issue this work belongs to; not checked here). Classify
@@ -749,7 +749,9 @@ and grade stay in Later.
   an AI review, drafts suggestions on proposed learnings and on the directives in
   force, for the operator to decide.
 - **Status (2026-12-24).** Its place in the order is adopted (D46), and so are D47, D48 and
-  D49 (2026-12-24), and CONTRACT items 93 to 98, their contract wording, the same day. Decisions adopted, not built.
+  D49 (2026-12-24), and CONTRACT items 93 to 98, their contract wording, the same day. Item 1, the
+  add-on registry, is built in draft PR #375 (issue #374) and not yet merged: it makes CONTRACT item 93 true,
+  and no add-on is registered in the production build yet. Items 2 to 11 are not built.
   Open still: question 1 (the scope of M7),
   question 7 (After the pilot), question 6 and D52 (Postgres), and item 11 below (bulk
   decisions and the duplicate check).
@@ -764,8 +766,8 @@ and grade stay in Later.
     (a test).
   - In a live run on `cairnbook-test`, the operator works through one night's
     suggestions and records how many they agreed with.
-- **Next action.** Build item 1, the add-on registry (PR #375, issue #374), against CONTRACT
-  item 93, which the operator adopted on 2026-12-24, and then items 2 and 3. The questions that blocked them are answered
+- **Next action.** Item 1, the add-on registry (draft PR #375, issue #374), is built against CONTRACT
+  item 93 and waits for review and merge. Then build items 2 and 3. The questions that blocked them are answered
   (outside provider: yes, opt-in per project; key location: a file outside the database,
   0600, or a systemd credential; budget: $1 a day and $10 a month to start).
 
@@ -783,12 +785,21 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    password session may see or change it. Every change writes an `account_events`
    row with secrets left out. `CAIRNBOOK_ADDONS=off` disables all add-ons, for
    recovery. The Admin > Add-ons page.
+   **Built in draft PR #375 (issue #374), not merged.** `internal/addons` (the registry, with the
+   settings schema, the job declaration and `ForcedOff`), migration 0015, `Local.AddonList`,
+   `AddonSet` and `AddonSettingsSet`, and the page with four routes. Production registers no add-on
+   yet (`addons.Builtin()` is empty), so the page says "No add-ons are built in yet"; a test registers
+   its own. A job is only declared (`addons.Job`): no scheduler exists, and the add-on's `Active` flag
+   (on, and not forced off) is what item 2's scheduler must test before it starts one. The three
+   audit actions are `addon.enable`, `addon.disable` and `addon.settings`. `serve` reads
+   `CAIRNBOOK_ADDONS` (the one environment variable it reads) and, set to `off`, shows every add-on as
+   forced off, refuses a switch and a settings change, and says so on the page and in the log.
 2. **Outbound client and background job.** The server makes no outbound call today
    and has no job scheduler. The only timer is the sign-in failure summary
-   (`internal/server/handler.go:75-83`); the sessions sweep runs from requests; and the
+   (`internal/server/handler.go:93-101`); the sessions sweep runs from requests; and the
    only HTTP clients in non-test code are in `internal/client` and `cmd/cairnbook`. A job in
    `cairnbook serve` wakes, takes a single-run lock and writes a run row. It never
-   runs inside a request (the write timeout is 30 s, `handler.go:22`). `next_run_at`
+   runs inside a request (the write timeout is 30 s, `handler.go:24`). `next_run_at`
    lives in the database, so a restart neither loses nor repeats a run; after
    downtime it runs once and does not catch up; it never overlaps; it backs off on
    errors, honours `Retry-After`, and pauses after repeated failures with a notice
@@ -814,7 +825,7 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    Go package folder (for example `internal/review/`), with a test that reads the
    plugin command file and checks the two agree.
 5. **Secret pattern check, before the first live run.** The server redacts
-   Cairnbook's own keys from logs (`handler.go:165-170`) but nothing checks
+   Cairnbook's own keys from logs (`handler.go:198-206`) but nothing checks
    learnings or close records for other secrets. Add one pattern check for common
    keys, tokens and private keys: warn when an agent writes one, and hold back any
    learning that matches from the AI review. Pattern checks miss things, and the

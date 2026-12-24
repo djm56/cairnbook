@@ -41,6 +41,12 @@ type AdminAccounts interface {
 	ProjectArchive(ctx context.Context, req ProjectArchiveRequest) error
 	// ProjectUnarchive puts an archived project back. See Local.ProjectUnarchive.
 	ProjectUnarchive(ctx context.Context, req ProjectArchiveRequest) error
+	// AddonList lists the add-ons of this build and their state. See Local.AddonList.
+	AddonList(ctx context.Context) (*AddonListResult, error)
+	// AddonSet turns an add-on on or off. See Local.AddonSet.
+	AddonSet(ctx context.Context, req AddonSetRequest) error
+	// AddonSettingsSet saves the settings of an add-on. See Local.AddonSettingsSet.
+	AddonSettingsSet(ctx context.Context, req AddonSettingsRequest) error
 }
 
 var _ AdminAccounts = (*Local)(nil)
