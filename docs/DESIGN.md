@@ -3294,14 +3294,15 @@ database. ("Last review failed or overdue" and "budget reached" come with §10.4
   switch), database size, last backup, readiness. Later milestones add the last review run
   and the retention summary.
 
-*As built (draft PR, issue #369; CONTRACT item 108 is proposed and awaits the operator).*
+*As built (draft PR, issue #369; CONTRACT item 108 was adopted by the operator 2026-12-24).*
 `internal/server/readiness.go` holds the checks, so the command package names no store, and
 `internal/ui/health.go` holds the interface the UI draws from (the UI imports no store or server).
 
 - **The URL.** `GET /readyz`, open without a key, registered on the same mux as `/healthz`. It
-  answers 200 `{"status":"ready","checks":{"database":S,"backup":S,"disk":S}}` or 503 with
-  `"status":"not_ready"`, each S being `ok`, `fail`, `not_configured` or `unknown`. Only `fail` makes it
-  503. The anonymous body has no path, size, time, version or error text, and is `no-store`.
+  answers 200 `{"status":"ready"}` or 503 `{"status":"not_ready"}`, and nothing else. Each check is
+  `ok`, `fail`, `not_configured` or `unknown` on the dashboard and Admin > System, and only `fail` makes
+  it 503. The anonymous body has no check name or state, path, size, time, version or error text, and is
+  `no-store`.
 - **database.** `SELECT count(*) FROM schema_migrations` through the pool, under a 5 second timeout.
 - **backup.** `--backup-dir` (empty: `not_configured`). The newest regular file whose name
   `ParseCopyName` accepts, the matcher `backup prune` uses; the newest by the stamp in the name, aged by

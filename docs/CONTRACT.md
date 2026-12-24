@@ -1635,7 +1635,7 @@ counter), while **a refused forced change is silent**
 Items 93 to 107 were proposed 2026-12-22. They come from PLAN D47 to D53 and the milestones M6.6b to M9,
 and DESIGN §8.1 and §10. Each is the rule a conformance case, or a core, store or CLI test, would check once it is built.
 **Items 100 to 107 were adopted 2026-12-23**, when the operator adopted PLAN D50, D51 and D53 as written; items 100 to 102
-are built (PR #364, M6.7 item 1), and item 103 is built in the draft PR for issue #365 (M6.7 item 2). **Items 93 to 99 are still proposed and not adopted**: they come from D47, D48, D49 and D52,
+are built (PR #364, M6.7 item 1), and item 103 is built in the draft PR for issue #365 (M6.7 item 2). Item 108 was proposed 2026-12-23 and adopted by the operator 2026-12-24. **Items 93 to 99 are still proposed and not adopted**: they come from D47, D48, D49 and D52,
 and are marked *Proposed 2026-12-22, awaiting the operator; not built.* Until they are
 adopted they change no item. If items 93 to 99 are adopted, these would be amended: §1.1, Agent (its "one named exception", a second one, item 96), item 79 (a second named exception, item 96),
 item 80 (a second reserved name, item 96). Item 81 (its closed list of admin actions) is widened by item 93, which is proposed, and by item 104,
@@ -1745,20 +1745,22 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     data: nothing is deleted, and its tasks, learnings and directives are unchanged. Whether an archived project still accepts
     writes from an agent is open (DESIGN §10.2) and is not stated here. Checked by archiving a project with data and
     reading `project_list`, the navigation and the row counts before and after.
-108. **`/readyz` is open, tells no secret, and fails with 503; Admin > System is for an admin.** *Proposed 2026-12-23 with the build; awaits the operator. Built in the draft PR for M6.7 items 4 and 5. See item 99 and PLAN M6.7 items 4 and 5.*
+108. **`/readyz` is open, tells no secret, and fails with 503; Admin > System is for an admin.** *Adopted by the operator 2026-12-24 (proposed 2026-12-23 with the build); built in the draft PR for M6.7 items 4 and 5. See item 99 and PLAN M6.7 items 4 and 5.*
     This settles the three points item 99 left to the build. The readiness URL is `GET /readyz`. It needs no key and no
-    session, like `/healthz`, so a monitor can poll it. A POST is 405. Its body is `{"status":"ready"|"not_ready","checks":
-    {"database":S,"backup":S,"disk":S}}`, where each S is `ok`, `fail`, `not_configured` (the backup, when no backup folder
-    is set; the disk, when `--disk-min-free 0` turns it off) or `unknown` (the disk, where free space is not read). The status is 200 when no check is `fail` and 503
-    otherwise; `not_configured` and `unknown` never fail it. The anonymous body holds no path, size, time, version or error
+    session, like `/healthz`, so a monitor can poll it. A POST is 405. Its body is the status alone,
+    `{"status":"ready"}` or `{"status":"not_ready"}`; it names no check and gives no check's state. The status is 200 when no
+    check is `fail` and 503 otherwise; a check that is `not_configured` (the backup, when no backup folder is set; the disk,
+    when `--disk-min-free 0` turns it off) or `unknown` (the disk, where free space is not read) never fails it. The
+    anonymous body holds no check name or state, path, size, time, version or error
     text, and the response is `Cache-Control: no-store`. The results are cached for 30 seconds, so the URL cannot be used to
-    read the disk or the database at will. The reason a check failed is shown only on the dashboard and Admin > System, and
-    only to an admin; every signed-in user sees the fixed title of a failed check on the dashboard and nothing else.
+    read the disk or the database at will. The state of each check, and the reason a check failed, are shown only on the
+    dashboard and Admin > System: the reason to an admin only, and every signed-in user sees the fixed title of a failed
+    check on the dashboard and nothing else.
     **Admin > System** (`GET /ui/admin/system`) is read-only and follows item 81: a key of any scope is `session_required`,
     a password session that is not an admin's is `admin_only`, and no session is the redirect to sign-in. The page names the
     backend (`sqlite`) as configuration, never as a switch. The server only reads the backup folder and never writes to it.
-    Checked by a server over each state of each check (the body and status), by the body of a failing server searched for
-    any path, time, size and version, by the table of item 81, which walks every `/ui/admin` route including the System
+    Checked by a server over each state of each check (the status code, and a body that is the status word alone), by the
+    body of a failing server searched for any check name or state, path, time, size and version, by the table of item 81, which walks every `/ui/admin` route including the System
     route in two places. The server's walk, over the real core and store, checks no session, an `Authorization` header
     alone, an operator's and a viewer's key session, an operator's and a viewer's password session, and an admin's
     (answered). The UI's walk, over a fake readiness source, checks those and also a session row that names an agent key and

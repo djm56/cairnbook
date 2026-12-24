@@ -599,8 +599,9 @@ come before the pilot.
    if the folder's permissions allow it. `ProtectHome=yes` (line 34) matters only if
    the folder is under `/home`. The build checks this on a real unit and adds a note
    to DEPLOY.md about the folder's permissions (not tested here).
-   As built: `GET /readyz`, open without a key, 200 or 503, with the states of three
-   checks (`database`, `backup`, `disk`) and nothing else in the body (CONTRACT item 108);
+   As built: `GET /readyz`, open without a key, 200 or 503, with a body that is the status
+   word alone (`{"status":"ready"}` or `{"status":"not_ready"}`; CONTRACT item 108, adopted 2026-12-24).
+   The state of each check (`database`, `backup`, `disk`) is on the dashboard and Admin > System;
    `--backup-dir`, `--backup-max-age` (36h) and `--disk-min-free` (1GiB) are the new `serve`
    flags; the results are cached for 30 seconds; a failed check is a dashboard warning for
    every signed-in user, with its reason for an admin. The folder note is in DEPLOY.md and

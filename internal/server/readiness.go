@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"os"
 	"strconv"
@@ -52,6 +53,21 @@ type ReadinessConfig struct {
 	DiskMinFree  uint64
 	// Version is the build's version string, shown on Admin > System.
 	Version string
+	// Logger receives a line when a probe panics and is recovered. Nil drops the line.
+	Logger *slog.Logger
+}
+
+// logPanic returns the onPanic hook of guarded for the probe named check. It writes one line to the
+// server log with the check and the recovered value. The value is whatever the probe panicked with: a
+// runtime error text, or an error that may name a path (the database file or the backup folder), so
+// the line belongs in the server log only and never in a check's reason, which an admin sees. No
+// secret is passed to a probe, so none should be in it.
+func (r *Readiness) logPanic(check string) func(any) {
+	return func(v any) {
+		if r.cfg.Logger != nil {
+			r.cfg.Logger.Error("readiness probe panicked and was recovered", "check", check, "panic", fmt.Sprint(v))
+		}
+	}
 }
 
 // Readiness runs the checks and caches their results for readinessTTL. It is safe for concurrent
@@ -250,7 +266,7 @@ func (r *Readiness) fileSizes(snap *ui.HealthSnapshot) {
 		db, wal       int64
 		known, hasWAL bool
 	}
-	res, out := guarded(&r.statBusy, r.timeout, func() sizes {
+	res, out := guarded(&r.statBusy, r.timeout, r.logPanic("file_sizes"), func() sizes {
 		var s sizes
 		if fi, err := r.stat(r.cfg.DB); err == nil {
 			s.db, s.known = fi.Size(), true
@@ -271,7 +287,7 @@ func (r *Readiness) fileSizes(snap *ui.HealthSnapshot) {
 // not free a thread blocked in a read of stalled storage, so the guard is what bounds the run.
 func (r *Readiness) databaseCheck(ctx context.Context) ui.HealthCheck {
 	check := ui.HealthCheck{Name: ui.CheckDatabase, State: ui.StateFail}
-	err, out := guarded(&r.dbBusy, r.timeout, func() error {
+	err, out := guarded(&r.dbBusy, r.timeout, r.logPanic(ui.CheckDatabase), func() error {
 		ctx, cancel := context.WithTimeout(ctx, r.timeout)
 		defer cancel()
 		return r.probeDB(ctx)
@@ -318,7 +334,7 @@ func (r *Readiness) backupCheck(now time.Time) (check ui.HealthCheck, last time.
 		name  string
 		err   error
 	}
-	res, out := guarded(&r.backupBusy, r.timeout, func() found {
+	res, out := guarded(&r.backupBusy, r.timeout, r.logPanic(ui.CheckBackup), func() found {
 		entries, err := r.readDir(r.cfg.BackupDir)
 		if err != nil {
 			return found{err: err}
@@ -378,7 +394,7 @@ func (r *Readiness) diskCheck() (check ui.HealthCheck, free uint64, known bool) 
 		known bool
 		err   error
 	}
-	res, out := guarded(&r.diskBusy, r.timeout, func() space {
+	res, out := guarded(&r.diskBusy, r.timeout, r.logPanic(ui.CheckDisk), func() space {
 		f, k, err := r.free(r.cfg.DB)
 		return space{f, k, err}
 	})
@@ -411,11 +427,12 @@ const (
 	probeDone     probeOutcome = iota // it returned in time
 	probeTimedOut                     // it did not return within the timeout, and is still running
 	probeStuck                        // an earlier probe has still not returned, so none was started
-	probePanicked                     // it panicked; the panic was recovered and its value is dropped
+	probePanicked                     // it panicked; the panic was recovered and its value went to the log
 )
 
-// reasonPanicked is the reason of a check whose probe panicked. The panic value is not kept: it could
-// name a path or other text, and the reason is shown to an admin.
+// reasonPanicked is the reason of a check whose probe panicked. The panic value is not kept in the
+// check: it could name a path or other text, and the reason is shown to an admin. It goes to the
+// server log only (see logPanic).
 const reasonPanicked = "the check failed unexpectedly (a panic in its probe was recovered)"
 
 // guarded runs f in its own goroutine and waits up to d for it. busy is the flag of the probe: while
@@ -424,8 +441,9 @@ const reasonPanicked = "the check failed unexpectedly (a panic in its probe was 
 // bounds the threads held to one for each probe: the next run is refused until it ends, and clears
 // the flag when it does. A panic in f is recovered in that goroutine, since nothing above it could
 // recover one: it clears the flag and gives probePanicked, so a bug in a probe fails its check and
-// does not end the process.
-func guarded[T any](busy *atomic.Bool, d time.Duration, f func() T) (res T, out probeOutcome) {
+// does not end the process. onPanic, when not nil, is called in that goroutine with the recovered
+// value, so the caller can log it: the value is otherwise dropped.
+func guarded[T any](busy *atomic.Bool, d time.Duration, onPanic func(recovered any), f func() T) (res T, out probeOutcome) {
 	if !busy.CompareAndSwap(false, true) {
 		return res, probeStuck
 	}
@@ -438,8 +456,11 @@ func guarded[T any](busy *atomic.Bool, d time.Duration, f func() T) (res T, out 
 		var r result
 		func() {
 			defer func() {
-				if recover() != nil {
+				if v := recover(); v != nil {
 					r.panicked = true
+					if onPanic != nil {
+						onPanic(v)
+					}
 				}
 			}()
 			r.v = f()
@@ -487,23 +508,16 @@ func plural(n int, unit string) string {
 	return strconv.Itoa(n) + " " + unit + "s"
 }
 
-// readyBody is the answer of /readyz. It carries the state of each check and nothing else: no path,
-// size, time, version or error text, since the address is open to anyone who can reach the server.
+// readyBody is the answer of /readyz. It carries the status and nothing else: no check name or state,
+// path, size, time, version or error text, since the address is open to anyone who can reach the
+// server. The state of each check is on the dashboard and Admin > System, for a signed-in user.
 type readyBody struct {
-	Status string      `json:"status"`
-	Checks readyChecks `json:"checks"`
+	Status string `json:"status"`
 }
 
-// readyChecks are the check states of the anonymous answer, in a fixed order.
-type readyChecks struct {
-	Database string `json:"database"`
-	Backup   string `json:"backup"`
-	Disk     string `json:"disk"`
-}
-
-// readyz answers the readiness probe: 200 with "ready" when no check failed, 503 with "not_ready"
-// when one did. It is GET only and needs no key, like /healthz, so a monitor can poll it. The answer
-// is never cached by a client or a proxy.
+// readyz answers the readiness probe: 200 with {"status":"ready"} when no check failed, 503 with
+// {"status":"not_ready"} when one did. It is GET only and needs no key, like /healthz, so a monitor can
+// poll it. The answer is never cached by a client or a proxy.
 func readyz(ready *Readiness) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
@@ -513,16 +527,6 @@ func readyz(ready *Readiness) http.HandlerFunc {
 		}
 		snap := ready.Snapshot(r.Context())
 		body := readyBody{Status: "ready"}
-		for _, c := range snap.Checks {
-			switch c.Name {
-			case ui.CheckDatabase:
-				body.Checks.Database = c.State
-			case ui.CheckBackup:
-				body.Checks.Backup = c.State
-			case ui.CheckDisk:
-				body.Checks.Disk = c.State
-			}
-		}
 		status := http.StatusOK
 		if !Ready(snap) {
 			body.Status, status = "not_ready", http.StatusServiceUnavailable

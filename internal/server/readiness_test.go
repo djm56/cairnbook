@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -350,7 +351,7 @@ func TestHungDatabaseProbeTurnsReadyzTo503(t *testing.T) {
 	r.probeDB = func(context.Context) error { calls.Add(1); <-release; return nil }
 	base := serveReady(t, st, r)
 
-	const want = `{"status":"not_ready","checks":{"database":"fail","backup":"not_configured","disk":"ok"}}` + "\n"
+	const want = `{"status":"not_ready"}` + "\n"
 	for i := 0; i < 2; i++ {
 		resp, body := send(t, noRedirect(), http.MethodGet, base+"/readyz", "", nil)
 		if resp.StatusCode != http.StatusServiceUnavailable || string(body) != want {
@@ -495,6 +496,8 @@ func TestAPanickingProbeFailsItsCheck(t *testing.T) {
 	m := readyNow.Add(-time.Hour)
 	copyAt(t, d, m, m)
 	r := newReadiness(t, d)
+	logs := &syncBuffer{}
+	r.cfg.Logger = testLogger(logs)
 	r.ttl = 0
 	const secret = "secret-path-in-a-panic"
 	r.probeDB = func(context.Context) error { panic(secret) }
@@ -511,6 +514,22 @@ func TestAPanickingProbeFailsItsCheck(t *testing.T) {
 	}
 	if snap.SizeKnown {
 		t.Error("a panicking stat left the sizes known")
+	}
+	// Each recovered panic wrote one line naming its probe and the recovered value, in the log only.
+	lines := strings.Split(strings.TrimSpace(logs.String()), "\n")
+	if len(lines) != 4 {
+		t.Errorf("%d log lines after four panics, want 4:\n%s", len(lines), logs.String())
+	}
+	for _, name := range []string{ui.CheckDatabase, ui.CheckBackup, ui.CheckDisk, "file_sizes"} {
+		found := false
+		for _, l := range lines {
+			if strings.Contains(l, "check="+name) && strings.Contains(l, "panic="+secret) && strings.Contains(l, "recovered") {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("no log line names the %s probe and its panic:\n%s", name, logs.String())
+		}
 	}
 	if r.dbBusy.Load() || r.backupBusy.Load() || r.diskBusy.Load() || r.statBusy.Load() {
 		t.Error("a panic left a probe flag set")
@@ -609,15 +628,16 @@ func failingBackup(t *testing.T, st *store.Store) *Readiness {
 	return newReadinessOver(t, st, d)
 }
 
-// TestReadyzAnswers: /readyz is open without a key, answers 200 with the fixed body when every check
-// passes and 503 with "not_ready" and the failing states when one does not. The anonymous body holds
-// no path, size, time, version or reason, and is never cached. A POST is 405. /healthz is unchanged.
+// TestReadyzAnswers: /readyz is open without a key, answers 200 with {"status":"ready"} when every
+// check passes and 503 with {"status":"not_ready"} when one does not, whichever check it is. The
+// anonymous body is the status alone: no check name or state, path, size, time, version or reason. It
+// is never cached. A POST is 405. /healthz is unchanged.
 func TestReadyzAnswers(t *testing.T) {
 	t.Run("all pass, no backup folder", func(t *testing.T) {
 		st := openStore(t)
 		base := serveReady(t, st, newReadinessOver(t, st, ""))
 		resp, body := send(t, noRedirect(), http.MethodGet, base+"/readyz", "", nil)
-		const want = `{"status":"ready","checks":{"database":"ok","backup":"not_configured","disk":"ok"}}` + "\n"
+		const want = `{"status":"ready"}` + "\n"
 		if resp.StatusCode != http.StatusOK || string(body) != want {
 			t.Errorf("status %d, body %q; want 200 and %q", resp.StatusCode, body, want)
 		}
@@ -635,7 +655,7 @@ func TestReadyzAnswers(t *testing.T) {
 		copyAt(t, d, m, m)
 		base := serveReady(t, st, newReadinessOver(t, st, d))
 		resp, body := send(t, noRedirect(), http.MethodGet, base+"/readyz", "", nil)
-		const want = `{"status":"ready","checks":{"database":"ok","backup":"ok","disk":"ok"}}` + "\n"
+		const want = `{"status":"ready"}` + "\n"
 		if resp.StatusCode != http.StatusOK || string(body) != want {
 			t.Errorf("status %d, body %q; want 200 and %q", resp.StatusCode, body, want)
 		}
@@ -646,12 +666,12 @@ func TestReadyzAnswers(t *testing.T) {
 		r.free = func(string) (uint64, bool, error) { return 1 << 20, true, nil }
 		base := serveReady(t, st, r)
 		resp, body := send(t, noRedirect(), http.MethodGet, base+"/readyz", "", nil)
-		const want = `{"status":"not_ready","checks":{"database":"ok","backup":"fail","disk":"fail"}}` + "\n"
+		const want = `{"status":"not_ready"}` + "\n"
 		if resp.StatusCode != http.StatusServiceUnavailable || string(body) != want {
 			t.Errorf("status %d, body %q; want 503 and %q", resp.StatusCode, body, want)
 		}
-		// The anonymous body holds no reason, path, size, time or version.
-		for _, leak := range []string{"/", "2026", "MiB", "hours", ".db", "v9.9.9", "cairnbook-"} {
+		// The anonymous body holds no check name or state, reason, path, size, time or version.
+		for _, leak := range []string{"/", "2026", "MiB", "hours", ".db", "v9.9.9", "cairnbook-", "check", ui.CheckDatabase, ui.CheckBackup, ui.CheckDisk, ui.StateFail, ui.StateOK, ui.StateNotConfigured} {
 			if strings.Contains(string(body), leak) {
 				t.Errorf("the anonymous body holds %q: %s", leak, body)
 			}
@@ -665,7 +685,7 @@ func TestReadyzAnswers(t *testing.T) {
 			t.Fatal(err)
 		}
 		resp, body := send(t, noRedirect(), http.MethodGet, base+"/readyz", "", nil)
-		const want = `{"status":"not_ready","checks":{"database":"fail","backup":"not_configured","disk":"ok"}}` + "\n"
+		const want = `{"status":"not_ready"}` + "\n"
 		if resp.StatusCode != http.StatusServiceUnavailable || string(body) != want {
 			t.Errorf("status %d, body %q; want 503 and %q", resp.StatusCode, body, want)
 		}
@@ -689,6 +709,48 @@ func TestReadyzAnswers(t *testing.T) {
 			t.Errorf("a handler with no readiness answered /readyz with %d", resp.StatusCode)
 		}
 	})
+}
+
+// TestReadyzStatusFollowsEachCheck: each check on its own drives the code of /readyz. A failed
+// database, backup or disk gives 503; a passing, not_configured or unknown check gives 200. The body is
+// the status word alone in every case.
+func TestReadyzStatusFollowsEachCheck(t *testing.T) {
+	old := readyNow.Add(-48 * time.Hour)
+	cases := []struct {
+		what  string
+		setup func(t *testing.T, r *Readiness)
+		code  int
+		body  string
+	}{
+		{"all pass", func(*testing.T, *Readiness) {}, http.StatusOK, `{"status":"ready"}`},
+		{"database fails", func(_ *testing.T, r *Readiness) {
+			r.probeDB = func(context.Context) error { return errors.New("boom") }
+		}, http.StatusServiceUnavailable, `{"status":"not_ready"}`},
+		{"backup fails", func(t *testing.T, r *Readiness) {
+			d := t.TempDir()
+			copyAt(t, d, old, old)
+			r.cfg.BackupDir = d
+		}, http.StatusServiceUnavailable, `{"status":"not_ready"}`},
+		{"backup not configured", func(*testing.T, *Readiness) {}, http.StatusOK, `{"status":"ready"}`},
+		{"disk fails", func(_ *testing.T, r *Readiness) {
+			r.free = func(string) (uint64, bool, error) { return 1 << 20, true, nil }
+		}, http.StatusServiceUnavailable, `{"status":"not_ready"}`},
+		{"disk unknown", func(_ *testing.T, r *Readiness) {
+			r.free = func(string) (uint64, bool, error) { return 0, false, nil }
+		}, http.StatusOK, `{"status":"ready"}`},
+		{"disk not configured", func(_ *testing.T, r *Readiness) { r.cfg.DiskMinFree = 0 }, http.StatusOK, `{"status":"ready"}`},
+	}
+	for _, c := range cases {
+		t.Run(c.what, func(t *testing.T) {
+			r := newReadiness(t, "")
+			c.setup(t, r)
+			rec := httptest.NewRecorder()
+			readyz(r)(rec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+			if got := strings.TrimSpace(rec.Body.String()); rec.Code != c.code || got != c.body {
+				t.Errorf("status %d, body %q; want %d and %q", rec.Code, got, c.code, c.body)
+			}
+		})
+	}
 }
 
 // TestSystemPageAndWarnings runs the Admin > System page and the dashboard warnings over a real

@@ -735,8 +735,8 @@ cannot be cancelled, so a probe of a check (the first three) that does not answe
 5 seconds, and while it is still out the server starts no other and reports the check as failed.
 `/readyz` then answers 503, so a monitor sees it. The sizes are not a check: a stat that hangs only
 leaves the sizes on Admin > System unknown, and does not fail readiness. A probe that panics is
-recovered, and fails its check. The request that starts a refresh waits for it, up to about 5 seconds. A page or `/readyz` that
-arrives during the refresh is given the last results, as long as they are under about 45 seconds old,
+recovered, writes one line to the server log (the check and what it panicked with), and fails its check. The request that starts a refresh waits for it, up to about 5 seconds. A page or `/readyz` that
+arrives during the refresh is given the last results, as long as they are under 40 seconds old (the 30 second cache time plus two 5 second probe limits),
 and "not ready" after that, so a slow mount does not hold up every dashboard and an old "ready" is
 never served for a stuck run. That "not ready" answer fails the `database` check, and fails `backup`
 and `disk` too when they were measured; a check that is `not_configured` or `unknown` keeps that state,
@@ -750,11 +750,11 @@ night that is missed raises the alarm by the middle of the next day; 1 GiB is a 
 and is easy to read in an alert. A larger database may want a larger floor, for example
 `--disk-min-free 5GiB`.
 
-`/readyz` answers 200 `{"status":"ready","checks":{"database":"ok","backup":"ok","disk":"ok"}}`, or 503
-with `"status":"not_ready"` and `fail` against each check that failed (when the results are overdue,
-the database and every measured check). Each state is `ok`, `fail`,
-`not_configured` or `unknown`. The body holds no path, size, time, version or error text: only an
-admin sees the reason, on the dashboard and on Admin > System. The path is open to anyone who can
+`/readyz` answers 200 `{"status":"ready"}`, or 503 `{"status":"not_ready"}`, and nothing else (when
+the results are overdue, it is 503). The body names no check and gives no check's state, and holds no
+path, size, time, version or error text. Each check is `ok`, `fail`, `not_configured` or `unknown`,
+and only `fail` makes it 503; the state of each check is on the dashboard and on Admin > System, and
+only an admin sees the reason. The path is open to anyone who can
 reach the server, so behind a proxy it is public unless the proxy hides it. Hide it (for example, a
 `location = /readyz { return 404; }` in nginx) and poll the loopback address `127.0.0.1:8788` from the
 same host if you want it private.
@@ -781,11 +781,13 @@ no `ReadWritePaths=` or other unit change is needed, and none is made for a fold
 the check fails with "could not be read". Keep the folder under `/var/backups`. This reasoning is from
 the unit's settings; it was **not tested on a real unit in this build**, so after you add the flag,
 check that `systemctl restart cairnbook` is followed by `curl -s http://127.0.0.1:8788/readyz` showing
-`"backup":"ok"`.
+`{"status":"ready"}`, and that the backup check reads `ok` on Admin > System (the answer of `/readyz` holds no check
+state, so it cannot tell a working backup check from one that is `not_configured`).
 
 **Uptime Kuma.** Add an HTTP(s) monitor for `https://<host>/readyz` (or the loopback address from the
 host). The default accepted status codes, 200 to 299, are right: a failed check answers 503 and marks
-the monitor down. To make a stricter check, add the keyword `"status":"ready"`. A polling interval of
+the monitor down. To make a stricter check, add the keyword `"status":"ready"`, which the body of a ready server holds and
+`{"status":"not_ready"}` does not. The monitor sees the status, not which check failed: open Admin > System for that. A polling interval of
 60 seconds is enough, since the server holds a result for 30. Keep a monitor on `/healthz` as well: it
 tells you the process is up when `/readyz` says it is not ready.
 

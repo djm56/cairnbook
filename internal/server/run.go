@@ -119,7 +119,7 @@ func Run(ctx context.Context, o Options) error {
 		maxAge = DefaultBackupMaxAge
 	}
 	ready := NewReadiness(st, ReadinessConfig{
-		DB: o.DB, BackupDir: o.BackupDir, BackupMaxAge: maxAge, DiskMinFree: o.DiskMinFree, Version: o.Version,
+		DB: o.DB, BackupDir: o.BackupDir, BackupMaxAge: maxAge, DiskMinFree: o.DiskMinFree, Version: o.Version, Logger: logger,
 	})
 	h, stopSignIn := productionHandler(st, logger, transport, ready)
 	// Deferred after st.Close, so it runs first: the sign-in timer's last write needs the store.
