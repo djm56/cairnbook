@@ -597,10 +597,18 @@ come before the pilot.
   (`sudo -u cairnbook mkdir -m 0700 /var/backups/cairnbook/scratch-<stamp>`, then
   `sudo -u cairnbook /usr/local/bin/cairnbook backup --db /var/lib/cairnbook/cairnbook.db
   /var/backups/cairnbook/scratch-<stamp>/scratch-copy.db`; the copy is new, so the live file is only
-  read). Move it to the scratch machine, into a `mkdir -m 0700 drill` folder there, and **remove the
-  folder on the live server at once** (`sudo rm -r /var/backups/cairnbook/scratch-<stamp>`): a copy
-  left there holds the live accounts and, after a redact, the old text, and is on DEPLOY.md's
-  list of copies to retire. On the scratch machine, restore it to `./scratch.db` and run
+  read). The folder and its parent are 0700 and owned by `cairnbook`, so an ordinary login (an
+  `scp`) cannot read the copy. Bring it to the scratch machine with one transfer that stages no
+  readable copy: on the scratch machine, `mkdir -m 0700 drill`, then
+  `ssh <live host> sudo -u cairnbook cat /var/backups/cairnbook/scratch-<stamp>/scratch-copy.db >
+  drill/scratch-copy.db`. (`sudo -u cairnbook cat` can read the 0700 folder; ssh has no
+  terminal for a password, so the login needs passwordless sudo for this one command.) Make no
+  intermediate copy on the live host, such as a `sudo cp` into a home folder or `/tmp`: it
+  would be a second copy of the live accounts, outside every list of copies to retire. Then
+  **remove the folder on the live server at once** (`sudo rm -r
+  /var/backups/cairnbook/scratch-<stamp>`): a copy left there holds the live accounts and, after a
+  redact, the old text, and is on DEPLOY.md's list of copies to retire. On the scratch machine,
+  restore it to `./scratch.db` and run
   `cairnbook serve --addr 127.0.0.1:18080 --db ./scratch.db` (Restore drill, steps 3 and 5),
   and open `http://127.0.0.1:18080/ui/` in a browser on that machine. Run it with
   `--backup-dir` set to an empty folder (the backup check fails: no copy found), then with
@@ -613,7 +621,9 @@ come before the pilot.
   decide. (2) Runs a redact of a real secret if one needs it, and the byte check, on the
   operator's database. If no real secret ever needs redacting, the redact bullet closes on a
   scratch run instead, all on the scratch machine and the scratch copy made above: plant a test
-  secret (a made-up string, never a real one) as a note on a task of the copy, with
+  secret (a made-up string, never a real one) as a note on an **open** task of the copy (a note on
+  a done or abandoned task is refused; pick an open one, or start one on the scratch server first,
+  with `cairnbook task start --title <t> --goal <g> --agent <a>`), with
   `cairnbook event log <task-id> --kind note --text '<made-up string>'` against the scratch `serve`
   (it needs `CAIRNBOOK_SERVER=http://127.0.0.1:18080`, the project, an agent name and a key; the copy
   carries the live keys, and DEPLOY.md, "Keys", says how to add one to the copy alone),
@@ -625,8 +635,10 @@ come before the pilot.
   `0` on each closes the bullet's file check on that run; the application check (no page,
   search, export or API call returns it) is made on the same scratch server before it is
   stopped. (3) Runs `backup prune --apply` and a restore of the newest copy **to a scratch
-  path on the scratch machine, never over the live database** (move the newest copy there as
-  above, then `cairnbook restore --db ./restore-check.db <newest copy>`, as DEPLOY.md's restore
+  path on the scratch machine, never over the live database** (**copy, not move**, the newest
+  `cairnbook-<stamp>.db` there with the same `ssh ... sudo -u cairnbook cat` stream, naming that
+  file in `/var/backups/cairnbook`; the original stays in place, because the local copies are
+  the only backups until the off-site copy runs. Then `cairnbook restore --db ./restore-check.db <newest copy>`, as DEPLOY.md's restore
   drill does, typing the path at the prompt), and pastes the output. When all three are done, the
   operator removes the `drill` folder from the scratch machine (Restore drill, step 6), so no copy
   of the live accounts stays there. The

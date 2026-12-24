@@ -934,11 +934,12 @@ Add-ons** (`/ui/admin/addons`) lists each add-on built into the binary with
 its description, whether it makes network calls, its background job, an on and off switch, and a form for
 its settings if it has any. Only an admin signed in with a password can open it or change anything: an API
 key of any scope is refused. Every change is a row in the audit trail (Admin > Audit trail) that holds the
-add-on's key (its short identifier) and never a setting's value. Turning an add-on off stops its job and keeps its settings and
-data.
+add-on's key (its short identifier) and never a setting's value. Turning an add-on off stores the switch
+and keeps its settings and data. A job must check that its add-on is active before it starts, so turning
+one off stops later starts and not a run already under way.
 
-**Nothing is built in yet.** This version has the switch and the page and no add-on, so the page says "No
-add-ons are built in yet" and there is nothing to turn on. The first add-on, the scheduled AI review, comes
+**Nothing is built in yet.** This version has the switch and the page and no add-on and no job, so the
+page says "No add-ons are built in yet" and there is nothing to turn on or off. The first add-on, the scheduled AI review, comes
 in a later version of M6.8. An upgrade to this version applies migration 0015 (the `addons` table, empty)
 when the server starts, and like the migrations before it, it cannot be undone by running the old binary:
 going back means restoring the backup taken before the upgrade ([Upgrade](#upgrade)).
@@ -954,8 +955,9 @@ Environment=CAIRNBOOK_ADDONS=off
 
 and then `systemctl restart cairnbook`. While it is set, no add-on runs whatever the page last said, the
 page shows every add-on as forced off with its controls disabled, a switch or a settings change is refused,
-and the log says so at start. Only the value `off` counts, in any case (`OFF` and `Off` work) and with spaces around it ignored; any other value, `0` and `false` included, is logged and ignored. Nothing is
-deleted. Remove the lines (`systemctl edit cairnbook` again, or delete the drop-in file) and restart, and each
+and the log says so at start. Only the value `off` counts, in any case (`OFF` and `Off` work) and with
+spaces around it ignored; any other non-empty value, `0` and `false` included, is logged and ignored.
+Nothing is deleted. Remove the lines (`systemctl edit cairnbook` again, or delete the drop-in file) and restart, and each
 add-on is as it was. A row of the `addons` table whose add-on this version does not have (after a downgrade,
 say) is kept, listed on the page as unknown, and logged once at start; it never stops the server. This
 description is from the code and its tests; the `systemctl edit` steps were **not tested on a real unit in
@@ -1388,8 +1390,15 @@ after it on a server without the cleanup:
 - any copy a restore drill left on another machine;
 - a scratch copy made for a check (such as the M6.7 exit-check runs), on the scratch machine or,
   if it was not removed at once, in a `scratch-*` folder in `/var/backups/cairnbook`. Make such
-  a copy as the service user into a 0700 folder, move it to the scratch machine, and remove the
-  folder on the live server straight away: a scratch copy must not stay on the live host.
+  a copy as the service user into a 0700 folder, and bring it to the scratch machine with one
+  transfer that stages no readable copy, from the scratch machine, into a 0700 folder there
+  (as in "Restore drill", step 1): `ssh <live host> sudo -u cairnbook cat <the copy> >
+  drill/scratch-copy.db`. The login needs passwordless sudo for that command, since ssh has no
+  terminal for a prompt. Make no intermediate copy on the live host, such as a `sudo cp` into a
+  home folder or `/tmp`: it would be another copy of the live accounts. Then remove the folder on
+  the live server straight away: a scratch copy must not stay on the live host. Fetching the
+  newest live backup for a check is a copy, never a move: the original stays in
+  `/var/backups/cairnbook`.
 
 ### The byte check
 

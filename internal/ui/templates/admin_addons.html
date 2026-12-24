@@ -22,7 +22,7 @@
 <input type="hidden" name="csrf" value="{{$.Page.CSRF}}">
 <button type="submit"{{if $.Page.ForcedOff}} disabled{{end}}>Turn on<span class="visually-hidden"> {{$a.Name}}</span></button>
 </form>
-{{end}}<p class="muted">Turning an add-on off stops its job and keeps its settings and data.</p>
+{{end}}<p class="muted">Turning an add-on off keeps its settings and data. A job must check that its add-on is active before it starts, so turning off stops later starts, not a run already under way.</p>
 {{if $a.Fields}}<h3>Settings</h3>
 <form method="post" action="/ui/admin/addons/{{$a.Key}}/settings">
 <input type="hidden" name="csrf" value="{{$.Page.CSRF}}">

@@ -56,7 +56,7 @@ These are the environment variables the verbs read directly. [Install-Local](Ins
 | `CAIRNBOOK_SERVER` | Every verb that calls the server | The server's base URL. It wins over the `server` line of `.cairnbook.toml` |
 | `CAIRNBOOK_API_KEY` | Every verb that calls the server | The API key. Read before `~/.config/cairnbook/client.env` |
 | `CAIRNBOOK_AGENT` | `task current`, `recall`, `prime`, `status`, `hook session-start`, `mcp` (its reads only), and every write verb | The caller's name, when `--agent` is left out. `status` and the session-start hook use it only to count the directives for that role. A value with a control character, or a space at either end, is refused by every verb with exit 2, reads included, even when `--agent` is given. The message says to fix or unset it |
-| `CAIRNBOOK_ADDONS` | `serve` | Set to `off` (any case, surrounding spaces ignored), it turns every add-on off, for recovery: Admin > Add-ons shows them forced off and refuses a change. Any other value is logged and ignored. [Web-UI, Admin](Web-UI#admin) |
+| `CAIRNBOOK_ADDONS` | `serve` | Set to `off` (any case, surrounding spaces ignored), it turns every add-on off, for recovery: Admin > Add-ons shows them forced off and refuses a change. Any other non-empty value is logged and ignored. [Web-UI, Admin](Web-UI#admin) |
 | `CLAUDE_PROJECT_DIR` | Any verb that looks for `.cairnbook.toml`, and `init` | The directory to search from, and where `init` writes `.cairnbook.toml` |
 
 Two more are read indirectly. `HOME` gives the path of `~/.config/cairnbook/client.env`, and the cache folder of `enable`'s backups on macOS. `XDG_CACHE_HOME`, on Linux, moves that cache folder: `enable` uses it when it is set, and `~/.cache` when it is not. `XDG_CONFIG_HOME` is not read.

@@ -3568,9 +3568,11 @@ ever write add-ons.
   table is not covered by a redact (it holds no agent text) and `db status` shows it without an oldest row.
   The migration is one way: a v14 binary refuses a v15 database, so going back means restoring the backup
   taken before the upgrade.
-- **Off by default.** Turning one off stops its job and keeps its data. *Built:* a row is written the
-  first time an admin turns an add-on on or saves its settings, and turning off sets `enabled` to 0 and
-  keeps the row. `Active` (on, and not forced off) is the flag a job must test before it starts.
+- **Off by default.** Turning one off keeps its settings and data, and stops its job from starting
+  again, not a run already under way. *Built:* a row is written the first time an admin turns an
+  add-on on or saves its settings, and turning off sets `enabled` to 0 and keeps the row. No add-on
+  and no job exist in this build. `Active` (on, and not forced off) is the flag a job must test
+  before it starts; nothing in this build enforces that, so a later job must.
 - **Who.** Only an admin password session may see or change an add-on; an API key of any scope
   is refused on every add-on route (D44, rule 13). *Built:* `Local.AddonList`, `AddonSet` and
   `AddonSettingsSet`, and the routes `GET /ui/admin/addons` and `POST /ui/admin/addons/{key}/enable`,
