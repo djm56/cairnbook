@@ -764,10 +764,13 @@ What it changes, so that nothing surprises you:
   refused with "the marker would leave it in place", with nothing written, when the end of
   `[redacted]` plus the text that follows it in the stored value would make the text again;
   redact a shorter part of it.
-- **Old backups still hold the text.** A backup made before the redact, and every
-  `pre-upgrade-*` copy, holds the secret. Retire them: delete them, and see the section on old
-  backups and redaction in the off-site copy documentation once PR #368 is merged. A restore of
-  such a backup brings the text back, and it is not redacted again until you run the redact again.
+- **Old backups still hold the text.** A backup made before the redact, every `pre-upgrade-*`
+  copy, and the copy the compaction below makes (`compact-<stamp>.db`) hold the secret. **Do not
+  delete them yet**: until a clean backup made after the redact has been checked, sent off-site
+  and restored in a drill, they may be the only copies you have. [Old backups and
+  redaction](#old-backups-and-redaction) is the one procedure; it says when, and in what order,
+  to delete them. A restore of such a backup brings the text back, and it is not redacted again
+  until you run the redact again.
 - **The file itself.** From migration 0013 on, deletes and updates overwrite what they free
   (`PRAGMA secure_delete` on every connection, and the search index's own `secure-delete`
   option), and the upgrade rebuilds the search index and empties the `-wal`. A database that
@@ -1193,14 +1196,19 @@ file: in the search index's shadow tables, in the write-ahead log and in free sp
 file"). `cairnbook backup` is `VACUUM INTO`, which copies the shadow tables as they are. So
 which backups are clean depends on what the server did to its file after the redact:
 
-- **A server without the file cleanup of M6.7 item 3** (built in a separate change; it turns
-  on secure-delete for the search index and for the core file, and checkpoints the log after a
-  redact): **a backup taken after a redact may still hold the text.** Do not retire any older
-  copy on the strength of a newer one.
+- **A server without the file cleanup of M6.7 item 3** (it turns on secure-delete for the
+  search index and for the core file, and checkpoints the log after a redact): **a backup taken
+  after a redact may still hold the text.** Do not retire any older copy on the strength of a
+  newer one.
 - **A server with it:** a backup taken after the redact has finished is the clean copy that
   item 3's test describes (the text absent from the raw bytes of the database, its log and a
-  backup made afterwards). Item 3's own documentation says how to confirm that; until it does,
-  the byte check below is the only check this page has.
+  backup made afterwards). The cleanup came in migration 0013, so a server has it when
+  `cairnbook db status` prints a schema version of 13 or later. A version below 13 means it has
+  not: upgrade first. The check you run is the byte check below. The live `.db` of a database
+  that was in use before the upgrade can still hold the text until the one-time
+  [compaction](#compacting-a-database-that-was-in-use-before-the-upgrade) has run, so the byte
+  check on the live file may find it until then; that does not make a backup made after the
+  redact on a server with the cleanup unclean, since `backup` copies no free pages.
 
 Every copy of the database from before the redact holds the text, and so may every copy made
 after it on a server without the cleanup:
@@ -1208,6 +1216,8 @@ after it on a server without the cleanup:
 - every `cairnbook-*.db` in `/var/backups/cairnbook`;
 - every `pre-upgrade-*.db`, which `backup prune` never deletes, and every
   `cairnbook.db.pre-restore-*` file a restore left;
+- the `compact-<stamp>.db` that the [compaction](#compacting-a-database-that-was-in-use-before-the-upgrade)
+  writes, a full copy made before the first redact;
 - a partial copy in a `.cairnbook-backup-*` folder that a killed backup left beside the
   output (see [Backup](#backup));
 - every file a `cairnbook export` made that you kept;
@@ -1239,7 +1249,8 @@ hold no run of bytes that equals the text, as you typed it. What it does not:
   tokenizer has folded them, and compresses neighbouring terms inside a page. The text in
   `search_index_data` almost never appears as the run of bytes you typed, so a `0` says nothing
   about the index, which is the place DESIGN §10.2 names. The check covers the text in the
-  tables, the log and free space. Only item 3's own check speaks for the index.
+  tables, the log and free space. For the index, the only evidence is that the server has the
+  file cleanup (schema version 13 or later): the byte check cannot show it.
 - It is a byte search, so it does not see a copy that is compressed or encrypted, text in
   another case or encoding, or text split by a page boundary.
 
@@ -1280,8 +1291,9 @@ byte check is `0` on the new backup. Until then, **delete nothing**.
 5. **Delete the local copies from before the redact**, by hand and only after step 4's
    restore drill of the new off-site copy has passed. Delete only the files you can name from
    before the redact: the `cairnbook-<stamp>.db` backups with a stamp earlier than the new
-   one, the `pre-upgrade-*` and `pre-restore-*` files, any `.cairnbook-backup-*` folder, any
-   kept export, and any `.age` file in `/var/backups/cairnbook-offsite`. List them first and
+   one, the `pre-upgrade-*`, `pre-restore-*` and `compact-*.db` files, any
+   `.cairnbook-backup-*` folder, any kept export, and any `.age` file in
+   `/var/backups/cairnbook-offsite`. List them first and
    read the list. Run no `backup prune` for this: it picks copies by name but keeps the newest
    copy of each of the latest days, weeks and months, and does not know which copies came
    before the redact, so a narrow policy can delete a good copy made after it.
