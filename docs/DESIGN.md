@@ -3434,7 +3434,7 @@ secret therefore stays in its table, in the search index and in every backup.
   cannot tell which copies came before the redact). It
   starts only after the live-file cleanup above, since a backup made before that cleanup
   holds the text too; `docs/DEPLOY.md` "Old backups and redaction" says so and gives a byte
-  check (documented in a draft PR, issue #367).
+  check (documented in PR #368, merged; issue #367).
 
 ### 10.3 Add-ons (M6.8)
 
