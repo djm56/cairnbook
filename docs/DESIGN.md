@@ -3195,11 +3195,11 @@ count of lines the reader skips for size, which is not logged yet.
 
 ## 10. Work after M6.6 (adopted and proposed)
 
-*D45 and D46 were adopted by the operator on 2026-12-22, and D50, D51 and D53 on 2026-12-23, as written. The designs of D47, D48, D49 and D52 remain proposed, awaiting the operator. Of what is adopted, `backup prune` (D50, §10.1) is built (PR #364), `cairnbook db status` (§10.1) is built (PR #366), readiness and Admin > System (§10.1) are built (PR #372), and redact and project archive (D53, §10.2) are built in a draft PR (issue #370); nothing else is. See PLAN D45 to D53.*
+*D45 and D46 were adopted by the operator on 2026-12-22, and D50, D51 and D53 on 2026-12-23, as written. The designs of D47, D48, D49 and D52 remain proposed, awaiting the operator. Of what is adopted, `backup prune` (D50, §10.1) is built (PR #364), `cairnbook db status` (§10.1) is built (PR #366), readiness and Admin > System (§10.1) are built (PR #372), and redact and project archive (D53, §10.2) are built (PR #371, issue #370, merged 2026-12-24); nothing else is. See PLAN D45 to D53.*
 
 D45 and D46 were adopted on 2026-12-22, and the order of work is PLAN §2. D50, D51 and D53 were
 adopted on 2026-12-23. The designs of D47, D48, D49 and D52 remain proposed and unbuilt. Of the
-rest of §10, `backup prune`, `db status`, and readiness with Admin > System are built, redact and archive are built in a draft PR (issue #370), and nothing else is. Nothing in §10 changes what the rest of this
+rest of §10, `backup prune`, `db status`, and readiness with Admin > System are built, redact and archive are built (PR #371, issue #370), and nothing else is. Nothing in §10 changes what the rest of this
 document describes. Each subsection is an outline: the shape, the rules and the open
 choices, with the detail in the milestone sections of PLAN §3. Where a proposal would
 change text above, that text stays and carries a dated note (§3.3, §7, §5.5). The facts
@@ -3377,7 +3377,7 @@ index for large runs. Open: which rules to turn on (PLAN §10, question 5).
 
 ### 10.2 Redaction and project archive (M6.7)
 
-*D53 adopted 2026-12-23, as written; built in a draft PR (issue #370, M6.7 item 3). Questions 12 and 13 were answered the same day, "Narrow exception" and "Secure-delete both". On 2026-12-24 the operator decided the rest: question 14 (redact covers `reviews.summary`), the wording of CONTRACT item 105 (one audit record per changed field), and that an archived project still accepts writes, with its tasks hidden from cross-project lists by default. See PLAN D53.*
+*D53 adopted 2026-12-23, as written; built (PR #371, issue #370, M6.7 item 3, merged 2026-12-24). Questions 12 and 13 were answered the same day, "Narrow exception" and "Secure-delete both". On 2026-12-24 the operator decided the rest: question 14 (redact covers `reviews.summary`), the wording of CONTRACT item 105 (one audit record per changed field), and that an archived project still accepts writes, with its tasks hidden from cross-project lists by default. See PLAN D53.*
 
 Before this was built nothing could remove a leaked secret or an unwanted project. The only deletes in
 non-test code are of `ui_sessions`, pending `steps`, and the rows rewritten when a task is

@@ -205,7 +205,7 @@ the only thing that moves the status line (§9).
 | M6.5 Token usage | New (#325, D43, operator-approved 2026-12-15) | **Operator-approved 2026-12-15 (D43). 8b (store, core and HTTP), 8c (the plugin collector) and 8d (the web UI) are built; the operator's check of the three pages of 8d is still to do, so 8d's exit check is not fully met yet.** Three phases, built in order, detailed under Token usage milestone below: 8b the store, API and core (migration 0011 with `token_usage`, `model_prices` and `task_price_locks`; `usage_report`, `ModelPriceSet`, `model_price_list` and `usage_summary`; CONTRACT §9 items 64 to 79 and DESIGN §3.8); 8c the plugin collector (`cairnbook hook usage` on five registrations, the `usage` setting, offset files); 8d the web UI (the `tokens` tab, the dashboard card, `/ui/prices`). Prices are locked per task (item 78). Outside M6's exit check | The conformance suite passes in process and over HTTP with the cases of 8b, including the price lock; the hook tests of 8c pass, and a live run on `cairnbook-test` gives server totals for one session equal to `tokenscan`'s for the same transcript and its subagents, to the token, with a real resumed session checked for repeated message ids; the UI tests of 8d pass and the operator checks the three pages at desktop and 320 wide, with JavaScript on and off. The price-lock test: a price added after a task's lock leaves that task's cost unchanged, and a task that locks after it uses it; a future `effective_from` is refused (a v1 limit, operator-approved 2026-12-15); a backdated row older than the model's latest is refused; a first price for an unpriced model with a past date is accepted and locks. Migration 0011 is tried on a copy of the live database, after a backup, with the server stopped; `go test -race` is clean |
 | M6.6 Accounts | New (#330, D44, operator-approved 2026-12-15) | **Operator-approved 2026-12-15 (D44); phase B built (#341, merged as #348), phase C built (#342, merged as #349), phase D built (#343, merged as #350) and phase E built (#351, merged 2026-12-22 as 0dce707). M6.6 is closed by operator decision on 2026-12-22; the exit check was not fully met: step 7 (the upgrade and rollback of a copy of a real database) was not run, the JavaScript-on page checks were run by an agent QA pass, not the operator, JavaScript off was a shortened set, no `200` was recorded for 3.3 (the agent key against the old server) or for 6.5 (the agent key after the rollback), and 4.12 was not run (row E has the record).** Users with passwords, an admin role, keys each owned by a person, and self-service keys, in five phases A to E, detailed under Accounts milestone below: A design and sign-off, B store and core, C UI sign-in and self-service keys, D admin pages, E migration and operator check. API-key sign-in stays for a transition and is retired at M8. Phase A may run alongside M6.5's build | Each phase's exit check passes (below): the design signed off in writing; users, roles, owned keys and the audit trail in the store; sign-in, session and self-service keys in the UI, with CSRF and origin checks on every form; admin pages; an API key of any scope refused on every admin route; the upgrade run on a copy of a real database and rolled back from the backup; and the operator's own run of the check guide, with JavaScript on and off |
 | M6.6b UI fit and finish | New (D45, D46; **operator-approved 2026-12-22; items 1 to 5 built, exit check met with operator decisions on 2026-12-23: items 1, 2, 3 and 5 merged (PR #357, e4684ca, and PR #359, 634556a, both 2026-12-23), item 4 merged in PR #361 (merge eeb305e, issue #360); the evidence and the operator's decisions are in the M6.6b section below; M6.6b closed 2026-12-23**) | Form spacing, Admin pages in cards with a section nav, the M6.6 QA follow-ups, and no horizontal scrolling on any page. Detail: M6.6b section below | At 1440, 1024, 768 and 320 px, with long real data, no page under `/ui` has a sideways scroll bar; the gap from the last field to its button is at least `--cb-space-4`; every Admin page's content is in a card; the current Admin section is visible |
-| M6.7 Database care | New (D46; **order adopted 2026-12-22; not built**; D50, D51 and D53 adopted 2026-12-23; item 1, `backup prune`, is merged (PR #364); item 2, `db status`, is merged (PR #366); item 3, redact and archive, is in a draft PR (issue #370); items 4 and 5 are merged (PR #372; issue #369); item 6 is merged (PR #368; issue #367)) | Backup rotation, `db status`, redact and archive, a readiness check with dashboard warnings, Admin > System, and an off-site backup and restore drill. Detail: M6.7 section below | Backup prune leaves exactly the expected set in a fixture folder and a restore of the newest copy works; a redacted secret is found by no page, search, export or API call; a stopped backup job, a full disk and an unreadable database each raise a warning |
+| M6.7 Database care | New (D46; **order adopted 2026-12-22; items 1 to 6 are built and merged, and the exit check is not met yet: the off-site copy and the restore drill have not been run; the record is in the M6.7 section below**; D50, D51 and D53 adopted 2026-12-23; item 1, `backup prune`, is merged (PR #364); item 2, `db status`, is merged (PR #366); item 3, redact and archive, is merged (PR #371; issue #370); items 4 and 5 are merged (PR #372; issue #369); item 6 is merged (PR #368; issue #367)) | Backup rotation, `db status`, redact and archive, a readiness check with dashboard warnings, Admin > System, and an off-site backup and restore drill. Detail: M6.7 section below | Backup prune leaves exactly the expected set in a fixture folder and a restore of the newest copy works; a redacted secret is found by no page, search, export or API call; a stopped backup job, a full disk and an unreadable database each raise a warning |
 | M6.8 Add-ons and AI review | New (D46; **order adopted 2026-12-22; not built**; D47 to D49 are still proposed) | A built-in add-on registry switched on in Admin; the scheduled per-project AI review of learnings and directives as its first add-on, suggestions only. Detail: M6.8 section below | With a fake provider in CI, a run over three projects gives every eligible learning one valid suggestion and changes no status; with the add-on off no outbound call is made; an API key of any scope is refused on every add-on route; a live run on `cairnbook-test` that the operator works through |
 | M7 Pilot | New | One pilot project, two developers, one operator; daily review of findings; weekly look at the dashboard with a teammate | Two weeks of real tasks; every finding decided within 48 hours; five directives ratified; a teammate can answer 'what is running' from the dashboard alone |
 | M8 Roll-out | Cut-over (§5.3) | `.cairnbook.toml` in every active project; operator keys to the people who rule on findings, viewer keys to the people who only read; harnesses move between tasks; bishop-memory read-only, then archived, with its history left there (D42) | No harness writes to bishop-memory; backups verified by a restore to a scratch server |
@@ -498,7 +498,7 @@ below are the code at `60dc436`, before items 1, 2 and 5 were built.
 dashboard card) and the M6.6 check guide both look at pages this milestone
 changes, so run them after it (see §2).
 
-### M6.7 Database care (order adopted 2026-12-22, not built)
+### M6.7 Database care (order adopted 2026-12-22, built, exit check not met)
 
 **Order adopted 2026-12-22 (D46).** D50, D51 and D53 were adopted by the operator as
 written on 2026-12-23 (§8). D53's questions 12 and 13 are settled when item 3 is built, with
@@ -508,12 +508,60 @@ come before the pilot.
 - **Goal.** The data is protected before the pilot writes more of it: old backups
   rotate, a leaked secret can be removed, and someone is told when something stops
   working.
-- **Status (2026-12-23).** Its place in the order is adopted (D46); not built as a
-  milestone. D50, D51 and D53 are adopted (2026-12-23). Item 1, `backup prune`, is merged
+- **Status (2026-12-24).** Its place in the order is adopted (D46). D50, D51 and D53 are
+  adopted (2026-12-23). All six items are built and merged, and the exit check is **not met
+  yet**: the off-site copy and the restore drill have not been run, and no real secret has
+  been redacted. M6.7 is not closed. Item 1, `backup prune`, is merged
   (PR #364, issue #363, 2026-12-23). Item 2, `db status`, is merged (PR #366, issue #365,
-  2026-12-23). Item 3, redact and archive, is in a draft PR (issue #370). Items 4 and 5, the
-  readiness check, the dashboard warnings and Admin > System, are merged (PR #372, issue #369).
-  Item 6, the off-site copy and the restore drill, is merged (PR #368, issue #367).
+  2026-12-23). Item 3, redact and archive, is merged (PR #371, issue #370, 2026-12-24,
+  merge 9dedb5c). Items 4 and 5, the readiness check, the dashboard warnings and Admin > System,
+  are merged (PR #372, issue #369, merge e452c25). Item 6, the off-site copy and the restore
+  drill, is merged (PR #368, issue #367; documents only, so the procedure itself is what the
+  operator still has to run).
+  - **Exit check record, 2026-12-24.** Built from what the operator ran on the operator's
+    server and what the operator reported. Where output was pasted it is said so; where it
+    was only reported, it is said so. Nothing is recorded as passed that this evidence does
+    not cover, and the check as a whole is not recorded as met.
+    - **Item 1, `backup prune`.** 2026-12-23, operator, server: the upgrade to the build with
+      item 1, the prune dry run, and the backup cron (02:30 SAST) and the prune cron (02:45
+      SAST) put in `/etc/cron.d/cairnbook-backup`. 2026-12-24, operator, server, output
+      pasted: the backup folder holds the nightly `cairnbook-20261224T003001Z.db`, which is
+      the cron's name form. Not reported: the result of a prune run with `--apply`, or of the
+      prune cron's first run. The first exit bullet's fixture-folder test is a Go test
+      (`internal/server/prune_test.go`); its result in CI was not re-read for this record.
+    - **Item 2, `db status`.** 2026-12-23, operator, server: `db status` exit 0 as the
+      service user, reading through the WAL; a run as root was refused, exit 1.
+    - **Item 3, redact and archive.** 2026-12-24, operator, server: the upgrade to build
+      `v0.5.0-rc.1-227-g9dedb5c` (which has PR #371), at about 07:38 UTC, with the pre-upgrade
+      backup made first; then `/healthz` `{"status":"ok"}` and `/readyz`
+      `{"status":"ready"}` with 200, output pasted. The compaction: the `compact-*.db` backup
+      was made and verified (integrity ok, schema version 14), output pasted. The first
+      restore attempt, pasted, was refused and moved nothing (a following pasted
+      `systemctl start` was taken as the answer to the confirmation prompt); the operator
+      reported afterwards that the compaction restore completed and the redact upgrade page
+      was finished, with no output of the completed restore pasted. **Not run: a redact of a
+      real secret**, the byte check of DEPLOY, and the retirement of old backups. The
+      second exit bullet (a redacted secret is found by no page, search, export or API call,
+      and is in neither the `.db`, the `-wal` nor a later backup) rests on the Go tests in
+      `internal/store/redact_test.go` and `redact_upgrade_test.go`; no one has run it on the
+      operator's database.
+    - **Items 4 and 5, readiness, warnings and Admin > System.** 2026-12-24, operator,
+      server: the same upgrade (build `v0.5.0-rc.1-227-g9dedb5c` has PR #372), `/readyz` 200
+      `{"status":"ready"}`, output pasted. Reported, no output pasted: `--backup-dir` added to
+      the unit; Admin > System shows the backup check `ok`; the rest of the readiness upgrade
+      page (the Uptime Kuma monitors) done. **Not reported:** any warning raised. The third
+      exit bullet (a stopped backup job, a full disk and an unreadable database each raise a
+      warning) has no operator evidence for a failing state; only the `ok` state of the backup
+      check was reported. The folder-permission note, which DEPLOY says was reasoned and not
+      tested on a real unit, is supported only by that report (no pasted output).
+    - **Item 6, off-site copy and restore drill.** **Not run**: the off-site copy (age and
+      rclone) and the restore drill. The restore of a backup onto the live path was run once
+      for the compaction (above), which is not the drill.
+    - **Not run yet, in short:** the off-site copy, the restore drill, a redact of a real
+      secret, and the retirement of old backups. Until the first two have been run and
+      recorded, the first exit bullet's "a restore of the newest copy works" is covered only
+      by the compaction restore the operator reported, and M8's "backups verified by a restore
+      to a scratch server" is still open.
 - **Exit check.**
   - `cairnbook backup prune` leaves exactly the expected set in a fixture folder
     (files that do not match its name pattern, and the hidden `.cairnbook-backup-*`
@@ -527,11 +575,13 @@ come before the pilot.
     (`internal/store/redact_test.go` and `redact_upgrade_test.go`).
   - A stopped backup job, a full disk and an unreadable database each raise a
     warning.
-- **Next action.** Review and merge the one remaining draft PR (item 3), run the
-  operator's tests on it, then the outstanding exit checks of earlier
-  milestones, which run alongside and are not a gate (question 10, answered 2026-12-23).
-  Question 14 (`reviews.summary`), the archive rules (DESIGN §10.2) and the wording of
-  CONTRACT item 105 were decided by the operator on 2026-12-24.
+- **Next action.** The operator runs the off-site copy and the restore drill (DEPLOY.md,
+  "Off-site copy" and "Restore drill"), redacts a real secret if one needs it and runs the
+  byte check, and retires the old backups by the DEPLOY procedure, then reports the results
+  so the exit check can be recorded; M6.7 stays open until then. The outstanding exit
+  checks of earlier milestones run alongside and are not a gate (question 10, answered
+  2026-12-23). Question 14 (`reviews.summary`), the archive rules (DESIGN §10.2) and the
+  wording of CONTRACT item 105 were decided by the operator on 2026-12-24.
 
 **Items, each about one pull request.**
 
@@ -563,7 +613,7 @@ come before the pilot.
    when neither does, because SQLite's read-only open of a WAL database with no `-wal`
    creates an empty `-wal` and a `-shm` and leaves them (operator decision, 2026-12-23).
    It refuses a file the running user does not own a symbolic link at `--db`, and (on Unix) a file with more than one hard link. DESIGN §10.1 and CONTRACT item 103 have the rules.
-3. **Redact and archive.** *Built in a draft PR (issue #370, 2026-12-23); the text below is
+3. **Redact and archive.** *Built and merged (PR #371, issue #370, 2026-12-24); the text below is
    what was planned, and DESIGN §10.2 and CONTRACT items 104 to 107 say what was built.* Nothing could remove a leaked secret or an unwanted
    project before it. The only deletes in non-test code are `ui_sessions`, pending
    `steps`, and the replace-on-write rows `task_criteria`, `task_files`,
@@ -594,7 +644,8 @@ come before the pilot.
      the tables whose triggers refuse deletion (`learning_decisions`,
      `model_prices`, `task_price_locks`, `account_events`; migrations 0010 to
      0012), so it needs its own decision first (open question in §10).
-   - A written procedure for old backups that still hold the secret.
+   - A written procedure for old backups that still hold the secret: [DEPLOY.md, Old backups
+     and redaction](DEPLOY.md#old-backups-and-redaction).
 4. **Readiness and warnings.** *Merged in PR #372 (issue #369; built 2026-12-23).* `/healthz` stays the liveness check: a fixed
    `{"status":"ok"}` that does not touch the database (`internal/server/handler.go:143-153`).
    Add a readiness check that reads the database, and dashboard warnings for: last
@@ -1794,8 +1845,8 @@ adopted the order in §2 but not this scope.
   a decision note could not be redacted. Migration 0013 replaces the trigger with one that
   allows exactly one shape of update: the note held text and becomes the marker
   `[redacted]`, and every other column is unchanged. Every other change is still refused.
-  A redact replaces the whole note (a trigger cannot know which part to keep). Built in the
-  draft PR for issue #370. *Was blocking:* the redact exit check for that table.
+  A redact replaces the whole note (a trigger cannot know which part to keep). Built in
+  PR #371 (issue #370, merged 2026-12-24). *Was blocking:* the redact exit check for that table.
 - [x] **13. How is the old text removed from the file after a redact?** **Answered
   2026-12-23:** "Secure-delete both". The FTS5 `secure-delete` option is set on
   `search_index` and `PRAGMA secure_delete=ON` is set on every connection, so a delete or
