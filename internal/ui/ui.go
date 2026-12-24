@@ -53,6 +53,10 @@ type Config struct {
 	// and the audit trail. Nil leaves /ui/admin unrouted, which is a 404, and shows no Admin item
 	// in the header. The server passes its core with Passwords.
 	Admin core.AdminAccounts
+	// Health is the server's readiness source (DESIGN §10.1). With it the dashboard warns of a failed
+	// check, and, with Admin, /ui/admin/system is routed. Nil draws no warning and leaves the System
+	// page unrouted, which is a 404.
+	Health Health
 	// BehindProxy is set when the server runs with --behind-proxy. The client address is then
 	// the last X-Forwarded-For entry, not the connection's (DESIGN §5.6.6).
 	BehindProxy bool
@@ -207,6 +211,13 @@ func (u *ui) routes() []route {
 			route{http.MethodPost, pathAdminKeyReassign, u.adminForm(u.adminKeyReassign)},
 			route{http.MethodGet, pathAdminEvents, u.adminPage(u.adminEvents)},
 		)
+		// The System page needs the server's readiness checks, so it is routed with them. It is written
+		// out here, like the other admin routes, so the route walks of the tests (item 81) reach it.
+		if u.cfg.Health != nil {
+			table = append(table,
+				route{http.MethodGet, pathAdminSystem, u.adminPage(u.adminSystem)},
+			)
+		}
 	}
 	return table
 }
@@ -316,6 +327,7 @@ var sections = map[string]string{
 	"admin_user":     "admin",
 	"admin_keys":     "admin",
 	"admin_events":   "admin",
+	"admin_system":   "admin",
 }
 
 // pages holds one parsed template set per page. Each set is the layout and one page, so
@@ -343,6 +355,7 @@ var pages = map[string]*template.Template{
 	"admin_user":       parsePage("admin_user"),
 	"admin_keys":       parsePage("admin_keys"),
 	"admin_events":     parsePage("admin_events"),
+	"admin_system":     parsePage("admin_system"),
 }
 
 // parsePage parses the layout and the named page. A template that does not parse is a

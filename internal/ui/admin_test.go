@@ -167,6 +167,8 @@ func adminHarness(t *testing.T) (*harness, *fakeAdmin) {
 		reset:   &core.PasswordResetResult{OneTimePassword: secretOTP, ExpiresAt: hr.clock.t.Add(24 * time.Hour), HoldLifted: true, SessionsEnded: 2},
 	}
 	hr.cfg.Admin = fa
+	// A healthy readiness source, so the System route is in the table the route walks read.
+	hr.cfg.Health = &fakeHealth{snap: allGood()}
 	hr.h = New(hr.cfg)
 	hr.u = newUI(hr.cfg)
 	return hr, fa
@@ -219,9 +221,10 @@ func adminRoutes(hr *harness) []route {
 func TestEveryAdminRouteIsForAnAdminSessionOnly(t *testing.T) {
 	hr, fa := adminHarness(t)
 	routes := adminRoutes(hr)
-	// The three users pages, the make route, four actions, the keys page and two actions, the trail.
-	if len(routes) != 12 {
-		t.Fatalf("the route table has %d /ui/admin routes, want 12: %+v", len(routes), routes)
+	// The three users pages, the make route, four actions, the keys page and two actions, the trail,
+	// and the System page.
+	if len(routes) != 13 {
+		t.Fatalf("the route table has %d /ui/admin routes, want 13: %+v", len(routes), routes)
 	}
 	fill := strings.NewReplacer("{id}", "2")
 	do := func(r route, cookie *http.Cookie, form url.Values, hdr map[string]string) *recorder {

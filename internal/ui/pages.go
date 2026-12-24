@@ -311,6 +311,12 @@ type dashboardPage struct {
 	OldestRatified string
 	// Tokens is the card "Tokens, last 30 days". Nil draws no card.
 	Tokens *tokensCard
+	// Warnings holds one warning for each failed readiness check (health.go). It is empty when every
+	// check passes or the server has no Health.
+	Warnings []healthWarning
+	// WarningsAdmin is set when the viewer is an admin, so the warnings carry their reasons and a link
+	// to the System page.
+	WarningsAdmin bool
 }
 
 // monthRow is one UTC month of the dashboard's history.
@@ -335,6 +341,12 @@ func (u *ui) dashboard(w http.ResponseWriter, r *http.Request, s signedIn) {
 	page := dashboardOf(d)
 	// The token card is its own read, not part of the dashboard's snapshot (DESIGN §5.5).
 	page.Tokens = u.tokenCard(r, s)
+	// The warnings come from the server's cached snapshot, so the dashboard costs no read of the disk
+	// or the backup folder. Only an admin's password session sees a reason or the System link.
+	if u.cfg.Health != nil {
+		page.WarningsAdmin = u.cfg.Admin != nil && s.Kind == auth.SessionPassword && s.Role == roleAdmin
+		page.Warnings = warningsFor(u.cfg.Health.Snapshot(ctx), page.WarningsAdmin)
+	}
 	u.render(w, http.StatusOK, "dashboard", view{
 		Title: "Dashboard", Nav: u.navFor(ctx, s), Refresh: refreshOf(r), Page: page,
 	})

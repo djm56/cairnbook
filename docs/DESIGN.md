@@ -3208,7 +3208,7 @@ compaction and retention) and M9 (§10.6). The place of After the pilot is still
 
 ### 10.1 Database care (M6.7, and After the pilot)
 
-*D50 and D51 adopted 2026-12-23, as written. `backup prune` (D50) is built (PR #364, M6.7 item 1) and `db status` is built in a draft PR (M6.7 item 2, issue #365); the rest of §10.1 is not built. See PLAN D50 and D51.*
+*D50 and D51 adopted 2026-12-23, as written. `backup prune` (D50) is built (PR #364, M6.7 item 1) and `db status` is built in a draft PR (M6.7 item 2, issue #365), and readiness and Admin > System are built in a draft PR (M6.7 items 4 and 5, issue #369); the rest of §10.1 is not built. See PLAN D50 and D51.*
 
 **Backup prune (M6.7, D50; built).** `cairnbook backup` writes to any new path and imposes no
 name; the names are a convention in `docs/DEPLOY.md` (`cairnbook-<UTC stamp>.db`, and
@@ -3277,7 +3277,7 @@ rows and its oldest row, as plain text. It never compacts, checkpoints, vacuums 
   close it.
 - **Exit codes.** 0 done, 1 refused or failed, 2 usage.
 
-**Readiness and warnings (M6.7).** `/healthz` stays the liveness check: a fixed
+**Readiness and warnings (M6.7, items 4 and 5; built in a draft PR, issue #369).** `/healthz` stays the liveness check: a fixed
 `{"status":"ok"}` that does not touch the database. A new readiness URL reads the database
 and fails when something is wrong, so a monitor such as Uptime Kuma can watch it. The
 dashboard shows warnings for: last good backup too old, disk space low, and an unreadable
@@ -3294,7 +3294,50 @@ database. ("Last review failed or overdue" and "budget reached" come with §10.4
   switch), database size, last backup, readiness. Later milestones add the last review run
   and the retention summary.
 
-**Off-site copy and restore drill (M6.7, item 6; documented in a draft PR, issue #367).**
+*As built (draft PR, issue #369; CONTRACT item 108 was adopted by the operator 2026-12-24).*
+`internal/server/readiness.go` holds the checks, so the command package names no store, and
+`internal/ui/health.go` holds the interface the UI draws from (the UI imports no store or server).
+
+- **The URL.** `GET /readyz`, open without a key, registered on the same mux as `/healthz`. It
+  answers 200 `{"status":"ready"}` or 503 `{"status":"not_ready"}`, and nothing else. Each check is
+  `ok`, `fail`, `not_configured` or `unknown` on the dashboard and Admin > System, and only `fail` makes
+  it 503. The anonymous body has no check name or state, path, size, time, version or error text, and is
+  `no-store`.
+- **database.** `SELECT count(*) FROM schema_migrations` through the pool, under a 5 second timeout.
+- **backup.** `--backup-dir` (empty: `not_configured`). The newest regular file whose name
+  `ParseCopyName` accepts, the matcher `backup prune` uses; the newest by the stamp in the name, aged by
+  its modification time. It fails when that is older than `--backup-max-age`, when no file matches and
+  when the folder cannot be read. The server only reads the folder.
+- **disk.** statfs of the database's file system (available blocks, so the root reserve is not
+  counted) against `--disk-min-free`. Read on Linux, macOS, FreeBSD and OpenBSD; on any other system the
+  state is `unknown` and never fails (NetBSD's `syscall` has no `Statfs`, Windows has none).
+- **Defaults chosen.** `--backup-max-age 36h`: the DEPLOY cron makes a copy a day, so a healthy copy is
+  at most about 24 hours old, and 12 hours of slack covers a late run; a missed night alarms by the
+  middle of the next day. `--disk-min-free 1GiB`: a flat floor that is easy to state, with room for the
+  `-wal` and a backup copy; a percentage would be lax on a large disk and strict on a small one.
+- **Cache and bounds.** Results are held for 30 seconds, counted from the end of a run, and are taken from
+  a context that does not end with the first caller's request, so the URL, the dashboard and the System
+  page cost one read of each source per half minute. The lock is not held while the checks run. The
+  database read, the backup folder, the disk and the file sizes are four probes that run together, each
+  limited to 5 seconds. A probe that does not return (stalled storage or a dead mount, which no context
+  can free) fails its check at the timeout, and while it is still out no other probe of that kind is
+  started: the check stays `fail`, so a hang holds one goroutine and one thread for each probe, not one
+  for each cache expiry. The caller that starts a run waits for it, at most about one timeout. A caller
+  who arrives during a run is given the last result, but only while it is younger than the cache time plus
+  two timeouts; past that the answer is "not ready", so an old "ready" is never served for a run that
+  has stopped making progress.
+- **Dashboard.** One warning for each failed check, for every signed-in user, with a fixed title
+  ("The last good backup is too old or missing.", "Disk space is low.", "The database could not be
+  read."). An admin password session also sees the reason and a link to Admin > System.
+- **Admin > System** (`GET /ui/admin/system`) is guarded as the other Admin pages (a key is
+  `session_required`, a non-admin is `admin_only`, no session is the redirect to sign-in) and is
+  routed only when the server has the readiness checks. It shows the version as `cairnbook version`
+  prints it, the backend (`sqlite`), the database and `-wal` sizes, the last backup with its age, the
+  free disk space and the floor, and each check with its reason.
+- **Not tested.** That a service under `ProtectSystem=strict` reads a folder such as
+  `/var/backups/cairnbook` was reasoned from the unit and not run on a real unit.
+
+**Off-site copy and restore drill (M6.7, item 6; documented in PR #368, merged; issue #367).**
 `cairnbook restore --db <file> <backup>` exists. `docs/DEPLOY.md` and the wiki's Operations
 page write an encrypted off-site copy and a restore drill, with no Go change. The copy is
 encrypted with `age` to a public key whose private half stays off the server, and sent with
@@ -3391,7 +3434,7 @@ secret therefore stays in its table, in the search index and in every backup.
   cannot tell which copies came before the redact). It
   starts only after the live-file cleanup above, since a backup made before that cleanup
   holds the text too; `docs/DEPLOY.md` "Old backups and redaction" says so and gives a byte
-  check (documented in a draft PR, issue #367).
+  check (documented in PR #368, merged; issue #367).
 
 ### 10.3 Add-ons (M6.8)
 

@@ -30,6 +30,9 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 	certFile := fl.String("tls-cert", "", "PEM certificate file; give it with --tls-key")
 	keyFile := fl.String("tls-key", "", "PEM private key file; give it with --tls-cert")
 	behindProxy := fl.Bool("behind-proxy", false, "a proxy in front terminates TLS, so a non-loopback --addr needs no certificate")
+	backupDir := fl.String("backup-dir", "", "the folder that holds the backup copies (cairnbook-<UTC stamp>.db); /readyz and the dashboard warn when the newest is too old. The server only reads it. Empty: the backup is not monitored")
+	backupMaxAge := fl.Duration("backup-max-age", server.DefaultBackupMaxAge, "how old the newest backup copy may be before it counts as too old, such as 36h; used only with --backup-dir")
+	diskMinFree := fl.String("disk-min-free", "1GiB", "the free space on the database's disk under which /readyz fails, such as 1GiB or 512MiB; 0 turns the check off")
 	if err := fl.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			fl.SetOutput(stdout)
@@ -53,13 +56,27 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	err := server.Run(context.Background(), server.Options{
-		Addr:        *addr,
-		DB:          *db,
-		TLSCert:     *certFile,
-		TLSKey:      *keyFile,
-		BehindProxy: *behindProxy,
-		Log:         stderr,
+	if *backupMaxAge <= 0 {
+		fmt.Fprintln(stderr, "cairnbook serve: --backup-max-age must be a positive time, such as 36h")
+		return 2
+	}
+	minFree, err := server.ParseByteSize(*diskMinFree)
+	if err != nil {
+		fmt.Fprintf(stderr, "cairnbook serve: --disk-min-free: %v\n", err)
+		return 2
+	}
+
+	err = server.Run(context.Background(), server.Options{
+		Addr:         *addr,
+		DB:           *db,
+		TLSCert:      *certFile,
+		TLSKey:       *keyFile,
+		BehindProxy:  *behindProxy,
+		Log:          stderr,
+		BackupDir:    *backupDir,
+		BackupMaxAge: *backupMaxAge,
+		DiskMinFree:  minFree,
+		Version:      version,
 	})
 	if err != nil {
 		fmt.Fprintln(stderr, err)

@@ -155,7 +155,7 @@ sudo journalctl -u cairnbook -f
 
 | Line | Meaning |
 |---|---|
-| `msg=listening addr=... tls=... behind_proxy=... active_keys=N` | The server started. `active_keys` counts the keys active at start. A key added later is not in it. `cairnbook key list` shows the keys as they are now |
+| `msg=listening addr=... tls=... behind_proxy=... active_keys=N backup_dir=...` | The server started. `backup_dir` is the `--backup-dir` value, empty when the backup is not watched. `active_keys` counts the keys active at start. A key added later is not in it. `cairnbook key list` shows the keys as they are now |
 | `no active API key: every call will be refused with 401 until a key exists` | A loopback server started with no key |
 | `msg=stopped` | The server stopped cleanly |
 
@@ -176,6 +176,8 @@ A proxy in front (setup b) handles its own certificate. The server does not need
 ## Health checks
 
 - **`/healthz`** answers `GET` with `{"status":"ok"}`, and needs no key. It shows no version. Use `cairnbook version` on the server for that.
+- **`/readyz`** answers `GET`, needs no key, and says whether the server can do its job. It checks the database (a short read), the newest backup (when `--backup-dir` is set) and the free disk space (below `--disk-min-free`, 1 GiB by default). It answers 200 `{"status":"ready"}`, or 503 `{"status":"not_ready"}`, and nothing else: the body names no check and holds no path, size, time or version. A check is `ok`, `fail`, `not_configured` (no backup folder given) or `unknown` (free space not read on this system); only `fail` makes it 503. The state of each check is on the dashboard and Admin > System, not in the answer. The result is held for 30 seconds. Point Uptime Kuma at it, and keep a monitor on `/healthz` too. [DEPLOY.md, Readiness and warnings](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#readiness-and-warnings) has the flags, the unit line, the folder permissions and the proxy note.
+- **The dashboard and Admin > System.** Every signed-in user sees a warning on the dashboard for each failed check: the last good backup too old or missing, disk space low, or the database unreadable. An admin also sees the reason, and **Admin > System** shows the version, the backend (`sqlite`), the sizes of the database and its `-wal`, the last backup and its age, the free disk space and each check with its reason. It is read-only.
 - **`cairnbook key list`** shows which keys have been used, and when.
 - **The operator check**, `scripts/smoke-check.sh`, runs the client-side checks against the server. [Checks](Checks) explains each line.
 
