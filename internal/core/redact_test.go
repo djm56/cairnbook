@@ -75,6 +75,10 @@ func (r *siRig) rdSeed(table string) {
 	case "steps":
 		r.rdExec(`INSERT INTO steps (task_id, position, title, status, summary) VALUES ('task-1', 1, ?, 'pending', ?)`,
 			n("steps", 2)...)
+	case "reviews":
+		r.rdExec(`INSERT INTO steps (task_id, position, title, status, summary) VALUES ('task-1', 1, 'plain words', 'pending', 'plain words')`)
+		r.rdExec(`INSERT INTO reviews (task_id, step_id, reviewer, verdict, critical, warnings, summary, created_at)
+			VALUES ('task-1', 1, 'apone', 'approved', 0, 0, ?, ?)`, rdWrap(), rdStamp)
 	case "task_criteria":
 		r.rdExec(`INSERT INTO task_criteria (task_id, ord, criterion, evidence) VALUES ('task-1', 1, ?, ?)`, n("task_criteria", 2)...)
 	case "task_files":
@@ -457,7 +461,7 @@ func TestRedactRefusesBadRequests(t *testing.T) {
 	wantKind(t, err, KindInvalid, "an apply with too many targets")
 
 	for _, bad := range []RedactTarget{
-		{"account_events", "1", "detail"}, {"api_keys", "1", "name"}, {"users", "1", "username"}, {"reviews", "1", "summary"},
+		{"account_events", "1", "detail"}, {"api_keys", "1", "name"}, {"users", "1", "username"}, {"reviews", "1", "reviewer"},
 		{"notes", "1", "created_by"}, {"notes", "1", "id"}, {"tasks", "task-1", "status"}, {"nothing", "1", "body"},
 		{"notes", "", "body"}, {"notes", "1", "body; DROP TABLE notes"},
 	} {

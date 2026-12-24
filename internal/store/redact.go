@@ -82,6 +82,7 @@ var redactKeys = map[string][]string{
 	"task_lessons": {"task_id", "ord"}, "task_mistakes": {"task_id", "ord"}, "steps": {"id"},
 	"task_criteria": {"task_id", "ord"}, "task_files": {"task_id", "role", "ord"},
 	"learning_recommendations": {"id"}, "directive_proposals": {"id"}, "learning_decisions": {"id"},
+	"reviews": {"id"},
 }
 
 // Reasons shared by many skipped columns.
@@ -193,6 +194,17 @@ var redactTables = []redactTable{
 		},
 	},
 	{
+		// No search trigger and no refusing trigger: a review's summary is a plain column, so the update
+		// is a plain update (the operator decided on 2026-12-24 that a redact covers it).
+		Table: "reviews", Ref: "CAST(t.id AS TEXT)", Project: "p.project",
+		Join:    "JOIN tasks p ON p.id = t.task_id",
+		Columns: []string{"summary"},
+		Skipped: map[string]string{
+			"task_id": skipIdentifier, "reviewer": skipIdentifier + " (an agent name)", "verdict": skipIdentifier,
+			"created_at": skipTime,
+		},
+	},
+	{
 		// The one table with a trigger that refuses every other change (migration 0013): the note may
 		// become the marker and nothing else may change, so the whole note is replaced.
 		Table: "learning_decisions", Ref: "CAST(t.id AS TEXT)", Project: "p.project",
@@ -207,12 +219,9 @@ var redactTables = []redactTable{
 
 // redactUncoveredTables names every ordinary table that a redact does not reach, with the reason.
 // TestRedactColumnsCoverEveryTextColumn fails when a table is in neither this map nor redactTables.
-// reviews is here because CONTRACT §9 item 106 does not list it, although its summary is text an
-// agent wrote: that is an open question for the operator, not a decision made here.
 var redactUncoveredTables = map[string]string{
 	"projects":                 "not in CONTRACT item 106; display_name and settings are operator choices",
 	"sessions":                 "client and agent are identifiers",
-	"reviews":                  "not in CONTRACT item 106; summary is agent-written text, so this is open for the operator",
 	"api_keys":                 "a key's name, hash and scopes; no free text of an agent",
 	"ui_sessions":              "token hashes and times",
 	"directive_reaffirmations": "agent names and times",
@@ -531,6 +540,55 @@ func hasDuplicateKeys(value string) bool {
 	}
 }
 
+// redactForms returns the forms of text that a find searches for and an apply replaces: text with its
+// line breaks as LF and, when it holds a line break, the same text with them as CRLF. A browser sends the
+// breaks of a textarea as CRLF while an agent's stored text may hold either, so a multi-line secret must be
+// found in whichever form was stored. The CRLF form comes first: an apply replaces in this order so that
+// the LF form never leaves a stray CR behind inside a CRLF value. A text with no line break has one form.
+// A stored value that mixes the two in one run (some breaks LF, some CRLF) matches neither form; that is
+// rare enough to leave, and the admin redacts a part of the text that sits on one line.
+func redactForms(text string) []string {
+	lf := strings.ReplaceAll(text, "\r\n", "\n")
+	if !strings.Contains(lf, "\n") {
+		return []string{text}
+	}
+	return []string{strings.ReplaceAll(lf, "\n", "\r\n"), lf}
+}
+
+// holdsAny reports whether value holds any of the forms.
+func holdsAny(value string, forms []string) bool {
+	for _, f := range forms {
+		if strings.Contains(value, f) {
+			return true
+		}
+	}
+	return false
+}
+
+// decodedHoldsAny is decodedHolds for any of the forms.
+func decodedHoldsAny(value string, forms []string) bool {
+	for _, f := range forms {
+		if decodedHolds(value, f) {
+			return true
+		}
+	}
+	return false
+}
+
+// matchSnippet is the snippet of value around the first of the forms that it holds (for a JSON column,
+// in its raw text or in a decoded string or key).
+func matchSnippet(value string, forms []string, isJSON bool) string {
+	for _, f := range forms {
+		switch {
+		case isJSON && (strings.Contains(value, f) || decodedHolds(value, f)):
+			return jsonSnippet(value, f)
+		case !isJSON && strings.Contains(value, f):
+			return snippet(value, f)
+		}
+	}
+	return snippet(value, forms[0])
+}
+
 // jsonSnippet is snippet for a JSON column: around the text in the raw value when it is there, and
 // else around it in the first string or key that holds it, since the raw value writes some characters
 // escaped.
@@ -552,7 +610,8 @@ func jsonSnippet(value, text string) string {
 // FindRedactMatches returns the fields of the redact list that hold text, compared as a literal,
 // case-sensitive substring (instr, never LIKE, so % and _ are plain characters). It returns at most
 // MaxRedactMatches, in table-list order, then column order, then row order, and truncated is true when
-// there were more. text must not be empty; the caller decides the least length.
+// there were more. text must not be empty; the caller decides the least length. A text with a line
+// break is searched in both its LF and its CRLF form (redactForms); a field holding either is one match.
 //
 // The text is passed to SQLite as a bound parameter and appears in no error. The matches hold it
 // (their snippets), so the result is for the admin who asked and for no log.
@@ -562,20 +621,30 @@ func FindRedactMatches(ctx context.Context, q Querier, text string) (matches []R
 	if text == "" {
 		return nil, false, fmt.Errorf("store: find redact matches: the text is empty")
 	}
+	forms := redactForms(text)
 	for _, t := range redactTables {
 		for _, col := range t.Columns {
 			// One more than the room left, so a full result tells a cut from an exact fit.
 			room := MaxRedactMatches - len(matches)
 			// A JSON column matches in its raw text, or in a decoded string or key: the raw text
 			// writes some characters escaped, so the text may sit in it in another form.
-			where, args := fmt.Sprintf(`instr(t.%s, ?) > 0`, col), []any{text}
+			// One condition per form of the text (LF and CRLF for a multi-line text), ORed in one query,
+			// so a field holding both is still one match and the caps count fields, not forms.
+			var wheres []string
+			var args []any
 			isJSON := t.isJSON(col)
-			if isJSON {
-				where = fmt.Sprintf(`(instr(t.%[1]s, ?) > 0 OR CASE WHEN json_valid(t.%[1]s) THEN EXISTS (
+			for _, f := range forms {
+				if isJSON {
+					wheres = append(wheres, fmt.Sprintf(`(instr(t.%[1]s, ?) > 0 OR CASE WHEN json_valid(t.%[1]s) THEN EXISTS (
 					SELECT 1 FROM json_tree(t.%[1]s) j WHERE (j.type = 'text' AND instr(j.atom, ?) > 0)
-					OR (typeof(j.key) = 'text' AND instr(j.key, ?) > 0)) ELSE 0 END)`, col)
-				args = []any{text, text, text}
+					OR (typeof(j.key) = 'text' AND instr(j.key, ?) > 0)) ELSE 0 END)`, col))
+					args = append(args, f, f, f)
+				} else {
+					wheres = append(wheres, fmt.Sprintf(`instr(t.%s, ?) > 0`, col))
+					args = append(args, f)
+				}
 			}
+			where := "(" + strings.Join(wheres, " OR ") + ")"
 			rows, qerr := q.QueryContext(ctx, fmt.Sprintf(
 				`SELECT %s, %s, t.%s FROM %s t %s WHERE %s ORDER BY t.rowid LIMIT ?`,
 				t.Ref, t.Project, col, t.Table, t.Join, where), append(args, room+1)...)
@@ -592,10 +661,7 @@ func FindRedactMatches(ctx context.Context, q Querier, text string) (matches []R
 					truncated = true
 					break
 				}
-				snip := snippet(value, text)
-				if isJSON {
-					snip = jsonSnippet(value, text)
-				}
+				snip := matchSnippet(value, forms, isJSON)
 				matches = append(matches, RedactMatch{
 					RedactField: RedactField{Table: t.Table, Row: ref, Column: col},
 					Project:     project, Snippet: snip,
@@ -648,7 +714,8 @@ func snippet(value, text string) string {
 // ApplyRedact replaces every occurrence of text with RedactMarker in each of the fields, in the
 // transaction of q, and returns the fields it changed. In a learning_decisions note the whole note
 // becomes the marker (see redactTable.WholeValue). A field that no longer holds text (changed
-// since the find, or named twice) is left alone and counted in skipped. The row and its id are kept;
+// since the find, or named twice) is left alone and counted in skipped. A text with a line break is
+// replaced in both its LF and its CRLF form (redactForms). The row and its id are kept;
 // no other column is written. The search index follows through the update triggers of migration
 // 0001, and a learning_decisions note through the trigger of migration 0013.
 //
@@ -798,40 +865,52 @@ func redactedValue(t redactTable, column string, old sql.NullString, text string
 	if !old.Valid {
 		return "", false, nil
 	}
+	// Every form of the text is replaced (see redactForms), so a value stored with LF breaks or with CRLF
+	// breaks is redacted whichever the admin typed.
+	forms := redactForms(text)
 	if t.isJSON(column) {
 		if _, valid := decodeJSON(old.String); valid {
-			raw, decoded := strings.Contains(old.String, text), decodedHolds(old.String, text)
+			raw, decoded := holdsAny(old.String, forms), decodedHoldsAny(old.String, forms)
 			switch {
 			case !raw && !decoded:
 				return "", false, nil
 			case !decoded:
 				return "", false, ErrRedactCrossesJSON
 			}
-			rewrite := replaceInJSON
-			if hasDuplicateKeys(old.String) {
-				rewrite = replaceInJSONTokens // keeps both of a key written twice, in order
+			nv := old.String
+			for _, f := range forms {
+				if !decodedHolds(nv, f) {
+					continue
+				}
+				rewrite := replaceInJSON
+				if hasDuplicateKeys(nv) {
+					rewrite = replaceInJSONTokens // keeps both of a key written twice, in order
+				}
+				var ok bool
+				if nv, ok = rewrite(nv, f); !ok {
+					return "", false, ErrRedactCrossesJSON
+				}
 			}
-			nv, ok := rewrite(old.String, text)
-			if !ok {
-				return "", false, ErrRedactCrossesJSON
-			}
-			if decodedHolds(nv, text) {
+			if decodedHoldsAny(nv, forms) {
 				return "", false, ErrRedactLeftText
 			}
-			if strings.Contains(nv, text) {
+			if holdsAny(nv, forms) {
 				return "", false, ErrRedactCrossesJSON
 			}
 			return nv, true, nil
 		}
 	}
-	if !strings.Contains(old.String, text) {
+	if !holdsAny(old.String, forms) {
 		return "", false, nil
 	}
-	nv = strings.ReplaceAll(old.String, text, RedactMarker)
+	nv = old.String
+	for _, f := range forms {
+		nv = strings.ReplaceAll(nv, f, RedactMarker)
+	}
 	if t.WholeValue {
 		nv = RedactMarker
 	}
-	if strings.Contains(nv, text) {
+	if holdsAny(nv, forms) {
 		return "", false, ErrRedactLeftText
 	}
 	return nv, true, nil

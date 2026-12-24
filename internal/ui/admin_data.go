@@ -22,9 +22,10 @@ import (
 // chosen field as well as the text; this keeps one text from filling it.
 const redactTextCap = 4096
 
-// postedText returns the text of the form. A browser sends a line break of a textarea as CRLF, and the
-// stored text of an agent has LF, so the pair is made one LF here: a secret that spans lines (a private
-// key) is searched for as it is stored.
+// postedText returns the text of the form with each CRLF made one LF, so the text that the page carries
+// back in its hidden field is the same whatever the browser sent. This does not decide how the text is
+// matched: a stored value may hold its line breaks as LF or as CRLF, and the store searches for and
+// redacts both forms of a text with a line break (store.FindRedactMatches).
 func postedText(r *http.Request) string {
 	return strings.ReplaceAll(r.PostForm.Get("text"), "\r\n", "\n")
 }
