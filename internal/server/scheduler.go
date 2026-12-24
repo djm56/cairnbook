@@ -22,11 +22,17 @@ import (
 // Nothing here runs inside a request: the write timeout of a request is 30 s, and a job may take longer.
 //
 // The schedule and the lock live in the database (migration 0016), not in memory:
-//   - next_run_at is stored, so a restart neither loses a run nor repeats one, and after downtime a job runs
-//     once and does not catch up on the runs it missed;
+//   - next_run_at is stored, so a restart does not lose a run, and after downtime a job runs once and does
+//     not catch up on the runs it missed. A run is at least once, not exactly once: a crash, or an
+//     end-of-run write that fails all its tries, leaves the run row running, and once the lock lapses the
+//     next claim abandons it and runs the job again;
 //   - the lock is a row update inside a write transaction, so two schedulers, in two processes or in one,
-//     never run the same job at once. The lock lapses after MaxRun plus a minute, and every run is
-//     given a context that ends after MaxRun, so a live run ends before its lock can lapse;
+//     never run the same job at once, as long as the job returns when its context ends. The lock lapses after
+//     MaxRun plus a minute and is not renewed (there is no heartbeat), and every run is given a context that
+//     ends after MaxRun, so a job that obeys it ends before its lock can lapse. The processes' clocks must
+//     agree to within that minute (lockSlack);
+//   - while an add-on is not active, a due job that is not locked has its next_run_at moved to one interval
+//     from now at each tick (deferIdle), so turning the add-on back on waits an interval;
 //   - each run writes a job_runs row, completed when it ends.
 //
 // A failed run is backed off from, doubling from BackoffBase up to BackoffMax; a job that asks for a wait
@@ -60,6 +66,9 @@ const (
 	// finishTimeout bounds the write that records the end of a run, which is made after the run's context
 	// has ended (at shutdown, for one).
 	finishTimeout = 10 * time.Second
+	// finishTries is how many times the end-of-run write is tried, finishRetryWait apart, all inside finishTimeout.
+	finishTries     = 3
+	finishRetryWait = 500 * time.Millisecond
 )
 
 // errAddonOff is the cause a run's context is canceled with when its add-on stops being active.
@@ -221,9 +230,27 @@ func (s *Scheduler) tick(ctx context.Context) {
 			continue
 		}
 		if !active {
+			s.deferIdle(ctx, a)
 			continue
 		}
 		s.start(ctx, a)
+	}
+}
+
+// deferIdle is what a tick does for an add-on that is not active: if its job row exists, is due and is not
+// locked, the next run is moved to one interval from now. Without it the due time of a job that was turned
+// off would go stale, and turning the add-on back on would start the job on the next tick (within 30
+// seconds), when the first sighting waits a full interval. A run cancelled by the turn-off keeps its past
+// due time when it ends, and this moves it at the following tick. A failure is logged and the next tick
+// tries again.
+func (s *Scheduler) deferIdle(ctx context.Context, a addons.Addon) {
+	now := s.cfg.Clock()
+	err := s.st.WithTx(ctx, func(q store.Querier) error {
+		_, err := store.DeferIdleJob(ctx, q, a.Key, now, now.Add(a.Job.Interval()))
+		return err
+	})
+	if err != nil && ctx.Err() == nil {
+		s.log.Error("the scheduler could not move the due time of a job whose add-on is off", "addon", a.Key, "cause", redact(err.Error()))
 	}
 }
 
@@ -307,9 +334,21 @@ func (s *Scheduler) runJob(parent, runCtx context.Context, a addons.Addon, claim
 
 	fctx, cancel := context.WithTimeout(context.WithoutCancel(parent), finishTimeout)
 	defer cancel()
-	ferr := s.st.WithTx(fctx, func(q store.Querier) error {
-		return store.FinishJob(fctx, q, a.Key, claim.RunID, s.cfg.Owner, end, out)
-	})
+	// The write is tried up to finishTries times: a lost end-of-run write makes the run repeat once its lock
+	// lapses. A lost lock is final and is not retried.
+	var ferr error
+	for try := 1; try <= finishTries; try++ {
+		ferr = s.st.WithTx(fctx, func(q store.Querier) error {
+			return store.FinishJob(fctx, q, a.Key, claim.RunID, s.cfg.Owner, end, out)
+		})
+		if ferr == nil || errors.Is(ferr, store.ErrJobLockLost) || try == finishTries {
+			break
+		}
+		select {
+		case <-fctx.Done():
+		case <-time.After(finishRetryWait):
+		}
+	}
 	switch {
 	case errors.Is(ferr, store.ErrJobLockLost):
 		s.log.Warn("a job run outlived its lock and was taken over: its end is not recorded", "addon", a.Key)
@@ -327,7 +366,8 @@ func (s *Scheduler) runJob(parent, runCtx context.Context, a addons.Addon, claim
 // context, canceled from outside (add-on off, shutdown); timed is that context with the time limit.
 //   - no error: a success, due again one interval after end, with the failure count back at 0;
 //   - an error and runCtx canceled: canceled, with the schedule it had (so the run is still due, and a
-//     restart or turning the add-on back on runs it once);
+//     restart runs it once). When the add-on was turned off, deferIdle then moves that due time to an
+//     interval from now at the next tick, so turning it back on does not start the job at once;
 //   - any other error: a failure. The next run is after the back-off, or after the job's Retry-After when
 //     that is longer, and the job is paused when this makes MaxFailures failures in a row.
 func (s *Scheduler) outcome(a addons.Addon, claim store.JobClaim, runCtx, timed context.Context, err error, end time.Time) store.JobOutcome {

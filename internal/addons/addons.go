@@ -162,7 +162,10 @@ type Job struct {
 	// Run does one run of the job. It must stop when ctx ends: ctx ends when the server stops, when the
 	// add-on is turned off while the run is under way, and when the run has taken longer than the
 	// scheduler allows. A returned error is a failed run and is backed off from; wrap it with RetryAfter
-	// to say how long to wait at least. It may be nil until the item that builds the job.
+	// to say how long to wait at least. The text of the error is stored in the database and shown to an
+	// admin, and the scheduler removes only Cairnbook keys and Bearer tokens from it: it must never contain a
+	// prompt, a model response body, a provider key or any other agent text. A job that makes outbound calls
+	// must check that its add-on is still active before each call. It may be nil until the item that builds the job.
 	Run func(ctx context.Context) error
 }
 

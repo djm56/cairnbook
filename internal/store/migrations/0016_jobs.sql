@@ -9,7 +9,9 @@
 -- declares at most one job). The row is made the first time the scheduler sees the add-on active, so an
 -- add-on that has never been on has none. It is the schedule and the lock:
 --   next_run_at   when the job is next due, in the stored form of the other times. It lives here, not in
---                 memory, so a restart neither loses a run nor repeats one.
+--                 memory, so a restart does not lose a run. A run is at least once, not exactly once: a crash, or
+--                 an end-of-run write that fails all its tries, leaves the run 'running', and after the lock
+--                 lapses the next claim marks it 'abandoned' and runs the job again.
 --   paused        1 once the job has failed too many times in a row; a paused job is never started, and
 --                 paused_at is the time it was paused (both are set together).
 --   failures      how many runs in a row have failed; a run that succeeds sets it back to 0.

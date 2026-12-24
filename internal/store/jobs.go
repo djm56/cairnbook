@@ -183,6 +183,27 @@ func ClaimJob(ctx context.Context, q Querier, key, owner string, firstRun, now, 
 	return JobClaim{RunID: id, NextRunAt: cur.NextRunAt, Failures: cur.Failures}, true, nil
 }
 
+// DeferIdleJob moves the next run of the job with key to next when the job's row exists, is due (next_run_at
+// is not after now) and is not locked, and says whether it did. The scheduler calls it for an add-on that is
+// not active, so a job that is turned back on waits for next and does not start on the first look. A locked
+// job (a run still ending), a job not yet due and a key with no row are left alone. It takes no lock and
+// writes no run row: it is one conditional UPDATE.
+//
+// Write function: call it through WithTx.
+func DeferIdleJob(ctx context.Context, q Querier, key string, now, next time.Time) (bool, error) {
+	res, err := q.ExecContext(ctx, `UPDATE jobs SET next_run_at = ?
+		WHERE key = ? AND next_run_at <= ? AND (locked_until IS NULL OR locked_until <= ?)`,
+		formatTime(next), key, formatTime(now), formatTime(now))
+	if err != nil {
+		return false, fmt.Errorf("store: defer job %s: %w", key, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("store: defer job %s: %w", key, err)
+	}
+	return n > 0, nil
+}
+
 // FinishJob records the end of the run runID of the job with key, which owner claimed. It completes the
 // run row (result, error, time ended and duration), releases the lock and sets the schedule o gives: the
 // next run time, the failure count and whether the job is paused (paused_at is now when it is). It returns

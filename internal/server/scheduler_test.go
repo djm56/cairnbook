@@ -498,18 +498,60 @@ func TestSchedulerCancelsARunWhenItsAddonIsTurnedOff(t *testing.T) {
 	if len(runs) != 1 || runs[0].Result != store.JobCanceled || !strings.Contains(runs[0].Error, "turned off") || runs[0].FinishedAt == nil {
 		t.Fatalf("runs = %+v, want one canceled run that says the add-on was turned off", runs)
 	}
+	// The run's own end keeps the due time it had; a tick while the add-on is off may already have moved it on
+	// (deferIdle), so only the result and the lock are fixed here.
 	row := r.jobRow()
-	if row.Failures != 0 || row.Paused || row.LockedBy != "" || row.LastResult != store.JobCanceled || !row.NextRunAt.Equal(schedT0.Add(time.Hour)) {
-		t.Fatalf("row after the cancel = %+v, want no failure, unlocked and the due time kept", row)
+	if row.Failures != 0 || row.Paused || row.LockedBy != "" || row.LastResult != store.JobCanceled || row.NextRunAt.Before(schedT0.Add(time.Hour)) {
+		t.Fatalf("row after the cancel = %+v, want no failure, unlocked and not due before it was", row)
 	}
 	runDue(s)
 	r.wantCalls(1, "while it is off")
 
+	// Turned back on, the job waits one interval from the tick that saw it off, and then runs once.
 	r.setAddon(true)
 	runDue(s)
-	r.wantCalls(2, "switched on again")
+	r.wantCalls(1, "switched on again, before an interval")
+	r.clock.Advance(time.Hour)
+	runDue(s)
+	r.wantCalls(2, "an interval after it was seen off")
 	runDue(s)
 	r.wantCalls(2, "once only")
+}
+
+// TestSchedulerWaitsAnIntervalAfterAnAddonIsTurnedBackOn: turn on, run, turn off, let the job's due time pass
+// while it is off, turn on again: nothing runs until one interval after the tick that saw it off, not at
+// once. A job that is not yet due when seen off is left alone.
+func TestSchedulerWaitsAnIntervalAfterAnAddonIsTurnedBackOn(t *testing.T) {
+	r := newSchedRig(t)
+	s := r.scheduler("a", nil)
+	r.setAddon(true)
+	runDue(s)
+	r.clock.Advance(time.Hour)
+	runDue(s)
+	r.wantCalls(1, "the first run")
+
+	r.setAddon(false)
+	r.clock.Advance(30 * time.Minute)
+	runDue(s) // not yet due: left alone
+	if row := r.jobRow(); !row.NextRunAt.Equal(schedT0.Add(2 * time.Hour)) {
+		t.Fatalf("next_run_at = %v, want it unchanged while the job is not yet due", row.NextRunAt)
+	}
+	r.clock.Advance(10 * time.Hour) // the due time passes while it is off
+	runDue(s)
+	if row := r.jobRow(); !row.NextRunAt.Equal(r.clock.Now().Add(time.Hour)) {
+		t.Fatalf("next_run_at = %v, want one interval from the tick that saw it off (%v)", row.NextRunAt, r.clock.Now())
+	}
+	r.wantCalls(1, "while it is off")
+
+	r.setAddon(true)
+	runDue(s)
+	r.wantCalls(1, "turned back on")
+	r.clock.Advance(59 * time.Minute)
+	runDue(s)
+	r.wantCalls(1, "a minute before the interval ends")
+	r.clock.Advance(time.Minute)
+	runDue(s)
+	r.wantCalls(2, "an interval after it was seen off")
 }
 
 // TestSchedulerStopsCleanlyAndRecordsTheCancel: stopping a started scheduler ends the run under way, waits for

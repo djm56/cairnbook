@@ -952,8 +952,14 @@ due. No add-on in this build has a job, so it starts nothing and makes no outbou
 version also applies **migration 0016** (the `jobs` and `job_runs` tables, empty). **It is one way:** the
 previous binary refuses the database, and going back means restoring the backup taken before the upgrade,
 which loses what the scheduler recorded after it. When a job exists, the schedule and the lock are in the
-database, so a restart neither loses a run nor repeats one, and a job that was due while the server was down
-runs once and does not catch up. A failed run is retried after 1, 2, 4 and 8 minutes (or the wait the job asks
+database, so a restart does not lose a run, and a job that was due while the server was down
+runs once and does not catch up. A run happens at least once, not exactly once: if the server crashes during
+a run, or the write that records its end keeps failing (it is tried three times), the run is left marked
+running and, after its lock lapses (about 31 minutes), the next claim marks it abandoned and runs the job
+again. Two runs never overlap as long as the job stops when its time limit (30 minutes) ends, and the clocks
+of the processes that share one database agree to within a minute; there is no heartbeat. While an add-on is
+off, its job's due time is moved on to one interval from now at each check, so turning it back on starts
+the job one interval later, not at once. A failed run is retried after 1, 2, 4 and 8 minutes (or the wait the job asks
 for, up to 24 hours), and the fifth failure in a row pauses the job; a paused job is recorded in the `jobs`
 table and is not started again, and this version has no page or button to resume one (a later change adds the
 dashboard notice). A stop or restart of the server cancels a run under way and waits up to 10 seconds for it to

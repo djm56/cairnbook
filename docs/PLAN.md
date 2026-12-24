@@ -838,14 +838,22 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    with it, and migration 0016 (`jobs`, `job_runs`; one way). It wakes every 30 seconds. A job runs only when
    its add-on is active, asked through `Local.AddonActive`, which shares one expression with `AddonList`'s
    `Active` (`addonActive`) and needs no admin session. `next_run_at` and the lock are in the database; the
-   lock is one row update in a write transaction, so two schedulers or two ticks never overlap, and it lapses
-   after the run's time limit (30 minutes) plus a minute, so a dead process does not hold it for good. A job seen
+   lock is one row update in a write transaction, so two schedulers or two ticks never overlap, as long as a job
+   returns when its context ends (the run limit is 30 minutes); the lock lapses after that limit plus a minute,
+   so a dead process does not hold it for good, but it is not renewed (no heartbeat), and the clocks of the
+   processes must agree to within that minute. A run is at least once: a crash, or an end-of-run write that
+   fails its three tries, can repeat a run once after the lock lapses. A job seen
    for the first time is due one interval later (`addons.Job.Every`, 24 hours when 0); after downtime it runs
    once and is due one interval after that run. A failure backs off 1, 2, 4, 8 minutes (cap one hour),
    waits at least the job's `addons.RetryAfter` (cap 24 hours), and the fifth failure in a row pauses the job:
    `jobs.paused` is set, and nothing resumes it yet. A run still under way when its add-on is turned off is
    cancelled at the next tick and recorded `canceled` (not a failure), and one under way at shutdown is cancelled
-   and recorded the same way; the job keeps its due time in both. Each run writes a `job_runs` row, which has a
+   and recorded the same way; a stop keeps the due time, and a job whose add-on is off has its due time moved to
+   one interval from now at each tick, so turning it back on waits one interval. The cancel comes at the next
+   tick, so a run can make calls for up to 30 seconds after the turn-off: **a job that makes outbound calls
+   (cut (a)'s client, and item 6) must check `AddonActive` before each call.** The text of a failed run's error is
+   stored with only Cairnbook keys and `Bearer` tokens removed, so a job must never put a prompt, a response
+   body or a provider key in it (the `addons.Job.Run` comment says so). Each run writes a `job_runs` row, which has a
    `detail` JSON object for the counts, tokens and cost of item 6. Production registers no job
    (`addons.Builtin()` is empty). Left for (c): the dashboard notice for a paused job, a way to resume one, and
    pruning old run rows.
@@ -872,6 +880,9 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    project and agent from the request context, and only `usage-collector` is
    reserved (`internal/core/account_policy.go:70`). A reserved name such as
    `ai-review` needs the same reservation, so that no human key can be named it.
+   The run checks `AddonActive` before each provider call (item 2, cut b), and decides again, for the stored
+   `error` text of `jobs` and `job_runs` as well as for `detail`, whether any of it can hold agent text, or
+   whether the scheduler's redaction must be widened first.
    Per project, one at a time (`LearningRecommend` and `DirectivePropose` are
    scoped to the caller's project, and another project's id is `not_found`, so
    per-project works under today's rules):

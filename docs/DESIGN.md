@@ -3546,7 +3546,7 @@ trigger, the index option and the rebuild; migration 0014 the `archived_at` colu
 
 ### 10.3 Add-ons (M6.8)
 
-*Proposed 2026-12-22; adopted by the operator as written, 2026-12-24; the registry, the `addons` table and the Admin page are built in draft PR #375 (M6.8 item 1, CONTRACT item 93); no add-on is registered yet. See PLAN D49.*
+*Proposed 2026-12-22; adopted by the operator as written, 2026-12-24; the registry, the `addons` table and the Admin page are built in draft PR #375 (M6.8 item 1, CONTRACT item 93), and the job scheduler in draft PR #385 (M6.8 item 2 cut b, CONTRACT items 94 and 98); no add-on is registered yet. See PLAN D49.*
 
 An add-on is a feature with a switch, compiled into the one binary and registered at start.
 It is not code uploaded at run time. Go's `plugin` package is not used (host and plugin must
@@ -3559,8 +3559,8 @@ ever write add-ons.
   `internal/addons` holds the declarations (`Addon`, `Setting`, `Job`) and `Registry`. `addons.Builtin()`
   is the registry of this build and is empty today. A settings schema is a list of settings of three
   kinds, a line of text, a switch and a whole number, each with a label and its limits; a setting
-  holds no secret. A `Job` is a declaration (name, description and a `Run` hook) and nothing runs it
-  yet. The panel is a title and no route.
+  holds no secret. A `Job` is a declaration (name, description and a `Run` hook) that the job scheduler
+  below runs. The panel is a title and no route.
 - **`addons` table (migration 0015, the next free number after 0014).** Key, enabled, settings, updated by, updated at. An
   unknown key is ignored and reported, not fatal. *Built:* `key` is the primary key, `enabled` is 0 or 1,
   `settings` is a JSON object (a `CHECK` holds it), `updated_by` is the admin's user id and `updated_at` is
@@ -3573,9 +3573,12 @@ ever write add-ons.
   add-on on or saves its settings, and turning off sets `enabled` to 0 and keeps the row. No add-on
   and no job exist in this build. `Active` (on, and not forced off) is the flag a job must test
   before it starts, and the scheduler below does. A run already under way is not left to finish
-  (this amends the first wording of D49, to keep CONTRACT item 94: an add-on that is off makes no
-  more calls): the scheduler cancels it at its next look, within the poll interval (30 seconds), and
-  records it as canceled.
+  (this amends the earlier wording of this section and of DEPLOY, which let a run under way continue; D49,
+  "off stops the job", and CONTRACT item 94 agree with cancelling; operator to confirm, 2026-12-24): the
+  scheduler cancels it at its next look, within the poll interval (30 seconds), and records it as canceled.
+  That is not yet "from then on" in the sense of item 94: a run can make calls for up to 30 seconds after
+  the turn-off. A job that makes outbound calls therefore checks `AddonActive` before each call (a
+  requirement on item 2 cut (a) and item 6, in the PLAN).
 - **The job scheduler (M6.8 item 2, cut b).** *Built in this PR (issue #379); migration 0016.* One
   `Scheduler` (`internal/server/scheduler.go`) runs in a goroutine of `cairnbook serve`, started
   with the handler and stopped with it, and never inside a request (the write timeout is 30 s). It
@@ -3592,12 +3595,20 @@ ever write add-ons.
     transaction is what keeps two schedulers, in two processes or one, from both claiming. The lock lasts
     the run's time limit (30 minutes, which ends the run's context) plus a minute, so a live run ends
     first and a dead process's lock lapses; the run it left is marked `abandoned` by the next claim.
+    Runs never overlap **as long as a job returns when its context ends**: the lock is not renewed (there
+    is no heartbeat), so a job that ignores its context past the lock lapses can overlap the next run. The
+    clocks of the processes must agree to within the minute of slack, or a lock can be taken early.
   - *Restart and downtime.* `next_run_at` is stored. A job first seen is due one interval
     (`addons.Job.Every`, 24 hours when 0) later, so switching an add-on on does not start its job
     before its settings are saved. A run that succeeds sets the next one an interval after it ended; a
     job that was due while the server was down runs once, and is next due an interval after that run.
-    A run cancelled by a stop, or by the add-on being turned off, keeps its due time, so it runs once
-    after a restart or when the add-on is turned on again.
+    A run cancelled by a stop keeps its due time, so it runs once after a restart. While an add-on is
+    not active, each tick moves the due time of its job, when the job is due and not locked, to one
+    interval from now, so turning the add-on back on (including after a run cancelled by the turn-off)
+    waits one interval and does not start the job within 30 seconds. A run is at least once, not exactly
+    once: the end of a run is written with up to three tries, but a crash, or a write that keeps failing,
+    leaves the run `running`, and after the lock lapses (about 31 minutes) the next claim marks it
+    `abandoned` and runs the job again.
   - *Back-off, Retry-After and pause.* After a failure the wait is 1 minute, doubled for each failure in a
     row, at most 1 hour. A job that returns `addons.RetryAfter(d, err)` waits the longer of that and
     the back-off, with `d` cut to 24 hours. The fifth failure in a row (`DefaultMaxFailures`) pauses the job,
@@ -3606,10 +3617,12 @@ ever write add-ons.
     resumes it yet, and the dashboard notice is cut (c).
   - *Stop.* On a stop the runs under way are cancelled and the scheduler waits up to 10 seconds for them to be
     recorded; a job that ignores its context is left, its row `running`, and is marked `abandoned` later.
-  - *Error text.* A failure's text is redacted of API keys and cut to 500 bytes before it is stored; a panic in a
-    job is a failure and does not stop the server.
-  The tables `jobs` and `job_runs` are not covered by a redact (no agent text; item 6 decides again if
-  `detail` ever holds some) and `db status` shows `job_runs` by its start time. The migration is one way:
+  - *Error text.* A failure's text has Cairnbook keys and `Bearer` tokens removed (no other key shape, such as a
+    provider's `x-api-key`) and is cut to 500 bytes before it is stored; a panic in a job is a failure and does
+    not stop the server. The scheduler cannot check that a job's error holds no prompt or response text, so
+    the `addons.Job.Run` comment forbids it, and item 6 decides again for `error` as well as `detail`.
+  The tables `jobs` and `job_runs` are not covered by a redact (no agent text, on the rule above; item 6 decides
+  again if `error` or `detail` ever holds some) and `db status` shows `job_runs` by its start time. The migration is one way:
   a v15 binary refuses a v16 database. Run rows are not pruned yet.
 - **Who.** Only an admin password session may see or change an add-on; an API key of any scope
   is refused on every add-on route (D44, rule 13). *Built:* `Local.AddonList`, `AddonSet` and

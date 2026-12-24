@@ -231,8 +231,8 @@ var redactUncoveredTables = map[string]string{
 	"users":                    "account data, not agent text",
 	"account_events":           "the audit trail: append-only, and it never holds the redacted text (item 105)",
 	"addons":                   "an add-on's switch and its non-secret settings, chosen by an admin; no free text of an agent, and no secret is kept in it (M6.8 item 3)",
-	"jobs":                     "a job's schedule, lock and the outcome of its last run; the error text is the scheduler's own, redacted of keys and cut to 500 bytes, and holds no agent text",
-	"job_runs":                 "one row for each run of a job: times, result and the scheduler's error text, as for jobs; the detail object stays {} until the AI review (M6.8 item 6) writes counts into it, and that item decides again whether any of it can hold agent text",
+	"jobs":                     "a job's schedule, lock and the outcome of its last run; the error text is the scheduler's own, with Cairnbook keys and Bearer tokens removed and cut to 500 bytes, and holds no agent text by the rule on addons.Job.Run (the scheduler cannot check it)",
+	"job_runs":                 "one row for each run of a job: times, result and the scheduler's error text, as for jobs; the detail object stays {} until the AI review (M6.8 item 6) writes counts into it, and that item decides again whether any of detail or error can hold agent text",
 	"schema_migrations":        "the schema version",
 }
 
