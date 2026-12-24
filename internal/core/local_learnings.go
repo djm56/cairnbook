@@ -173,6 +173,7 @@ func (l *Local) LearningRecommend(ctx context.Context, req LearningRecommendRequ
 	if err != nil {
 		return nil, err
 	}
+	out.Warnings = secretWarnings(textField{"reason", req.Reason})
 	return &out, nil
 }
 
@@ -202,7 +203,8 @@ func checkCites(c Cites) error {
 }
 
 // LearningAdd records a finding, pattern or agent note. It is always proposed:
-// no agent call changes its status (CONTRACT §5). A task_id, when given, must
+// no agent call changes its status (CONTRACT §5). The returned learning carries a warning for
+// each field whose text looks like a secret; the learning is stored all the same. A task_id, when given, must
 // name a task of the caller's project. A learning is not refused on a closed
 // task, because CONTRACT §1.5 lists the writes a closed task refuses and
 // learnings are not among them.
@@ -251,6 +253,9 @@ func (l *Local) LearningAdd(ctx context.Context, req LearningAddRequest) (*Learn
 	if err != nil {
 		return nil, err
 	}
+	// The learning is stored as written. The check only warns (and HeldBack keeps it from the
+	// AI review); it runs after the commit so a refusal never depends on it.
+	out.Warnings = learningWarnings(out)
 	return &out, nil
 }
 

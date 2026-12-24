@@ -821,6 +821,9 @@ type learningRow struct {
 	// Category and CategoryHref name the learning's category and the page filtered to it;
 	// DeferredUntil is the day a deferral ends, "" when it is not deferred (#305).
 	Category, CategoryHref, DeferredUntil string
+	// HeldBack is set on a proposed learning whose text looks like a secret: the AI review will
+	// not read it (core.HeldBack, PLAN M6.8 item 5). The page marks it; nothing is stored.
+	HeldBack bool
 	// Suggestion is the newest suggested decision an agent made, if any (#305).
 	Suggestion *suggestionView
 	// Href is the learning on its project's learnings page, filtered to its status; it is set
@@ -1555,6 +1558,8 @@ func learningRowOf(l core.Learning) learningRow {
 		TaskID: l.TaskID, TaskHref: taskHrefAt(l.Project, l.TaskID, "learning-"+strconv.FormatInt(l.ID, 10)),
 		Category: l.Category, Suggestion: suggestionOf(l),
 		DeferredUntil: deferredUntil(l), PageHref: learningPageHref(l.ID),
+		// Only a proposed learning goes to the review, so only a proposed one is marked.
+		HeldBack: l.Status == core.LearningProposed && core.HeldBack(l),
 	}
 }
 

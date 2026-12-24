@@ -180,7 +180,17 @@ func (l *Local) StepPlan(ctx context.Context, req StepPlanRequest) (*StepList, e
 	if err != nil {
 		return nil, err
 	}
+	out.Warnings = secretWarnings(stepTitleFields(req.Steps)...)
 	return &out, nil
+}
+
+// stepTitleFields lists the titles of a plan as fields to check, named steps[n].title.
+func stepTitleFields(steps []StepInput) []textField {
+	fields := make([]textField, 0, len(steps))
+	for i, s := range steps {
+		fields = append(fields, textField{numbered("steps", i, "title"), s.Title})
+	}
+	return fields
 }
 
 // StepAdd inserts one step. With no after it goes at the end; {"number": 0}
@@ -241,6 +251,7 @@ func (l *Local) StepAdd(ctx context.Context, req StepAddRequest) (*Step, error) 
 	if err != nil {
 		return nil, err
 	}
+	out.Warnings = secretWarnings(textField{"title", req.Title})
 	return &out, nil
 }
 
@@ -353,5 +364,6 @@ func (l *Local) StepUpdate(ctx context.Context, req StepUpdateRequest) (*Step, e
 	if err != nil {
 		return nil, err
 	}
+	out.Warnings = secretWarnings(textField{"summary", req.Summary})
 	return &out, nil
 }

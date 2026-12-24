@@ -251,5 +251,28 @@ func (l *Local) TaskClose(ctx context.Context, req TaskCloseRequest) (*Task, err
 	if err != nil {
 		return nil, err
 	}
+	out.Warnings = secretWarnings(closeFields(req)...)
 	return &out, nil
+}
+
+// closeFields lists the free-text fields of a close record, to be checked for secrets: the
+// summary, each criterion's evidence, each lesson's text, why and correction, each mistake's
+// text, correction and prevention, the no-lessons reason, and each deliverable's path and note.
+func closeFields(req TaskCloseRequest) []textField {
+	fields := []textField{{"summary", req.Summary}, {"no_lessons_reason", req.NoLessonsReason}}
+	for i, c := range req.Criteria {
+		fields = append(fields, textField{numbered("criteria", i, "evidence"), c.Evidence})
+	}
+	for i, l := range req.Lessons {
+		fields = append(fields, textField{numbered("lessons", i, "text"), l.Text},
+			textField{numbered("lessons", i, "why"), l.Why}, textField{numbered("lessons", i, "correction"), l.Correction})
+	}
+	for i, m := range req.Mistakes {
+		fields = append(fields, textField{numbered("mistakes", i, "mistake"), m.Mistake},
+			textField{numbered("mistakes", i, "correction"), m.Correction}, textField{numbered("mistakes", i, "prevention"), m.Prevention})
+	}
+	for i, d := range req.Deliverables {
+		fields = append(fields, textField{numbered("deliverables", i, "path"), d.Path}, textField{numbered("deliverables", i, "note"), d.Note})
+	}
+	return fields
 }

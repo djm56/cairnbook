@@ -456,7 +456,7 @@ button.large { width: 100%; min-height: 3rem; }
 .cites { margin: var(--cb-space-2) 0 0; font-size: var(--cb-size-14); color: var(--cb-graphite); }
 .pill-suggest-accept { background: var(--cb-carbon-wash); color: var(--cb-carbon-deep); }
 .pill-suggest-reject { background: var(--cb-margin-wash); color: var(--cb-margin-deep); }
-.pill-suggest-defer, .pill-deferred { background: var(--cb-peach-wash); color: var(--cb-peach-ink); }
+.pill-suggest-defer, .pill-deferred, .pill-held { background: var(--cb-peach-wash); color: var(--cb-peach-ink); }
 .pill-suggest-supersede { background: var(--cb-paper-sunk); color: var(--cb-ink-soft); }
 a.pill-category, .pill-category { background: var(--cb-surface); color: var(--cb-carbon); box-shadow: inset 0 0 0 1px var(--cb-line); text-decoration: none; }
 a.pill-category:hover { background: var(--cb-carbon-wash); color: var(--cb-carbon-deep); }

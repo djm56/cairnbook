@@ -23,6 +23,30 @@ func TestLearningTaskLinkOpensAtTheLearning(t *testing.T) {
 	}
 }
 
+// TestLearningWithASecretIsMarkedHeldBack checks the hold-back mark (M6.8 item 5): a proposed
+// learning whose text looks like a secret carries the pill "held back from AI review", a clean one
+// and an already decided one do not. The learning's own page carries the pill too.
+func TestLearningWithASecretIsMarkedHeldBack(t *testing.T) {
+	// Built from pieces, so no line of the source is a whole credential.
+	leaky := "token gh" + "p_" + strings.Repeat("q", 36)
+	rows := []learningRow{
+		learningRowOf(core.Learning{ID: 1, Project: "acme-api", Kind: core.LearningFinding, Title: "leaky", Body: leaky, Status: core.LearningProposed}),
+		learningRowOf(core.Learning{ID: 2, Project: "acme-api", Kind: core.LearningFinding, Title: "clean", Body: "plain", Status: core.LearningProposed}),
+		learningRowOf(core.Learning{ID: 3, Project: "acme-api", Kind: core.LearningFinding, Title: "decided", Body: leaky, Status: core.LearningAccepted}),
+	}
+	if !rows[0].HeldBack || rows[1].HeldBack || rows[2].HeldBack {
+		t.Fatalf("HeldBack = %v %v %v, want true false false", rows[0].HeldBack, rows[1].HeldBack, rows[2].HeldBack)
+	}
+	body := renderPage(t, "learnings", view{Title: "Learnings", Nav: &navView{CSRF: "c"}, Page: learningsPage{AllProjects: true, Learnings: rows}})
+	if n := strings.Count(body, `held back from AI review</span>`); n != 1 {
+		t.Errorf("the page has %d held-back pills, want 1", n)
+	}
+	page := renderPage(t, "learning", view{Title: "Learning", Nav: &navView{CSRF: "c"}, Page: learningPage{Learning: rows[0]}})
+	if !strings.Contains(page, `held back from AI review</span>`) {
+		t.Errorf("the learning's own page lacks the held-back pill")
+	}
+}
+
 // TestLearningsShowStatusAsAWord checks the learnings page (#258): each learning a card with its
 // status and kind as words in pills, proposed in lilac, and the decide form, with its required
 // note, only on a proposed learning for an operator.
