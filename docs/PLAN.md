@@ -142,7 +142,7 @@ is under the heading Milestone table, below Phase 2.
 **Work.** Go module `github.com/djm56/cairnbook`, Go 1.26. `cmd/cairnbook` with
 the sub-command frame and `cairnbook version`. Makefile (`build`, `test`, `vet`,
 `fmt`, `run`). CI on pull requests: `go vet`, `go test -race`, `gofmt` check.
-MIT licence (as bishop-memory). `CONTRIBUTING.md` with the rules in §6.
+MIT licence (as bishop-memory; replaced by FSL-1.1-ALv2 on 2026-12-24, see D54). `CONTRIBUTING.md` with the rules in §6.
 `.gitignore` for `bin/`, `dist/`, `*.db`.
 
 **Exit.** `make test` passes in CI on an empty suite; `bin/cairnbook version`
@@ -1797,6 +1797,13 @@ proposed, awaiting the operator, and nothing in it is adopted.* Each entry says 
   with item 3, which is the first to use it. *Replaces nothing else: no
   code deletes or redacts a learning, event, task or project today. Why: an agent that
   records a password or key leaves it in its table, the search index and every backup.*
+- **D54 (adopted, operator decision 2026-12-24). Cairnbook is licensed FSL-1.1-ALv2.**
+  The Functional Source License, Version 1.1, with Apache 2.0 as the future licence,
+  replaces MIT. The source is public, anyone may use, copy, change and self-host it, no one
+  may offer it as a competing commercial hosted service, and each version becomes Apache 2.0
+  two years after its release. The product was not launched and had no other users, so the
+  change was made before release. Copies published before it stay under MIT. The other form,
+  FSL-1.1-MIT, was not chosen. *Amends the MIT licence of Phase 0 (§3).*
 
 ## 9. Project management
 

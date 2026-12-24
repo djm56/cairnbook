@@ -293,7 +293,17 @@ Why Cairnbook exists and how it's being built: [the Building Cairn series](https
 
 ## Licence
 
-MIT, as bishop-memory. See [LICENSE](LICENSE).
+Cairnbook is source-available under the
+[Functional Source License, Version 1.1, with an Apache 2.0 future licence](LICENSE)
+(FSL-1.1-ALv2). In plain words:
+
+- You may use, copy, change and self-host it, including at work.
+- You may not offer it as a competing commercial hosted service.
+- Each version becomes Apache 2.0 two years after its release.
+
+Copies published before this change stay under MIT. The full terms are in
+[LICENSE](LICENSE); see [fsl.software](https://fsl.software) for the licence and its
+background.
 
 ## Contributing
 

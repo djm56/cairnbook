@@ -7,6 +7,6 @@
   },
   "homepage": "https://github.com/djm56/cairnbook",
   "repository": "https://github.com/djm56/cairnbook",
-  "license": "MIT",
+  "license": "FSL-1.1-ALv2",
   "keywords": ["memory", "tasks", "mcp", "hooks"]
 }
