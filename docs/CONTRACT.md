@@ -14,7 +14,7 @@ collector (8c); the web UI (8d) is built too, with the operator's check of its t
 price lock, and the collector's reserved agent name. Items 80–92 (M6.6 Accounts, phase A,
 D44) were **approved by the operator on 2026-12-15 (M6.6 phase A)** and are **built** in M6.6
 phases B to E (B merged as #348, C as #349, D as #350, E as #351); the tests are named in the phase-E paragraph before item 80.
-Items 93–107 were proposed on 2026-12-22. Items 100–107 were adopted on 2026-12-23 (with D50, D51 and D53), and items 100–102 are built (PR #364), item 103 is built (PR #366), and items 104–107 are built (PR #371, merged 2026-12-24). Items 93–98 were adopted on 2026-12-24 (with D47, D48 and D49); item 93 is built (PR #375) and items 94–98 are not; item 99 (the readiness URL) is superseded by item 108. Item 108 was proposed 2026-12-23 with the build of M6.7 items 4 and 5, adopted by the operator 2026-12-24 and is built (PR #372).
+Items 93–107 were proposed on 2026-12-22. Items 100–107 were adopted on 2026-12-23 (with D50, D51 and D53), and items 100–102 are built (PR #364), item 103 is built (PR #366), and items 104–107 are built (PR #371, merged 2026-12-24). Items 93–98 were adopted on 2026-12-24 (with D47, D48 and D49); item 93 is built (PR #375), the reservation of item 96 is built, and items 94, 95, 97 and 98 are not; item 99 (the readiness URL) is superseded by item 108. Item 108 was proposed 2026-12-23 with the build of M6.7 items 4 and 5, adopted by the operator 2026-12-24 and is built (PR #372).
 *Corrected 2026-12-22: the sentence on items 80–92 read "nothing in them is built"; the rest
 of this header is as of 2026-12-15.*
 `core.Local` passes every case in `internal/conformance` (117 as of
@@ -77,9 +77,12 @@ client, and a role. The adapter sets it; request types do not carry it.
   is unset (`usage_report`, §4; §9 item 79).
   *Note, 2026-12-22 (proposed; not built):* PLAN D47 proposes a
   second named exception, the reserved name `ai-review` (§9 item 96). The text above
-  stays as written. *Dated note, 2026-12-24: D47 was adopted by the operator as written.
-  This text is not rewritten yet: the amendment lands with the item that builds the reserved
-  name (M6.8 item 6, cut a).*
+  stays as written. *Dated note, 2026-12-24: D47 was adopted by the operator as written, and
+  item 96 was adopted the same day. The name is now reserved (M6.8 item 6, cut a): no key name or
+  username may equal it, and every write that names it as the agent is `invalid` on every path
+  today, `usage_report` included, since nothing writes as the AI review yet. The text above is
+  kept as written; the review's own way of writing under the name lands with the item that runs
+  it.*
 - **Role.** `agent`, `operator` or `viewer`. The MCP adapter always uses
   `agent`. The server derives the role from the API key's scope, never from the
   request: `viewer` reads and does not write (§1.2, `read_only`). Operator calls
@@ -1419,8 +1422,9 @@ DESIGN §9 holds the operator's answers each item depends on.
     *Note, 2026-12-22 (proposed; not built):* PLAN D47 proposes a
     second named exception, `ai-review` (item 96), so "the one named exception" above would
     read two. The text of this item stays as written. *Dated note, 2026-12-24: D47 was adopted
-    by the operator as written. This item is not rewritten yet: the amendment lands with the
-    item that builds the reserved name (M6.8 item 6, cut a).*
+    by the operator as written, and item 96 was adopted the same day. The reserved name is built
+    (M6.8 item 6, cut a): `ai-review` is refused as the agent of every write, `usage_report`
+    included, in any case. The collector's exception is unchanged.*
 
 Items 80 to 92 are M6.6 Accounts (D44, issue #330), phase A. The design is DESIGN §5.6 and §8. The operator's
 answers are PLAN §3, Accounts milestone. Every item is *Approved by the operator on 2026-12-15 (M6.6 phase A).*
@@ -1460,7 +1464,7 @@ counter), while **a refused forced change is silent**
 80. **Users and roles.** *Approved by the operator on 2026-12-15 (M6.6 phase A); built (M6.6 phases B to D).* A user has a username, one role
     (`admin`, `operator` or `viewer`) and an enabled or disabled state. A username is 3 to 32 ASCII letters, digits,
     dots, hyphens or underscores, starting with a letter or digit, compared case-folded; `Ana` and `ana` collide; it
-    may not be `usage-collector` and may not equal a key name, and a key name may not equal a username. `admin` holds
+    may not be `usage-collector` or `ai-review` (item 96) and may not equal a key name, and a key name may not equal a username. `admin` holds
     every operator power (a call that requires `operator` admits `admin`). A user is disabled, never deleted. A key
     scope is still `agent`, `operator` or `viewer`; no key is `admin`. Checked by: names that collide, a name equal to a
     key name, a reserved name, an admin passing an `operator_only` call, a key of each scope never resolving to
@@ -1649,10 +1653,9 @@ Items 93 to 107 were proposed 2026-12-22. They come from PLAN D47 to D53 and the
 and DESIGN §8.1 and §10. Each is the rule a conformance case, or a core, store or CLI test, would check once it is built.
 **Items 100 to 107 were adopted 2026-12-23**, when the operator adopted PLAN D50, D51 and D53 as written; items 100 to 102
 are built (PR #364, M6.7 item 1), item 103 is built (PR #366, M6.7 item 2), and items 104 to 107 are built (PR #371, issue #370, M6.7 item 3, merged 2026-12-24). Item 108 was proposed 2026-12-23, adopted by the operator 2026-12-24 and is built (PR #372, M6.7 items 4 and 5).
-**Items 93 to 98 were adopted 2026-12-24**, when the operator adopted PLAN D47, D48 and D49 and the wording of these six items as written; item 93 is built (PR #375, M6.8 item 1) and items 94 to 98 are not built yet. They come from D47 (items 94 to 97), D48 (item 98) and D49 (items 93 and 94).
+**Items 93 to 98 were adopted 2026-12-24**, when the operator adopted PLAN D47, D48 and D49 and the wording of these six items as written; item 93 is built (PR #375, M6.8 item 1), the reservation of item 96 is built (M6.8 item 6, cut a), and items 94, 95, 97 and 98 are not built yet. They come from D47 (items 94 to 97), D48 (item 98) and D49 (items 93 and 94).
 **Item 99 is superseded by item 108** (the operator's decision of 2026-12-24): it came from PLAN D50 and M6.7 item 4, not from D47 to D49, and item 108 is the readiness rule as adopted and built.
-Items 94 to 98 are marked *Adopted 2026-12-24; not built.* The amendments they call for are not written yet and land with the items that build them: §1.1, Agent (its "one named exception", a second one, item 96), item 79 (a second named exception, item 96),
-item 80 (a second reserved name, item 96). Item 81 (its closed list of admin actions) was widened by item 93 (built, PR #375) and by item 104,
+Items 94, 95, 97 and 98 are marked *Adopted 2026-12-24; not built.* The amendments they call for are not written yet and land with the items that build them. The amendments item 96 calls for were made when its reservation was built: §1.1, Agent and item 79 carry a dated note, and item 80 names `ai-review`. Item 81 (its closed list of admin actions) was widened by item 93 (built, PR #375) and by item 104,
 which is adopted and built; and the `project_list` read (its own section, "`project_list` — read") stops returning an archived project (item 107, adopted). The amendments that items 93, 104 and 107 call for were made when they were built.
 One thing is left open on purpose, so no item states it: what PostgreSQL must pass (M9: the same suite, so no new item
 yet). Questions 12 and 13 were answered on 2026-12-23 and are in items 105 and 106. Question 14 (redact covers
@@ -1683,13 +1686,21 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     before, and no directive's status was changed by it. No code path of the review reaches `LearningDecide`
     or `DirectiveRatify`. Checked by a run with a fake provider over learnings and directives of each status, and by a
     test that fails if the review's package can call either.
-96. **The reserved name `ai-review`.** *Adopted 2026-12-24; not built. See PLAN D47.* The name
+96. **The reserved name `ai-review`.** *Adopted 2026-12-24; the reservation is built (M6.8 item 6, cut a), and what runs the review under the name is not. See PLAN D47.* The name
     `ai-review` is reserved for the AI review, a second named exception to §1.1 beside `usage-collector` (item 79).
     No key name and no username may equal it, compared case-folded, as for `usage-collector` in item 80; the refusal is
     `invalid` and does not echo the name. A write by any other caller that names `ai-review` as its agent is `invalid`,
     as item 79 says for `usage-collector`. (PLAN says only that no human key or username can take the name; the write
     refusal is the same rule as item 79, and the operator adopted it with this item on 2026-12-24.) Checked by a key add, a key made by a user, a
     user add and a write naming the agent, each with the name in lower and upper case.
+    *Built 2026-12-24 (M6.8 item 6, cut a).* Four things in the wording differ from the built rule, and the built rule is what
+    the tests pin. (1) Item 80 reserves `usage-collector` for usernames only, and a key may still be named so; `ai-review` is
+    reserved for key names as well, as this item says. (2) A key a user makes is named `<username>-<label>`, and a username has
+    at least 3 characters, so that path cannot produce `ai-review` (the shortest is `abc-x`); it needs no rule of its own, and
+    the user add and the key add are the two refusals. (3) The write refusal folds case (`AI-REVIEW` is refused), where the
+    collector's name is compared exactly. (4) The write refusal sits in the caller check that `usage_report` and every other
+    agent call share, and in the operator-name check, so `usage_report` is refused too (it is the one call that lets a reserved
+    name through, and only the collector's). The review's own way of writing under the name is not built.
 97. **AI review output is validated before anything is written.** *Adopted 2026-12-24; not built. See PLAN D47.*
     Core validates the model's output and does not trust the provider's schema enforcement alone. An entry that names an
     id that does not exist, an id outside the evidence the server supplied for that learning, or a reason over 2000
