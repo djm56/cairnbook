@@ -958,8 +958,10 @@ a run, or the write that records its end keeps failing (it is tried three times)
 running and, after its lock lapses (about 31 minutes), the next claim marks it abandoned and runs the job
 again. Two runs never overlap as long as the job stops when its time limit (30 minutes) ends, and the clocks
 of the processes that share one database agree to within a minute; there is no heartbeat. While an add-on is
-off, its job's due time is moved on to one interval from now at each check, so turning it back on starts
-the job one interval later, not at once. A failed run is retried after 1, 2, 4 and 8 minutes (or the wait the job asks
+off, its job's due time is moved on to one interval from now at each check, and a run cancelled by the
+turn-off is due one interval after it ended, so turning it back on starts the job one interval later, not at
+once. The exception is an add-on turned off and on again between two checks (30 seconds apart) with no run
+under way: no check sees it off, so a job that is due may start at once. A failed run is retried after 1, 2, 4 and 8 minutes (or the wait the job asks
 for, up to 24 hours), and the fifth failure in a row pauses the job; a paused job is recorded in the `jobs`
 table and is not started again, and this version has no page or button to resume one (a later change adds the
 dashboard notice). A stop or restart of the server cancels a run under way and waits up to 10 seconds for it to

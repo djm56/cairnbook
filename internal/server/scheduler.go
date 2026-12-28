@@ -240,9 +240,9 @@ func (s *Scheduler) tick(ctx context.Context) {
 // deferIdle is what a tick does for an add-on that is not active: if its job row exists, is due and is not
 // locked, the next run is moved to one interval from now. Without it the due time of a job that was turned
 // off would go stale, and turning the add-on back on would start the job on the next tick (within 30
-// seconds), when the first sighting waits a full interval. A run cancelled by the turn-off keeps its past
-// due time when it ends, and this moves it at the following tick. A failure is logged and the next tick
-// tries again.
+// seconds), when the first sighting waits a full interval. A run cancelled by the turn-off is already due an
+// interval after its end, so this matters for a job that was idle when the add-on went off. A failure is
+// logged and the next tick tries again.
 func (s *Scheduler) deferIdle(ctx context.Context, a addons.Addon) {
 	now := s.cfg.Clock()
 	err := s.st.WithTx(ctx, func(q store.Querier) error {
@@ -365,9 +365,9 @@ func (s *Scheduler) runJob(parent, runCtx context.Context, a addons.Addon, claim
 // outcome decides how a run ended and what schedule follows. err is what Run returned. runCtx is the run's
 // context, canceled from outside (add-on off, shutdown); timed is that context with the time limit.
 //   - no error: a success, due again one interval after end, with the failure count back at 0;
-//   - an error and runCtx canceled: canceled, with the schedule it had (so the run is still due, and a
-//     restart runs it once). When the add-on was turned off, deferIdle then moves that due time to an
-//     interval from now at the next tick, so turning it back on does not start the job at once;
+//   - an error and runCtx canceled: canceled, and the failure count is kept. When the server was stopping the
+//     job keeps the due time it had (so a restart runs it once). When the add-on was turned off the job is due
+//     an interval after end, so turning it back on, even before the next tick, waits one interval;
 //   - any other error: a failure. The next run is after the back-off, or after the job's Retry-After when
 //     that is longer, and the job is paused when this makes MaxFailures failures in a row.
 func (s *Scheduler) outcome(a addons.Addon, claim store.JobClaim, runCtx, timed context.Context, err error, end time.Time) store.JobOutcome {
@@ -375,11 +375,13 @@ func (s *Scheduler) outcome(a addons.Addon, claim store.JobClaim, runCtx, timed 
 	case err == nil:
 		return store.JobOutcome{Result: store.JobOK, NextRunAt: end.Add(a.Job.Interval())}
 	case runCtx.Err() != nil:
-		why := "the server was stopping"
 		if errors.Is(context.Cause(runCtx), errAddonOff) {
-			why = "the add-on was turned off during the run"
+			// Due an interval after the run's end, so turning the add-on back on before the next tick
+			// waits one interval too: with the old due time the job would start at once.
+			return store.JobOutcome{Result: store.JobCanceled, Error: "the add-on was turned off during the run",
+				NextRunAt: end.Add(a.Job.Interval()), Failures: claim.Failures}
 		}
-		return store.JobOutcome{Result: store.JobCanceled, Error: why, NextRunAt: claim.NextRunAt, Failures: claim.Failures}
+		return store.JobOutcome{Result: store.JobCanceled, Error: "the server was stopping", NextRunAt: claim.NextRunAt, Failures: claim.Failures}
 	}
 	text := clipError(redact(err.Error()))
 	if timed.Err() != nil {

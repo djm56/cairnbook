@@ -3602,10 +3602,14 @@ ever write add-ons.
     (`addons.Job.Every`, 24 hours when 0) later, so switching an add-on on does not start its job
     before its settings are saved. A run that succeeds sets the next one an interval after it ended; a
     job that was due while the server was down runs once, and is next due an interval after that run.
-    A run cancelled by a stop keeps its due time, so it runs once after a restart. While an add-on is
-    not active, each tick moves the due time of its job, when the job is due and not locked, to one
-    interval from now, so turning the add-on back on (including after a run cancelled by the turn-off)
-    waits one interval and does not start the job within 30 seconds. A run is at least once, not exactly
+    A run cancelled by a stop keeps its due time, so it runs once after a restart. A run cancelled
+    because its add-on was turned off is next due an interval after it ended. While an add-on is
+    not active, each tick also moves the due time of its job, when the job is due and not locked, to one
+    interval from now. So turning the add-on back on waits one interval and does not start the job within
+    30 seconds: after a cancelled run, from the end of that run; for a job that was idle, from the tick
+    that saw the add-on off. One case is not covered: if the add-on goes off and on again between two
+    ticks, so that no tick sees it off and no run is cancelled by it, nothing moves the due time, and a
+    job that is due starts at once on the next tick. A run is at least once, not exactly
     once: the end of a run is written with up to three tries, but a crash, or a write that keeps failing,
     leaves the run `running`, and after the lock lapses (about 31 minutes) the next claim marks it
     `abandoned` and runs the job again.

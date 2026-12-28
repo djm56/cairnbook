@@ -205,6 +205,55 @@ func TestJobTablesRefuseBadRows(t *testing.T) {
 	}
 }
 
+// TestDeferIdleJob: DeferIdleJob moves next_run_at only for a row that exists, is due and is not locked.
+// With no row, with a job not yet due, and with a job that is due but locked, it returns false and changes
+// nothing (and makes no row). The due, unlocked case is the control: it moves the time and returns true.
+func TestDeferIdleJob(t *testing.T) {
+	ctx := context.Background()
+	t0 := acct0
+	next := t0.Add(48 * time.Hour)
+	for _, c := range []struct {
+		name  string
+		setup func(t *testing.T, st *Store) // makes the row, if any
+		now   time.Time
+		moved bool
+		want  time.Time // next_run_at afterwards; ignored when there is no row
+		row   bool
+	}{
+		{"no row", func(t *testing.T, st *Store) {}, t0, false, time.Time{}, false},
+		{"not due", func(t *testing.T, st *Store) { claimAt(t, st, "demo", "a", t0.Add(24*time.Hour), t0) },
+			t0.Add(time.Hour), false, t0.Add(24 * time.Hour), true},
+		{"locked", func(t *testing.T, st *Store) { claimAt(t, st, "demo", "a", t0, t0) }, // lock lasts an hour
+			t0.Add(10 * time.Minute), false, t0, true},
+		{"due and unlocked", func(t *testing.T, st *Store) { claimAt(t, st, "demo", "a", t0, t0.Add(-time.Hour)) },
+			t0, true, next, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			st := openTemp(t)
+			c.setup(t, st)
+			var moved bool
+			mustTx(t, st, func(q Querier) error {
+				var err error
+				moved, err = DeferIdleJob(ctx, q, "demo", c.now, next)
+				return err
+			})
+			if moved != c.moved {
+				t.Fatalf("DeferIdleJob returned %v, want %v", moved, c.moved)
+			}
+			row, err := GetJob(ctx, st, "demo")
+			if !c.row {
+				if !errors.Is(err, ErrNotFound) {
+					t.Fatalf("a row was made: %+v, %v", row, err)
+				}
+				return
+			}
+			if err != nil || !row.NextRunAt.Equal(c.want) {
+				t.Fatalf("next_run_at = %v, %v; want %v", row.NextRunAt, err, c.want)
+			}
+		})
+	}
+}
+
 // TestGetJobIsNotFoundForAJobNeverSeen: reading a job with no row is ErrNotFound.
 func TestGetJobIsNotFoundForAJobNeverSeen(t *testing.T) {
 	if _, err := GetJob(context.Background(), openTemp(t), "demo"); !errors.Is(err, ErrNotFound) {

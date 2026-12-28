@@ -473,8 +473,8 @@ func TestSchedulerSkipsAJobThatIsNotRunnable(t *testing.T) {
 
 // TestSchedulerCancelsARunWhenItsAddonIsTurnedOff: a run under way when the add-on is switched off has its
 // context ended at the next tick, so it makes no more calls (CONTRACT item 94). It is recorded as canceled, not
-// failed, and the job keeps the due time it had, so nothing starts while it is off and it runs once when it is
-// switched on again.
+// failed, and the job is due an interval after the run's end, so nothing starts while it is off and, switched
+// on again, it first runs one interval after the cancel.
 func TestSchedulerCancelsARunWhenItsAddonIsTurnedOff(t *testing.T) {
 	r := newSchedRig(t)
 	r.job.run = func(ctx context.Context, n int) error {
@@ -498,24 +498,62 @@ func TestSchedulerCancelsARunWhenItsAddonIsTurnedOff(t *testing.T) {
 	if len(runs) != 1 || runs[0].Result != store.JobCanceled || !strings.Contains(runs[0].Error, "turned off") || runs[0].FinishedAt == nil {
 		t.Fatalf("runs = %+v, want one canceled run that says the add-on was turned off", runs)
 	}
-	// The run's own end keeps the due time it had; a tick while the add-on is off may already have moved it on
-	// (deferIdle), so only the result and the lock are fixed here.
+	// The run ended at schedT0+1h (the fake clock did not move during it), so it is due again at schedT0+2h,
+	// whether or not a later tick of deferIdle looked at the row: that tick finds it not due and leaves it.
 	row := r.jobRow()
-	if row.Failures != 0 || row.Paused || row.LockedBy != "" || row.LastResult != store.JobCanceled || row.NextRunAt.Before(schedT0.Add(time.Hour)) {
-		t.Fatalf("row after the cancel = %+v, want no failure, unlocked and not due before it was", row)
+	if row.Failures != 0 || row.Paused || row.LockedBy != "" || row.LastResult != store.JobCanceled || !row.NextRunAt.Equal(schedT0.Add(2*time.Hour)) {
+		t.Fatalf("row after the cancel = %+v, want no failure, unlocked and next_run_at %v", row, schedT0.Add(2*time.Hour))
 	}
 	runDue(s)
 	r.wantCalls(1, "while it is off")
 
-	// Turned back on, the job waits one interval from the tick that saw it off, and then runs once.
+	// Turned back on, the job waits one interval from the cancel, and then runs once.
 	r.setAddon(true)
 	runDue(s)
 	r.wantCalls(1, "switched on again, before an interval")
 	r.clock.Advance(time.Hour)
 	runDue(s)
-	r.wantCalls(2, "an interval after it was seen off")
+	r.wantCalls(2, "an interval after the cancel")
 	runDue(s)
 	r.wantCalls(2, "once only")
+}
+
+// TestSchedulerWaitsAnIntervalWhenAnAddonIsTurnedBackOnBeforeTheNextTick: a run is cancelled because its add-on
+// went off, and the add-on is on again before the next tick, so no tick ever sees it off and deferIdle
+// never runs. The job still waits one interval from the end of the cancelled run: it is the cancelled run's
+// own outcome that sets the due time. Without that, the job would start at once on the next tick.
+func TestSchedulerWaitsAnIntervalWhenAnAddonIsTurnedBackOnBeforeTheNextTick(t *testing.T) {
+	r := newSchedRig(t)
+	r.job.run = func(ctx context.Context, n int) error {
+		if n == 1 {
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		return nil
+	}
+	s := r.scheduler("a", nil)
+	r.setAddon(true)
+	runDue(s)
+	r.clock.Advance(time.Hour)
+	s.tick(context.Background())
+	r.waitStarted()
+
+	r.setAddon(false)
+	s.tick(context.Background()) // sees it off: cancels the run
+	s.wg.Wait()
+	r.setAddon(true) // on again before the next tick
+	if row := r.jobRow(); row.LastResult != store.JobCanceled || !row.NextRunAt.Equal(schedT0.Add(2*time.Hour)) {
+		t.Fatalf("row after the cancel = %+v, want canceled and next_run_at %v", row, schedT0.Add(2*time.Hour))
+	}
+
+	runDue(s)
+	r.wantCalls(1, "the next tick, add-on on again, before an interval")
+	r.clock.Advance(59 * time.Minute)
+	runDue(s)
+	r.wantCalls(1, "a minute before the interval ends")
+	r.clock.Advance(time.Minute)
+	runDue(s)
+	r.wantCalls(2, "an interval after the cancel")
 }
 
 // TestSchedulerWaitsAnIntervalAfterAnAddonIsTurnedBackOn: turn on, run, turn off, let the job's due time pass

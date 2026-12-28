@@ -848,8 +848,10 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    waits at least the job's `addons.RetryAfter` (cap 24 hours), and the fifth failure in a row pauses the job:
    `jobs.paused` is set, and nothing resumes it yet. A run still under way when its add-on is turned off is
    cancelled at the next tick and recorded `canceled` (not a failure), and one under way at shutdown is cancelled
-   and recorded the same way; a stop keeps the due time, and a job whose add-on is off has its due time moved to
-   one interval from now at each tick, so turning it back on waits one interval. The cancel comes at the next
+   and recorded the same way; a shutdown cancel keeps the due time, a turn-off cancel sets it to one interval after
+   the run ended, and a due job whose add-on is off has its due time moved to one interval from now at each tick, so
+   turning it back on waits one interval. If the add-on goes off and on between two ticks, with no run under way,
+   no tick sees it off and a due job may start at once. The cancel comes at the next
    tick, so a run can make calls for up to 30 seconds after the turn-off: **a job that makes outbound calls
    (cut (a)'s client, and item 6) must check `AddonActive` before each call.** The text of a failed run's error is
    stored with only Cairnbook keys and `Bearer` tokens removed, so a job must never put a prompt, a response
