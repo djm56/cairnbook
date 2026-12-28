@@ -3623,9 +3623,11 @@ and has no code path to `LearningDecide` or `DirectiveRatify`. A test checks thi
    *Built in a draft pull request (M6.8 item 6, cut c; the writes are cut d).* The schema is
    `internal/review/output_schema.json`, a JSON object `{"entries": [...]}` with one entry per
    learning: `learning_id`, `verdict`, `reason`, `cites` (`directives`, `learnings`, `tasks`) and
-   `superseded_by` (an id, or null). `core.ValidateReviewOutput` takes the learnings put to the
-   review, each with the evidence the server supplied for it, and the provider's raw reply. It
-   refuses a learning id that was not put to the review, a cited directive, learning or task that
+   `superseded_by` (an id, or null, or left out). `core.ValidateReviewOutput` takes the learnings
+   put to the review, each with the evidence the server supplied for it, and the provider's raw
+   reply. It refuses a reply with no `entries` array (`null`, `{}` and `{"entries":null}`; an
+   empty array is accepted), an entry that lacks `learning_id`, `verdict`, `reason` or `cites`
+   or a list in `cites` (absent or null counts as lacking), a learning id that was not put to the review, a cited directive, learning or task that
    is malformed or not in *that learning's* evidence, a verdict outside `core.Verdicts()`, a blank
    reason or one over 2000 runes, a duplicate entry, a `supersede` with no `superseded_by` (or
    one that is the learning itself or not in its evidence), a `superseded_by` with any other
@@ -3643,7 +3645,11 @@ and has no code path to `LearningDecide` or `DirectiveRatify`. A test checks thi
    in the plugin command and checked by the drift test; tests in `internal/core` hold the
    schema's verdict list and reason length to `core.Verdicts()` and the 2000-rune cap.
    `review.Provider` is the one call the review makes to a model; no real provider exists yet,
-   and tests use a fake that makes no network call. `internal/review` imports nothing from core.
+   and tests use a fake that makes no network call. An implementation must bound the reply
+   before returning it: it reads at most 1 MiB + 1 byte of the response body, so a runaway reply
+   is never held whole and one over 1 MiB still reaches core, which refuses it by size (core's
+   cap is checked after the read and cannot limit it). `internal/review` imports nothing from
+   core.
 6. Valid entries are written through the existing core calls (`LearningRecommend`, then
    `DirectivePropose` for lessons repeated in the project, which cites at most 20 items and
    keeps the 800-character budget) under a reserved agent name such as `ai-review`.

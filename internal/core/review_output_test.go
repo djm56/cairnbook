@@ -42,9 +42,26 @@ func otherEntry() review.Entry {
 	}
 }
 
-// reviewJSON encodes entries as the provider would return them.
+// reviewJSON encodes entries as the provider would return them. A nil list in cites is sent as
+// [] and not null, since the schema requires all three lists to be present.
 func reviewJSON(t *testing.T, entries ...review.Entry) []byte {
 	t.Helper()
+	entries = slices.Clone(entries)
+	for i := range entries {
+		c := &entries[i].Cites
+		if c.Directives == nil {
+			c.Directives = []string{}
+		}
+		if c.Learnings == nil {
+			c.Learnings = []int64{}
+		}
+		if c.Tasks == nil {
+			c.Tasks = []string{}
+		}
+	}
+	if entries == nil {
+		entries = []review.Entry{}
+	}
 	b, err := json.Marshal(review.Output{Entries: entries})
 	if err != nil {
 		t.Fatal(err)
@@ -147,15 +164,21 @@ func TestValidateReviewOutputRefusesDuplicateEntries(t *testing.T) {
 func TestValidateReviewOutputRefusesMalformedJSON(t *testing.T) {
 	good := string(reviewJSON(t, goodEntry()))
 	for name, raw := range map[string]string{
-		"empty":             "",
-		"not json":          "here are my suggestions",
-		"truncated":         good[:len(good)-5],
-		"a bare array":      "[]",
-		"trailing data":     good + good,
-		"unknown field":     `{"entries":[],"extra":1}`,
-		"wrong field type":  `{"entries":[{"learning_id":"1"}]}`,
-		"a fractional id":   `{"entries":[{"learning_id":1.5}]}`,
-		"over the size cap": `{"entries":[],"x":"` + strings.Repeat("a", 1<<20) + `"}`,
+		"empty":            "",
+		"not json":         "here are my suggestions",
+		"truncated":        good[:len(good)-5],
+		"a bare array":     "[]",
+		"trailing data":    good + good,
+		"unknown field":    `{"entries":[],"extra":1}`,
+		"wrong field type": `{"entries":[{"learning_id":"1"}]}`,
+		"a fractional id":  `{"entries":[{"learning_id":1.5}]}`,
+		// A valid reply padded with white space past the cap: with the cap removed it would be
+		// accepted, so this case fails if the cap goes. The message check is in
+		// TestValidateReviewOutputRefusesAReplyOverTheCap.
+		"over the size cap": good + strings.Repeat(" ", 1<<20),
+		"null":              "null",
+		"empty object":      "{}",
+		"null entries":      `{"entries":null}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			res := core.ValidateReviewOutput(reviewTargets(), []byte(raw))
@@ -163,6 +186,47 @@ func TestValidateReviewOutputRefusesMalformedJSON(t *testing.T) {
 				t.Errorf("got %+v, want one fault for the whole reply", res)
 			}
 		})
+	}
+}
+
+// TestValidateReviewOutputRefusesAReplyOverTheCap checks the size cap by itself: a reply that is
+// valid in every other way, padded past 1 MiB, is refused with the size fault.
+func TestValidateReviewOutputRefusesAReplyOverTheCap(t *testing.T) {
+	padded := reviewJSON(t, goodEntry(), otherEntry())
+	if res := core.ValidateReviewOutput(reviewTargets(), padded); !res.OK() {
+		t.Fatalf("the unpadded reply was refused: %+v", res)
+	}
+	padded = append(padded, strings.Repeat(" ", 1<<20)...)
+	res := core.ValidateReviewOutput(reviewTargets(), padded)
+	if res.OK() || len(res.Faults) != 1 || !strings.Contains(res.Faults[0].Message, "bytes: the most accepted is") {
+		t.Errorf("got %+v, want the size fault", res)
+	}
+}
+
+// TestValidateReviewOutputRefusesMissingFields checks the schema's required fields: a missing or
+// null entries array, and an entry with no learning_id, verdict, reason or cites, or a cites with
+// no list. superseded_by is optional: absent and null both mean none.
+func TestValidateReviewOutputRefusesMissingFields(t *testing.T) {
+	cases := map[string]string{
+		"no cites":       `{"entries":[{"learning_id":1,"verdict":"accept","reason":"r"}]}`,
+		"null cites":     `{"entries":[{"learning_id":1,"verdict":"accept","reason":"r","cites":null}]}`,
+		"cites no tasks": `{"entries":[{"learning_id":1,"verdict":"accept","reason":"r","cites":{"directives":[],"learnings":[]}}]}`,
+		"no learning_id": `{"entries":[{"verdict":"accept","reason":"r","cites":{"directives":[],"learnings":[],"tasks":[]}}]}`,
+		"no verdict":     `{"entries":[{"learning_id":1,"reason":"r","cites":{"directives":[],"learnings":[],"tasks":[]}}]}`,
+		"no reason":      `{"entries":[{"learning_id":1,"verdict":"accept","cites":{"directives":[],"learnings":[],"tasks":[]}}]}`,
+	}
+	for name, raw := range cases {
+		t.Run(name, func(t *testing.T) {
+			res := core.ValidateReviewOutput(reviewTargets(), []byte(raw))
+			if res.OK() || len(res.Entries) != 0 || len(res.Faults) != 1 || !strings.Contains(res.Faults[0].Message, " no ") {
+				t.Errorf("got %+v, want one missing-field fault", res)
+			}
+		})
+	}
+	// superseded_by absent is accepted for a verdict other than supersede.
+	ok := `{"entries":[{"learning_id":1,"verdict":"accept","reason":"r","cites":{"directives":[],"learnings":[],"tasks":[]}}]}`
+	if res := core.ValidateReviewOutput(reviewTargets(), []byte(ok)); !res.OK() || len(res.Entries) != 1 {
+		t.Errorf("an entry without superseded_by was refused: %+v", res)
 	}
 }
 
@@ -205,13 +269,33 @@ func TestValidateReviewOutputReportsMissingEntries(t *testing.T) {
 }
 
 // TestValidateReviewOutputNeverEchoesLongText checks that a fault does not carry a long string
-// the model wrote: a verdict of 5000 characters is cut in the message.
+// the model wrote, on every path that repeats one: a verdict, a cited directive code, a cited
+// task id, and the JSON decoder's message about an unknown key. Each is 5000 characters long.
 func TestValidateReviewOutputNeverEchoesLongText(t *testing.T) {
-	e := goodEntry()
-	e.Verdict = strings.Repeat("x", 5000)
-	res := core.ValidateReviewOutput(reviewTargets(), reviewJSON(t, e))
-	if len(res.Faults) != 1 || len(res.Faults[0].Message) > 300 {
-		t.Errorf("fault message is %d bytes: %+v", len(res.Faults[0].Message), res.Faults)
+	long := strings.Repeat("x", 5000)
+	cases := map[string][]byte{}
+	verdict := goodEntry()
+	verdict.Verdict = long
+	cases["verdict"] = reviewJSON(t, verdict)
+	// A code and a task id with a valid shape and no upper length: they pass the cite format
+	// check and reach the evidence check, which repeats them.
+	directive := goodEntry()
+	directive.Cites.Directives = []string{"D-" + strings.Repeat("1", 5000)}
+	cases["directive code"] = reviewJSON(t, directive)
+	task := goodEntry()
+	task.Cites.Tasks = []string{"task-20261201-" + strings.Repeat("1", 5000)}
+	cases["task id"] = reviewJSON(t, task)
+	cases["unknown key"] = []byte(`{"entries":[],"` + long + `":1}`)
+	for name, raw := range cases {
+		t.Run(name, func(t *testing.T) {
+			res := core.ValidateReviewOutput(reviewTargets(), raw)
+			if len(res.Faults) != 1 || len(res.Faults[0].Message) > 400 {
+				t.Fatalf("faults %+v, want one short fault", res.Faults)
+			}
+			if strings.Count(res.Faults[0].Message, "x") > 250 || strings.Count(res.Faults[0].Message, "1") > 250 {
+				t.Errorf("fault message repeats long text: %d bytes", len(res.Faults[0].Message))
+			}
+		})
 	}
 }
 

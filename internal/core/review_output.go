@@ -74,7 +74,10 @@ func (r ReviewResult) OK() bool { return len(r.Faults) == 0 }
 // It writes nothing and makes no call.
 //
 // A reply is refused when it is not one JSON document of the schema's shape (unknown or
-// misspelled fields, trailing data and a reply over 1 MiB included), and an entry is refused when:
+// misspelled fields, trailing data and a reply over 1 MiB included), or has no entries array
+// (null, {} and {"entries":null}; an empty array is accepted). An entry is refused when:
+//   - it lacks a required field: learning_id, verdict, reason or cites, or a list in cites
+//     (a key that is absent or null). superseded_by is optional, as in the schema;
 //   - its learning id is not one of targets, or another entry already has it (a duplicate);
 //   - its verdict is not one of Verdicts();
 //   - its reason is blank or over MaxReasonRunes runes;
@@ -100,10 +103,23 @@ func ValidateReviewOutput(targets []ReviewTarget, raw []byte) ReviewResult {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&out); err != nil {
-		return refusedReview(ReviewFault{Message: "the output is not valid JSON of the review schema: " + err.Error()})
+		// The decoder's message can quote a key of the reply, so it is clipped.
+		return refusedReview(ReviewFault{Message: "the output is not valid JSON of the review schema: " + clip(err.Error(), 200)})
 	}
 	if _, err := dec.Token(); err != io.EOF {
 		return refusedReview(ReviewFault{Message: "the output holds more than one JSON document"})
+	}
+	// null, {} and {"entries":null} all leave Entries nil; a present array, even empty, is not nil.
+	if out.Entries == nil {
+		return refusedReview(ReviewFault{Message: "the output has no entries array"})
+	}
+	// Key presence cannot be read from the typed decode (a missing key and a zero value look the
+	// same), so the keys are read again. The reply is known to be one valid document by now.
+	var keys struct {
+		Entries []map[string]json.RawMessage `json:"entries"`
+	}
+	if err := json.Unmarshal(raw, &keys); err != nil || len(keys.Entries) != len(out.Entries) {
+		return refusedReview(ReviewFault{Message: "the output is not valid JSON of the review schema"})
 	}
 
 	byID := make(map[int64]ReviewEvidence, len(targets))
@@ -112,9 +128,13 @@ func ValidateReviewOutput(targets []ReviewTarget, raw []byte) ReviewResult {
 	}
 	var res ReviewResult
 	seen := make(map[int64]bool, len(out.Entries))
-	for _, e := range out.Entries {
+	for i, e := range out.Entries {
 		ev, known := byID[e.LearningID]
-		if msg := checkReviewEntry(e, ev, known, seen[e.LearningID]); msg != "" {
+		msg := missingReviewField(keys.Entries[i])
+		if msg == "" {
+			msg = checkReviewEntry(e, ev, known, seen[e.LearningID])
+		}
+		if msg != "" {
 			res.Faults = append(res.Faults, ReviewFault{LearningID: e.LearningID, Message: msg})
 		}
 		// A fault does not stop the later entries being checked, so every fault of the reply
@@ -143,6 +163,32 @@ func refusedReview(f ReviewFault) ReviewResult {
 	return ReviewResult{Faults: []ReviewFault{f}}
 }
 
+// missingReviewField returns the fault for an entry that lacks a field the schema requires
+// (learning_id, verdict, reason and cites, and the three lists in cites), or "" when all are
+// there. A key that is present and null counts as missing. superseded_by is optional: absent and
+// null both mean none. fields holds the entry's keys as the reply wrote them.
+func missingReviewField(fields map[string]json.RawMessage) string {
+	absent := func(m map[string]json.RawMessage, k string) bool {
+		v, ok := m[k]
+		return !ok || string(bytes.TrimSpace(v)) == "null"
+	}
+	for _, k := range []string{"learning_id", "verdict", "reason", "cites"} {
+		if absent(fields, k) {
+			return fmt.Sprintf("the entry has no %s", k)
+		}
+	}
+	var cites map[string]json.RawMessage
+	if err := json.Unmarshal(fields["cites"], &cites); err != nil {
+		return "cites is not an object"
+	}
+	for _, k := range []string{"directives", "learnings", "tasks"} {
+		if absent(cites, k) {
+			return fmt.Sprintf("cites has no %s", k)
+		}
+	}
+	return ""
+}
+
 // checkReviewEntry returns why entry e is refused, or "" when it is good. known says whether e's
 // learning id is one of the targets, ev is that target's evidence, and duplicate says an earlier
 // entry had the same id. The first failing rule is the one reported.
@@ -165,7 +211,7 @@ func checkReviewEntry(e review.Entry, ev ReviewEvidence, known, duplicate bool) 
 	}
 	for _, d := range cites.Directives {
 		if !slices.Contains(ev.Directives, d) {
-			return fmt.Sprintf("cites directive %s, which is not in the evidence supplied for this learning", d)
+			return fmt.Sprintf("cites directive %s, which is not in the evidence supplied for this learning", clip(d, 40))
 		}
 	}
 	for _, id := range cites.Learnings {
@@ -175,7 +221,7 @@ func checkReviewEntry(e review.Entry, ev ReviewEvidence, known, duplicate bool) 
 	}
 	for _, t := range cites.Tasks {
 		if !slices.Contains(ev.Tasks, t) {
-			return fmt.Sprintf("cites task %s, which is not in the evidence supplied for this learning", t)
+			return fmt.Sprintf("cites task %s, which is not in the evidence supplied for this learning", clip(t, 40))
 		}
 	}
 	supersede := Suggestion(e.Verdict) == SuggestSupersede

@@ -3,6 +3,7 @@ package review
 import (
 	"encoding/json"
 	"os"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -112,32 +113,61 @@ func TestPluginHasNoOtherVerdictLine(t *testing.T) {
 	}
 }
 
-// TestOutputSchemaIsOneDocument checks that the output schema is JSON and names the fields of
-// Entry, so a field added to the Go type and not to the schema, or the reverse, fails. The verdict
-// list and the reason length are checked against core in internal/core, which this package cannot
-// import.
+// jsonTags returns the sorted json field names of struct type typ, read by reflection.
+func jsonTags(typ reflect.Type) []string {
+	var tags []string
+	for i := 0; i < typ.NumField(); i++ {
+		if name, _, _ := strings.Cut(typ.Field(i).Tag.Get("json"), ","); name != "" && name != "-" {
+			tags = append(tags, name)
+		}
+	}
+	slices.Sort(tags)
+	return tags
+}
+
+// TestOutputSchemaIsOneDocument checks that the output schema is JSON and that its properties
+// equal the json tags of Output, Entry and Cites, read by reflection, so a field added to a Go
+// type and not to the schema, or the reverse, fails. It also pins which fields are required:
+// all of them, except superseded_by, which may be absent or null. The verdict list and the reason
+// length are checked against core in internal/core, which this package cannot import.
 func TestOutputSchemaIsOneDocument(t *testing.T) {
-	var s struct {
+	// object is the part of a schema object this test reads. Properties stay raw so that a
+	// property can be read as an object in turn.
+	type object struct {
+		Required   []string                   `json:"required"`
+		Properties map[string]json.RawMessage `json:"properties"`
+	}
+	var top struct {
+		object
 		Defs struct {
-			Entry struct {
-				Required   []string       `json:"required"`
-				Properties map[string]any `json:"properties"`
-			} `json:"entry"`
+			Entry object `json:"entry"`
 		} `json:"$defs"`
 	}
-	if err := json.Unmarshal([]byte(OutputSchema), &s); err != nil {
+	if err := json.Unmarshal([]byte(OutputSchema), &top); err != nil {
 		t.Fatalf("the output schema is not JSON: %v", err)
 	}
-	want := []string{"cites", "learning_id", "reason", "superseded_by", "verdict"}
-	var got []string
-	for k := range s.Defs.Entry.Properties {
-		got = append(got, k)
+	var cites object
+	if err := json.Unmarshal(top.Defs.Entry.Properties["cites"], &cites); err != nil {
+		t.Fatalf("the entry's cites property is not a schema object: %v", err)
 	}
-	slices.Sort(got)
-	slices.Sort(s.Defs.Entry.Required)
-	if !slices.Equal(got, want) || !slices.Equal(s.Defs.Entry.Required, want) {
-		t.Errorf("entry properties %v and required %v, want both %v", got, s.Defs.Entry.Required, want)
+	check := func(what string, o object, typ reflect.Type, wantRequired []string) {
+		t.Helper()
+		var got []string
+		for k := range o.Properties {
+			got = append(got, k)
+		}
+		slices.Sort(got)
+		if want := jsonTags(typ); !slices.Equal(got, want) {
+			t.Errorf("%s: schema properties %v, json tags of %s %v", what, got, typ.Name(), want)
+		}
+		slices.Sort(o.Required)
+		if !slices.Equal(o.Required, wantRequired) {
+			t.Errorf("%s: required %v, want %v", what, o.Required, wantRequired)
+		}
 	}
+	check("output", top.object, reflect.TypeOf(Output{}), []string{"entries"})
+	check("entry", top.Defs.Entry, reflect.TypeOf(Entry{}), []string{"cites", "learning_id", "reason", "verdict"})
+	check("cites", cites, reflect.TypeOf(Cites{}), []string{"directives", "learnings", "tasks"})
 }
 
 // TestNewRequestCarriesTheRubricAndSchema checks that a request holds the embedded rubric and

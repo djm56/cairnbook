@@ -6,7 +6,8 @@ import (
 )
 
 // OutputSchema is the JSON Schema text the provider is asked to follow: one entry for each
-// learning, holding its id, verdict, reason, cited ids and superseded-by id. The source is
+// learning, holding its id, verdict, reason, cited ids and superseded-by id (which may be left
+// out or null unless the verdict is supersede). The source is
 // output_schema.json in this folder, embedded at build time, so that a later cut can send it to
 // a provider as it stands.
 //
@@ -63,6 +64,11 @@ type Response struct {
 // Provider is the one call the review makes to a model. A real implementation (a later cut) sits
 // behind the outbound client of M6.8 item 2; tests use a fake that makes no network call. A
 // provider returns an error only for a failed call; a reply that is wrong is core's to reject.
+//
+// An implementation must bound the reply before it returns it: read at most 1 MiB + 1 byte of the
+// response body (for example through io.LimitReader), so that a runaway reply is never held in
+// memory whole, and a reply over 1 MiB still reaches core, which refuses it by its size. Core's
+// own cap is checked only after the text is in hand and cannot limit the read.
 type Provider interface {
 	Review(ctx context.Context, req Request) (Response, error)
 }
