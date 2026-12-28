@@ -356,29 +356,33 @@ func TestDirectiveBrowseNamesWhatTheCapLeavesOut(t *testing.T) {
 	// directives rank p5..p1, g10..g01 and the last three are left out. The reviewer's
 	// two rank first, so five are left out. projB has ten globals, twelve with the
 	// reviewer's two: both within the cap, so it has no group.
+	// The all-roles group (directive_list with no agent) of projA is the same as the
+	// reviewer's here, since the reviewer is the only role with a directive.
 	want := []struct {
 		project, agent string
+		allRoles       bool
 		titles         []string
 	}{
-		{projA, "", []string{"g03", "g02", "g01"}},
-		{projA, "reviewer", []string{"g05", "g04", "g03", "g02", "g01"}},
+		{projA, "", false, []string{"g03", "g02", "g01"}},
+		{projA, "reviewer", false, []string{"g05", "g04", "g03", "g02", "g01"}},
+		{projA, "", true, []string{"g05", "g04", "g03", "g02", "g01"}},
 	}
 	for _, ctx := range []context.Context{opCtx(), viewerCtx()} {
-		page := must(s.DirectiveBrowse(ctx, core.DirectiveBrowseRequest{}))(t)
+		page := must(s.DirectiveBrowse(ctx, core.DirectiveBrowseRequest{IncludeCap: true}))(t)
 		if len(page.CapOmitted) != len(want) {
 			t.Fatalf("cap_omitted has %d groups, want %d: %+v", len(page.CapOmitted), len(want), page.CapOmitted)
 		}
 		for i, w := range want {
 			g := page.CapOmitted[i]
-			if g.Project != w.project || g.Agent != w.agent || !slices.Equal(capRefTitles(g.Omitted), w.titles) {
-				t.Errorf("group %d = %s/%q %v, want %s/%q %v", i, g.Project, g.Agent, capRefTitles(g.Omitted), w.project, w.agent, w.titles)
+			if g.Project != w.project || g.Agent != w.agent || g.AllRoles != w.allRoles || !slices.Equal(capRefTitles(g.Omitted), w.titles) {
+				t.Errorf("group %d = %s/%q all %v %v, want %s/%q all %v %v", i, g.Project, g.Agent, g.AllRoles, capRefTitles(g.Omitted), w.project, w.agent, w.allRoles, w.titles)
 			}
 		}
 	}
 
 	// The groups agree with what the three reads leave out: same count, same directives.
 	cur := must(s.TaskCurrent(agent(projA, "reviewer")))(t)
-	got := must(s.DirectiveBrowse(opCtx(), core.DirectiveBrowseRequest{}))(t).CapOmitted[1]
+	got := must(s.DirectiveBrowse(opCtx(), core.DirectiveBrowseRequest{IncludeCap: true}))(t).CapOmitted[1]
 	if cur.Omitted != len(got.Omitted) {
 		t.Errorf("task_current omitted %d, the cap view lists %d", cur.Omitted, len(got.Omitted))
 	}
@@ -391,15 +395,90 @@ func TestDirectiveBrowseNamesWhatTheCapLeavesOut(t *testing.T) {
 	}
 
 	// Only the first page of the active list carries the groups, and the retired list never.
-	first := must(s.DirectiveBrowse(opCtx(), core.DirectiveBrowseRequest{Limit: 5}))(t)
+	first := must(s.DirectiveBrowse(opCtx(), core.DirectiveBrowseRequest{Limit: 5, IncludeCap: true}))(t)
 	if first.Next == "" || len(first.CapOmitted) == 0 {
 		t.Fatalf("first page: next %q, %d groups; want a next cursor and groups", first.Next, len(first.CapOmitted))
 	}
-	if next := must(s.DirectiveBrowse(opCtx(), core.DirectiveBrowseRequest{Limit: 5, Cursor: first.Next}))(t); len(next.CapOmitted) != 0 {
+	if next := must(s.DirectiveBrowse(opCtx(), core.DirectiveBrowseRequest{Limit: 5, Cursor: first.Next, IncludeCap: true}))(t); len(next.CapOmitted) != 0 {
 		t.Errorf("a later page carries %d cap groups, want none", len(next.CapOmitted))
 	}
-	if ret := must(s.DirectiveBrowse(opCtx(), core.DirectiveBrowseRequest{State: core.DirectiveRetired}))(t); len(ret.CapOmitted) != 0 {
+	if ret := must(s.DirectiveBrowse(opCtx(), core.DirectiveBrowseRequest{State: core.DirectiveRetired, IncludeCap: true}))(t); len(ret.CapOmitted) != 0 {
 		t.Errorf("the retired list carries %d cap groups, want none", len(ret.CapOmitted))
+	}
+}
+
+// TestDirectiveBrowseSkipsTheCapViewUnlessAsked checks that the cap view is computed only
+// for a request with IncludeCap: the same store with groups to show gives none without it,
+// so the detail page's reads and a re-render do not pay for the view.
+func TestDirectiveBrowseSkipsTheCapViewUnlessAsked(t *testing.T) {
+	s, st := openLocal(t)
+	seedProject(t, st, projA)
+	clockAt(s, t0)
+	for i := 1; i <= 14; i++ {
+		ratifyGlobal(t, s, fmt.Sprintf("g%02d", i))
+	}
+	if page := must(s.DirectiveBrowse(opCtx(), core.DirectiveBrowseRequest{}))(t); len(page.CapOmitted) != 0 {
+		t.Errorf("a request without IncludeCap carries %d cap groups, want none", len(page.CapOmitted))
+	}
+	if page := must(s.DirectiveBrowse(opCtx(), core.DirectiveBrowseRequest{IncludeCap: true}))(t); len(page.CapOmitted) == 0 {
+		t.Error("a request with IncludeCap carries no cap groups, want some")
+	}
+}
+
+// TestDirectiveCapViewCoversTheListingWithNoAgent checks the all-roles group: the listing of
+// directive_list with no agent puts every role's agent directives in the competition, so two
+// roles with seven each fill the cap and push every project and global directive out, though
+// no single role's group leaves a project or global one out. The group matches what
+// directive_list with no agent omits.
+func TestDirectiveCapViewCoversTheListingWithNoAgent(t *testing.T) {
+	s, st := openLocal(t)
+	seedProject(t, st, projA)
+	clockAt(s, t0)
+	ratifyGlobal(t, s, "g1")
+	ratifyGlobal(t, s, "g2")
+	must(s.DirectiveRatify(opCtx(), core.DirectiveRatifyRequest{
+		Scope: core.ScopeProject, Project: projA, Title: "p1", Rule: "r"}))(t)
+	for i := 1; i <= 7; i++ {
+		ratifyAgent(t, s, "author", fmt.Sprintf("au%d", i))
+		ratifyAgent(t, s, "reviewer", fmt.Sprintf("re%d", i))
+	}
+
+	// Each role alone: seven agent + p1 + g1 + g2 = ten, within the cap. The no-role caller
+	// sees three. Only the listing with no agent has 14 + 3 = 17.
+	page := must(s.DirectiveBrowse(opCtx(), core.DirectiveBrowseRequest{IncludeCap: true}))(t)
+	if len(page.CapOmitted) != 1 {
+		t.Fatalf("cap_omitted has %d groups, want only the all-roles one: %+v", len(page.CapOmitted), page.CapOmitted)
+	}
+	g := page.CapOmitted[0]
+	if g.Project != projA || !g.AllRoles || g.Agent != "" {
+		t.Fatalf("group = %s/%q all %v, want %s, all roles", g.Project, g.Agent, g.AllRoles, projA)
+	}
+	// 14 agent directives rank first, so the three that are not agent ones are among the
+	// five left out: the two oldest agent ones, then p1, g2 and g1.
+	if len(g.Omitted) != 5 {
+		t.Fatalf("all-roles group omits %d, want 5: %v", len(g.Omitted), capRefTitles(g.Omitted))
+	}
+	list := must(s.DirectiveList(agent(projA, "reviewer"), core.DirectiveListRequest{}))(t)
+	if list.Omitted != len(g.Omitted) {
+		t.Errorf("directive_list with no agent omits %d, the group lists %d", list.Omitted, len(g.Omitted))
+	}
+	kept := map[string]bool{}
+	for _, d := range list.Directives {
+		kept[d.Code] = true
+	}
+	for _, r := range g.Omitted {
+		if kept[r.Code] {
+			t.Errorf("%s is listed as left out, and directive_list with no agent returns it", r.Code)
+		}
+	}
+	for _, title := range []string{"p1", "g1", "g2"} {
+		found := false
+		for _, r := range g.Omitted {
+			found = found || r.Title == title
+		}
+		if !found {
+			t.Errorf("%s is not left out by the all-roles group, but the 14 agent directives fill the cap", title)
+		}
 	}
 }
 
@@ -413,14 +492,14 @@ func TestDirectiveCapViewIsEmptyWithinTheCap(t *testing.T) {
 	for i := 1; i <= 12; i++ {
 		ratifyGlobal(t, s, fmt.Sprintf("g%02d", i))
 	}
-	if page := must(s.DirectiveBrowse(opCtx(), core.DirectiveBrowseRequest{}))(t); len(page.CapOmitted) != 0 {
+	if page := must(s.DirectiveBrowse(opCtx(), core.DirectiveBrowseRequest{IncludeCap: true}))(t); len(page.CapOmitted) != 0 {
 		t.Errorf("twelve directives: %d cap groups, want none", len(page.CapOmitted))
 	}
 	// A thirteenth that is already expired is not counted against the cap.
 	must(s.DirectiveRatify(opCtx(), core.DirectiveRatifyRequest{
 		Scope: core.ScopeGlobal, Title: "lapsing", Rule: "r", ReviewBy: "2026-11-05"}))(t)
 	clockAt(s, time.Date(2026, 11, 10, 0, 0, 0, 0, time.UTC))
-	if page := must(s.DirectiveBrowse(opCtx(), core.DirectiveBrowseRequest{}))(t); len(page.CapOmitted) != 0 {
+	if page := must(s.DirectiveBrowse(opCtx(), core.DirectiveBrowseRequest{IncludeCap: true}))(t); len(page.CapOmitted) != 0 {
 		t.Errorf("twelve live and one expired: %d cap groups, want none", len(page.CapOmitted))
 	}
 }

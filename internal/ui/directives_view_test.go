@@ -201,11 +201,16 @@ func TestDirectivesListFiltersAndPager(t *testing.T) {
 type endlessDirectives struct {
 	stubService
 	reads int
+	// askedCap counts the reads that asked for the cap view (IncludeCap).
+	askedCap int
 }
 
 // DirectiveBrowse answers one directive, D-0001 for the first read, D-0002 for the second, and so on.
 func (e *endlessDirectives) DirectiveBrowse(_ context.Context, req core.DirectiveBrowseRequest) (*core.DirectiveBrowse, error) {
 	e.reads++
+	if req.IncludeCap {
+		e.askedCap++
+	}
 	n := e.reads
 	b := core.BrowsedDirective{}
 	b.Code = fmt.Sprintf("D-%04d", n)
@@ -244,6 +249,33 @@ func TestDirectiveReadSaysWhenItStopsAtItsBound(t *testing.T) {
 	}
 	if ce := coreError(err); ce != nil {
 		t.Errorf("the truncation is a core error of kind %v, so it would not be a 500", ce.Kind)
+	}
+}
+
+// TestDirectiveLookupDoesNotAskForTheCapView checks that the walk behind the directive page
+// (directiveByCode, eachDirective) never sets IncludeCap, so core skips the cap groups there, and
+// that eachDirectiveCap, the list page's walk, sets it on its first read only.
+func TestDirectiveLookupDoesNotAskForTheCapView(t *testing.T) {
+	old := directiveReads
+	directiveReads = 3
+	t.Cleanup(func() { directiveReads = old })
+
+	svc := &endlessDirectives{}
+	u := newUI(Config{Service: svc})
+	if _, err := u.directiveByCode(context.Background(), "D-0099"); !errors.Is(err, errDirectivesTruncated) {
+		t.Fatalf("directiveByCode: %v, want errDirectivesTruncated", err)
+	}
+	if svc.reads == 0 || svc.askedCap != 0 {
+		t.Errorf("directiveByCode made %d reads, %d asking for the cap view; want reads and none asking", svc.reads, svc.askedCap)
+	}
+
+	svc.reads, svc.askedCap = 0, 0
+	var groups []core.DirectiveCapGroup
+	if _, err := u.eachDirectiveCap(context.Background(), core.DirectiveActive, &groups, func(core.BrowsedDirective) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	if svc.askedCap != 1 || svc.reads < 2 {
+		t.Errorf("eachDirectiveCap made %d reads, %d asking for the cap view; want only the first asking", svc.reads, svc.askedCap)
 	}
 }
 
@@ -462,6 +494,9 @@ func TestDirectivesPageCapSection(t *testing.T) {
 		{Project: "acme-api", Agent: "reviewer", Omitted: []core.DirectiveRef{
 			{Code: "D-0001", Title: "<b>First</b>", Scope: core.ScopeAgent, Agent: "reviewer"},
 		}},
+		{Project: "acme-api", AllRoles: true, Omitted: []core.DirectiveRef{
+			{Code: "D-0004", Title: "Fourth", Scope: core.ScopeGlobal},
+		}},
 	})
 	for _, operator := range []bool{true, false} {
 		body := renderDirectivesPage(t, operator, directivesPage{Operator: operator, ShowCap: true, CapGroups: groups})
@@ -471,6 +506,7 @@ func TestDirectivesPageCapSection(t *testing.T) {
 			{`<article class="card" aria-labelledby="cap-1">`, 1},
 			{`<span class="name">acme-api</span>, no role</h3>`, 1},
 			{`<span class="name">acme-api</span>, role <span class="name">reviewer</span></h3>`, 1},
+			{`<span class="name">acme-api</span>, directive_list with no agent</h3>`, 1},
 			{`<p class="muted">2 left out, highest ranked first.</p>`, 1},
 			{`<li><a href="/ui/directives/D-0003">Third</a> <span class="id">D-0003</span>`, 1},
 			{`<li><a href="/ui/directives/D-0001">&lt;b&gt;First&lt;/b&gt;</a>`, 1},

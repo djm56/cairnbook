@@ -1624,9 +1624,11 @@ type directivesPage struct {
 }
 
 // capGroupView is the directives the cap leaves out for one project and one role. Role is "" for a
-// caller whose role has no agent directive of its own.
+// caller whose role has no agent directive of its own. AllRoles is set for the listing of
+// directive_list with no agent, which every role's directives share.
 type capGroupView struct {
 	Project, Role string
+	AllRoles      bool
 	Directives    []capRefView
 }
 
@@ -1640,7 +1642,7 @@ type capRefView struct {
 func capGroupViewsOf(groups []core.DirectiveCapGroup) []capGroupView {
 	out := make([]capGroupView, 0, len(groups))
 	for _, g := range groups {
-		v := capGroupView{Project: g.Project, Role: g.Agent}
+		v := capGroupView{Project: g.Project, Role: g.Agent, AllRoles: g.AllRoles}
 		for _, r := range g.Omitted {
 			ref := capRefView{Code: r.Code, Title: r.Title, Scope: string(r.Scope)}
 			switch r.Scope {
@@ -1680,12 +1682,13 @@ func (u *ui) eachDirective(ctx context.Context, state core.DirectiveStatus, fn f
 // eachDirectiveCap is eachDirective that also keeps the cap view of the first read: when capOut is
 // not nil, it is set to the groups directive_browse gives on its first page, the directives the cap
 // leaves out for each project and role. fn may stop the walk early, but the groups come with the
-// first page, so they are set either way.
+// first page, so they are set either way. The first read asks for the groups (IncludeCap) only when
+// capOut is not nil, because core computes them at a cost for each project and role.
 func (u *ui) eachDirectiveCap(ctx context.Context, state core.DirectiveStatus, capOut *[]core.DirectiveCapGroup, fn func(core.BrowsedDirective) bool) (truncated bool, err error) {
 	cursor := ""
 	for i := 0; i < directiveReads; i++ {
 		page, err := u.cfg.Service.DirectiveBrowse(ctx, core.DirectiveBrowseRequest{
-			State: state, Limit: core.MaxLimit, Cursor: cursor,
+			State: state, Limit: core.MaxLimit, Cursor: cursor, IncludeCap: capOut != nil && i == 0,
 		})
 		if err != nil {
 			return false, err
@@ -1791,8 +1794,15 @@ func (u *ui) renderDirectives(w http.ResponseWriter, r *http.Request, s signedIn
 		return
 	}
 	var all []core.BrowsedDirective
+	// Only a plain read of the active list shows the cap section. The re-render of a failed form
+	// (f active) skips it, so a reaffirm, retire or decline that fails does not pay for the groups.
+	showCap := state == string(core.DirectiveActive) && !f.active()
 	var capGroups []core.DirectiveCapGroup
-	truncated, err := u.eachDirectiveCap(ctx, core.DirectiveStatus(state), &capGroups, func(b core.BrowsedDirective) bool {
+	var capOut *[]core.DirectiveCapGroup
+	if showCap {
+		capOut = &capGroups
+	}
+	truncated, err := u.eachDirectiveCap(ctx, core.DirectiveStatus(state), capOut, func(b core.BrowsedDirective) bool {
 		all = append(all, b)
 		return true
 	})
@@ -1834,7 +1844,7 @@ func (u *ui) renderDirectives(w http.ResponseWriter, r *http.Request, s signedIn
 		out.Proposals = append(out.Proposals, proposalViewOf(p, nav.Operator, f))
 	}
 	// The cap view is about the active list, so the retired list does not carry it.
-	if state == string(core.DirectiveActive) {
+	if showCap {
 		out.ShowCap = true
 		out.CapGroups = capGroupViewsOf(capGroups)
 	}

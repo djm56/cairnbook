@@ -235,7 +235,9 @@ func (l *Local) DirectiveBrowse(ctx context.Context, req DirectiveBrowseRequest)
 		}
 		// The cap view rides on the first page of the active list, in the same
 		// read transaction, so a caller that pages through the list reads it once.
-		if state == DirectiveActive && req.Cursor == "" {
+		// It costs a store read for each project and role, so only a caller that
+		// asks for it (IncludeCap) pays for it.
+		if req.IncludeCap && state == DirectiveActive && req.Cursor == "" {
 			out.CapOmitted, err = directiveCapGroups(ctx, q, now)
 		}
 		return err

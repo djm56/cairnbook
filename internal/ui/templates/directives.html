@@ -40,7 +40,7 @@
 <h2 id="cap-omitted">Left out by the cap</h2>
 <p class="muted">A call returns at most 12 directives for a project and role: agent first, then project, then global, newest first. These active directives fall past the 12th, so an agent in that project and role does not read them. Retire or merge directives to bring one back; the cap does not change.</p>
 {{range $i, $g := .CapGroups}}{{with $g}}<article class="card" aria-labelledby="cap-{{$i}}">
-<h3 id="cap-{{$i}}"><span class="name">{{.Project}}</span>, {{if .Role}}role <span class="name">{{.Role}}</span>{{else}}no role{{end}}</h3>
+<h3 id="cap-{{$i}}"><span class="name">{{.Project}}</span>, {{if .AllRoles}}directive_list with no agent{{else if .Role}}role <span class="name">{{.Role}}</span>{{else}}no role{{end}}</h3>
 <p class="muted">{{len .Directives}} left out, highest ranked first.</p>
 <ol class="cap-list">
 {{range .Directives}}<li>{{if .Href}}<a href="{{.Href}}">{{.Title}}</a>{{else}}{{.Title}}{{end}} <span class="id">{{.Code}}</span> <span class="pill pill-kind">{{template "scope" .Scope}}</span></li>
