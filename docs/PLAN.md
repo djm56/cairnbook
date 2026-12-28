@@ -1797,6 +1797,7 @@ proposed, awaiting the operator, and nothing in it is adopted.* Each entry says 
   with item 3, which is the first to use it. *Replaces nothing else: no
   code deletes or redacts a learning, event, task or project today. Why: an agent that
   records a password or key leaves it in its table, the search index and every backup.*
+
 **Adopted 2026-12-24: D54.** The entry below is not part of the proposal above ("D47 to D53");
 it was decided on its own.
 
