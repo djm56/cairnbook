@@ -843,8 +843,11 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    in an answer refuses the whole answer. Link-local, cloud-metadata (169.254.169.254,
    fd00:ec2::254, 100.100.100.200, 168.63.129.16), unspecified, multicast and reserved
    addresses are always refused, an allow list cannot reach them, and a private address is refused
-   unless allowed. The response size and the whole call have limits (defaults 4 MiB and 60 s,
-   both set by the caller), and an error never holds a body, a header value, a URL's query or a
+   unless allowed. A well-known NAT64 address (64:ff9b::/96) is judged by the IPv4 address it
+   carries and gets no allowance; every address in the local-use prefix 64:ff9b:1::/48 is refused
+   as reserved (D3, 2026-12-28). The response size and the whole call have limits (defaults 4 MiB
+   and 60 s, both set by the caller); the size limit counts decompressed bytes, because the client
+   drops a caller's `Accept-Encoding` header (D4, 2026-12-28). And an error never holds a body, a header value, a URL's query or a
    key. No code calls it yet. **Left for (b):** the scheduler tests the add-on's `Active` flag and
    makes no call while it is off (CONTRACT item 94, checked with a fake `Doer` that records calls),
    and reads `Retry-After` from `Response.Header`. **Left for (c) and items 3 and 10:** clearing the

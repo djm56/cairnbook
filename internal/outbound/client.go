@@ -10,12 +10,16 @@
 //     name that resolves to a link-local, cloud-metadata, unspecified, multicast or
 //     reserved address is refused, and so is a private address the caller did not allow.
 //     Link-local and metadata addresses cannot be allowed.
-//   - A NAT64 address (64:ff9b::/96, and the local-use 64:ff9b:1::/48) is dialled as itself,
-//     to the gateway, so it gets no allowance: one that carries a blocked, loopback or
-//     private IPv4 address is refused. A network's own NAT64 prefix, if it is neither of
-//     these, cannot be known to the client and is judged as an ordinary public address.
+//   - A well-known NAT64 address (64:ff9b::/96) is dialled as itself, to the gateway, so it
+//     gets no allowance: one that carries a blocked, loopback or private IPv4 address is
+//     refused. Every address in the local-use prefix 64:ff9b:1::/48 is refused as reserved,
+//     because the client cannot know where such a network puts the IPv4 address. A network's
+//     own NAT64 prefix, if it is neither of these, cannot be known to the client and is
+//     judged as an ordinary public address.
 //   - The whole call, body read included, has a time limit, and the response has a size
-//     limit that is an error and not a silent cut. The response headers have their own
+//     limit that is an error and not a silent cut. The limit counts decompressed bytes: the
+//     client drops a caller's Accept-Encoding header, so net/http asks for gzip itself and
+//     undoes it before the limit is applied. The response headers have their own
 //     limit, DefaultMaxHeaderBytes.
 //   - An error never holds a request body, a header value or a key.
 //
@@ -236,7 +240,9 @@ func (p policy) control(_ context.Context, _, address string, _ syscall.RawConn)
 // context's error when ctx ended first, or the network's error otherwise. A status outside
 // 2xx is returned as a Response, not an error. The error names the host and never holds the
 // request body, a header value, a user name or password, or the rest of the URL. A response
-// the server compressed counts at its decompressed size.
+// the server compressed counts at its decompressed size. Any Accept-Encoding header in
+// req.Header is dropped, not sent: when a caller sets it, net/http stops decompressing and
+// the limit would count compressed bytes, so a small gzip body could expand past it.
 func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 	u, err := url.Parse(req.URL)
 	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
@@ -271,6 +277,9 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 			hreq.Header.Add(k, v)
 		}
 	}
+	// Dropped, not refused: with the header absent, net/http requests gzip itself and
+	// decompresses the answer, so the size limit below always sees decompressed bytes.
+	hreq.Header.Del("Accept-Encoding")
 
 	resp, err := hc.Do(hreq)
 	if err != nil {

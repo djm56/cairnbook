@@ -59,32 +59,27 @@ var reservedBlocks = []netip.Prefix{
 	netip.MustParsePrefix("240.0.0.0/4"),
 }
 
-// nat64 is the well-known NAT64 prefix of RFC 6052, and nat64Local is the local-use
-// prefix of RFC 8215. An address in either carries an IPv4 address, which the policy
-// reads (see nat64Embedded) so that it can only add refusals.
+// nat64 is the well-known NAT64 prefix of RFC 6052. An address in it carries an IPv4
+// address in its last four bytes, which the policy reads (see nat64Embedded) so that it
+// can only add refusals.
+//
+// nat64Local is the local-use prefix of RFC 8215. Where the IPv4 address sits inside it
+// depends on how the network's operator cut the prefix (RFC 8215 defers to RFC 6052), and
+// the client cannot know that, so the whole /48 is refused as reserved and nothing is
+// decoded from it.
 var (
 	nat64      = netip.MustParsePrefix("64:ff9b::/96")
 	nat64Local = netip.MustParsePrefix("64:ff9b:1::/48")
 )
 
-// nat64Embedded returns the IPv4 addresses a NAT64 address may carry, or nil when ip is not
-// in a NAT64 prefix. For 64:ff9b::/96 that is the last four bytes. For the local-use prefix
-// 64:ff9b:1::/48 the operator of the network chooses how the prefix is cut (RFC 8215 defers
-// to RFC 6052), so both likely places are returned: the last four bytes, and the /48 form
-// of RFC 6052 (bytes 6, 7, 9 and 10, skipping the reserved byte 8).
-func nat64Embedded(ip netip.Addr) []netip.Addr {
-	if !ip.Is6() {
-		return nil
+// nat64Embedded returns the IPv4 address a well-known NAT64 address (64:ff9b::/96) carries,
+// its last four bytes, and false when ip is not in that prefix.
+func nat64Embedded(ip netip.Addr) (netip.Addr, bool) {
+	if !nat64.Contains(ip) {
+		return netip.Addr{}, false
 	}
 	b := ip.As16()
-	low := netip.AddrFrom4([4]byte{b[12], b[13], b[14], b[15]})
-	switch {
-	case nat64.Contains(ip):
-		return []netip.Addr{low}
-	case nat64Local.Contains(ip):
-		return []netip.Addr{low, netip.AddrFrom4([4]byte{b[6], b[7], b[9], b[10]})}
-	}
-	return nil
+	return netip.AddrFrom4([4]byte{b[12], b[13], b[14], b[15]}), true
 }
 
 // classify sorts an address into a kind, with the reason when it is blocked, and
@@ -92,13 +87,20 @@ func nat64Embedded(ip netip.Addr) []netip.Addr {
 // inside). The order matters: metadata and link-local come before the private test, so an
 // allowed private range can never reach them.
 //
-// A NAT64 address is dialled as itself, to the NAT64 gateway, and never to the IPv4 address
-// inside it. So reading the inside address may only add refusals: when it is blocked, the
-// NAT64 address is blocked; when it is loopback or private, there is no allowance and the
-// NAT64 address is blocked too; only when it is public does the NAT64 address stay public.
+// Every address in the local-use NAT64 prefix 64:ff9b:1::/48 is refused as reserved: the
+// client cannot tell where its IPv4 address sits, so it does not guess.
+//
+// A well-known NAT64 address (64:ff9b::/96) is dialled as itself, to the NAT64 gateway, and
+// never to the IPv4 address inside it. So reading the inside address may only add refusals:
+// when it is blocked, the NAT64 address is blocked; when it is loopback or private, there is
+// no allowance and the NAT64 address is blocked too; only when it is public does the NAT64
+// address stay public.
 func classify(ip netip.Addr) (kind addrKind, why string, eff netip.Addr) {
 	ip = ip.WithZone("").Unmap()
-	for _, in := range nat64Embedded(ip) {
+	if nat64Local.Contains(ip) {
+		return kindBlocked, "reserved local-use NAT64 prefix 64:ff9b:1::/48", ip
+	}
+	if in, ok := nat64Embedded(ip); ok {
 		switch k, w, e := classifyDirect(in); k {
 		case kindBlocked:
 			return kindBlocked, w + ", inside a NAT64 address", e

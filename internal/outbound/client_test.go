@@ -155,14 +155,13 @@ func TestHTTPSRequiredExceptLoopbackAndAllowedPrivate(t *testing.T) {
 		{"nat64 with private inside, not allowed", "64:ff9b::a00:5", nil, false, ErrBlockedAddress},
 		{"nat64 with public inside, tls", "64:ff9b::5db8:d822", nil, false, nil},
 		{"nat64 with public inside, http", "64:ff9b::5db8:d822", nil, true, ErrInsecureScheme},
-		// In each local-use case below, the place that is not under test holds the public
-		// address 93.184.216.34, so the refusal can only come from the place that is.
-		{"local-use nat64, public in both places", "64:ff9b:1:5db8:d8:2200:5db8:d822", nil, false, nil},
-		{"local-use nat64, loopback in the last bytes", "64:ff9b:1:5db8:d8:2200:7f00:1", nil, true, ErrBlockedAddress},
-		{"local-use nat64, private in the last bytes", "64:ff9b:1:5db8:d8:2200:a00:5", []string{"10.0.0.0/8"}, true, ErrBlockedAddress},
-		{"local-use nat64, metadata in the last bytes", "64:ff9b:1:5db8:d8:2200:a9fe:a9fe", nil, false, ErrBlockedAddress},
-		{"local-use nat64, loopback in the /48 place", "64:ff9b:1:7f00:0:100:5db8:d822", nil, true, ErrBlockedAddress},
-		{"local-use nat64, private in the /48 place", "64:ff9b:1:a00:0:500:5db8:d822", []string{"10.0.0.0/8"}, true, ErrBlockedAddress},
+		// Every address in the local-use prefix 64:ff9b:1::/48 is refused as reserved, whatever
+		// it might carry and however its operator cut the prefix.
+		{"local-use nat64, public IPv4 in the /48 layout", "64:ff9b:1:5db8:d8:2200::", nil, false, ErrBlockedAddress},
+		{"local-use nat64, private IPv4 in the /64 layout", "64:ff9b:1:5db8:c0:a801:100:0", []string{"192.168.0.0/16"}, true, ErrBlockedAddress},
+		{"local-use nat64, malformed (reserved byte set)", "64:ff9b:1:5db8:ffff:2200::", nil, false, ErrBlockedAddress},
+		{"local-use nat64, public IPv4 in the last bytes", "64:ff9b:1:5db8:d8:2200:5db8:d822", nil, false, ErrBlockedAddress},
+		{"local-use nat64, last address of the /48", "64:ff9b:1:ffff:ffff:ffff:ffff:ffff", nil, false, ErrBlockedAddress},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -275,6 +274,37 @@ func TestSizeCapCountsDecompressedBytes(t *testing.T) {
 	}
 }
 
+// TestCallerAcceptEncodingCannotBypassSizeCap: a caller that sets Accept-Encoding would make
+// net/http stop decompressing, so the cap would count compressed bytes. The client drops the
+// header, so a gzip body that expands past the cap is still refused.
+func TestCallerAcceptEncodingCannotBypassSizeCap(t *testing.T) {
+	const capBytes = 1000
+	var packed bytes.Buffer
+	zw := gzip.NewWriter(&packed)
+	_, _ = zw.Write([]byte(strings.Repeat("a", 50*capBytes)))
+	_ = zw.Close()
+	if packed.Len() >= capBytes {
+		t.Fatalf("the test body does not compress under the cap: %d bytes", packed.Len())
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Compress only for a client that asked for it, as a real server would.
+		if !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+			_, _ = io.WriteString(w, "plain")
+			return
+		}
+		w.Header().Set("Content-Encoding", "gzip")
+		_, _ = w.Write(packed.Bytes())
+	}))
+	defer srv.Close()
+	_, err := mustNew(t, Options{MaxResponseBytes: capBytes}).Do(context.Background(), Request{
+		URL:    srv.URL,
+		Header: http.Header{"Accept-Encoding": {"gzip"}},
+	})
+	if !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("a caller-set Accept-Encoding with a gzip body past the cap: want ErrTooLarge, got %v", err)
+	}
+}
+
 func TestTimeout(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		select {
@@ -321,6 +351,7 @@ func TestResolvedAddressRefused(t *testing.T) {
 		{"metadata through nat64", []string{"64:ff9b::a9fe:a9fe"}, nil},
 		{"loopback through nat64", []string{"64:ff9b::7f00:1"}, nil},
 		{"private through nat64, even when allowed", []string{"64:ff9b::a00:5"}, []string{"10.0.0.0/8"}},
+		{"local-use nat64, any address", []string{"64:ff9b:1:5db8:d8:2200::"}, nil},
 		{"unspecified v4", []string{"0.0.0.0"}, nil},
 		{"unspecified v6", []string{"::"}, nil},
 		{"this-network", []string{"0.1.2.3"}, nil},

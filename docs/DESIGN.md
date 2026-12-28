@@ -3113,7 +3113,11 @@ would be the first thing that sends text off the host.
   bad address, treats 100.100.100.200 (Alibaba) and 168.63.129.16 (Azure) as metadata as well as
   169.254.169.254 and fd00:ec2::254, accepts an allow list only inside the private ranges, never
   lets the list reach link-local or metadata, and sets default limits of 4 MiB and 60 s that the
-  caller can change. It has no caller yet, and the base-URL key clearing is not built.* An admin-set base URL makes the server a client, so the usual
+  caller can change. A well-known NAT64 address (64:ff9b::/96) is judged by the IPv4 address it
+  carries and gets no allowance, and every address in the local-use NAT64 prefix 64:ff9b:1::/48 is
+  refused as reserved, because the client cannot know how a network cuts that prefix (D3, 2026-12-28).
+  The size limit counts decompressed bytes: the client drops a caller's `Accept-Encoding` header so
+  net/http decompresses the answer before the limit applies (D4, 2026-12-28). It has no caller yet, and the base-URL key clearing is not built.* An admin-set base URL makes the server a client, so the usual
   request-forgery rules apply. HTTPS is required, except for loopback or a private address the admin
   has explicitly allowed (never a public host, so the provider key and the learnings are not
   sent in clear text over the internet). Redirects are not followed (`internal/client` already refuses them,
