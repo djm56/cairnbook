@@ -125,8 +125,9 @@ func (b *Box) Open(sealed, purpose []byte) ([]byte, error) {
 // cannot be read, and one that is not 64 hex characters. The error names the source, never a path, and never
 // repeats anything read from the file.
 //
-// The mode is read from the open file, not from the path, so a file swapped between the check and the read is
-// not the one that was checked.
+// The path is checked for being a regular file before it is opened, so a FIFO is refused and does not block
+// the open. The mode is read from the open file, not from the path, so a file swapped between the check and
+// the read is not the one that was checked.
 func Load(keyFile, credentialsDir string) (*Box, error) {
 	var path, source string
 	switch {
@@ -136,6 +137,19 @@ func Load(keyFile, credentialsDir string) (*Box, error) {
 		path, source = filepath.Join(credentialsDir, CredentialName), "the "+CredentialName+" credential"
 	default:
 		return nil, ErrNotConfigured
+	}
+	// The path is checked before it is opened: opening a FIFO for reading blocks until a writer appears, so a
+	// FIFO given as the key file would hang the server at start instead of being refused. The check on the open
+	// file below stays, and is the one that holds if the path is swapped between the two.
+	pre, err := os.Stat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("%s: %w", source, ErrKeyFileMissing)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%s cannot be opened: %s", source, reason(err))
+	}
+	if !pre.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", source)
 	}
 	f, err := os.Open(path)
 	if errors.Is(err, fs.ErrNotExist) {

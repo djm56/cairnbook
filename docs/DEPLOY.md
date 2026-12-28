@@ -1028,8 +1028,10 @@ user, so the file is not open to others in the moment between the second and the
    `LoadCredentialEncrypted=` works too, with a file made by `systemd-creds encrypt`; such a file is tied to the
    host, so on a new host it is made again from the key you kept (below).
 
-Then `systemctl restart cairnbook`. With neither, no provider key can be stored, and the server says nothing:
-that is the state of a server that does not use an add-on with a key. If both are given, the flag wins.
+Then `systemctl restart cairnbook`. With neither, no provider key can be stored, and the server says nothing
+about that: it is the state of a server that does not use an add-on with a key. (If the database already holds a
+provider key, the server does log one warning at start for each such add-on, whatever the configuration; see
+"After a restore" below.) If both are given, the flag wins.
 
 **The server refuses to start** when the key file can be read or written by group or others (any of the mode bits
 `0077`), when it is not a regular file, or when it does not hold a key (it must be exactly 64 hex characters, with a
@@ -1047,7 +1049,8 @@ the add-on is held off, and you set the provider key again with a new encryption
 
 **After a restore without the encryption key** the server starts and nothing crashes. A provider key it cannot
 open is reported as **needs the key again**, and its add-on is **not active**: its job does not start and it
-makes no call, whatever its switch says. The switch is kept, so putting the old key file back and restarting
+makes no call, whatever its switch says. At start the server logs one warning for each such add-on, naming the
+add-on and never a path or any key text, also when no encryption key is configured at all. The switch is kept, so putting the old key file back and restarting
 brings the add-on back as it was, and so does setting the provider key again. (Core reports this state now; the
 page that shows it is item 10.) To change the encryption key on purpose: write a new file, restart, and set the
 provider key again; the old stored value cannot be opened by the new key, and meanwhile the add-on is off.

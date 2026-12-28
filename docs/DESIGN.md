@@ -3115,8 +3115,10 @@ would be the first thing that sends text off the host.
     `cairnbook-secret-key` in `$CREDENTIALS_DIRECTORY` (set by a unit with `LoadCredential=`); with neither, no
     provider key can be stored. **A file that group or others can read or write (any of the mode bits 0077), that
     is not a regular file, or that does not hold a key stops the server from starting**, with a message that
-    names the source and the fix, never the path or the file's text. The mode is read from the open file, not the
-    path, so a swap between the check and the read is not the file that was checked. The check is skipped on
+    names the source and the fix, never the path or the file's text. The path is checked before it is opened, so a
+    FIFO is refused and does not hang the start (opening one for reading waits for a writer); the mode is then
+    read from the open file, not the path, so a swap between the check and the read is not the file that was
+    checked. The check is skipped on
     Windows, which has no such bits. *A file that is named and does not exist does not stop the server*: that is
     what a restore onto a host without the key looks like, and the server starts, logs one warning and holds the
     affected add-ons off (below). Refusing to start on a loose file and starting on a missing one is the choice:
@@ -3142,7 +3144,10 @@ would be the first thing that sends text off the host.
     it under every `fmt` verb, and `secretbox.Box` prints as a fixed word.
   - *Restore without the encryption key.* A stored key that cannot be opened (no encryption key loaded, a wrong
     one, or a changed value) is `needs_key`. The add-on is then **not active**: `AddonList` and `AddonActive` say
-    so, so its job does not start and it makes no call, and nothing crashes. The stored switch is not changed,
+    so, so its job does not start and it makes no call, and nothing crashes. At start the server logs one warning
+    for each add-on in this state (`Local.AddonKeysNeedingKey`, read from `logAddonStart`), whatever the
+    configuration, naming the add-on and never a path or any key text; with no encryption key configured it is
+    the only sign, since no route or page shows the state yet. The stored switch is not changed,
     so setting the key again, or putting the old encryption key back and restarting, brings the add-on back as it
     was. `needs_key` is the smallest way to show "needs the key again": a state, not a second switch.
     `AddonKeyClear` works without the encryption key, so a key that can no longer be opened can be cleared.

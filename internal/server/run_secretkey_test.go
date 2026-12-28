@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/djm56/cairnbook/internal/store"
 )
 
 // The encryption key of the add-ons' provider keys at server start (PLAN M6.8 item 3, DESIGN §8.1). The keys
@@ -93,6 +95,37 @@ func TestRunRefusesAKeyFileThatOthersCanRead(t *testing.T) {
 	}
 	if _, statErr := os.Stat(db); !os.IsNotExist(statErr) {
 		t.Errorf("the database was made before the key file was refused: %v", statErr)
+	}
+}
+
+// TestStartLogsAStoredKeyThatCannotBeOpened: a provider key is stored and the server has no encryption key
+// (none configured), so the add-on is held off and nothing else would show it. The start logs one warning that
+// names the add-on and holds neither a path, the sealed bytes nor any text of a key. With no key stored there
+// is no such line.
+func TestStartLogsAStoredKeyThatCannotBeOpened(t *testing.T) {
+	r := newSchedRig(t)
+	logAddonStart(context.Background(), r.local, testLogger(r.log), false)
+	if strings.Contains(r.log.String(), "provider key") {
+		t.Fatalf("a line about a provider key with none stored: %q", r.log.String())
+	}
+
+	ctx := context.Background()
+	err := r.st.WithTx(ctx, func(q store.Querier) error {
+		return store.SetAddonSecret(ctx, q, store.AddonSecretRow{
+			AddonKey: "fake", Ciphertext: []byte("FAKE-SEALED-BYTES-not-openable"), Last4: "7654", UpdatedAt: r.clock.Now()})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	logAddonStart(ctx, r.local, testLogger(r.log), false) // r.local has no encryption key
+	logs := r.log.String()
+	if n := strings.Count(logs, "level=WARN"); n != 1 || !strings.Contains(logs, "cannot be opened") || !strings.Contains(logs, "addon=fake") {
+		t.Errorf("want one warning that names add-on fake, got %q", logs)
+	}
+	for _, leak := range []string{"FAKE-SEALED", "7654", r.path} {
+		if strings.Contains(logs, leak) {
+			t.Errorf("the log holds %q: %q", leak, logs)
+		}
 	}
 }
 

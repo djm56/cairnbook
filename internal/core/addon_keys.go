@@ -272,6 +272,24 @@ func (l *Local) addonKeyUsable(ctx context.Context, q store.Querier, key string)
 	return st.State != KeyNeedsKey, nil
 }
 
+// AddonKeysNeedingKey returns the keys of the add-ons of this build whose stored provider key cannot be opened
+// (state needs_key), in key order. It is not a call a caller makes and takes no session: the server reads it
+// once at start and logs each key, so a restore without the encryption key leaves a trace even when no
+// encryption key is configured at all. It writes nothing and returns no key, only add-on keys.
+func (l *Local) AddonKeysNeedingKey(ctx context.Context) ([]string, error) {
+	var out []string
+	for _, a := range l.addons.All() {
+		st, err := l.addonKeyState(ctx, l.st, a.Key)
+		if err != nil {
+			return nil, err
+		}
+		if st.State == KeyNeedsKey {
+			out = append(out, a.Key)
+		}
+	}
+	return out, nil
+}
+
 // addonKeyPurpose is what a sealed key is authenticated for: the add-on it belongs to, so a value copied from
 // one add-on's row to another's does not open.
 func addonKeyPurpose(key string) []byte {
