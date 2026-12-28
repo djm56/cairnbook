@@ -13,13 +13,15 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
-	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	// Pure-Go Postgres driver, used through database/sql only. No ORM.
-	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 )
 
 // pgWriteLockKey is the key of the one transaction-level advisory lock that
@@ -85,20 +87,47 @@ type pgStore struct {
 	db *sql.DB
 }
 
-// openPGSpike opens a pool on the Postgres database at rawURL, with search_path set
-// to schema so a test works in its own schema and leaves the database clean. The
-// URL is never logged or put in an error.
-func openPGSpike(rawURL, schema string) (*pgStore, error) {
-	u, err := url.Parse(rawURL)
+// pgPingTimeout bounds the connection check that openPGPool makes.
+const pgPingTimeout = 10 * time.Second
+
+// openPGPool opens a pool on the Postgres database at rawURL and checks it can
+// connect. rawURL may be a postgres:// URL or key=value pairs; pgx.ParseConfig reads
+// both, so nothing here splits or rebuilds the string. Each entry of params is set as
+// a runtime parameter (for example search_path) on every connection of the pool.
+//
+// Nothing in an error returned from here comes from the URL or from the driver's
+// connection error: pgx's ConnectError can repeat the host and the redaction of a
+// password in it is only best effort. So every failure is a fixed message, and the
+// caller may print it as it is.
+func openPGPool(rawURL string, params map[string]string) (*sql.DB, error) {
+	cfg, err := pgx.ParseConfig(rawURL)
 	if err != nil {
-		return nil, fmt.Errorf("store: pg spike: bad database url")
+		return nil, errors.New("store: pg spike: bad database url (details withheld)")
 	}
-	qs := u.Query()
-	qs.Set("search_path", schema)
-	u.RawQuery = qs.Encode()
-	db, err := sql.Open("pgx", u.String())
+	if cfg.RuntimeParams == nil {
+		cfg.RuntimeParams = map[string]string{}
+	}
+	for k, v := range params {
+		cfg.RuntimeParams[k] = v
+	}
+	db := stdlib.OpenDB(*cfg)
+	ctx, cancel := context.WithTimeout(context.Background(), pgPingTimeout)
+	defer cancel()
+	if err := db.PingContext(ctx); err != nil {
+		db.Close()
+		return nil, errors.New("store: pg spike: cannot connect to the database (details withheld)")
+	}
+	return db, nil
+}
+
+// openPGSpike opens a pool on the Postgres database at rawURL, with search_path set
+// to schema so a test works in its own schema and leaves the database clean. It
+// returns only the fixed messages of openPGPool: the URL, host, user, database and
+// password are never put in an error.
+func openPGSpike(rawURL, schema string) (*pgStore, error) {
+	db, err := openPGPool(rawURL, map[string]string{"search_path": schema})
 	if err != nil {
-		return nil, fmt.Errorf("store: pg spike: open: %w", err)
+		return nil, err
 	}
 	return &pgStore{db: db}, nil
 }
@@ -163,6 +192,11 @@ func pgTsQuery(text string, anyWord bool) (string, []any) {
 // scope with its NULL-project rule. It ranks with ts_rank, so the order within the
 // page can differ from FTS5's bm25; conformance checks which rows match, not their
 // order (PLAN M9 item 4). ts_headline runs only on the page returned.
+//
+// Known conformance risk, not remedied here: the "simple" text search parser keeps a
+// host, file name, email or URL (store.go) as one token where FTS5's unicode61
+// splits it, and a word made only of punctuation gives an empty plainto_tsquery.
+// See docs/PLAN.md, M9, "Spike result".
 //
 // Read function: call it with a pgQuerier, outside a transaction or in a read one.
 func SearchPG(ctx context.Context, q Querier, f SearchFilter) ([]SearchRow, bool, error) {

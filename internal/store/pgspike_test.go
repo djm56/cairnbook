@@ -4,7 +4,7 @@ package store
 
 import (
 	"context"
-	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"sort"
@@ -12,6 +12,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // pgURLEnv names the environment variable that holds a Postgres test database URL.
@@ -28,33 +30,84 @@ func newPGSpike(t *testing.T) *pgStore {
 		t.Skipf("%s is not set; the Postgres spike tests need a test database", pgURLEnv)
 	}
 	ctx := context.Background()
-	admin, err := sql.Open("pgx", raw)
+	// Every message below is fixed text. A connection error is never printed, since
+	// it can repeat the host and, in some forms, the password; see openPGPool.
+	admin, err := openPGPool(raw, nil)
 	if err != nil {
-		t.Fatalf("open admin pool: %v", err)
+		t.Fatal(err)
 	}
+	t.Cleanup(func() { admin.Close() }) // registered first, so it runs last
 	schema := fmt.Sprintf("spike_%d", time.Now().UnixNano())
 	if _, err := admin.ExecContext(ctx, `CREATE SCHEMA `+schema); err != nil {
-		t.Fatalf("create schema: %v", err)
+		t.Fatalf("create schema failed: %s", pgErrText(err))
 	}
+	// Registered straight after the schema exists, so it also runs when the open or
+	// a later step below fails.
+	t.Cleanup(func() {
+		if _, err := admin.ExecContext(ctx, `DROP SCHEMA `+schema+` CASCADE`); err != nil {
+			t.Errorf("drop of test schema %s failed (%s); drop it by hand", schema, pgErrText(err))
+		}
+	})
 	s, err := openPGSpike(raw, schema)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		s.db.Close()
-		admin.ExecContext(ctx, `DROP SCHEMA `+schema+` CASCADE`)
-		admin.Close()
-	})
+	t.Cleanup(func() { s.db.Close() }) // runs before the drop above
+	// The URL could set the search path another way (options=-c search_path=...).
+	// Refuse to create tables anywhere but the test schema.
+	var got string
+	if err := s.db.QueryRowContext(ctx, `SELECT current_schema()`).Scan(&got); err != nil {
+		t.Fatalf("read current schema failed: %s", pgErrText(err))
+	}
+	if got != schema {
+		t.Fatalf("test connection resolves to schema %q, not %q; no tables created (check the search_path in %s)", got, schema, pgURLEnv)
+	}
 	for _, stmt := range pgSpikeSchema {
 		if _, err := s.db.ExecContext(ctx, stmt); err != nil {
-			t.Fatalf("create spike schema: %v", err)
+			t.Fatalf("create spike schema failed: %s", pgErrText(err))
 		}
 	}
 	ts := formatTime(time.Now())
 	if _, err := s.db.ExecContext(ctx, `INSERT INTO projects (name, created_at, last_seen_at) VALUES ('p1', $1, $1), ('p2', $1, $1)`, ts); err != nil {
-		t.Fatalf("seed projects: %v", err)
+		t.Fatalf("seed projects failed: %s", pgErrText(err))
 	}
 	return s
+}
+
+// pgErrText returns the server's own message for err when the server refused a
+// statement, and a fixed text for anything else, such as a connection error that
+// could repeat the host or the password.
+func pgErrText(err error) string {
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) {
+		return pe.Code + " " + pe.Message
+	}
+	return "details withheld"
+}
+
+// TestPGOpenWithholdsConnectionDetails needs no server. It opens a pool on a closed
+// local port, with the settings as key=value pairs (the form url.Parse used to turn
+// into a mangled host) and as a URL with a bad port, and checks that no error
+// holds the fake password, host, user or database name.
+func TestPGOpenWithholdsConnectionDetails(t *testing.T) {
+	const secret = "fake-password-9f3a"
+	cases := map[string]string{
+		"key=value, closed port": "host=127.0.0.1 port=1 user=fakeuser password=" + secret + " dbname=fakedb connect_timeout=2 sslmode=disable",
+		"url, closed port":       "postgres://fakeuser:" + secret + "@127.0.0.1:1/fakedb?sslmode=disable&connect_timeout=2",
+		"url, bad port":          "postgres://fakeuser:" + secret + "@127.0.0.1:notaport/fakedb",
+	}
+	for name, raw := range cases {
+		_, err := openPGSpike(raw, "spike_x")
+		if err == nil {
+			t.Errorf("%s: open succeeded", name)
+			continue
+		}
+		for _, leak := range []string{secret, "127.0.0.1", "fakeuser", "fakedb"} {
+			if strings.Contains(err.Error(), leak) {
+				t.Errorf("%s: the error holds a connection detail (%d bytes of text, leak at offset %d)", name, len(err.Error()), strings.Index(err.Error(), leak))
+			}
+		}
+	}
 }
 
 // insertPGTask inserts a task row with id, in project p1, on q.
