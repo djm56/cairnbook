@@ -46,8 +46,11 @@ type AddonSettingValue struct {
 }
 
 // AddonInfo is one registered add-on as Admin > Add-ons shows it. Enabled is the stored switch and Active
-// is Enabled with CAIRNBOOK_ADDONS=off taken into account: only an active add-on may run its job or make a
-// call. Job and Panel are "" for none. UpdatedAt is nil and UpdatedBy "" for an add-on nobody has changed.
+// is Enabled with CAIRNBOOK_ADDONS=off taken into account, and with a stored provider key that cannot be
+// opened (KeyState needs_key): only an active add-on may run its job or make a call. Job and Panel are "" for
+// none. UpdatedAt is nil and UpdatedBy "" for an add-on nobody has changed. KeyState is one of the KeyNotSet,
+// KeySet and KeyNeedsKey states of its provider key (addon_keys.go) and KeyLast4 the last four characters of a
+// stored key, "" for none or for a short key; the key itself is in no field.
 type AddonInfo struct {
 	Key         string
 	Name        string
@@ -61,6 +64,8 @@ type AddonInfo struct {
 	Settings    []AddonSettingValue
 	UpdatedBy   string
 	UpdatedAt   *time.Time
+	KeyState    string
+	KeyLast4    string
 }
 
 // AddonUnknown is a row of the addons table whose key no add-on of this build registers. It is ignored
@@ -127,7 +132,12 @@ func (l *Local) AddonList(ctx context.Context) (*AddonListResult, error) {
 			if err != nil {
 				return fmt.Errorf("core: settings of add-on %s: %w", a.Key, err)
 			}
-			info.Active = l.addonActive(row, stored)
+			ks, err := l.addonKeyState(ctx, q, a.Key)
+			if err != nil {
+				return err
+			}
+			info.KeyState, info.KeyLast4 = ks.State, ks.Last4
+			info.Active = l.addonActive(row, stored, ks.State != KeyNeedsKey)
 			if stored {
 				info.Enabled = row.Enabled
 				info.UpdatedBy = row.UpdatedByName
@@ -156,30 +166,37 @@ func (l *Local) AddonList(ctx context.Context) (*AddonListResult, error) {
 	return res, nil
 }
 
-// addonActive is the one expression of Active: the add-on has a stored row, the row is on, and
-// CAIRNBOOK_ADDONS=off is not in force. AddonList and AddonActive both use it, so what the page shows
-// as active and what the scheduler starts cannot drift apart.
-func (l *Local) addonActive(row store.AddonRow, stored bool) bool {
-	return stored && row.Enabled && !l.addonsOff
+// addonActive is the one expression of Active: the add-on has a stored row, the row is on,
+// CAIRNBOOK_ADDONS=off is not in force, and its provider key, if one is stored, can be opened (keyUsable;
+// false is the state needs_key, which is what a restore without the encryption key leaves). AddonList and
+// AddonActive both use it, so what the page shows as active and what the scheduler starts cannot drift apart.
+func (l *Local) addonActive(row store.AddonRow, stored, keyUsable bool) bool {
+	return stored && row.Enabled && !l.addonsOff && keyUsable
 }
 
-// AddonActive reports whether the add-on with key is active now: registered in this build, on, and not
-// forced off by CAIRNBOOK_ADDONS=off. An add-on this build does not register, and one with no stored row,
-// is not active, and neither is an error. It is not a call a caller makes and takes no session: the
-// scheduler asks it before it starts a job, and again while the job runs. It writes nothing, and reads
-// the row afresh each time, so a switch an admin has just changed is seen by the next call.
+// AddonActive reports whether the add-on with key is active now: registered in this build, on, not forced
+// off by CAIRNBOOK_ADDONS=off, and with no stored provider key that it cannot open. An add-on this build does
+// not register, and one with no stored row, is not active, and neither is an error. It is not a call a caller
+// makes and takes no session: the scheduler asks it before it starts a job, and again while the job runs. It
+// writes nothing, and reads the row afresh each time, so a switch an admin has just changed, or a key that was
+// just set, is seen by the next call.
 func (l *Local) AddonActive(ctx context.Context, key string) (bool, error) {
 	if _, ok := l.addons.Get(key); !ok {
 		return false, nil
 	}
 	row, err := store.GetAddon(ctx, l.st, key)
-	if errors.Is(err, store.ErrNotFound) {
-		return l.addonActive(row, false), nil
+	stored := err == nil
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return false, err
 	}
+	if !l.addonActive(row, stored, true) {
+		return false, nil // off, or forced off: the key does not matter, and is not read
+	}
+	usable, err := l.addonKeyUsable(ctx, l.st, key)
 	if err != nil {
 		return false, err
 	}
-	return l.addonActive(row, true), nil
+	return l.addonActive(row, stored, usable), nil
 }
 
 // AddonUnknownKeys returns the keys in the addons table that no add-on of this build registers, in key

@@ -2464,6 +2464,7 @@ hash or a username typed at sign-in.
 | `key.revoke_other`, `key.reassign` | Admin action | the key; old and new owner |
 | `addon.enable`, `addon.disable` | Admin action: an add-on is turned on or off (§10.3) | the add-on's key |
 | `addon.settings` | Admin action: an add-on's settings are saved and at least one value changed (§10.3) | the add-on's key and the names of the settings that changed, never a value |
+| `addon.key_set`, `addon.key_clear` | Admin action: an add-on's provider key is stored (a replace is another `addon.key_set`) or removed (§8.1) | the add-on's key; never the provider key or any part of it, the last four characters included |
 
 **The bound on failure rows.** A flood of failures must not grow `account_events` without limit, and the table cannot be
 pruned (it is append-only). Failures have **two budgets, so a flood of one kind cannot hide the other**: at most
@@ -3091,22 +3092,72 @@ Everything else here is adopted (D47, D48) and not built: the provider-key stora
 requests, the prompt-injection rules, the privacy notice, the log rule and the secret pattern
 check have no code (a search of `internal` and `cmd` finds no add-on, `ai-review` or provider-key
 code), and the server still makes no outbound call. The wording below is otherwise as written
-on 2026-12-22.* It adds the
+on 2026-12-22.* *Dated note, 2026-12-28: the provider-key storage, the first bullet below, is now built in a draft
+pull request (M6.8 item 3, migration 0017); the sentence above that says nothing of it has code was true when
+it was written. The other bullets are not built.* It adds the
 rules that the scheduled AI review (§10.4) and the redact action (§10.2) would need.
 The server makes no outbound call today: a search of the non-test Go code on
 `main` at `60dc436` (2026-12-22) found an HTTP client only in `internal/client` and
 `cmd/cairnbook`, which call the server, and none in `internal/server`. The AI review
 would be the first thing that sends text off the host.
 
-- **Provider-key storage.** Backups hold the whole database, so a plain-text provider
-  key would be in every backup. The working position is to encrypt the key with a
+- **Provider-key storage.** *Built in a draft PR (M6.8 item 3, issue #393, migration 0017), stacked on the job scheduler's PR (#385).*
+  Backups hold the whole database, so a plain-text provider
+  key would be in every backup. The key is encrypted with a
   second key held outside the database (a file readable only by the service user, or a
-  systemd credential), or to supply the provider key by environment or file only, which
-  stores nothing. The key is write-only: afterwards the page shows set or not set, and the
+  systemd credential). The key is write-only: afterwards the page shows set or not set, and the
   last four characters. After a restore without the encryption key, the add-on turns
   itself off and asks for the key again; it never runs with a key it cannot read. Where the
   encryption key lives was answered on 2026-12-24 (PLAN §10, question 3): a file outside the
-  database, readable only by the service user (0600), or a systemd credential.
+  database, readable only by the service user (0600), or a systemd credential. As built:
+  - *The encryption key.* 32 random bytes, kept as 64 hex characters in a file (`openssl rand -hex 32`). `cairnbook
+    serve` takes the file from `--secret-key-file`, and when that is not given from the systemd credential
+    `cairnbook-secret-key` in `$CREDENTIALS_DIRECTORY` (set by a unit with `LoadCredential=`); with neither, no
+    provider key can be stored. **A file that group or others can read or write (any of the mode bits 0077), that
+    is not a regular file, or that does not hold a key stops the server from starting**, with a message that
+    names the source and the fix, never the path or the file's text. The mode is read from the open file, not the
+    path, so a swap between the check and the read is not the file that was checked. The check is skipped on
+    Windows, which has no such bits. *A file that is named and does not exist does not stop the server*: that is
+    what a restore onto a host without the key looks like, and the server starts, logs one warning and holds the
+    affected add-ons off (below). Refusing to start on a loose file and starting on a missing one is the choice:
+    a loose file is a fault the operator can fix at once and the key may already have been read, and a missing
+    file must not stop a restore that the operator is doing to get the data back.
+  - *The sealed value.* AES-256-GCM from the Go standard library (`internal/secretbox`), no new dependency. A
+    random 12-byte nonce is drawn for every write, so the same key sealed twice differs. The stored bytes are a
+    format byte, the nonce, and the ciphertext with its tag. The add-on's key is authenticated with it
+    (additional data `cairnbook/addon-secret/v1/<add-on key>`), so a row copied to another add-on does not open.
+  - *Last four.* The last four characters are stored **in clear text beside the ciphertext**, not worked out on
+    read. The reason: the status must show them also when the ciphertext cannot be opened (a restore without
+    the encryption key), which is when an admin most needs to see which key was there; and a page view then
+    needs no decryption. The cost is four characters of the key in every backup, which the page shows anyway. They
+    are kept only for a key of 16 characters or more; a shorter key (8 to 15) shows as set with none, since four
+    characters would be too much of it.
+  - *The key's own rules.* 8 to 512 printable ASCII characters, no space and no control character (a pasted
+    key with a line break or a space is refused, and not trimmed, so what is stored is what was typed). Only an
+    add-on that declares network calls may hold one. No message repeats any of it.
+  - *Write-only.* No call, page or log returns the key. `AddonKeySet` returns the status, `AddonKeyStatus` reads
+    one of `not_set`, `set` and `needs_key` with the last four, and `AddonList` carries the same. The one reader of
+    the clear key is `Local.providerKey`, which is not exported and is not reachable from a route; the code that
+    calls the provider (item 6) gets a narrow door when it is built. A request that carries a key prints without
+    it under every `fmt` verb, and `secretbox.Box` prints as a fixed word.
+  - *Restore without the encryption key.* A stored key that cannot be opened (no encryption key loaded, a wrong
+    one, or a changed value) is `needs_key`. The add-on is then **not active**: `AddonList` and `AddonActive` say
+    so, so its job does not start and it makes no call, and nothing crashes. The stored switch is not changed,
+    so setting the key again, or putting the old encryption key back and restarting, brings the add-on back as it
+    was. `needs_key` is the smallest way to show "needs the key again": a state, not a second switch.
+    `AddonKeyClear` works without the encryption key, so a key that can no longer be opened can be cleared.
+  - *Supply by environment or file only, storing nothing,* is not built. PLAN item 3 allows either; this one
+    stores the key encrypted. It would be a second source for the same accessor and is left for later.
+  - *Calls.* `AddonKeySet`, `AddonKeyClear` and `AddonKeyStatus`, admin password session only (a key of any scope is
+    `session_required`, any other role `admin_only`, before every other check). There is no `/v1/` route, no
+    `/ui` route and no CLI verb: the form is on the settings page of item 10. `AddonKeySet` and `AddonKeyClear`
+    are refused while `CAIRNBOOK_ADDONS=off`; the status is not. The actions `addon.key_set` and
+    `addon.key_clear` name the add-on and nothing of the key (§5.6.9).
+  - *Changing the base URL clears the stored key* is item 2 cut (c); it is not built here.
+  - *What it does not protect.* A person who can read the running server's memory, or who holds both the
+    database and the key file (the service user, root), can read the key. It protects a copy of the database
+    taken without the key file: a backup, an off-site copy, a copied file. DEPLOY says to keep the key file
+    out of the same backups.
 - **Outbound requests.** An admin-set base URL makes the server a client, so the usual
   request-forgery rules apply. HTTPS is required, except for loopback or a private address the admin
   has explicitly allowed (never a public host, so the provider key and the learnings are not
@@ -3628,6 +3679,14 @@ ever write add-ons.
   The tables `jobs` and `job_runs` are not covered by a redact (no agent text, on the rule above; item 6 decides
   again if `error` or `detail` ever holds some) and `db status` shows `job_runs` by its start time. The migration is one way:
   a v15 binary refuses a v16 database. Run rows are not pruned yet.
+- **The provider key (M6.8 item 3).** *Built in a draft PR (issue #393); migration 0017.* An add-on that makes
+  network calls may hold one provider API key, in the table `addon_secrets` (`addon_key` primary key,
+  `ciphertext`, `last4`, `updated_by`, `updated_at`). The key is sealed, and its storage and the three states
+  it can be in are in §8.1. Three core calls, `AddonKeySet`, `AddonKeyClear` and `AddonKeyStatus`, are admin
+  password session calls like the others and have no route yet: the settings page of item 10 adds the form.
+  `AddonList` carries each add-on's key state and last four, and an add-on whose stored key cannot be opened
+  is not `Active`. The table is not covered by a redact (§8.1) and `db status` shows it without an oldest row.
+  The migration is one way: a v16 binary refuses a v17 database.
 - **Who.** Only an admin password session may see or change an add-on; an API key of any scope
   is refused on every add-on route (D44, rule 13). *Built:* `Local.AddonList`, `AddonSet` and
   `AddonSettingsSet`, and the routes `GET /ui/admin/addons` and `POST /ui/admin/addons/{key}/enable`,
@@ -3636,7 +3695,8 @@ ever write add-ons.
   are `addon.enable`, `addon.disable` and `addon.settings` (§5.6.9). The detail holds the add-on's key,
   and for a settings change the names of the settings that changed, and never a value.
 - **Recovery.** `CAIRNBOOK_ADDONS=off` disables every add-on, for use when an add-on stops
-  the server working. *Built:* `cairnbook serve` reads it (the one environment variable it reads); only
+  the server working. *Built:* `cairnbook serve` reads it (the one Cairnbook environment variable it reads; it also
+  reads systemd's `CREDENTIALS_DIRECTORY`, §8.1); only
   the value `off` counts, in any case and with surrounding spaces ignored, and any other non-empty value
   is logged and ignored. While it is set, no add-on
   is active whatever its row says, Admin > Add-ons shows every add-on as forced off with its controls

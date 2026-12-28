@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/djm56/cairnbook/internal/addons"
+	"github.com/djm56/cairnbook/internal/secretbox"
 	"github.com/djm56/cairnbook/internal/store"
 )
 
@@ -48,6 +49,10 @@ type Local struct {
 	// all off. Both are set once by SetAddons before the server serves; nil is an empty registry.
 	addons    *addons.Registry
 	addonsOff bool
+
+	// box seals and opens the provider keys of the add-ons (addon_keys.go). It is set once by SetSecretBox
+	// before the server serves; nil is a server with no encryption key, which stores no key and opens none.
+	box *secretbox.Box
 }
 
 var _ Service = (*Local)(nil)

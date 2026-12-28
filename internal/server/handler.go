@@ -12,6 +12,7 @@ import (
 	"github.com/djm56/cairnbook/internal/api"
 	"github.com/djm56/cairnbook/internal/auth"
 	"github.com/djm56/cairnbook/internal/core"
+	"github.com/djm56/cairnbook/internal/secretbox"
 	"github.com/djm56/cairnbook/internal/store"
 	"github.com/djm56/cairnbook/internal/ui"
 )
@@ -64,6 +65,9 @@ func productionHandler(st *store.Store, logger *slog.Logger, tr Transport, ready
 type AddonSetup struct {
 	Registry  *addons.Registry
 	ForcedOff bool
+	// SecretBox seals and opens the provider keys of the add-ons. Nil is a server with no encryption key
+	// loaded: no key can be stored, and a stored one is reported as needing the key (PLAN M6.8 item 3).
+	SecretBox *secretbox.Box
 }
 
 // buildHandler builds the server's handler, and with passwordSignIn set it wires the accounts: the UI gets
@@ -79,6 +83,7 @@ type AddonSetup struct {
 func buildHandler(st *store.Store, logger *slog.Logger, tr Transport, passwordSignIn bool, ready *Readiness, ad AddonSetup) (http.Handler, func()) {
 	local := core.NewLocal(st)
 	local.SetAddons(ad.Registry, ad.ForcedOff)
+	local.SetSecretBox(ad.SecretBox)
 	var accounts core.PasswordSignIn
 	var changer core.PasswordChanger
 	var keys core.OwnKeys

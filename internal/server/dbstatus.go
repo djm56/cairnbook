@@ -25,6 +25,7 @@ import (
 // accident.
 var statusTimeColumns = map[string]string{
 	"account_events":           "occurred_at",
+	"addon_secrets":            "", // a row is replaced on each set: no creation time is kept
 	"addons":                   "", // only updated_at, which moves on every change
 	"api_keys":                 "created_at",
 	"directive_proposals":      "created_at",

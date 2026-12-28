@@ -59,7 +59,7 @@ These are the environment variables the verbs read directly. [Install-Local](Ins
 | `CAIRNBOOK_ADDONS` | `serve` | Set to `off` (any case, surrounding spaces ignored), it turns every add-on off, for recovery: Admin > Add-ons shows them forced off and refuses a change. Any other non-empty value is logged and ignored. [Web-UI, Admin](Web-UI#admin) |
 | `CLAUDE_PROJECT_DIR` | Any verb that looks for `.cairnbook.toml`, and `init` | The directory to search from, and where `init` writes `.cairnbook.toml` |
 
-Two more are read indirectly. `HOME` gives the path of `~/.config/cairnbook/client.env`, and the cache folder of `enable`'s backups on macOS. `XDG_CACHE_HOME`, on Linux, moves that cache folder: `enable` uses it when it is set, and `~/.cache` when it is not. `XDG_CONFIG_HOME` is not read.
+`serve` also reads `CREDENTIALS_DIRECTORY`, which systemd sets for a unit with `LoadCredential=`, to find the credential `cairnbook-secret-key` when `--secret-key-file` is not given. Two more are read indirectly. `HOME` gives the path of `~/.config/cairnbook/client.env`, and the cache folder of `enable`'s backups on macOS. `XDG_CACHE_HOME`, on Linux, moves that cache folder: `enable` uses it when it is set, and `~/.cache` when it is not. `XDG_CONFIG_HOME` is not read.
 
 ### Exit codes
 
@@ -374,7 +374,7 @@ Exit 0 when no line fails, 1 when one does. [Checks](Checks) explains the operat
 ### `serve`
 
 ```bash
-cairnbook serve --db <file> [--addr <host:port>] [--tls-cert <pem> --tls-key <pem>] [--behind-proxy] [--backup-dir <folder>] [--backup-max-age <time>] [--disk-min-free <size>]
+cairnbook serve --db <file> [--addr <host:port>] [--tls-cert <pem> --tls-key <pem>] [--behind-proxy] [--backup-dir <folder>] [--backup-max-age <time>] [--disk-min-free <size>] [--secret-key-file <file>]
 ```
 
 | Flag | Default | Meaning |
@@ -387,6 +387,7 @@ cairnbook serve --db <file> [--addr <host:port>] [--tls-cert <pem> --tls-key <pe
 | `--backup-dir <folder>` | none | The folder that holds the backup copies. The server reads it to find the newest `cairnbook-<UTC stamp>.db`, and never writes to it. With it, `/readyz` and the dashboard warn when that copy is too old or missing. Without it, the backup is not monitored |
 | `--backup-max-age <time>` | `36h` | How old the newest copy may be before the backup check fails, such as `36h` or `48h`. It must be positive. Used only with `--backup-dir` |
 | `--disk-min-free <size>` | `1GiB` | The free space on the database's disk under which the disk check fails, such as `1GiB` or `512MiB`. `0` turns the check off (it then shows `not_configured`). Free space is read on Linux, macOS, FreeBSD and OpenBSD; elsewhere the check is `unknown` and never fails |
+| `--secret-key-file <file>` | none | The file that holds the key an add-on's provider API key is encrypted with: 64 hex characters (`openssl rand -hex 32`), mode `0600` or `0400`, owned by the service user. The server **refuses to start** when group or others can read it or it does not hold a key. A file that does not exist is not fatal: the server starts, logs a warning, and an add-on that holds a provider key stays off. Without the flag it uses the systemd credential `cairnbook-secret-key` in `$CREDENTIALS_DIRECTORY` when there is one; with neither, no provider key can be stored. [Deploy, Provider key](https://github.com/djm56/cairnbook/blob/main/docs/DEPLOY.md#provider-key) |
 
 The server refuses a non-loopback address unless it has TLS files or `--behind-proxy`, and unless it has at least one active key. A loopback server with no key starts, and refuses every call with 401 until a key exists. The server runs the migrations on start. `GET /healthz` says the process is alive; `GET /readyz` says it is ready, and needs no key ([Operations](Operations#health-checks)). [Install-Server](Install-Server) gives the steps, and [Upgrade](Upgrade) gives the schema rules.
 

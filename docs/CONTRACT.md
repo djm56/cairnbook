@@ -1671,6 +1671,10 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     or any value, so a user demoted since the session was read gets `admin_only` whatever else is wrong with the call.
     Each change writes an `account_events` row (`addon.enable`, `addon.disable` or `addon.settings`) that names the
     add-on and, for a settings change, the names of the settings that changed, and never a setting's value.
+    The three provider-key calls of PLAN M6.8 item 3, `AddonKeySet`, `AddonKeyClear` and `AddonKeyStatus` (DESIGN §8.1),
+    are add-on calls in this sense and are in the same table of item 81; their audit actions are `addon.key_set` and
+    `addon.key_clear`, which name the add-on and never the key. Whether the key's write-only rule needs an item of its
+    own is proposed in the pull request of item 3, not decided here.
 94. **An add-on that is off makes no outbound call.** *Adopted 2026-12-24; not built. See PLAN D47 and D49.*
     An add-on is off until an admin turns it on. While it is off, the server makes no outbound network call for it, its
     job does not run, and its data is kept. The AI review is one such add-on. Checked with a fake outbound client that
