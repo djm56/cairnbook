@@ -1616,6 +1616,47 @@ type directivesPage struct {
 	// Truncated is the number of directives listed when the read stopped at its bound (directiveReads)
 	// with more to read, so the page says it lists only that many; 0 when the list is whole.
 	Truncated int
+	// ShowCap is set on the active list, which carries the cap section. CapGroups is the directives
+	// the cap of core.DirectiveCap leaves out, one group for each project and role that has any; it
+	// is empty when the cap leaves nothing out, and the section then says so (M6.8 item 8).
+	ShowCap   bool
+	CapGroups []capGroupView
+}
+
+// capGroupView is the directives the cap leaves out for one project and one role. Role is "" for a
+// caller whose role has no agent directive of its own.
+type capGroupView struct {
+	Project, Role string
+	Directives    []capRefView
+}
+
+// capRefView is one left-out directive: its code and title, the scope as the list words it, and the
+// link to its page ("" when the code is not of the form D-0001).
+type capRefView struct {
+	Code, Title, Scope, Href string
+}
+
+// capGroupViewsOf converts the cap groups of directive_browse to the page's form.
+func capGroupViewsOf(groups []core.DirectiveCapGroup) []capGroupView {
+	out := make([]capGroupView, 0, len(groups))
+	for _, g := range groups {
+		v := capGroupView{Project: g.Project, Role: g.Agent}
+		for _, r := range g.Omitted {
+			ref := capRefView{Code: r.Code, Title: r.Title, Scope: string(r.Scope)}
+			switch r.Scope {
+			case core.ScopeProject:
+				ref.Scope = "project " + r.Project
+			case core.ScopeAgent:
+				ref.Scope = "agent " + r.Agent
+			}
+			if core.ValidDirectiveCode(r.Code) {
+				ref.Href = directivePageHref(r.Code)
+			}
+			v.Directives = append(v.Directives, ref)
+		}
+		out = append(out, v)
+	}
+	return out
 }
 
 // directiveReads bounds eachDirective: that many reads of core.MaxLimit directives each. The page
@@ -1633,6 +1674,14 @@ var errDirectivesTruncated = errors.New("ui: directive list read stopped at its 
 // directive_browse has no offset (#322). truncated is true when it stopped at directiveReads reads
 // with more directives still to read; fn then saw only the first directives of the list.
 func (u *ui) eachDirective(ctx context.Context, state core.DirectiveStatus, fn func(core.BrowsedDirective) bool) (truncated bool, err error) {
+	return u.eachDirectiveCap(ctx, state, nil, fn)
+}
+
+// eachDirectiveCap is eachDirective that also keeps the cap view of the first read: when capOut is
+// not nil, it is set to the groups directive_browse gives on its first page, the directives the cap
+// leaves out for each project and role. fn may stop the walk early, but the groups come with the
+// first page, so they are set either way.
+func (u *ui) eachDirectiveCap(ctx context.Context, state core.DirectiveStatus, capOut *[]core.DirectiveCapGroup, fn func(core.BrowsedDirective) bool) (truncated bool, err error) {
 	cursor := ""
 	for i := 0; i < directiveReads; i++ {
 		page, err := u.cfg.Service.DirectiveBrowse(ctx, core.DirectiveBrowseRequest{
@@ -1640,6 +1689,9 @@ func (u *ui) eachDirective(ctx context.Context, state core.DirectiveStatus, fn f
 		})
 		if err != nil {
 			return false, err
+		}
+		if i == 0 && capOut != nil {
+			*capOut = page.CapOmitted
 		}
 		for _, b := range page.Directives {
 			if !fn(b) {
@@ -1739,7 +1791,8 @@ func (u *ui) renderDirectives(w http.ResponseWriter, r *http.Request, s signedIn
 		return
 	}
 	var all []core.BrowsedDirective
-	truncated, err := u.eachDirective(ctx, core.DirectiveStatus(state), func(b core.BrowsedDirective) bool {
+	var capGroups []core.DirectiveCapGroup
+	truncated, err := u.eachDirectiveCap(ctx, core.DirectiveStatus(state), &capGroups, func(b core.BrowsedDirective) bool {
 		all = append(all, b)
 		return true
 	})
@@ -1779,6 +1832,11 @@ func (u *ui) renderDirectives(w http.ResponseWriter, r *http.Request, s signedIn
 	}
 	for _, p := range props.Proposals {
 		out.Proposals = append(out.Proposals, proposalViewOf(p, nav.Operator, f))
+	}
+	// The cap view is about the active list, so the retired list does not carry it.
+	if state == string(core.DirectiveActive) {
+		out.ShowCap = true
+		out.CapGroups = capGroupViewsOf(capGroups)
 	}
 	start := (page - 1) * pageSize // pageNumber keeps page at or below maxPageNumber, so this cannot overflow
 	for i := start; i < len(all) && i < start+pageSize; i++ {

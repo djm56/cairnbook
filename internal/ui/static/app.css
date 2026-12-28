@@ -442,6 +442,12 @@ button.large { width: 100%; min-height: 3rem; }
 .proposals { margin: 0 0 var(--cb-space-6); }
 .proposals > h2 { margin: 0 0 var(--cb-space-2); }
 .proposal .dir-actions > .button { justify-self: start; }
+/* The directives the 12-directive cap leaves out (M6.8 item 8): cards with a short numbered list. */
+.cap-view { margin: 0 0 var(--cb-space-6); }
+.cap-view > h2 { margin: 0 0 var(--cb-space-2); }
+.cap-view > .card { margin-top: var(--cb-space-4); }
+.cap-list { margin: 0; padding-left: var(--cb-space-6); }
+.cap-list li + li { margin-top: var(--cb-space-2); }
 .meter-line { font-size: var(--cb-size-14); color: var(--cb-graphite); }
 .meter-line meter { width: 10rem; vertical-align: middle; }
 .meter-line .meter-warn { display: none; }

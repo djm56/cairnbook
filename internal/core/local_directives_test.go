@@ -323,6 +323,108 @@ func TestExpiredDirectivesDoNotTakeCapSlots(t *testing.T) {
 	}
 }
 
+// capRefTitles returns the titles of refs, in order.
+func capRefTitles(refs []core.DirectiveRef) []string {
+	var out []string
+	for _, r := range refs {
+		out = append(out, r.Title)
+	}
+	return out
+}
+
+// TestDirectiveBrowseNamesWhatTheCapLeavesOut checks the cap view of directive_browse (M6.8
+// item 8): for each project and role with more than DirectiveCap active directives it lists
+// exactly the left-out ones, in rank order, and the same ones the three reads count as
+// omitted. A project and role with DirectiveCap or fewer has no group. The groups come on the
+// first page of the active list only, and a viewer reads them too.
+func TestDirectiveBrowseNamesWhatTheCapLeavesOut(t *testing.T) {
+	s, st := openLocal(t)
+	seedProject(t, st, projA)
+	seedProject(t, st, projB)
+	clockAt(s, t0)
+	for i := 1; i <= 10; i++ {
+		ratifyGlobal(t, s, fmt.Sprintf("g%02d", i))
+	}
+	for i := 1; i <= 5; i++ {
+		must(s.DirectiveRatify(opCtx(), core.DirectiveRatifyRequest{
+			Scope: core.ScopeProject, Project: projA, Title: fmt.Sprintf("p%d", i), Rule: "r"}))(t)
+	}
+	ratifyAgent(t, s, "reviewer", "a1")
+	ratifyAgent(t, s, "reviewer", "a2")
+
+	// Ties on ratified_at give id order, newest first. With no role in projA the 15
+	// directives rank p5..p1, g10..g01 and the last three are left out. The reviewer's
+	// two rank first, so five are left out. projB has ten globals, twelve with the
+	// reviewer's two: both within the cap, so it has no group.
+	want := []struct {
+		project, agent string
+		titles         []string
+	}{
+		{projA, "", []string{"g03", "g02", "g01"}},
+		{projA, "reviewer", []string{"g05", "g04", "g03", "g02", "g01"}},
+	}
+	for _, ctx := range []context.Context{opCtx(), viewerCtx()} {
+		page := must(s.DirectiveBrowse(ctx, core.DirectiveBrowseRequest{}))(t)
+		if len(page.CapOmitted) != len(want) {
+			t.Fatalf("cap_omitted has %d groups, want %d: %+v", len(page.CapOmitted), len(want), page.CapOmitted)
+		}
+		for i, w := range want {
+			g := page.CapOmitted[i]
+			if g.Project != w.project || g.Agent != w.agent || !slices.Equal(capRefTitles(g.Omitted), w.titles) {
+				t.Errorf("group %d = %s/%q %v, want %s/%q %v", i, g.Project, g.Agent, capRefTitles(g.Omitted), w.project, w.agent, w.titles)
+			}
+		}
+	}
+
+	// The groups agree with what the three reads leave out: same count, same directives.
+	cur := must(s.TaskCurrent(agent(projA, "reviewer")))(t)
+	got := must(s.DirectiveBrowse(opCtx(), core.DirectiveBrowseRequest{}))(t).CapOmitted[1]
+	if cur.Omitted != len(got.Omitted) {
+		t.Errorf("task_current omitted %d, the cap view lists %d", cur.Omitted, len(got.Omitted))
+	}
+	for _, r := range got.Omitted {
+		for _, d := range cur.Directives {
+			if d.Code == r.Code {
+				t.Errorf("%s is listed as left out, and task_current returns it", r.Code)
+			}
+		}
+	}
+
+	// Only the first page of the active list carries the groups, and the retired list never.
+	first := must(s.DirectiveBrowse(opCtx(), core.DirectiveBrowseRequest{Limit: 5}))(t)
+	if first.Next == "" || len(first.CapOmitted) == 0 {
+		t.Fatalf("first page: next %q, %d groups; want a next cursor and groups", first.Next, len(first.CapOmitted))
+	}
+	if next := must(s.DirectiveBrowse(opCtx(), core.DirectiveBrowseRequest{Limit: 5, Cursor: first.Next}))(t); len(next.CapOmitted) != 0 {
+		t.Errorf("a later page carries %d cap groups, want none", len(next.CapOmitted))
+	}
+	if ret := must(s.DirectiveBrowse(opCtx(), core.DirectiveBrowseRequest{State: core.DirectiveRetired}))(t); len(ret.CapOmitted) != 0 {
+		t.Errorf("the retired list carries %d cap groups, want none", len(ret.CapOmitted))
+	}
+}
+
+// TestDirectiveCapViewIsEmptyWithinTheCap checks that a project and role with exactly
+// DirectiveCap active directives has no group, and that an expired directive takes no slot,
+// as for the three reads.
+func TestDirectiveCapViewIsEmptyWithinTheCap(t *testing.T) {
+	s, st := openLocal(t)
+	seedProject(t, st, projA)
+	clockAt(s, t0)
+	for i := 1; i <= 12; i++ {
+		ratifyGlobal(t, s, fmt.Sprintf("g%02d", i))
+	}
+	if page := must(s.DirectiveBrowse(opCtx(), core.DirectiveBrowseRequest{}))(t); len(page.CapOmitted) != 0 {
+		t.Errorf("twelve directives: %d cap groups, want none", len(page.CapOmitted))
+	}
+	// A thirteenth that is already expired is not counted against the cap.
+	must(s.DirectiveRatify(opCtx(), core.DirectiveRatifyRequest{
+		Scope: core.ScopeGlobal, Title: "lapsing", Rule: "r", ReviewBy: "2026-11-05"}))(t)
+	clockAt(s, time.Date(2026, 11, 10, 0, 0, 0, 0, time.UTC))
+	if page := must(s.DirectiveBrowse(opCtx(), core.DirectiveBrowseRequest{}))(t); len(page.CapOmitted) != 0 {
+		t.Errorf("twelve live and one expired: %d cap groups, want none", len(page.CapOmitted))
+	}
+}
+
 // TestSearchStillFindsAnExpiredDirective checks that search does not use the capped set, and
 // it still returns an expired directive, so a lapsed rule can be found and reaffirmed. The
 // directive is left out of the three reads, and search is the one read that finds it.

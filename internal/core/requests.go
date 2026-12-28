@@ -429,9 +429,33 @@ type DirectiveBrowseRequest struct {
 }
 
 // DirectiveBrowse is a page of directives in the order of their state.
+//
+// CapOmitted is set on the first page of the active list only (a request with no cursor),
+// and lists, for each project and role that has any, the active directives the cap of
+// DirectiveCap leaves out of directive_list, task_current and recall (CONTRACT §9 item
+// 109). A project and role the cap leaves nothing out of has no group.
 type DirectiveBrowse struct {
-	Directives []BrowsedDirective `json:"directives"`
-	Next       string             `json:"next,omitempty"`
+	Directives []BrowsedDirective  `json:"directives"`
+	Next       string              `json:"next,omitempty"`
+	CapOmitted []DirectiveCapGroup `json:"cap_omitted,omitempty"`
+}
+
+// DirectiveCapGroup is the directives the cap leaves out for one project and one role.
+// Agent is the role, or empty for a caller whose role has no agent-scoped directive of
+// its own. Omitted is in rank order, the highest ranked first, and is never empty.
+type DirectiveCapGroup struct {
+	Project string         `json:"project"`
+	Agent   string         `json:"agent,omitempty"`
+	Omitted []DirectiveRef `json:"omitted"`
+}
+
+// DirectiveRef names a directive without its text: enough to list it and link to it.
+type DirectiveRef struct {
+	Code    string         `json:"code"`
+	Title   string         `json:"title"`
+	Scope   DirectiveScope `json:"scope"`
+	Project string         `json:"project,omitempty"` // set only for scope project
+	Agent   string         `json:"agent,omitempty"`   // set only for scope agent
 }
 
 // Dashboard is the figures of the web UI's dashboard (CONTRACT §8.1, §9 item 51). Every

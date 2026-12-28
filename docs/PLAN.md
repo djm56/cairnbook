@@ -900,7 +900,10 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    (`DirectiveList.Omitted`, `:163`) but not which ones. Show on the Directives page
    which active directives are left out, per project and role; give the reviewer the
    count and have it prefer merging or retiring to adding; limit new proposals per
-   run. Do not raise the cap as the fix: D16 set it on purpose.
+   run. Do not raise the cap as the fix: D16 set it on purpose. *The Directives page part
+   (which directives are left out, per project and role) is being built in a draft PR; it adds
+   `cap_omitted` to `directive_browse` (CONTRACT §9 item 109, proposed). The reviewer's share of
+   this item is not built.*
 9. **Learn from the operator's decisions.** Give the reviewer the operator's
    recent rejections and overrides for the same project, with their notes, so it does
    not repeat refused suggestions. Record agree or override for each suggestion from

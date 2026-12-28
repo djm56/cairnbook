@@ -685,6 +685,13 @@ count. Ordering: `active` by `review_by` ascending, then `code`; `retired` by
 `retired_at` descending, then `code`.
 Unlike `directive_list`, nothing is capped and nothing is left out. Every
 directive of the state is listed, expired ones included.
+**Cap view.** The first page of the `active` list (a request with no `cursor`) also carries
+`cap_omitted`: one group for each project and role that the 12-directive cap leaves directives out
+for (§9 item 109). A group has `project`, `agent` (the role, left out for a caller whose role has no
+agent-scoped directive of its own) and `omitted`, the left-out directives in rank order, each with
+`code`, `title`, `scope`, and `project` or `agent` when its scope sets one. A project and role the cap
+leaves nothing out of has no group, and `cap_omitted` is left out when there is none. A later page and
+the `retired` list never carry it.
 **Errors:** `operator_only`. `invalid` for a bad `state`, `limit` or `cursor`.
 
 ### `dashboard` — read
@@ -1819,3 +1826,14 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     "ready"), and by the dashboard of an admin, an operator, a viewer and a key session. A probe of the database, the
     backup folder, the disk or the file sizes is limited to 5 seconds, and a result is never served as ready once it is
     older than the cache time plus two such limits while a refresh is running.
+109. **`directive_browse` names the directives the cap leaves out.** *Proposed; built in a draft PR (M6.8 item 8). The number may clash with another open PR's item, and the one merged second takes the next free number. See PLAN D16.*
+    The 12-directive cap (D16) and its ranking do not change. The first page of the active list of `directive_browse`
+    carries `cap_omitted`, the directives the cap leaves out for each project and role (§8.1), so an operator or viewer can
+    see which rules an agent does not read. The groups are computed by the same function the three capped reads use, so
+    they are exactly what those reads leave out: the same ranking, the same expired directives set aside first. The roles
+    are the ones that have an agent-scoped directive, plus the empty role; the projects are the ones not archived. The
+    field is additive: a client that does not read it answers as before. It is a read of the operator route, so an agent
+    key is refused as before and a viewer reads it. No table and no migration. Checked by a project and role over the cap
+    and one within it, in rank order and against what `task_current` leaves out (`internal/core/local_directives_test.go`),
+    and by the Directives page for an operator and a viewer, with a viewer's POST refused
+    (`internal/server/ui_directive_page_test.go`).
