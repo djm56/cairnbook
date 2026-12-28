@@ -69,6 +69,8 @@ type TaskStartResult struct {
 	ID     string     `json:"id"`
 	Status TaskStatus `json:"status"`
 	Steps  []Step     `json:"steps,omitempty"`
+	// Warnings are notes on the brief and plan just written, when their text looks like a secret.
+	Warnings []Warning `json:"warnings,omitempty"`
 }
 
 // ---- task_get ----
@@ -201,6 +203,8 @@ type StepPlanRequest struct {
 
 type StepList struct {
 	Steps []Step `json:"steps"`
+	// Warnings are notes on the plan just written, when a step title looks like a secret.
+	Warnings []Warning `json:"warnings,omitempty"`
 }
 
 type StepAddRequest struct {
