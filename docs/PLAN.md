@@ -925,6 +925,7 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    evidence and output-schema cuts need the rules on what to cite and how long a reason may be.
    *Cut (a) is being built in a draft pull request: `ai-review` is refused as a username, a
    key name, and the agent of every write (CONTRACT item 96 lists what differs from its wording).*
+   *Cut (c) is being built in a draft pull request, stacked on cut (a)'s: `core.ValidateReviewOutput` refuses a reply as a whole when any entry or the JSON is bad (CONTRACT item 97), and the rules on citing and reason length are in `rubric.md`.*
 7. **Directive review.** A second pass in each run that flags directives that
    say the same as another or contradict one, are close to or past `review_by`, are
    contradicted by newer accepted learnings or close records, or are too vague to

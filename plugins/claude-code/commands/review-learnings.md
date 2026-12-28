@@ -16,6 +16,8 @@ Review the proposed learnings of this project with the Cairnbook tools, and sugg
    - **supersede**: another learning says the same or more. Pass its id as `superseded_by`.
    - **defer**: it may hold, but only later work will show it. Say what would settle it.
 4. Call `learning_recommend` with the `id`, the `verdict`, a `reason` of one to three sentences, and `cites`: the `directives`, `learnings` and `tasks` your reason rests on. Cite only what you read in step 2.
+   - Rule: cite only what you read or were given for this learning: its directive codes, learning ids and task ids. Never cite an id you did not read.
+   - Rule: a reason is one to three sentences and at most 2000 characters.
 
 5. Look for groups: two or more learnings, or close lessons of different tasks (`recall` with the subject, or `task_get` with `section` "close"), that say one thing. Call `directive_proposal_list` with `status` ["proposed"] first, and skip a group a waiting proposal already covers. For each new group, call `directive_propose` once:
    - `scope`: `project` unless the rule holds in every project (`global`) or for one role (`agent`, with `role`).
