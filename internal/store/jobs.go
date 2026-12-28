@@ -61,7 +61,8 @@ type JobRunRow struct {
 }
 
 // JobClaim is what ClaimJob returns for a run it started: the id of the run row, and the schedule the
-// job had before the claim, which a run that is canceled puts back.
+// job had before the claim, which a run canceled by a server shutdown puts back (one canceled by its add-on
+// being turned off is due an interval after its end instead).
 type JobClaim struct {
 	RunID     int64
 	NextRunAt time.Time
