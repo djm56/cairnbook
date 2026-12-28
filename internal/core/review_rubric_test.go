@@ -23,8 +23,9 @@ var rubricVerdictLine = regexp.MustCompile(`^- \*\*([a-z]+)\*\*: `)
 func TestRubricNamesEveryVerdictOnce(t *testing.T) {
 	var got []core.Suggestion
 	for _, line := range strings.Split(review.Rubric, "\n") {
-		// Blank lines and edge white space carry no verdict, so they are not a difference.
-		if line = strings.TrimSpace(line); line == "" {
+		// Blank lines and edge white space carry no verdict, so they are not a difference. A
+		// "- Rule: " line is a rule that is not a verdict.
+		if line = strings.TrimSpace(line); line == "" || strings.HasPrefix(line, "- Rule: ") {
 			continue
 		}
 		m := rubricVerdictLine.FindStringSubmatch(line)
