@@ -518,10 +518,28 @@ func TestSchedulerCancelsARunWhenItsAddonIsTurnedOff(t *testing.T) {
 	r.wantCalls(2, "once only")
 }
 
+// flickerGate is an AddonGate over a real core that, once armed, answers "off" to the next read only and
+// the real answer to every other. The next read is cancelInactive's, so the run is cancelled, while the
+// tick's own read of the same tick sees the add-on on and deferIdle never runs.
+type flickerGate struct {
+	local *core.Local
+	off   atomic.Bool
+}
+
+// AddonActive answers false once after off is set, and otherwise what the core says.
+func (g *flickerGate) AddonActive(ctx context.Context, key string) (bool, error) {
+	if g.off.CompareAndSwap(true, false) {
+		return false, nil
+	}
+	return g.local.AddonActive(ctx, key)
+}
+
 // TestSchedulerWaitsAnIntervalWhenAnAddonIsTurnedBackOnBeforeTheNextTick: a run is cancelled because its add-on
-// went off, and the add-on is on again before the next tick, so no tick ever sees it off and deferIdle
-// never runs. The job still waits one interval from the end of the cancelled run: it is the cancelled run's
-// own outcome that sets the due time. Without that, the job would start at once on the next tick.
+// went off, and the add-on is on again by the time the tick reads it for its own loop, so deferIdle never
+// runs for it. The job still waits one interval from the end of the cancelled run: it is the cancelled run's
+// own outcome that sets the due time. Without that, the job would be due at the run's start time and would
+// either keep that due time or start again at once. The gate makes this independent of goroutine order: with
+// the fix reverted, either the row keeps the earlier due time or the job is called a second time.
 func TestSchedulerWaitsAnIntervalWhenAnAddonIsTurnedBackOnBeforeTheNextTick(t *testing.T) {
 	r := newSchedRig(t)
 	r.job.run = func(ctx context.Context, n int) error {
@@ -531,17 +549,18 @@ func TestSchedulerWaitsAnIntervalWhenAnAddonIsTurnedBackOnBeforeTheNextTick(t *t
 		}
 		return nil
 	}
-	s := r.scheduler("a", nil)
+	gate := &flickerGate{local: r.local}
+	s := NewScheduler(r.st, gate, r.reg, testLogger(r.log), SchedulerConfig{Clock: r.clock.Now, Owner: "a"})
 	r.setAddon(true)
 	runDue(s)
 	r.clock.Advance(time.Hour)
 	s.tick(context.Background())
 	r.waitStarted()
 
-	r.setAddon(false)
-	s.tick(context.Background()) // sees it off: cancels the run
+	gate.off.Store(true)
+	s.tick(context.Background()) // cancelInactive reads it off and cancels the run; the loop reads it on
 	s.wg.Wait()
-	r.setAddon(true) // on again before the next tick
+	r.wantCalls(1, "the tick that cancelled the run")
 	if row := r.jobRow(); row.LastResult != store.JobCanceled || !row.NextRunAt.Equal(schedT0.Add(2*time.Hour)) {
 		t.Fatalf("row after the cancel = %+v, want canceled and next_run_at %v", row, schedT0.Add(2*time.Hour))
 	}
