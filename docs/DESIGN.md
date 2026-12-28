@@ -3116,8 +3116,9 @@ would be the first thing that sends text off the host.
   caller can change. A well-known NAT64 address (64:ff9b::/96) is judged by the IPv4 address it
   carries and gets no allowance, and every address in the local-use NAT64 prefix 64:ff9b:1::/48 is
   refused as reserved, because the client cannot know how a network cuts that prefix (D3, 2026-12-28).
-  The size limit counts decompressed bytes: the client drops a caller's `Accept-Encoding` header so
-  net/http decompresses the answer before the limit applies (D4, 2026-12-28). It has no caller yet, and the base-URL key clearing is not built.* An admin-set base URL makes the server a client, so the usual
+  The size limit counts decompressed bytes: the client drops a caller's `Accept-Encoding` and `Range`
+  headers so net/http decompresses gzip before the limit applies, and it refuses any response that
+  still names a content encoding other than identity (D4, 2026-12-28). It has no caller yet, and the base-URL key clearing is not built.* An admin-set base URL makes the server a client, so the usual
   request-forgery rules apply. HTTPS is required, except for loopback or a private address the admin
   has explicitly allowed (never a public host, so the provider key and the learnings are not
   sent in clear text over the internet). Redirects are not followed (`internal/client` already refuses them,

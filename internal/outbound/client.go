@@ -18,9 +18,11 @@
 //     judged as an ordinary public address.
 //   - The whole call, body read included, has a time limit, and the response has a size
 //     limit that is an error and not a silent cut. The limit counts decompressed bytes: the
-//     client drops a caller's Accept-Encoding header, so net/http asks for gzip itself and
-//     undoes it before the limit is applied. The response headers have their own
-//     limit, DefaultMaxHeaderBytes.
+//     client drops a caller's Accept-Encoding and Range headers, so net/http asks for gzip
+//     itself and undoes it before the limit is applied. A response that still names a
+//     content encoding other than identity afterwards (deflate, br, or anything unasked) is
+//     refused, so no body is returned that the caller would have to decompress. The
+//     response headers have their own limit, DefaultMaxHeaderBytes.
 //   - An error never holds a request body, a header value or a key.
 //
 // The package has no caller in this build. It knows nothing about add-ons: that an
@@ -40,6 +42,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -62,6 +65,10 @@ var ErrRedirect = errors.New("the server answered with a redirect, which is not 
 // ErrTooLarge is returned when a response body is larger than the size limit.
 var ErrTooLarge = errors.New("the response is larger than the size limit")
 
+// ErrContentEncoding is returned when the response still carries a Content-Encoding other than
+// identity after net/http has finished: an encoding the client did not ask for and cannot undo.
+var ErrContentEncoding = errors.New("the response has a content encoding the client cannot decode")
+
 // ErrTimeout is returned when the call took longer than the time limit.
 var ErrTimeout = errors.New("the call took longer than the time limit")
 
@@ -69,7 +76,7 @@ var ErrTimeout = errors.New("the call took longer than the time limit")
 type Request struct {
 	Method string      // an HTTP method; "" means GET
 	URL    string      // an absolute http or https URL, with no user name or password
-	Header http.Header // sent as given; its values are never put in an error
+	Header http.Header // sent as given, except Accept-Encoding and Range, which are removed; values are never put in an error
 	Body   []byte      // sent as given; never put in an error; nil sends none
 }
 
@@ -239,10 +246,15 @@ func (p policy) control(_ context.Context, _, address string, _ syscall.RawConn)
 // ErrTooLarge (a body over the size limit) or ErrTimeout (the time limit passed), or the
 // context's error when ctx ended first, or the network's error otherwise. A status outside
 // 2xx is returned as a Response, not an error. The error names the host and never holds the
-// request body, a header value, a user name or password, or the rest of the URL. A response
-// the server compressed counts at its decompressed size. Any Accept-Encoding header in
-// req.Header is dropped, not sent: when a caller sets it, net/http stops decompressing and
-// the limit would count compressed bytes, so a small gzip body could expand past it.
+// request body, a header value, a user name or password, or the rest of the URL.
+//
+// The size limit is on decompressed bytes. Any Accept-Encoding or Range header in req.Header
+// is dropped, not sent: either one makes net/http stop decompressing, and the limit would
+// count compressed bytes. net/http then asks for gzip itself and undoes it. If the response
+// still names a Content-Encoding other than identity (deflate or br, which net/http never
+// undoes, or any encoding the server sends unasked), Do returns ErrContentEncoding and
+// reads no body, so a body that comes back is never one the caller must decode. A HEAD
+// response is exempt, as it has no body.
 func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 	u, err := url.Parse(req.URL)
 	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
@@ -280,6 +292,9 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 	// Dropped, not refused: with the header absent, net/http requests gzip itself and
 	// decompresses the answer, so the size limit below always sees decompressed bytes.
 	hreq.Header.Del("Accept-Encoding")
+	// Dropped too: net/http decompresses only when the request has no Range header, and a
+	// ranged answer is a fragment no caller here wants, so the header is removed as above.
+	hreq.Header.Del("Range")
 
 	resp, err := hc.Do(hreq)
 	if err != nil {
@@ -289,6 +304,12 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 
 	if resp.StatusCode >= 300 && resp.StatusCode < 400 && resp.Header.Get("Location") != "" {
 		return nil, fmt.Errorf("outbound: request to %s failed: %w", host, ErrRedirect)
+	}
+	if method != http.MethodHead && compressed(resp.Header) {
+		// net/http has already undone gzip and removed the header, so any value left is an
+		// encoding nobody asked for and nothing here can undo. Only the encoding is named:
+		// it is the server's word, but never a request value. HEAD has no body to cap.
+		return nil, fmt.Errorf("outbound: request to %s failed: %w (%q)", host, ErrContentEncoding, resp.Header.Get("Content-Encoding"))
 	}
 	if resp.ContentLength > c.max {
 		return nil, fmt.Errorf("outbound: request to %s failed: %w (%d bytes allowed)", host, ErrTooLarge, c.max)
@@ -303,6 +324,19 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 		return nil, fmt.Errorf("outbound: request to %s failed: %w (%d bytes allowed)", host, ErrTooLarge, c.max)
 	}
 	return &Response{StatusCode: resp.StatusCode, Header: resp.Header, Body: data}, nil
+}
+
+// compressed reports whether h still names a content encoding other than identity, that
+// is, a body the client has not decompressed and so cannot hold to the size limit.
+func compressed(h http.Header) bool {
+	for _, v := range h.Values("Content-Encoding") {
+		for _, enc := range strings.Split(v, ",") {
+			if e := strings.TrimSpace(enc); e != "" && !strings.EqualFold(e, "identity") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // failure turns an error from net/http into one safe to log. net/http wraps a failure in a

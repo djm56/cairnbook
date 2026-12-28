@@ -305,6 +305,90 @@ func TestCallerAcceptEncodingCannotBypassSizeCap(t *testing.T) {
 	}
 }
 
+// TestCallerRangeCannotBypassSizeCap: a Range header, like Accept-Encoding, stops net/http
+// decompressing. The client drops it, so the gzip body is decompressed and capped.
+func TestCallerRangeCannotBypassSizeCap(t *testing.T) {
+	const capBytes = 1000
+	var packed bytes.Buffer
+	zw := gzip.NewWriter(&packed)
+	_, _ = zw.Write([]byte(strings.Repeat("a", 50*capBytes)))
+	_ = zw.Close()
+	if packed.Len() >= capBytes {
+		t.Fatalf("the test body does not compress under the cap: %d bytes", packed.Len())
+	}
+	var sawRange atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Range") != "" {
+			sawRange.Store(true)
+		}
+		// Compress for a client that asked for gzip or sent a Range, so the body is gzip
+		// whichever way the client behaves.
+		w.Header().Set("Content-Encoding", "gzip")
+		_, _ = w.Write(packed.Bytes())
+	}))
+	defer srv.Close()
+	_, err := mustNew(t, Options{MaxResponseBytes: capBytes}).Do(context.Background(), Request{
+		URL:    srv.URL,
+		Header: http.Header{"Range": {"bytes=0-"}},
+	})
+	if !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("a caller-set Range with a gzip body past the cap: want ErrTooLarge, got %v", err)
+	}
+	if sawRange.Load() {
+		t.Fatal("the Range header reached the server")
+	}
+}
+
+// TestUnaskedContentEncodingRefused: net/http undoes only gzip it asked for, so a server that
+// sends br or deflate unasked is refused, and the error names the host and the encoding only.
+func TestUnaskedContentEncodingRefused(t *testing.T) {
+	for _, enc := range []string{"br", "deflate", "gzip, br", "zstd"} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Encoding", enc)
+			_, _ = io.WriteString(w, "not really compressed")
+		}))
+		_, err := mustNew(t, Options{}).Do(context.Background(), Request{URL: srv.URL + "/secret?key=abc"})
+		srv.Close()
+		if !errors.Is(err, ErrContentEncoding) {
+			t.Errorf("Content-Encoding %q: want ErrContentEncoding, got %v", enc, err)
+			continue
+		}
+		if strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "abc") {
+			t.Errorf("Content-Encoding %q: the error holds the path or query: %v", enc, err)
+		}
+	}
+}
+
+// TestPlainAndGzipStillWork: no encoding, identity and net/http's own gzip all pass.
+func TestPlainAndGzipStillWork(t *testing.T) {
+	var packed bytes.Buffer
+	zw := gzip.NewWriter(&packed)
+	_, _ = zw.Write([]byte("hello"))
+	_ = zw.Close()
+	for name, h := range map[string]func(http.ResponseWriter, *http.Request){
+		"plain": func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "hello") },
+		"identity": func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Encoding", "identity")
+			_, _ = io.WriteString(w, "hello")
+		},
+		"gzip": func(w http.ResponseWriter, r *http.Request) {
+			if !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+				_, _ = io.WriteString(w, "hello")
+				return
+			}
+			w.Header().Set("Content-Encoding", "gzip")
+			_, _ = w.Write(packed.Bytes())
+		},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(h))
+		resp, err := mustNew(t, Options{}).Do(context.Background(), Request{URL: srv.URL})
+		srv.Close()
+		if err != nil || string(resp.Body) != "hello" {
+			t.Errorf("%s: %v, %v", name, resp, err)
+		}
+	}
+}
+
 func TestTimeout(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		select {
