@@ -231,9 +231,9 @@ const (
 
 // Verdicts returns every Suggestion a recommendation may carry, in the order the review rubric
 // lists them. It is the one list validSuggestion checks against, so a verdict added here is
-// accepted by core and, through TestRubricNamesEveryVerdictOnce in this package, must be given a
-// rubric line. The slice is
-// new on each call; changing it changes nothing in core.
+// accepted by core and, through TestRubricNamesEveryVerdictOnce in core's external tests (the
+// package core_test in this folder), must be given a rubric line. The slice is new on each call;
+// changing it changes nothing in core.
 func Verdicts() []Suggestion {
 	return []Suggestion{SuggestAccept, SuggestReject, SuggestSupersede, SuggestDefer}
 }
