@@ -69,6 +69,8 @@ type TaskStartResult struct {
 	ID     string     `json:"id"`
 	Status TaskStatus `json:"status"`
 	Steps  []Step     `json:"steps,omitempty"`
+	// Warnings are notes on the brief and plan just written, when their text looks like a secret.
+	Warnings []Warning `json:"warnings,omitempty"`
 }
 
 // ---- task_get ----
@@ -201,6 +203,8 @@ type StepPlanRequest struct {
 
 type StepList struct {
 	Steps []Step `json:"steps"`
+	// Warnings are notes on the plan just written, when a step title looks like a secret.
+	Warnings []Warning `json:"warnings,omitempty"`
 }
 
 type StepAddRequest struct {
@@ -439,7 +443,7 @@ type DirectiveBrowseRequest struct {
 // list (a request with no cursor), and lists, for each project and role that has any, the
 // active directives the cap of DirectiveCap leaves out of directive_list, task_current and
 // recall, and for each project the listing of directive_list with no agent (CONTRACT §9
-// item 109). A project and role the cap leaves nothing out of has no group.
+// item 110). A project and role the cap leaves nothing out of has no group.
 type DirectiveBrowse struct {
 	Directives []BrowsedDirective  `json:"directives"`
 	Next       string              `json:"next,omitempty"`

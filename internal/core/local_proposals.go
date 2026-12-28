@@ -94,6 +94,9 @@ func (l *Local) DirectivePropose(ctx context.Context, req DirectiveProposeReques
 	if err != nil {
 		return nil, err
 	}
+	out.Warnings = secretWarnings(
+		textField{"title", req.Title}, textField{"applies_when", req.AppliesWhen}, textField{"rule", req.Rule},
+		textField{"rationale", req.Rationale}, textField{"reviewer_check", req.ReviewerCheck}, textField{"example", req.Example})
 	return &out, nil
 }
 

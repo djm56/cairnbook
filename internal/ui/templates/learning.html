@@ -2,7 +2,7 @@
 <h1>{{.Title}}</h1>
 <article class="card entry" aria-labelledby="learning-record">
 <h2 id="learning-record" class="visually-hidden">The learning</h2>
-<p class="meta"><span class="pill pill-{{.Status}}">{{.Status}}</span><span class="pill pill-kind">{{.Kind}}</span>{{with .DeferredUntil}}<span class="pill pill-deferred">deferred until {{template "stamp" .}}</span>{{end}}{{if .Category}}{{if .CategoryHref}}<a class="pill pill-category" href="{{.CategoryHref}}">{{.Category}}</a>{{else}}<span class="pill pill-category">{{.Category}}</span>{{end}}{{end}}<span class="id">#{{.ID}}</span>{{if .Project}}<span class="id">{{if .ProjectHref}}<a href="{{.ProjectHref}}">{{.Project}}</a>{{else}}{{.Project}}{{end}}</span>{{end}}</p>
+<p class="meta"><span class="pill pill-{{.Status}}">{{.Status}}</span><span class="pill pill-kind">{{.Kind}}</span>{{if .HeldBack}}<span class="pill pill-held" title="The text looks like a secret, so the AI review will not read this learning. If it is a real secret, an admin can remove it with Admin > Redact.">held back from AI review</span>{{end}}{{with .DeferredUntil}}<span class="pill pill-deferred">deferred until {{template "stamp" .}}</span>{{end}}{{if .Category}}{{if .CategoryHref}}<a class="pill pill-category" href="{{.CategoryHref}}">{{.Category}}</a>{{else}}<span class="pill pill-category">{{.Category}}</span>{{end}}{{end}}<span class="id">#{{.ID}}</span>{{if .Project}}<span class="id">{{if .ProjectHref}}<a href="{{.ProjectHref}}">{{.Project}}</a>{{else}}{{.Project}}{{end}}</span>{{end}}</p>
 <div class="pre entry-body">{{.Body}}</div>
 <dl class="facts">
 {{with .Target}}<dt>Target</dt><dd>{{.}}</dd>{{end}}
