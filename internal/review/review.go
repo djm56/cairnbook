@@ -3,7 +3,9 @@
 //
 // Nothing calls this package yet beyond its test: the review's input, output schema and run
 // (M6.8 item 6, later cuts) will read Rubric. The package must never import a path to
-// LearningDecide or DirectiveRatify (item 95): it only suggests.
+// LearningDecide or DirectiveRatify (item 95): it only suggests. Its tests import nothing from
+// internal/core either; the check that the rubric names every verdict core accepts is
+// TestRubricNamesEveryVerdictOnce, an external test in internal/core.
 package review
 
 import _ "embed"

@@ -6,8 +6,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/djm56/cairnbook/internal/core"
 )
 
 // commandFile is the plugin command that carries the rubric for an agent in a session, relative
@@ -84,23 +82,5 @@ func TestPluginHasNoOtherVerdictLine(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("the verdict bullets in %s differ from rubric.md\ncommand:\n%s\nrubric:\n%s",
 			commandFile, strings.Join(got, "\n"), strings.Join(want, "\n"))
-	}
-}
-
-// TestRubricNamesEveryVerdictOnce checks that the verdict word that starts each rubric line, in
-// order, equals core.Verdicts(): one line for each verdict core accepts, and none for a word core
-// rejects. It fails when a verdict is added to or dropped from core.Verdicts without the rubric,
-// or the reverse. It checks the words, not the wording of the rules.
-func TestRubricNamesEveryVerdictOnce(t *testing.T) {
-	var got []core.Suggestion
-	for _, line := range trimmedLines(Rubric) {
-		m := verdictLine.FindStringSubmatch(line)
-		if m == nil {
-			t.Fatalf("rubric line %q is not a verdict bullet, \"- **word**: ...\"", line)
-		}
-		got = append(got, core.Suggestion(m[1]))
-	}
-	if want := core.Verdicts(); !slices.Equal(got, want) {
-		t.Errorf("the rubric names verdicts %v, core accepts %v", got, want)
 	}
 }
