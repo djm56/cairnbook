@@ -3088,12 +3088,13 @@ status; they only recommend.
 *Dated correction, 2026-12-24: this section was written as a proposal on 2026-12-22, when
 nothing in it was built. The admin redact action and the project archive (the bullet "The admin
 redact action" below, and §10.2) were built in PR #371 (issue #370, merged 2026-12-24).
-Everything else here is adopted (D47, D48) and not built: the provider-key storage, outbound
-requests, the prompt-injection rules, the privacy notice, the log rule and the secret pattern
-check have no code (a search of `internal` and `cmd` finds no add-on or provider-key code; correction,
-2026-12-24: the reserved name `ai-review` now exists in `internal/core/reserved_names.go`, and nothing
-writes as it yet), and the server still makes no outbound call. The wording below is otherwise as written
-on 2026-12-22.* It adds the
+Everything else here is adopted (D47, D48) and not built, with one later exception: the provider-key
+storage, the prompt-injection rules, the privacy notice, the log rule and the secret pattern
+check have no code (a search of `internal` and `cmd` finds no add-on or provider-key code;
+correction, 2026-12-24: the reserved name `ai-review` now exists in `internal/core/reserved_names.go`,
+and nothing writes as it yet). The outbound client was built afterwards (M6.8 item 2a,
+`internal/outbound`, merged in PR #384; see the "Outbound requests" bullet), but nothing calls it, so
+the server still makes no outbound call. The wording below is otherwise as written on 2026-12-22.* It adds the
 rules that the scheduled AI review (§10.4) and the redact action (§10.2) would need.
 The server makes no outbound call today: a search of the non-test Go code on
 `main` at `60dc436` (2026-12-22) found an HTTP client only in `internal/client` and
@@ -3109,7 +3110,17 @@ would be the first thing that sends text off the host.
   itself off and asks for the key again; it never runs with a key it cannot read. Where the
   encryption key lives was answered on 2026-12-24 (PLAN §10, question 3): a file outside the
   database, readable only by the service user (0600), or a systemd credential.
-- **Outbound requests.** An admin-set base URL makes the server a client, so the usual
+- **Outbound requests.** *The client is built (M6.8 item 2a, issue #381, draft PR, not merged):
+  `internal/outbound`. Beyond the text below, it refuses a call whose resolved answer holds any
+  bad address, treats 100.100.100.200 (Alibaba) and 168.63.129.16 (Azure) as metadata as well as
+  169.254.169.254 and fd00:ec2::254, accepts an allow list only inside the private ranges, never
+  lets the list reach link-local or metadata, and sets default limits of 4 MiB and 60 s that the
+  caller can change. A well-known NAT64 address (64:ff9b::/96) is judged by the IPv4 address it
+  carries and gets no allowance, and every address in the local-use NAT64 prefix 64:ff9b:1::/48 is
+  refused as reserved, because the client cannot know how a network cuts that prefix (D3, 2026-12-28).
+  The size limit counts decompressed bytes: the client drops a caller's `Accept-Encoding` and `Range`
+  headers so net/http decompresses gzip before the limit applies, and it refuses any response that
+  still names a content encoding other than identity (D4, 2026-12-28). It has no caller yet, and the base-URL key clearing is not built.* An admin-set base URL makes the server a client, so the usual
   request-forgery rules apply. HTTPS is required, except for loopback or a private address the admin
   has explicitly allowed (never a public host, so the provider key and the learnings are not
   sent in clear text over the internet). Redirects are not followed (`internal/client` already refuses them,
