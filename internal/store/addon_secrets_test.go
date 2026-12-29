@@ -13,7 +13,7 @@ import (
 
 // TestMigration0017UpgradesACopyOfAV16Database: a v16 fixture database with rows (a user, a project, an add-on
 // that is on and a job) is closed and copied as a file; opening the copy with the current store runs 0017 and
-// nothing else. The copy ends at version 17 with an empty addon_secrets table and every row it had, and the
+// every later migration. The copy ends at the newest version (0017 is the step this test describes) with an empty addon_secrets table and every row it had, and the
 // original file is still at 16. The upgrade is one way, so this is what it is checked for.
 func TestMigration0017UpgradesACopyOfAV16Database(t *testing.T) {
 	ctx := context.Background()
@@ -60,8 +60,10 @@ func TestMigration0017UpgradesACopyOfAV16Database(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer up.Close()
-	if v, err := currentVersion(ctx, up.db); err != nil || v != 17 {
-		t.Fatalf("version of the copy = %d, %v; want 17", v, err)
+	// The current store also runs every migration after 0017 (0018 at the time of writing), so the copy
+	// ends at the newest version; the table checks below are what describe 0017.
+	if v, err := currentVersion(ctx, up.db); err != nil || v != len(list) {
+		t.Fatalf("version of the copy = %d, %v; want %d", v, err, len(list))
 	}
 	var n int
 	if !tableExists(t, up.db, "addon_secrets") {

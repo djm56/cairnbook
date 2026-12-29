@@ -40,6 +40,7 @@ var statusTimeColumns = map[string]string{
 	"model_prices":             "set_at",
 	"notes":                    "",
 	"projects":                 "created_at",
+	"review_inputs":            "", // a row is replaced on each new suggestion: no creation time is kept
 	"reviews":                  "created_at",
 	"schema_migrations":        "applied_at",
 	"sessions":                 "started_at",

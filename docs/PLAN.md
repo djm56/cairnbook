@@ -975,6 +975,12 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
    evidence and output-schema cuts need the rules on what to cite and how long a reason may be.
    *Cut (a) is being built in a draft pull request: `ai-review` is refused as a username, a
    key name, and the agent of every write (CONTRACT item 96 lists what differs from its wording).*
+   *Cut (b) is built in a draft pull request: `core.Local.ReviewInputs` lists a project's proposed,
+   non-deferred learnings, drops the held-back ones (`SplitHeldBack`), gathers each one's evidence
+   (directives in force, similar accepted or applied learnings, the source task's close record), leaves
+   out any gathered text that matches a secret pattern, and hashes the input; the hash is stored by
+   migration 0018 (`review_inputs`, one way), so an unchanged learning is skipped. No provider call, no
+   suggestion written, no UI. CONTRACT item 111 is proposed; DESIGN §10.4 describes it.*
    *Cut (c) is being built in a draft pull request, stacked on cut (a)'s: `core.ValidateReviewOutput` refuses a reply as a whole when any entry or the JSON is bad (CONTRACT item 97), and the rules on citing and reason length are in `rubric.md`.*
 7. **Directive review.** A second pass in each run that flags directives that
    say the same as another or contradict one, are close to or past `review_by`, are

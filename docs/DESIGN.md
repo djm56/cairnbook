@@ -3813,6 +3813,25 @@ and has no code path to `LearningDecide` or `DirectiveRatify`. A test checks thi
    is never held whole and one over 1 MiB still reaches core, which refuses it by size (core's
    cap is checked after the read and cannot limit it). `internal/review` imports nothing from
    core.
+   *Cut (b), evidence gathering and the input hash, is built in a draft PR (item 6; CONTRACT item
+   111, proposed).* `core.Local.ReviewInputs(ctx, project)` reads one project in one read
+   transaction and returns the input for each learning to put to the review; it makes no provider
+   call and writes no suggestion. A learning whose own text matches a secret pattern is held back
+   (`SplitHeldBack`). For the others it gathers the active directives in force for the project (every
+   role's, not cut at the 12 an agent reads), at most five similar accepted or applied learnings of the
+   project found by the existing search on the title, and the close record of the source task when that
+   task is done or failed. Every piece of agent-written text gathered is checked with
+   `secrets.Contains` and **text that matches is left out** (a similar learning, a directive, a lesson,
+   a mistake or a criterion whole; a summary or a decision note blanked), and the input counts what was
+   left out, never which text. The input is hashed (SHA-256 of its JSON in a fixed order, behind a
+   version line); the hash is stored in the new table `review_inputs` (**migration 0018, one way**: a v17
+   binary refuses a v18 database) with the id of the AI review's suggestion it belongs to, by
+   `RecordReviewInput`, which cut (d) calls after writing a suggestion. A learning is skipped while the
+   stored hash equals the hash now, so it has "no current suggestion" when the review never made one or
+   its evidence changed since. Not in the hash: the rubric's text, so a change to the rubric does not by
+   itself put every learning to the review again. Nothing here can reach `LearningDecide` or
+   `DirectiveRatify`. Cut (d) must decide whether the text that some fault messages of
+   `ValidateReviewOutput` quote from the model (see `ReviewFault`) may be stored.
 6. Valid entries are written through the existing core calls (`LearningRecommend`, then
    `DirectivePropose` for lessons repeated in the project, which cites at most 20 items and
    keeps the 800-character budget) under a reserved agent name such as `ai-review`.
