@@ -442,6 +442,12 @@ button.large { width: 100%; min-height: 3rem; }
 .proposals { margin: 0 0 var(--cb-space-6); }
 .proposals > h2 { margin: 0 0 var(--cb-space-2); }
 .proposal .dir-actions > .button { justify-self: start; }
+/* The directives the 12-directive cap leaves out (M6.8 item 8): cards with a short numbered list. */
+.cap-view { margin: 0 0 var(--cb-space-6); }
+.cap-view > h2 { margin: 0 0 var(--cb-space-2); }
+.cap-view > .card { margin-top: var(--cb-space-4); }
+.cap-list { margin: 0; padding-left: var(--cb-space-6); }
+.cap-list li + li { margin-top: var(--cb-space-2); }
 .meter-line { font-size: var(--cb-size-14); color: var(--cb-graphite); }
 .meter-line meter { width: 10rem; vertical-align: middle; }
 .meter-line .meter-warn { display: none; }
@@ -456,7 +462,7 @@ button.large { width: 100%; min-height: 3rem; }
 .cites { margin: var(--cb-space-2) 0 0; font-size: var(--cb-size-14); color: var(--cb-graphite); }
 .pill-suggest-accept { background: var(--cb-carbon-wash); color: var(--cb-carbon-deep); }
 .pill-suggest-reject { background: var(--cb-margin-wash); color: var(--cb-margin-deep); }
-.pill-suggest-defer, .pill-deferred { background: var(--cb-peach-wash); color: var(--cb-peach-ink); }
+.pill-suggest-defer, .pill-deferred, .pill-held { background: var(--cb-peach-wash); color: var(--cb-peach-ink); }
 .pill-suggest-supersede { background: var(--cb-paper-sunk); color: var(--cb-ink-soft); }
 a.pill-category, .pill-category { background: var(--cb-surface); color: var(--cb-carbon); box-shadow: inset 0 0 0 1px var(--cb-line); text-decoration: none; }
 a.pill-category:hover { background: var(--cb-carbon-wash); color: var(--cb-carbon-deep); }

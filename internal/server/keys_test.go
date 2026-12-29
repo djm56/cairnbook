@@ -77,6 +77,8 @@ func TestAddKeyRefusesABadNameAndScope(t *testing.T) {
 		{"a key pasted as the name", pasted, auth.ScopeAgent},
 		{"a name that begins with cairn_", "cairn_x", auth.ScopeAgent},
 		{"a name that begins with cairnbook_", "cairnbook_x", auth.ScopeAgent},
+		{"the AI review's reserved name", "ai-review", auth.ScopeAgent},
+		{"the AI review's reserved name in capitals", "AI-REVIEW", auth.ScopeAgent},
 		{"a scope that is not one of three", "ci", auth.Scope("admin")},
 	}
 	for _, c := range cases {

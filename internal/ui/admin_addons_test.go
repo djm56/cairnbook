@@ -110,6 +110,35 @@ func TestAddonsPageForcedOffDisablesTheControls(t *testing.T) {
 	}
 }
 
+// TestAddonsPageUnknownRowKeepsItsStoredStateWhileForcedOff: an unknown row (a key saved by another build)
+// is not a registered add-on, so CAIRNBOOK_ADDONS=off does not change what it shows. The ghost row saved on
+// keeps its "on" pill, and saved off keeps "off", in both cases with no "forced off" pill in the row. The
+// check is scoped to the ghost row, so the registered add-ons' own pills cannot satisfy it.
+func TestAddonsPageUnknownRowKeepsItsStoredStateWhileForcedOff(t *testing.T) {
+	ghostRow := func(enabled bool) string {
+		hr, fa := adminHarness(t)
+		admin := adminSession(hr)
+		fa.addonList = demoAddonList()
+		fa.addonList.ForcedOff = true
+		fa.addonList.Unknown[0].Enabled = enabled
+		b := hr.do(http.MethodGet, pathAdminAddons, "", admin, nil).body.String()
+		_, rest, ok := strings.Cut(b, `<tr><td class="id lead">ghost</td>`)
+		if !ok {
+			t.Fatal("the page has no row for the unknown add-on ghost")
+		}
+		row, _, _ := strings.Cut(rest, "</tr>")
+		return row
+	}
+	on := ghostRow(true)
+	if !strings.Contains(on, `pill-on">on`) || strings.Contains(on, "forced off") {
+		t.Errorf("a ghost row saved on, while forced off, is %q; want its stored on pill and no forced-off pill", on)
+	}
+	off := ghostRow(false)
+	if !strings.Contains(off, `pill-off">off`) || strings.Contains(off, "forced off") {
+		t.Errorf("a ghost row saved off, while forced off, is %q; want its stored off pill and no forced-off pill", off)
+	}
+}
+
 // TestAddonSwitchAndSettingsPostsCallCore: the three POST routes pass the key from the address, the
 // choice and the client address to core, answer a good change with a 303 to a fixed notice, and pass
 // only the prefixed fields as settings (the csrf value and other fields are not settings).

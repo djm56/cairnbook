@@ -70,7 +70,9 @@ func (l *Local) now() time.Time {
 // a project (CONTRACT §1.1), reads included, and every write also needs an
 // agent. A missing project is the error that names `cairnbook init`. A write that names
 // the reserved collector agent is invalid: only usage_report may (CONTRACT §9 item 79), and
-// it calls callerForUsage instead.
+// it calls callerForUsage instead. A write that names the AI review's reserved name, in any
+// case, is invalid on both paths for now (CONTRACT §9 item 96); the review's own path comes
+// with the item that runs it.
 func callerFor(ctx context.Context, write bool) (Caller, error) {
 	c, err := callerForUsage(ctx, write)
 	if err != nil {
@@ -99,6 +101,13 @@ func callerForUsage(ctx context.Context, write bool) (Caller, error) {
 	}
 	if write && blank(c.Agent) {
 		return c, Invalid("this call writes, so the caller needs an agent name")
+	}
+	// The AI review's name is refused here, so usage_report is held to it too: it is the one
+	// call that lets the collector's name through, and no write may take the review's name
+	// (CONTRACT §9 item 96). It is refused in any case and, unlike the collector's message,
+	// without echoing it.
+	if write && isReviewName(c.Agent) {
+		return c, Invalid("that agent name is reserved for the AI review: give another name")
 	}
 	if err := CheckCaller(c); err != nil {
 		return c, err

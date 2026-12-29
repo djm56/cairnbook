@@ -132,6 +132,83 @@ func TestDirectivesListIsCompactPagedAndFiltered(t *testing.T) {
 // pageSizeForTests is how many rows a list page shows: 20, as DESIGN §5.5 gives.
 const pageSizeForTests = 20
 
+// TestDirectivesPageNamesWhatTheCapLeavesOut checks the cap section of the directives page over a
+// real core and store (M6.8 item 8). Fifteen active global directives leave the three oldest out for
+// every project; an operator and a viewer both read the section, with the left-out ones linked to
+// their pages and the kept ones absent from it; the section is plain markup, so it works without the
+// script; and a viewer gets 403 on every POST of the page's family.
+func TestDirectivesPageNamesWhatTheCapLeavesOut(t *testing.T) {
+	st := openStore(t)
+	seedPages(t, st, plainText)
+	addDirectives(t, st, 14) // with the fixture's D-0001, 15 active directives, all global
+	s := startPages(t, st)
+	c := noRedirect()
+
+	for who, cookie := range map[string]*http.Cookie{"operator": s.ops, "viewer": s.viewers} {
+		resp, body := readPage(t, c, s.base+"/ui/directives", cookie)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("%s: status %d, want 200", who, resp.StatusCode)
+		}
+		start := strings.Index(body, `id="cap-omitted"`)
+		end := strings.Index(body, `<form method="get" action="/ui/directives"`)
+		if start < 0 || end < start {
+			t.Fatalf("%s: the page has no cap section before the filter form", who)
+		}
+		section := body[start:end]
+		for _, want := range []string{
+			"Left out by the cap", "3 left out, highest ranked first.", ", no role</h3>",
+			`<li><a href="/ui/directives/D-0003">Rule 2</a>`, `<li><a href="/ui/directives/D-0002">Rule 1</a>`,
+		} {
+			if !strings.Contains(section, want) {
+				t.Errorf("%s: the cap section lacks %q", who, want)
+			}
+		}
+		// D-0001 is the fixture's directive, the oldest, so it is the last left out.
+		if !strings.Contains(section, `href="/ui/directives/D-0001"`) {
+			t.Errorf("%s: the cap section lacks the oldest directive, D-0001", who)
+		}
+		if strings.Contains(section, "Rule 14") || strings.Contains(section, "D-0015") {
+			t.Errorf("%s: the cap section lists a directive the cap keeps", who)
+		}
+		if strings.Contains(section, "<script") || strings.Contains(section, "<table") || strings.Contains(section, "<form") {
+			t.Errorf("%s: the cap section needs the script, or holds a table or a form", who)
+		}
+		checkActionForms(t, "/ui/directives as "+who, who, body)
+	}
+
+	// The retired list is not about the cap, so it has no section.
+	if _, body := readPage(t, c, s.base+"/ui/directives?state=retired", s.ops); strings.Contains(body, "Left out by the cap") {
+		t.Error("the retired list carries the cap section")
+	}
+
+	// A viewer's POST is refused, and nothing changes. The cap section adds no route that writes.
+	before := rowCount(t, st, `SELECT COUNT(*) FROM directives WHERE status = 'active'`)
+	for _, path := range []string{
+		"/ui/directives", "/ui/directives/D-0001/retire", "/ui/directives/D-0001/reaffirm",
+		"/ui/directives/proposals/1/decline",
+	} {
+		resp, body := formAs(t, s.base, path, s.viewers, url.Values{"csrf": {"x"}})
+		if resp.StatusCode != http.StatusForbidden || !strings.Contains(body, textReadOnly) {
+			t.Errorf("viewer POST %s: status %d, want 403 read_only", path, resp.StatusCode)
+		}
+	}
+	if after := rowCount(t, st, `SELECT COUNT(*) FROM directives WHERE status = 'active'`); after != before {
+		t.Errorf("a viewer's POST changed the active directives: %d before, %d after", before, after)
+	}
+
+	// With the cap no longer reached the section says so.
+	svc, op := directiveSvc(st)
+	for _, code := range []string{"D-0001", "D-0002", "D-0003"} {
+		if _, err := svc.DirectiveRetire(op, core.DirectiveRetireRequest{Code: code}); err != nil {
+			t.Fatalf("retire %s: %v", code, err)
+		}
+	}
+	_, body := readPage(t, c, s.base+"/ui/directives", s.viewers)
+	if !strings.Contains(body, "The cap leaves nothing out for any project and role.") {
+		t.Error("with twelve active directives the cap section does not say it leaves nothing out")
+	}
+}
+
 // TestDirectivePageShowsTheDirectiveToEveryRole checks /ui/directives/{code} (#322): every field, the
 // two forms for an operator and none for a viewer, a retired directive on the same address, 404 for
 // a code with no directive, and 400 with a fixed message for a code that is not valid.
