@@ -3819,11 +3819,20 @@ and has no code path to `LearningDecide` or `DirectiveRatify`. A test checks thi
    call and writes no suggestion. A learning whose own text matches a secret pattern is held back
    (`SplitHeldBack`). For the others it gathers the active directives in force for the project (every
    role's, not cut at the 12 an agent reads), at most five similar accepted or applied learnings of the
-   project found by the existing search on the title, and the close record of the source task when that
-   task is done or failed. Every piece of agent-written text gathered is checked with
-   `secrets.Contains` and **text that matches is left out** (a similar learning, a directive, a lesson,
-   a mistake or a criterion whole; a summary or a decision note blanked), and the input counts what was
-   left out, never which text. The input is hashed (SHA-256 of its JSON in a fixed order, behind a
+   project found by the existing search on the title (accepted and applied learnings only, decided in
+   the query, so proposed and rejected ones take no slot; the best five by rank, listed by id so that
+   a change in rank order alone does not change the hash), and the close record of the source task when that
+   task is done or failed. At most 20 inputs are returned per call, newest learning first, and learnings
+   already answered do not count toward the 20; cut (d) sets the size from the learnings-per-run setting.
+   Every free-text field of the input is checked with
+   `secrets.Contains`: the learning's title, body, target, rationale and example by `SplitHeldBack`
+   (which holds the learning back), and everything else one by one, the agent names of a directive and
+   of a mistake and the learning's category included. **Text that matches is left out** (a similar
+   learning, a directive, a lesson, a mistake or a criterion whole; a summary, a decision note or the
+   category blanked), and the input counts what was left out, never which text. Not checked, because not
+   free text: ids and codes, and the kind, status, scope, outcome, result and impact values, which the
+   server checks against a fixed list when it writes them. A test fails when a string field is
+   added to an input struct without a case that poisons it or a line that exempts it. The input is hashed (SHA-256 of its JSON in a fixed order, behind a
    version line); the hash is stored in the new table `review_inputs` (**migration 0018, one way**: a v17
    binary refuses a v18 database) with the id of the AI review's suggestion it belongs to, by
    `RecordReviewInput`, which cut (d) calls after writing a suggestion. A learning is skipped while the

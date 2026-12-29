@@ -1,0 +1,343 @@
+package core_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/djm56/cairnbook/internal/core"
+	"github.com/djm56/cairnbook/internal/store"
+)
+
+// poisonCase poisons one free-text field of the input with a fake token. field is "Type.Field", the Go
+// names of the struct that goes into the input. heldBack means the learning put to the review is itself
+// held back; otherwise build returns the id of the learning put to the review, with its evidence poisoned.
+type poisonCase struct {
+	field    string
+	heldBack bool
+	build    func(t *testing.T, s *core.Local, st *store.Store, tok string) int64
+}
+
+// exemptFields are the string fields of the input structs that are not free text: ids, codes, and values
+// the server checks against a fixed list when it writes them. A new string field of any input struct must
+// be in poisonCases or here, so that a field added later cannot reach the model unscreened unnoticed.
+var exemptFields = []string{
+	"ReviewLearning.TaskID", "ReviewLearning.Kind",
+	"ReviewDirective.Code", "ReviewDirective.Scope",
+	"ReviewSimilar.Kind", "ReviewSimilar.Status",
+	"ReviewCriterion.Result",
+	"ReviewCloseRecord.TaskID", "ReviewCloseRecord.Outcome",
+	"Lesson.Kind", "Mistake.Impact",
+}
+
+// closeCase builds a poisonCase for a field of the close record: the source task closes with a clean
+// record, then mod poisons one field of the request.
+func closeCase(field string, mod func(r *core.TaskCloseRequest, tok string)) poisonCase {
+	return poisonCase{field: field, build: func(t *testing.T, s *core.Local, _ *store.Store, tok string) int64 {
+		return closedTarget(t, s, "it works", func(id string, r *core.TaskCloseRequest) {
+			r.ID = id
+			mod(r, tok)
+		})
+	}}
+}
+
+// closedTarget starts a task with one criterion, closes it with a clean record that mod may change, and
+// returns the id of a proposed learning whose source task it is.
+func closedTarget(t *testing.T, s *core.Local, criterion string, mod func(id string, r *core.TaskCloseRequest)) int64 {
+	t.Helper()
+	ctx := mainCtx()
+	res := must(s.TaskStart(ctx, core.TaskStartRequest{Title: "t", Goal: "g", Criteria: []string{criterion}}))(t)
+	req := core.TaskCloseRequest{
+		Outcome: core.TaskDone, Summary: "a summary",
+		Criteria: []core.CriterionOutcome{{Ord: 1, Result: core.CriterionMet, Evidence: "ok"}},
+		Lessons:  []core.Lesson{{Kind: core.LessonReuse, Text: "a clean lesson"}},
+		Mistakes: []core.Mistake{{Agent: "main", Mistake: "a clean mistake", Impact: core.ImpactLow}},
+	}
+	mod(res.ID, &req)
+	must(s.TaskClose(ctx, req))(t)
+	return addLearning(t, s, ctx, "retry with exponential back-off", "b", res.ID).ID
+}
+
+// directiveCase builds a poisonCase for a field of a directive in force: the learning is clean, and one
+// directive has mod applied to a clean ratify request.
+func directiveCase(field string, mod func(r *core.DirectiveRatifyRequest, tok string)) poisonCase {
+	return poisonCase{field: field, build: func(t *testing.T, s *core.Local, _ *store.Store, tok string) int64 {
+		id := addLearning(t, s, mainCtx(), "retry with exponential back-off", "b", "").ID
+		req := core.DirectiveRatifyRequest{Scope: core.ScopeGlobal, Title: "a rule", Rule: "r"}
+		mod(&req, tok)
+		must(s.DirectiveRatify(opCtx(), req))(t)
+		return id
+	}}
+}
+
+// similarCase builds a poisonCase for a field of a similar learning: an accepted learning that the
+// search finds, with mod applied to a clean add request, and note as the operator's decision note.
+func similarCase(field string, mod func(r *core.LearningAddRequest, tok string), note func(tok string) string) poisonCase {
+	return poisonCase{field: field, build: func(t *testing.T, s *core.Local, _ *store.Store, tok string) int64 {
+		ctx := mainCtx()
+		id := addLearning(t, s, ctx, "retry with exponential back-off", "b", "").ID
+		req := core.LearningAddRequest{Kind: core.LearningFinding, Title: "exponential back-off for retries", Body: "b"}
+		mod(&req, tok)
+		sim := must(s.LearningAdd(ctx, req))(t)
+		decide(t, s, sim.ID, core.LearningAccepted, note(tok))
+		return id
+	}}
+}
+
+// ownCase builds a poisonCase for a field of the learning itself, which holds the learning back.
+func ownCase(field string, mod func(r *core.LearningAddRequest, tok string)) poisonCase {
+	return poisonCase{field: field, heldBack: true, build: func(t *testing.T, s *core.Local, _ *store.Store, tok string) int64 {
+		req := core.LearningAddRequest{Kind: core.LearningFinding, Title: "retry with exponential back-off", Body: "b"}
+		mod(&req, tok)
+		return must(s.LearningAdd(mainCtx(), req))(t).ID
+	}}
+}
+
+// noNote is the decision note of a similar learning that carries none.
+func noNote(string) string { return "" }
+
+// poisonCases is one case for each free-text field of each struct that goes into the input.
+func poisonCases() []poisonCase {
+	return []poisonCase{
+		ownCase("ReviewLearning.Title", func(r *core.LearningAddRequest, tok string) { r.Title += " " + tok }),
+		ownCase("ReviewLearning.Body", func(r *core.LearningAddRequest, tok string) { r.Body = tok }),
+		ownCase("ReviewLearning.Target", func(r *core.LearningAddRequest, tok string) { r.Target = tok }),
+		ownCase("ReviewLearning.Rationale", func(r *core.LearningAddRequest, tok string) { r.Rationale = tok }),
+		ownCase("ReviewLearning.Example", func(r *core.LearningAddRequest, tok string) { r.Example = tok }),
+		// The category is checked to a plain form when it is written, which no token fits, so the row is
+		// written straight through the store. SplitHeldBack does not read it; the input screens it.
+		{field: "ReviewLearning.Category", build: func(t *testing.T, s *core.Local, st *store.Store, tok string) int64 {
+			addLearning(t, s, mainCtx(), "a first learning, so the project exists", "b", "")
+			var id int64
+			err := st.WithTx(context.Background(), func(q store.Querier) error {
+				var err error
+				id, err = store.InsertLearning(context.Background(), q, store.LearningRow{
+					Project: projA, Agent: "main", Kind: "finding", Title: "retry with exponential back-off", Body: "b",
+					Status: "proposed", CreatedAt: time.Now().UTC(), Category: tok,
+				})
+				return err
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return id
+		}},
+
+		directiveCase("ReviewDirective.Agent", func(r *core.DirectiveRatifyRequest, tok string) {
+			r.Scope, r.Agent = core.ScopeAgent, tok
+		}),
+		directiveCase("ReviewDirective.Title", func(r *core.DirectiveRatifyRequest, tok string) { r.Title = tok }),
+		directiveCase("ReviewDirective.AppliesWhen", func(r *core.DirectiveRatifyRequest, tok string) { r.AppliesWhen = tok }),
+		directiveCase("ReviewDirective.Rule", func(r *core.DirectiveRatifyRequest, tok string) { r.Rule = tok }),
+		directiveCase("ReviewDirective.Rationale", func(r *core.DirectiveRatifyRequest, tok string) { r.Rationale = tok }),
+		directiveCase("ReviewDirective.ReviewerCheck", func(r *core.DirectiveRatifyRequest, tok string) { r.ReviewerCheck = tok }),
+		directiveCase("ReviewDirective.Example", func(r *core.DirectiveRatifyRequest, tok string) { r.Example = tok }),
+
+		similarCase("ReviewSimilar.Title", func(r *core.LearningAddRequest, tok string) { r.Title += " " + tok }, noNote),
+		similarCase("ReviewSimilar.Body", func(r *core.LearningAddRequest, tok string) { r.Body = tok }, noNote),
+		similarCase("ReviewSimilar.Target", func(r *core.LearningAddRequest, tok string) { r.Target = tok }, noNote),
+		similarCase("ReviewSimilar.Rationale", func(r *core.LearningAddRequest, tok string) { r.Rationale = tok }, noNote),
+		similarCase("ReviewSimilar.Example", func(r *core.LearningAddRequest, tok string) { r.Example = tok }, noNote),
+		similarCase("ReviewSimilar.DecisionNote", func(*core.LearningAddRequest, string) {}, func(tok string) string { return tok }),
+
+		closeCase("ReviewCloseRecord.Summary", func(r *core.TaskCloseRequest, tok string) { r.Summary = tok }),
+		closeCase("ReviewCloseRecord.NoLessonsReason", func(r *core.TaskCloseRequest, tok string) { r.NoLessonsReason = tok }),
+		closeCase("ReviewCriterion.Evidence", func(r *core.TaskCloseRequest, tok string) { r.Criteria[0].Evidence = tok }),
+		{field: "ReviewCriterion.Criterion", build: func(t *testing.T, s *core.Local, _ *store.Store, tok string) int64 {
+			return closedTarget(t, s, "it works "+tok, func(id string, r *core.TaskCloseRequest) { r.ID = id })
+		}},
+		closeCase("Lesson.Text", func(r *core.TaskCloseRequest, tok string) {
+			r.Lessons = append(r.Lessons, core.Lesson{Kind: core.LessonReuse, Text: tok})
+		}),
+		closeCase("Lesson.Why", func(r *core.TaskCloseRequest, tok string) {
+			r.Lessons = append(r.Lessons, core.Lesson{Kind: core.LessonReuse, Text: "t", Why: tok})
+		}),
+		closeCase("Lesson.Correction", func(r *core.TaskCloseRequest, tok string) {
+			r.Lessons = append(r.Lessons, core.Lesson{Kind: core.LessonReuse, Text: "t", Correction: tok})
+		}),
+		closeCase("Mistake.Agent", func(r *core.TaskCloseRequest, tok string) {
+			r.Mistakes = append(r.Mistakes, core.Mistake{Agent: tok, Mistake: "m", Impact: core.ImpactLow})
+		}),
+		closeCase("Mistake.Mistake", func(r *core.TaskCloseRequest, tok string) {
+			r.Mistakes = append(r.Mistakes, core.Mistake{Agent: "main", Mistake: tok, Impact: core.ImpactLow})
+		}),
+		closeCase("Mistake.Correction", func(r *core.TaskCloseRequest, tok string) {
+			r.Mistakes = append(r.Mistakes, core.Mistake{Agent: "main", Mistake: "m", Impact: core.ImpactLow, Correction: tok})
+		}),
+		closeCase("Mistake.Prevention", func(r *core.TaskCloseRequest, tok string) {
+			r.Mistakes = append(r.Mistakes, core.Mistake{Agent: "main", Mistake: "m", Impact: core.ImpactLow, Prevention: tok})
+		}),
+	}
+}
+
+// TestReviewInputsScreensEachFreeTextField poisons one field at a time, in a world of its own, and checks
+// that the token is nowhere in the input, that the piece left out is counted once, and that a learning
+// whose own text matches is held back and gets no input.
+func TestReviewInputsScreensEachFreeTextField(t *testing.T) {
+	tok := fakeToken("d")
+	for _, c := range poisonCases() {
+		t.Run(c.field, func(t *testing.T) {
+			s, st := openLocal(t)
+			id := c.build(t, s, st, tok)
+			got := must(s.ReviewInputs(context.Background(), projA))(t)
+			b, err := json.Marshal(got.Inputs)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(b), tok[:12]) {
+				t.Fatalf("the token is in the input: %s", b)
+			}
+			if c.heldBack {
+				if !slices.Equal(got.HeldBack, []int64{id}) || len(got.Inputs) != 0 {
+					t.Errorf("held back = %v, inputs = %d; want learning %d held back and no input", got.HeldBack, len(got.Inputs), id)
+				}
+				return
+			}
+			if in := inputFor(t, got, id); in.Omitted != 1 {
+				t.Errorf("omitted = %d, want 1 for the one poisoned field", in.Omitted)
+			}
+		})
+	}
+}
+
+// TestReviewInputStringFieldsAreScreenedOrExempt guards the screen against a field added to an input
+// struct: every string field of each of them must have a poison case above, or be listed as not free text.
+func TestReviewInputStringFieldsAreScreenedOrExempt(t *testing.T) {
+	covered := map[string]bool{}
+	for _, c := range poisonCases() {
+		covered[c.field] = true
+	}
+	for _, f := range exemptFields {
+		covered[f] = true
+	}
+	for _, v := range []any{
+		core.ReviewLearning{}, core.ReviewDirective{}, core.ReviewSimilar{}, core.ReviewCriterion{},
+		core.ReviewCloseRecord{}, core.Lesson{}, core.Mistake{},
+	} {
+		typ := reflect.TypeOf(v)
+		for i := 0; i < typ.NumField(); i++ {
+			if f := typ.Field(i); f.Type.Kind() == reflect.String && !covered[typ.Name()+"."+f.Name] {
+				t.Errorf("%s.%s is a string that goes to the model, with no poison case and not listed as exempt", typ.Name(), f.Name)
+			}
+		}
+	}
+}
+
+// TestReviewInputsIncludeEveryDirectiveInForceAndNoExpiredOne checks the two directive guarantees:
+// more than the 12 an agent is given are all included, and an expired directive is left out (and not
+// counted as omitted, since it was not screened out).
+func TestReviewInputsIncludeEveryDirectiveInForceAndNoExpiredOne(t *testing.T) {
+	s, _ := openLocal(t)
+	clockAt(s, t0)
+	id := addLearning(t, s, mainCtx(), "retry with exponential back-off", "b", "").ID
+	for i := 0; i < 14; i++ {
+		must(s.DirectiveRatify(opCtx(), core.DirectiveRatifyRequest{Scope: core.ScopeGlobal, Title: fmt.Sprintf("live %02d", i), Rule: "r"}))(t)
+	}
+	must(s.DirectiveRatify(opCtx(), core.DirectiveRatifyRequest{Scope: core.ScopeGlobal, Title: "lapsing", Rule: "r", ReviewBy: "2026-11-05"}))(t)
+
+	in := inputFor(t, must(s.ReviewInputs(context.Background(), projA))(t), id)
+	if len(in.Directives) != 15 {
+		t.Fatalf("before expiry: %d directives, want all 15 (more than the 12 an agent is given)", len(in.Directives))
+	}
+
+	clockAt(s, time.Date(2026, 11, 10, 0, 0, 0, 0, time.UTC))
+	in = inputFor(t, must(s.ReviewInputs(context.Background(), projA))(t), id)
+	if len(in.Directives) != 14 || in.Omitted != 0 {
+		t.Fatalf("after expiry: %d directives, omitted %d; want the 14 in force and 0", len(in.Directives), in.Omitted)
+	}
+	for _, d := range in.Directives {
+		if d.Title == "lapsing" {
+			t.Errorf("the expired directive %s is in the input", d.Code)
+		}
+	}
+}
+
+// TestReviewInputHashFollowsTheCloseRecord checks that a change to the close record of the source task
+// changes the hash. A closed task cannot be closed again, so the summary is changed straight through the
+// store, as an edit of the data would.
+func TestReviewInputHashFollowsTheCloseRecord(t *testing.T) {
+	s, st := openLocal(t)
+	id := closedTarget(t, s, "it works", func(id string, r *core.TaskCloseRequest) { r.ID = id })
+	in := inputFor(t, must(s.ReviewInputs(context.Background(), projA))(t), id)
+	h1 := in.Hash
+
+	err := st.WithTx(context.Background(), func(q store.Querier) error {
+		_, err := q.ExecContext(context.Background(), `UPDATE tasks SET outcome_summary = ? WHERE id = ?`, "a changed summary", in.Close.TaskID)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	after := inputFor(t, must(s.ReviewInputs(context.Background(), projA))(t), id)
+	if after.Close == nil || after.Close.Summary != "a changed summary" || after.Hash == h1 {
+		t.Errorf("after the close record changed: summary %+v, hash equal %v; want the new summary and a new hash", after.Close, after.Hash == h1)
+	}
+}
+
+// TestSimilarLearningsAreAcceptedOnlyAndListedById checks that proposed and rejected learnings that
+// match better than an accepted one do not push it out of the search, and that the similar learnings are
+// listed by id whatever their rank, so the hash follows the set and not its order.
+func TestSimilarLearningsAreAcceptedOnlyAndListedById(t *testing.T) {
+	s, _ := openLocal(t)
+	ctx := mainCtx()
+	target := addLearning(t, s, ctx, "retry exponential back-off policy", "b", "")
+	// The worst match is the first written and the best the last, so rank order is the reverse of id order.
+	weak := addLearning(t, s, ctx, "policy", "b", "")
+	middle := addLearning(t, s, ctx, "retry policy", "b", "")
+	best := addLearning(t, s, ctx, "retry exponential back-off policy", "b", "")
+	for _, l := range []*core.Learning{weak, middle, best} {
+		decide(t, s, l.ID, core.LearningAccepted, "")
+	}
+	// More than the 25 hits the search reads, all matching better than the accepted ones. They are
+	// proposed (a rejected one is crowded out the same way), and must take no slot.
+	for i := 0; i < 30; i++ {
+		l := addLearning(t, s, ctx, "retry exponential back-off policy retry exponential back-off policy", "b", "")
+		if i%2 == 0 {
+			decide(t, s, l.ID, core.LearningRejected, "no")
+		}
+	}
+
+	in := inputFor(t, must(s.ReviewInputs(context.Background(), projA))(t), target.ID)
+	var ids []int64
+	for _, sim := range in.Similar {
+		ids = append(ids, sim.ID)
+	}
+	if want := []int64{weak.ID, middle.ID, best.ID}; !slices.Equal(ids, want) {
+		t.Errorf("similar ids = %v, want the three accepted learnings, by id: %v", ids, want)
+	}
+}
+
+// TestReviewInputsReturnsAtMostOneBatchAndDoesNotStarveTheRest checks the batch cap: with more proposed
+// learnings than one call takes, the newest are returned, and once those have a stored hash they are
+// Unchanged and take no slot, so the next call reaches the oldest.
+func TestReviewInputsReturnsAtMostOneBatchAndDoesNotStarveTheRest(t *testing.T) {
+	s, st := openLocal(t)
+	ctx := mainCtx()
+	const total = 22 // above the batch size of 20
+	var ids []int64
+	for i := 0; i < total; i++ {
+		ids = append(ids, addLearning(t, s, ctx, fmt.Sprintf("learning number %d", i), "b", "").ID)
+	}
+
+	first := must(s.ReviewInputs(context.Background(), projA))(t)
+	if len(first.Inputs) != 20 || first.Inputs[0].Learning.ID != ids[total-1] || len(first.Unchanged) != 0 {
+		t.Fatalf("first call: %d inputs, %d unchanged; want 20 inputs, newest first", len(first.Inputs), len(first.Unchanged))
+	}
+	for _, in := range first.Inputs {
+		aiReviewSuggests(t, st, in.Learning.ID)
+		if err := s.RecordReviewInput(context.Background(), projA, in.Learning.ID, in.Hash); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	second := must(s.ReviewInputs(context.Background(), projA))(t)
+	if len(second.Unchanged) != 20 || len(second.Inputs) != 2 ||
+		second.Inputs[0].Learning.ID != ids[1] || second.Inputs[1].Learning.ID != ids[0] {
+		t.Errorf("second call: %d unchanged, %d inputs; want 20 unchanged and the 2 oldest", len(second.Unchanged), len(second.Inputs))
+	}
+}

@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -21,9 +22,14 @@ import (
 const (
 	// maxSimilarLearnings is the most similar accepted or applied learnings put in one input.
 	maxSimilarLearnings = 5
-	// similarSearchLimit is how many search hits are read to find those: the search does not know a
-	// learning's status, so more hits than are kept are read and the others are filtered out.
+	// similarSearchLimit is how many search hits are read to find those. The search itself keeps only
+	// accepted and applied learnings (store.SearchFilter.LearningStatuses), so no hit is lost to a proposed
+	// or rejected learning; the extra hits are for the learning itself and for those held back for a secret.
 	similarSearchLimit = 25
+	// maxReviewBatch is the most inputs one ReviewInputs call returns, so that a project with a long queue
+	// of proposed learnings does not hold one read transaction open over all of them. The learnings are
+	// taken newest first, as ReviewInputs lists them, and the rest are left for the next call.
+	maxReviewBatch = 20
 	// maxSimilarWords is the most words of a learning's title the similarity search is given.
 	maxSimilarWords = 12
 	// reviewInputVersion is written in front of the canonical input before it is hashed. A change to the
@@ -98,9 +104,13 @@ type ReviewCloseRecord struct {
 // ReviewInput is everything the AI review is given for one learning: the learning, and the evidence the
 // server gathered for it. The model gets this and nothing else, with no tools, so it cannot browse.
 //
-// Every piece of agent-written text in it has passed the secret pattern check (secrets.Contains): the
-// learning itself through SplitHeldBack, and each piece of evidence one by one. Text that matched is
-// not here; Omitted counts the fields and items left out, and never says which or why in more detail.
+// Every piece of free text in it has passed the secret pattern check (secrets.Contains): the learning's
+// title, body, target, rationale and example through SplitHeldBack, its category and each piece of
+// evidence (every free-text field of a directive, a similar learning, a criterion, a lesson and a
+// mistake, the agent names included) one by one. Text that matched is not here; Omitted counts the
+// fields and items left out, and never says which or why in more detail. What is not screened is not
+// free text: ids, codes, and the kind, status, scope, outcome, result and impact values, each of which
+// the server checks against a fixed list when it is written.
 //
 // Hash is the SHA-256 of the input as the model gets it. Evidence names the ids ValidateReviewOutput
 // accepts as cites for this learning: the codes of Directives, the ids of Similar, and the source task's
@@ -146,11 +156,12 @@ func (in ReviewInputs) Targets() []ReviewTarget {
 //   - for each other learning the server gathers its evidence itself, in one read transaction: the active
 //     directives in force for the project (every role's, expired ones left out, and not cut at the
 //     12 an agent is given), at most five similar accepted or applied learnings of the project found by
-//     the existing search on the learning's title, and the close record of its source task when that
+//     the existing search on the learning's title (listed by id), and the close record of its source task when that
 //     task is done or failed;
 //   - every piece of agent-written text gathered is checked with secrets.Contains, and text that
 //     matches is left out: a similar learning goes through HeldBack like the learning itself, and a
-//     directive, a lesson, a mistake or a criterion is dropped whole, a summary or a note blanked.
+//     directive, a lesson, a mistake or a criterion is dropped whole, a summary, a note or the
+//     learning's category blanked.
 //     ReviewInput.Omitted counts what was left out;
 //   - the input is hashed (ReviewInput.Hash). A learning is skipped, and listed in Unchanged, when the
 //     hash stored for it (RecordReviewInput, written with an AI review suggestion) equals the hash now.
@@ -160,9 +171,19 @@ func (in ReviewInputs) Targets() []ReviewTarget {
 // is left alone until something it was made from changes. A learning the review has not made a
 // suggestion for keeps no hash, so a run that is refused or fails puts it to the review again.
 //
+// At most maxReviewBatch inputs are returned per call, newest learning first. The learnings after the
+// last one built are not looked at; the next call reaches them once the earlier ones have a stored hash
+// (Unchanged learnings do not count toward the cap, so they never starve the older ones). The read
+// transaction is per call.
+//
 // It takes the project as an argument and checks no caller: it is for the server's own review run, which
 // is not a Service call and has no route. The learnings are read in the project given and no other.
 func (l *Local) ReviewInputs(ctx context.Context, project string) (*ReviewInputs, error) {
+	return l.reviewInputs(ctx, project, maxReviewBatch)
+}
+
+// reviewInputs is ReviewInputs with the batch size as an argument: at most limit inputs are returned.
+func (l *Local) reviewInputs(ctx context.Context, project string, limit int) (*ReviewInputs, error) {
 	if blank(project) {
 		return nil, Invalid("a project is required")
 	}
@@ -193,13 +214,18 @@ func (l *Local) ReviewInputs(ctx context.Context, project string) (*ReviewInputs
 		}
 		closes := map[string]closeResult{}
 		for _, k := range kept {
+			if len(out.Inputs) >= limit {
+				break
+			}
+			// SplitHeldBack does not read the category, so it is screened here.
+			var own screen
 			in := ReviewInput{
 				Learning: ReviewLearning{
 					ID: k.ID, TaskID: k.TaskID, Kind: k.Kind, Title: k.Title, Body: k.Body, Target: k.Target,
-					Rationale: k.Rationale, Example: k.Example, Category: k.Category,
+					Rationale: k.Rationale, Example: k.Example, Category: own.field(k.Category),
 				},
 				Directives: dirs,
-				Omitted:    dirsOmitted,
+				Omitted:    dirsOmitted + own.omitted,
 			}
 			if in.Similar, err = similarLearnings(ctx, q, project, k, &in.Omitted); err != nil {
 				return err
@@ -346,7 +372,7 @@ func reviewDirectives(ctx context.Context, q store.Querier, project string, now 
 	var s screen
 	out := []ReviewDirective{}
 	for _, d := range all {
-		if !s.clean(d.Title, d.AppliesWhen, d.Rule, d.Rationale, d.ReviewerCheck, d.Example) {
+		if !s.clean(d.Agent, d.Title, d.AppliesWhen, d.Rule, d.Rationale, d.ReviewerCheck, d.Example) {
 			continue
 		}
 		out = append(out, ReviewDirective{
@@ -358,7 +384,8 @@ func reviewDirectives(ctx context.Context, q store.Querier, project string, now 
 }
 
 // similarLearnings finds up to maxSimilarLearnings accepted or applied learnings of project that are like
-// l, best match first, through the existing search (the words of l's title, any of them). l itself is
+// l, through the existing search (the words of l's title, any of them), listed by id. The search keeps
+// only accepted and applied learnings, so the best matches among those are taken. l itself is
 // never one. A candidate whose text matches a secret pattern (HeldBack), or whose decision note does, is
 // dealt with as the learning is: the learning is left out, the note blanked, and *omitted counts it.
 //
@@ -375,6 +402,7 @@ func similarLearnings(ctx context.Context, q store.Querier, project string, l Le
 	rows, _, err := store.Search(ctx, q, store.SearchFilter{
 		Query: strings.Join(words, " "), Kinds: []string{string(HitLearning)}, Project: project,
 		Any: true, Limit: similarSearchLimit,
+		LearningStatuses: []string{string(LearningAccepted), string(LearningApplied)},
 	})
 	if err != nil {
 		return nil, err
@@ -398,6 +426,8 @@ func similarLearnings(ctx context.Context, q store.Querier, project string, l Le
 		if err != nil {
 			return nil, err
 		}
+		// The search already kept only these statuses; this is the guard if a learning was decided between
+		// the search and the read.
 		if st := LearningStatus(r.Status); st != LearningAccepted && st != LearningApplied {
 			continue
 		}
@@ -412,6 +442,10 @@ func similarLearnings(ctx context.Context, q store.Querier, project string, l Le
 		})
 	}
 	*omitted += s.omitted
+	// The best matches are kept by rank, but they are listed by id. bm25 rank moves when an unrelated
+	// learning is written, so the order of the hits can change while the set stays the same; listing
+	// by id keeps the hash following the set and not the order.
+	slices.SortFunc(out, func(a, b ReviewSimilar) int { return cmp.Compare(a.ID, b.ID) })
 	return out, nil
 }
 
@@ -459,7 +493,8 @@ func reviewCloseRecord(ctx context.Context, q store.Querier, project, taskID str
 		}
 	}
 	for _, m := range mistakesFromRows(mistakes) {
-		if s.clean(m.Mistake, m.Correction, m.Prevention) {
+		// Every free-text field of Mistake is listed, Agent included: the whole struct goes in the input.
+		if s.clean(m.Agent, m.Mistake, m.Correction, m.Prevention) {
 			rec.Mistakes = append(rec.Mistakes, m)
 		}
 	}
@@ -485,7 +520,7 @@ func evidenceOf(in ReviewInput) ReviewEvidence {
 // hash returns the SHA-256 of in as the model gets it, as 64 lower-case hex characters. The input is
 // marshalled as JSON, whose struct fields have a fixed order and which holds no map, so the same input
 // gives the same bytes on every run; reviewInputVersion goes in front. Hash and Evidence are not in
-// the JSON. The lists are in a fixed order too (directives by code, similar learnings best match first).
+// the JSON. The lists are in a fixed order too (directives by code, similar learnings by id).
 func (in ReviewInput) hash() (string, error) {
 	b, err := json.Marshal(in)
 	if err != nil {

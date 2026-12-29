@@ -1883,13 +1883,17 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
 111. **The AI review's input holds no text that matches a secret pattern, and an input it has already answered is not sent again.** *Proposed; built in a draft PR (M6.8 item 6, cut b). Not adopted: the operator adopts it, or sends it back. See PLAN M6.8 items 5 and 6, and DESIGN §10.4.*
     For each project the server builds the review's input itself: the proposed, non-deferred learnings, each with the active
     directives in force for the project, similar accepted or applied learnings of the project found by search, and the
-    source task's close record. A learning whose own text matches a secret pattern (item 109) is held back and is not put to the review. Every piece of agent-written text
-    gathered as evidence is checked with the same detector, and text that matches is left out: a similar learning is dropped as the learning is, and a
-    directive, a lesson, a mistake or a criterion is dropped whole, a summary or a note blanked; only a count of what was left out is kept.
+    source task's close record. A learning whose own text (title, body, target, rationale, example) matches a secret pattern (item 109) is held back and is not put to the review. Every other piece of free text
+    in the input is checked with the same detector, and text that matches is left out: the learning's category is blanked, a similar learning is dropped as the learning is, and a
+    directive, a lesson, a mistake or a criterion is dropped whole (every free-text field counts, the agent names of a directive and of a mistake included), a summary or a note blanked; only a count of what was left out is kept.
+    Not checked, because it is not free text: ids and codes, and the kind, status, scope, outcome, result and impact values, which the server checks against a fixed list when it writes them.
+    At most 20 inputs are built per call, newest learning first; the similar learnings are the best matches among the accepted and applied ones, listed by id.
     The input is hashed (SHA-256 of its canonical JSON), and the hash is stored in `review_inputs` (migration 0018) with the
     review's suggestion it belongs to. A learning is not put to the review again while the hash computed now equals the stored one, and is
     put again when its evidence has changed or no suggestion was made. The hash is a digest and holds no text. This is
-    server-internal: no route, tool or Service call reads or writes it, and no agent key can reach it. Checked by a fake secret in each kind of
-    text gathered, absent from the input with the clean text beside it kept, and by a learning skipped after a suggestion is
-    recorded and put again after a new directive (`internal/core/review_evidence_test.go`), and by the migration on a copy of a v17
+    server-internal: no route, tool or Service call reads or writes it, and no agent key can reach it. Checked by a fake secret in each free-text field
+    of each kind of text gathered, one field at a time, absent from the input with the clean text beside it kept (and a test that fails when a string field is added to an
+    input struct without a case), by a learning skipped after a suggestion is
+    recorded and put again after a new directive or a change to the close record (`internal/core/review_evidence_test.go`,
+    `internal/core/review_evidence_screen_test.go`), and by the migration on a copy of a v17
     database (`internal/store/review_inputs_test.go`).

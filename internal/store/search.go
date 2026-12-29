@@ -16,15 +16,19 @@ import (
 // agent-scoped) is a hit from every project. Offset and Limit page the result;
 // Limit must be at least 1. Any matches a row that holds at least one of the
 // words, where by default it must hold all of them: recall uses it, because a
-// goal's words need not all appear in the row that answers it.
+// goal's words need not all appear in the row that answers it. LearningStatuses,
+// when not empty, keeps a learning hit only if its learning has one of those
+// statuses; it is decided in the query, before Limit, so learnings of other
+// statuses take no slot. Hits of other kinds are not affected.
 type SearchFilter struct {
-	Query       string
-	Kinds       []string
-	Project     string
-	AllProjects bool
-	Any         bool
-	Offset      int
-	Limit       int
+	Query            string
+	Kinds            []string
+	Project          string
+	AllProjects      bool
+	Any              bool
+	LearningStatuses []string
+	Offset           int
+	Limit            int
 }
 
 // ftsQuery turns plain text into an FTS5 expression. Each whitespace-separated
@@ -89,6 +93,13 @@ func Search(ctx context.Context, q Querier, f SearchFilter) ([]SearchRow, bool, 
 	// listed by directive_list, recall or task_current (CONTRACT §6, §8). The
 	// index keeps every directive row; the query drops the retired ones.
 	query += ` AND NOT (kind = 'directive' AND ref IN (SELECT CAST(id AS TEXT) FROM directives WHERE status = 'retired'))`
+	if len(f.LearningStatuses) > 0 {
+		query += ` AND (kind <> 'learning' OR ref IN (SELECT CAST(id AS TEXT) FROM learnings WHERE status IN (` +
+			placeholders(len(f.LearningStatuses)) + `)))`
+		for _, st := range f.LearningStatuses {
+			args = append(args, st)
+		}
+	}
 	if !f.AllProjects {
 		// project IS NULL is the global and agent-scoped directives, which every
 		// project sees (CONTRACT §9, items 10 and 11).

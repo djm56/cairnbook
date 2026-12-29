@@ -977,6 +977,14 @@ table and is not started again, and this version has no page or button to resume
 dashboard notice). A stop or restart of the server cancels a run under way and waits up to 10 seconds for it to
 be recorded.
 
+**The server now keeps a digest of what the AI review was last given, and nothing calls it yet.** An upgrade to
+this version also applies **migration 0018** (the `review_inputs` table, empty) when the server starts. **It is
+one way:** a v17 binary refuses a v18 database, so back up before you upgrade, and going back means restoring
+that backup ([Upgrade](#upgrade)), which loses what was written to the table after it. The table holds
+**digests only**: a SHA-256 hash for each learning, the id of the suggestion it belongs to and a time, and no learning,
+directive or task text. This build has no provider call and writes no suggestion, so the table stays empty until
+the review's later cuts land.
+
 **`CAIRNBOOK_ADDONS=off` turns every add-on off, for recovery.** Use it when an add-on stops the server from
 working and you cannot reach the page to turn it off. Set it in the environment of `cairnbook serve`, for a
 systemd unit with `systemctl edit cairnbook`, adding
