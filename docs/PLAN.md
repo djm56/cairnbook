@@ -144,7 +144,7 @@ is under the heading Milestone table, below Phase 2.
 **Work.** Go module `github.com/djm56/cairnbook`, Go 1.26. `cmd/cairnbook` with
 the sub-command frame and `cairnbook version`. Makefile (`build`, `test`, `vet`,
 `fmt`, `run`). CI on pull requests: `go vet`, `go test -race`, `gofmt` check.
-MIT licence (as bishop-memory; replaced by FSL-1.1-ALv2 on 2026-12-24, see D54). `CONTRIBUTING.md` with the rules in §6.
+MIT licence (as bishop-memory). `CONTRIBUTING.md` with the rules in §6.
 `.gitignore` for `bin/`, `dist/`, `*.db`.
 
 **Exit.** `make test` passes in CI on an empty suite; `bin/cairnbook version`
@@ -211,7 +211,7 @@ the only thing that moves the status line (§9).
 | M6.6 Accounts | New (#330, D44, operator-approved 2026-12-15) | **Operator-approved 2026-12-15 (D44); phase B built (#341, merged as #348), phase C built (#342, merged as #349), phase D built (#343, merged as #350) and phase E built (#351, merged 2026-12-22 as 0dce707). M6.6 is closed by operator decision on 2026-12-22; the exit check was not fully met: step 7 (the upgrade and rollback of a copy of a real database) was not run, the JavaScript-on page checks were run by an agent QA pass, not the operator, JavaScript off was a shortened set, no `200` was recorded for 3.3 (the agent key against the old server) or for 6.5 (the agent key after the rollback), and 4.12 was not run (row E has the record).** Users with passwords, an admin role, keys each owned by a person, and self-service keys, in five phases A to E, detailed under Accounts milestone below: A design and sign-off, B store and core, C UI sign-in and self-service keys, D admin pages, E migration and operator check. API-key sign-in stays for a transition and is retired at M8. Phase A may run alongside M6.5's build | Each phase's exit check passes (below): the design signed off in writing; users, roles, owned keys and the audit trail in the store; sign-in, session and self-service keys in the UI, with CSRF and origin checks on every form; admin pages; an API key of any scope refused on every admin route; the upgrade run on a copy of a real database and rolled back from the backup; and the operator's own run of the check guide, with JavaScript on and off |
 | M6.6b UI fit and finish | New (D45, D46; **operator-approved 2026-12-22; items 1 to 5 built, exit check met with operator decisions on 2026-12-23: items 1, 2, 3 and 5 merged (PR #357, e4684ca, and PR #359, 634556a, both 2026-12-23), item 4 merged in PR #361 (merge eeb305e, issue #360); the evidence and the operator's decisions are in the M6.6b section below; M6.6b closed 2026-12-23**) | Form spacing, Admin pages in cards with a section nav, the M6.6 QA follow-ups, and no horizontal scrolling on any page. Detail: M6.6b section below | At 1440, 1024, 768 and 320 px, with long real data, no page under `/ui` has a sideways scroll bar; the gap from the last field to its button is at least `--cb-space-4`; every Admin page's content is in a card; the current Admin section is visible |
 | M6.7 Database care | New (D46; **order adopted 2026-12-22; items 1 to 6 are built and merged, and the exit check is not met yet: the warnings bullet has no evidence, the redact bullet has only Go tests behind it, and the prune-and-restore bullet lacks a prune run with `--apply` and a pasted restore of the newest copy; the off-site copy and restore drill (item 6) were deferred by the operator on 2026-12-24, and the open checks run alongside M6.8, not as a gate; the record is in the M6.7 section below**; D50, D51 and D53 adopted 2026-12-23; item 1, `backup prune`, is merged (PR #364); item 2, `db status`, is merged (PR #366); item 3, redact and archive, is merged (PR #371; issue #370); items 4 and 5 are merged (PR #372; issue #369); item 6 is merged (PR #368; issue #367)) | Backup rotation, `db status`, redact and archive, a readiness check with dashboard warnings, Admin > System, and an off-site backup and restore drill. Detail: M6.7 section below | Backup prune leaves exactly the expected set in a fixture folder and a restore of the newest copy works; a redacted secret is found by no page, search, export or API call; a stopped backup job, a full disk and an unreadable database each raise a warning |
-| M6.8 Add-ons and AI review | New (D46; **order adopted 2026-12-22; D47 to D49 adopted 2026-12-24; items 1, 2(a), 2(b), 3, 4, 5, 6(a), 6(c) and the Directives page part of 8 are merged (PRs #375, #384, #385, #394, #383, #380, #395 and #388; main 0e67f29, schema 17, 2026-12-29); the licence is FSL-1.1-ALv2 (PR #377); items 2(c), 6(b) and 10 (first cut) and a review clean-up are in progress in separate draft pull requests, not built; the rest of items 2 to 11 are not built**) | A built-in add-on registry switched on in Admin; the scheduled per-project AI review of learnings and directives as its first add-on, suggestions only. Detail: M6.8 section below | With a fake provider in CI, a run over three projects gives every eligible learning one valid suggestion and changes no status; with the add-on off no outbound call is made; an API key of any scope is refused on every add-on route; a live run on `cairnbook-test` that the operator works through |
+| M6.8 Add-ons and AI review | New (D46; **order adopted 2026-12-22; D47 to D49 adopted 2026-12-24; items 1, 2(a), 2(b), 3, 4, 5, 6(a), 6(c) and the Directives page part of 8 are merged (PRs #375, #384, #385, #394, #383, #380, #395 and #388; main 0e67f29, schema 17, 2026-12-29); the licence is MIT again (D55, PR #398; D54's FSL-1.1-ALv2 of PR #377 is superseded); items 2(c), 6(b) and 10 (first cut) and a review clean-up are in progress in separate draft pull requests, not built; the rest of items 2 to 11 are not built**) | A built-in add-on registry switched on in Admin; the scheduled per-project AI review of learnings and directives as its first add-on, suggestions only. Detail: M6.8 section below | With a fake provider in CI, a run over three projects gives every eligible learning one valid suggestion and changes no status; with the add-on off no outbound call is made; an API key of any scope is refused on every add-on route; a live run on `cairnbook-test` that the operator works through |
 | M7 Pilot | New | One pilot project, two developers, one operator; daily review of findings; weekly look at the dashboard with a teammate | Two weeks of real tasks; every finding decided within 48 hours; five directives ratified; a teammate can answer 'what is running' from the dashboard alone |
 | M8 Roll-out | Cut-over (§5.3) | `.cairnbook.toml` in every active project; operator keys to the people who rule on findings, viewer keys to the people who only read; harnesses move between tasks; bishop-memory read-only, then archived, with its history left there (D42) | No harness writes to bishop-memory; backups verified by a restore to a scratch server |
 | After the pilot | New (D46, D51; *Proposed 2026-12-22, awaiting the operator; not built; its place is open question 7*) | Compaction, retention rules, global directives drawn from several projects, optional key expiry. Recommended as a small milestone after M8, not part of M8. Detail: After the pilot section below | On a copy of the live database, prune reports what it would remove and changes nothing without the apply flag; after an applied run conformance passes, task and cost totals are unchanged, search finds no deleted row and the file is smaller |
@@ -782,7 +782,7 @@ and grade stay in Later.
   item 4, the shared rubric, and item 6(a), the reserved `ai-review` name (PR #383); item 5, the secret check
   (PR #380, issue #378, CONTRACT item 109, proposed); item 6(c), the review output schema (PR #395, a re-land of
   #392, issue #391, CONTRACT item 97); and the Directives page part of item 8 (PR #388, issue #387,
-  CONTRACT item 110, proposed). The licence is FSL-1.1-ALv2 (PR #377). Item 2(c), item 6(b), the first cut of
+  CONTRACT item 110, proposed). The licence is MIT again (D55, PR #398; D54's FSL-1.1-ALv2 of PR #377 is superseded). Item 2(c), item 6(b), the first cut of
   item 10 and a review clean-up are in progress as separate draft pull requests and are not built. The rest of
   items 6 to 11 are not built. The operator accepted item 11 (bulk decisions and the duplicate check) on
   2026-12-28, to be built at the end of M6.8.
@@ -887,7 +887,8 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    as reserved (D3, 2026-12-28). The response size and the whole call have limits (defaults 4 MiB
    and 60 s, both set by the caller); the size limit counts decompressed bytes, because the client
    drops a caller's `Accept-Encoding` and `Range` headers and refuses a response that still names
-   a content encoding other than identity (D4, 2026-12-28). And an error never holds a body, a header value, a URL's query or a
+   a content encoding other than identity (D4, 2026-12-28); a `HEAD` answer has no body, so neither
+   applies to it. And an error never holds a body, a header value, a URL's query or a
    key. No code calls it yet. **Who checks `AddonActive`:** the scheduler does not guard each outbound
    call. It tests the flag when a run starts and cancels a run at the next tick after the add-on goes
    off (`internal/server/scheduler.go`), so a run can still make calls for up to 30 seconds. The job
@@ -1258,22 +1259,24 @@ spike picks Option 2" clause then does not apply.
 - **Differs from the table above.**
   - `ON CONFLICT (...) DO UPDATE ... excluded` is used at `addons.go:77` and
     `projects.go:21,86`. Postgres takes the same form, so these are not obstacles.
-  - `t.rowid` is used at `redact.go:670` and `ORDER BY rank, rowid` in `search.go`. The
+  - `t.rowid` is used at `redact.go:673` and `ORDER BY rank, rowid` in `search.go`. The
     table does not list `rowid`; Postgres has none. Use the primary key (as the
     prototype's `search_index.id` does) for the order; the redact walk needs a key.
   - The shared functions already build `IN (...)` lists with `placeholders(n)`, which
     should work with the rebind unchanged (read, and covered by `TestRebind`).
-  - **Other SQLite-only constructs, found by reading `redact.go:659-670`** (the redact
+  - **Other SQLite-only constructs, found by reading `redact.go:662-673`** (the redact
     find, M6.7 item 3). Not prototyped; each needs work in item 2 or 4, and the list is
     a checklist, not a count of every one in the store:
 
     | SQLite | Where | Postgres | State |
     | --- | --- | --- | --- |
-    | `rowid` | `redact.go:670`, `ORDER BY rank, rowid` in `search.go` | A primary key | Needs work: the redact walk needs a key per table |
-    | `instr(x, y) > 0` | `redact.go:659,664` | `position(y in x) > 0` (or `strpos(x, y) > 0`) | Direct, but check the case and collation rules |
-    | `json_valid(x)` | `redact.go:659` | `x IS JSON` from Postgres 16 (none before); on `jsonb` columns the check is not needed | Needs work: decide whether the JSON columns become `jsonb` |
-    | `json_tree(x)` with `j.type`, `j.atom`, `j.key` | `redact.go:660` | `jsonb_path_query(x, 'strict $.**')` or a recursive walk over `jsonb_each` | Needs work: the redact find reads text, numbers and keys inside JSON, which has no one-line match |
-    | `typeof(x) = 'text'` | `redact.go:661` | `jsonb_typeof(x) = 'string'` for JSON values; `pg_typeof` for columns | Needs work, with `json_tree` above |
+    | `rowid` | `redact.go:673`, `ORDER BY rank, rowid` in `search.go` | A primary key | Needs work: the redact walk needs a key per table |
+    | `instr(x, y) > 0` | `redact.go:662-664` (JSON columns), `redact.go:667` (other columns) | `position(y in x) > 0` (or `strpos(x, y) > 0`) | Direct, but check the case and collation rules |
+    | `json_valid(x)` | `redact.go:662` | `x IS JSON` from Postgres 16 (none before); on `jsonb` columns the check is not needed | Needs work: decide whether the JSON columns become `jsonb` |
+    | `json_tree(x)` with `j.type`, `j.atom`, `j.key` | `redact.go:663-664` | `jsonb_path_query(x, 'strict $.**')` or a recursive walk over `jsonb_each` | Needs work: the redact find reads text, numbers and keys inside JSON, which has no one-line match |
+    | `j.type = 'text'` (the type of a JSON value) | `redact.go:663` | `jsonb_typeof(v) = 'string'` on the value | Needs work, with `json_tree` above |
+    | `typeof(j.key) = 'text'` (a key is text for an object member and an integer for an array element) | `redact.go:664` | No test: a walk over `jsonb_each` reaches only object members, whose keys are always text, and array elements come from `jsonb_array_elements`, which has no key. `jsonb_typeof` does not apply, since a key is not a JSON value | Needs work, with `json_tree` above |
+    | `CASE WHEN json_valid(x) THEN EXISTS (...) ELSE 0 END` mixes a boolean and an integer | `redact.go:662-664` | `ELSE FALSE`: Postgres needs one type in every CASE branch and refuses `boolean` with `integer` | Needs work: small, but it fails on Postgres as written |
   - **Known conformance risk, search tokenising (not remedied in the prototype).**
     Item 4 compares which rows match. The two engines split text differently:
     - Postgres's default parser, which `to_tsvector('simple', ...)` uses, keeps a host
@@ -2042,7 +2045,7 @@ of §10; D52 says so below. Nothing else changed.* Each entry says what it repla
 **Adopted 2026-12-24: D54.** The entry below is not part of the proposal above ("D47 to D53");
 it was decided on its own.
 
-- **D54 (adopted, operator decision 2026-12-24). Cairnbook is licensed FSL-1.1-ALv2.**
+- **D54 (adopted, operator decision 2026-12-24; superseded by D55 (2026-12-29)). Cairnbook is licensed FSL-1.1-ALv2.**
   The Functional Source License, Version 1.1, with Apache 2.0 as the future licence,
   replaces MIT. The source is public, anyone may use, copy, change and self-host it, no one
   may make it available to others in a commercial product or service that competes with it
@@ -2051,6 +2054,15 @@ it was decided on its own.
   two years after its release. The product was not launched and had no other users, so the
   change was made before release. Copies published before it stay under MIT. The other form,
   FSL-1.1-MIT, was not chosen. *Amends the MIT licence of Phase 0 (§3).*
+
+**Adopted 2026-12-29: D55.** It supersedes D54 and was decided on its own.
+
+- **D55. Return to the MIT licence. *Adopted 2026-12-29 by the operator.***
+  Cairnbook is licensed under the MIT licence again, as in Phase 0 (§3). `LICENSE` is the MIT
+  text it held before D54. D54 is superseded; its text stays above as history. Copies published
+  under FSL-1.1-ALv2 between the merge of D54 (PR #377, 2026-12-28) and this change keep that
+  licence, and copies published under MIT stay MIT. *Supersedes D54. Why: the operator
+  decided on 2026-12-29 to return the project to MIT. No further reason was given.*
 
 ## 9. Project management
 

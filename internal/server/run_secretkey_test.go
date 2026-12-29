@@ -129,6 +129,39 @@ func TestStartLogsAStoredKeyThatCannotBeOpened(t *testing.T) {
 	}
 }
 
+// TestStartChecksKeysWhenTheAddonsTableCannotBeRead: the unknown-rows check fails (the addons table cannot be
+// read), and the needs_key check still runs, because with no encryption key that warning is the only sign of
+// the state. The failure itself is logged as an error that holds none of the key.
+func TestStartChecksKeysWhenTheAddonsTableCannotBeRead(t *testing.T) {
+	r := newSchedRig(t)
+	ctx := context.Background()
+	err := r.st.WithTx(ctx, func(q store.Querier) error {
+		if err := store.SetAddonSecret(ctx, q, store.AddonSecretRow{
+			AddonKey: "fake", Ciphertext: []byte("FAKE-SEALED-BYTES-not-openable"), Last4: "7654", UpdatedAt: r.clock.Now()}); err != nil {
+			return err
+		}
+		// Renaming the table makes ListAddons fail; addon_secrets has no foreign key to it.
+		_, err := q.ExecContext(ctx, "ALTER TABLE addons RENAME TO addons_gone")
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	logAddonStart(ctx, r.local, testLogger(r.log), false)
+	logs := r.log.String()
+	if !strings.Contains(logs, "the add-ons table was not read at start") {
+		t.Errorf("the failed read is not logged: %q", logs)
+	}
+	if !strings.Contains(logs, "cannot be opened") || !strings.Contains(logs, "addon=fake") {
+		t.Errorf("the needs_key warning was skipped after the failed read: %q", logs)
+	}
+	for _, leak := range []string{"FAKE-SEALED", "7654"} {
+		if strings.Contains(logs, leak) {
+			t.Errorf("the log holds %q: %q", leak, logs)
+		}
+	}
+}
+
 // runUntilListening starts Run with o, waits for its "listening" line, stops it, and returns what it logged.
 func runUntilListening(t *testing.T, o Options) string {
 	t.Helper()
