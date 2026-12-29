@@ -3116,7 +3116,7 @@ The server makes no outbound call today: a search of the non-test Go code on
 `cmd/cairnbook`, which call the server, and none in `internal/server`. The AI review
 would be the first thing that sends text off the host.
 
-- **Provider-key storage.** *Built in a draft PR (M6.8 item 3, issue #393, migration 0017), stacked on the job scheduler's PR (#385).*
+- **Provider-key storage.** *Built in a draft PR (M6.8 item 3, issue #393, migration 0017), built on the job scheduler, which merged in #385.*
   Backups hold the whole database, so a plain-text provider
   key would be in every backup. The key is encrypted with a
   second key held outside the database (a file readable only by the service user, or a
@@ -3178,7 +3178,6 @@ would be the first thing that sends text off the host.
     database and the key file (the service user, root), can read the key. It protects a copy of the database
     taken without the key file: a backup, an off-site copy, a copied file. DEPLOY says to keep the key file
     out of the same backups.
-- **Outbound requests.** An admin-set base URL makes the server a client, so the usual
 - **Outbound requests.** *The client is built (M6.8 item 2a, issue #381, draft PR, not merged):
   `internal/outbound`. Beyond the text below, it refuses a call whose resolved answer holds any
   bad address, treats 100.100.100.200 (Alibaba) and 168.63.129.16 (Azure) as metadata as well as

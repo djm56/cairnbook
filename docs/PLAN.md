@@ -892,7 +892,7 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    the add-on turns off and asks for the key again. The key is write-only: shown
    afterwards as set or not set, with the last four characters. Logs never hold the
    key, the prompt or the response body.
-   **Being built in a draft PR (issue #393), stacked on #385 (migration 0017; not merged).**
+   **Being built in a draft PR (issue #393), built on the job scheduler, which merged in #385 (migration 0017; not merged).**
 4. **Shared rubric.** The rules in `plugins/claude-code/commands/review-learnings.md`
    must not be copied into Go and left to drift. `go:embed` cannot reach a parent
    folder, and no `go:embed` site reads `plugins/` today, so the source lives in a
