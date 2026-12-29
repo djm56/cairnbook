@@ -23,16 +23,21 @@ type poisonCase struct {
 	build    func(t *testing.T, s *core.Local, st *store.Store, tok string) int64
 }
 
-// exemptFields are the string fields of the input structs that are not free text: ids, codes, and values
-// the server checks against a fixed list when it writes them. A new string field of any input struct must
-// be in poisonCases or here, so that a field added later cannot reach the model unscreened unnoticed.
+// exemptFields are the plain string fields of the input that are not free text: ids and codes. Each is
+// "Type.Field". A field of the input that can hold text, anywhere under ReviewInput, must be in
+// poisonCases or here, or be of an exempt enum type, so that a field added later cannot reach the model
+// unscreened unnoticed (TestReviewInputTextFieldsAreScreenedOrExempt).
 var exemptFields = []string{
-	"ReviewLearning.TaskID", "ReviewLearning.Kind",
-	"ReviewDirective.Code", "ReviewDirective.Scope",
-	"ReviewSimilar.Kind", "ReviewSimilar.Status",
-	"ReviewCriterion.Result",
-	"ReviewCloseRecord.TaskID", "ReviewCloseRecord.Outcome",
-	"Lesson.Kind", "Mistake.Impact",
+	"ReviewLearning.TaskID",
+	"ReviewDirective.Code",
+	"ReviewCloseRecord.TaskID",
+}
+
+// exemptEnums are the named string types whose values the server checks against a fixed list when it
+// writes them, so a field of one of these types is not free text. A named string type not listed here is
+// treated as text.
+var exemptEnums = []string{
+	"LearningKind", "LearningStatus", "DirectiveScope", "CriterionResult", "TaskStatus", "LessonKind", "Impact",
 }
 
 // closeCase builds a poisonCase for a field of the close record: the source task closes with a clean
@@ -205,25 +210,126 @@ func TestReviewInputsScreensEachFreeTextField(t *testing.T) {
 	}
 }
 
-// TestReviewInputStringFieldsAreScreenedOrExempt guards the screen against a field added to an input
-// struct: every string field of each of them must have a poison case above, or be listed as not free text.
-func TestReviewInputStringFieldsAreScreenedOrExempt(t *testing.T) {
+// inputFields is what walkInputType found under a type: every field it visited ("Type.Field"), the
+// fields that hold text, the named string types it met, and the fields it cannot check.
+type inputFields struct {
+	all, text, unchecked map[string]bool
+	namedStrings         map[string]bool
+}
+
+// walkInputType walks typ and every type reachable from it through struct fields, slices, arrays,
+// pointers and maps, and records each field in f. A field holds text when its type, once the pointer,
+// slice, array or map around it is peeled off, is a string kind: a map counts both its key and its value.
+// A field tagged `json:"-"` is not in the JSON the model gets, so the walk does not go into it, and
+// an unexported field is not marshalled. A field of interface type is recorded as unchecked, because its
+// content cannot be known from the type. Fields are named by type name and field name, so two types with
+// a field of the same name stay apart.
+func walkInputType(typ reflect.Type, f *inputFields, seen map[reflect.Type]bool) {
+	for typ.Kind() == reflect.Pointer || typ.Kind() == reflect.Slice || typ.Kind() == reflect.Array {
+		typ = typ.Elem()
+	}
+	if typ.Kind() == reflect.Map {
+		walkInputType(typ.Key(), f, seen)
+		walkInputType(typ.Elem(), f, seen)
+		return
+	}
+	if typ.Kind() != reflect.Struct || seen[typ] {
+		return
+	}
+	seen[typ] = true
+	for i := 0; i < typ.NumField(); i++ {
+		fld := typ.Field(i)
+		key := typ.Name() + "." + fld.Name
+		f.all[key] = true
+		if !fld.IsExported() || fld.Tag.Get("json") == "-" {
+			continue
+		}
+		leaf := fld.Type
+		for {
+			switch leaf.Kind() {
+			case reflect.Pointer, reflect.Slice, reflect.Array:
+				leaf = leaf.Elem()
+				continue
+			case reflect.Map:
+				// A map holds text when its key or its value does. Walk both, and take the value as the leaf.
+				if k := leaf.Key(); k.Kind() == reflect.String {
+					f.noteText(key, k)
+				}
+				walkInputType(leaf.Key(), f, seen)
+				leaf = leaf.Elem()
+				continue
+			}
+			break
+		}
+		switch {
+		case leaf.Kind() == reflect.Interface:
+			f.unchecked[key] = true
+		case leaf.Kind() == reflect.String:
+			f.noteText(key, leaf)
+		case leaf.Kind() == reflect.Struct:
+			walkInputType(leaf, f, seen)
+		}
+	}
+}
+
+// noteText records that field key holds text of type t. A named string type is noted by name, so that
+// the test can tell an enum from text; a field of an exempt enum is not text.
+func (f *inputFields) noteText(key string, t reflect.Type) {
+	if t.Name() != "string" {
+		f.namedStrings[t.Name()] = true
+		if slices.Contains(exemptEnums, t.Name()) {
+			return
+		}
+	}
+	f.text[key] = true
+}
+
+// TestReviewInputTextFieldsAreScreenedOrExempt guards the screen against a field added anywhere in the
+// input. It walks ReviewInput by reflection, through struct, slice, array, pointer and map fields, and
+// requires every field that can hold text (a string, a []string, a *string, a map with string keys or
+// values, or a named string type that is not a listed enum) to have a poison case or to be listed exempt.
+// It also fails on an interface field, whose content cannot be checked, and on a name in the poison
+// cases or the exempt lists that matches no field, a typo or a stale entry.
+//
+// It does not check that a poison case really reaches its field, which the case itself does, and it
+// reads the types, not the values: text built from a field of another kind (an int formatted into a
+// string, say) is out of its reach.
+func TestReviewInputTextFieldsAreScreenedOrExempt(t *testing.T) {
+	f := &inputFields{
+		all: map[string]bool{}, text: map[string]bool{}, unchecked: map[string]bool{}, namedStrings: map[string]bool{},
+	}
+	walkInputType(reflect.TypeOf(core.ReviewInput{}), f, map[reflect.Type]bool{})
+
 	covered := map[string]bool{}
 	for _, c := range poisonCases() {
 		covered[c.field] = true
+		if !f.all[c.field] {
+			t.Errorf("poison case %q matches no field of the input", c.field)
+		}
 	}
-	for _, f := range exemptFields {
-		covered[f] = true
+	for _, name := range exemptFields {
+		covered[name] = true
+		if !f.all[name] {
+			t.Errorf("exempt field %q matches no field of the input", name)
+		}
 	}
-	for _, v := range []any{
-		core.ReviewLearning{}, core.ReviewDirective{}, core.ReviewSimilar{}, core.ReviewCriterion{},
-		core.ReviewCloseRecord{}, core.Lesson{}, core.Mistake{},
-	} {
-		typ := reflect.TypeOf(v)
-		for i := 0; i < typ.NumField(); i++ {
-			if f := typ.Field(i); f.Type.Kind() == reflect.String && !covered[typ.Name()+"."+f.Name] {
-				t.Errorf("%s.%s is a string that goes to the model, with no poison case and not listed as exempt", typ.Name(), f.Name)
-			}
+	for _, name := range exemptEnums {
+		if !f.namedStrings[name] {
+			t.Errorf("exempt enum %q matches no named string type of the input", name)
+		}
+	}
+	for key := range f.text {
+		if !covered[key] {
+			t.Errorf("%s holds text that goes to the model, with no poison case and not listed as exempt", key)
+		}
+	}
+	for key := range f.unchecked {
+		t.Errorf("%s is an interface: what it holds cannot be checked, so it cannot be part of the input", key)
+	}
+	// The walk must have reached the nested types, or a broken walk would pass with nothing to check.
+	for _, key := range []string{"ReviewInput.Learning", "ReviewLearning.Title", "ReviewDirective.Rule", "ReviewSimilar.DecisionNote", "ReviewCriterion.Evidence", "Lesson.Text", "Mistake.Prevention"} {
+		if !f.all[key] {
+			t.Errorf("the walk did not reach %s", key)
 		}
 	}
 }
@@ -339,5 +445,33 @@ func TestReviewInputsReturnsAtMostOneBatchAndDoesNotStarveTheRest(t *testing.T) 
 	if len(second.Unchanged) != 20 || len(second.Inputs) != 2 ||
 		second.Inputs[0].Learning.ID != ids[1] || second.Inputs[1].Learning.ID != ids[0] {
 		t.Errorf("second call: %d unchanged, %d inputs; want 20 unchanged and the 2 oldest", len(second.Unchanged), len(second.Inputs))
+	}
+}
+
+// TestReviewInputsReturnsALearningWithNoStoredHashAgainAndSoItCanDelayOlderOnes pins the current
+// behaviour that cut (d) of PLAN M6.8 item 6 has to handle. A learning whose run was refused or failed
+// keeps no hash, so it takes a slot on every call: here the 20 newest are never recorded, and the two
+// older learnings are not reached on the second call either.
+func TestReviewInputsReturnsALearningWithNoStoredHashAgainAndSoItCanDelayOlderOnes(t *testing.T) {
+	s, _ := openLocal(t)
+	ctx := mainCtx()
+	const total = 22 // above the batch size of 20
+	var ids []int64
+	for i := 0; i < total; i++ {
+		ids = append(ids, addLearning(t, s, ctx, fmt.Sprintf("learning number %d", i), "b", "").ID)
+	}
+
+	first := must(s.ReviewInputs(context.Background(), projA))(t)
+	second := must(s.ReviewInputs(context.Background(), projA))(t)
+	if len(second.Inputs) != 20 || len(second.Unchanged) != 0 {
+		t.Fatalf("second call: %d inputs, %d unchanged; want the same 20 inputs again and none unchanged", len(second.Inputs), len(second.Unchanged))
+	}
+	for i := range second.Inputs {
+		if second.Inputs[i].Learning.ID != first.Inputs[i].Learning.ID {
+			t.Errorf("input %d: learning %d, want %d, as on the first call", i, second.Inputs[i].Learning.ID, first.Inputs[i].Learning.ID)
+		}
+		if second.Inputs[i].Learning.ID == ids[0] || second.Inputs[i].Learning.ID == ids[1] {
+			t.Errorf("the older learning %d was reached while the 20 newest have no stored hash", second.Inputs[i].Learning.ID)
+		}
 	}
 }

@@ -967,7 +967,10 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
    suggestions through the core calls and the run rows, and setting the batch size
    from the learnings-per-run setting (cut (b)'s `ReviewInputs` returns at most 20
    inputs per call, newest first, and takes no limit of its own, so (d) must pass the
-   setting in or replace the constant); (e) directive proposals from
+   setting in or replace the constant; a learning whose run failed or was refused keeps
+   no hash and takes a slot on every call, so (d) must handle that, for example with a
+   retry back-off or a per-learning failure record, or the newest failing learnings can
+   keep the older ones from being reached); (e) directive proposals from
    repeated lessons; (f) the run history page and the label. Each cut is its own
    review.*
    *Where the review's rules come from.* The review's rules come from `internal/review`

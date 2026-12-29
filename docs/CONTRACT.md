@@ -1887,13 +1887,12 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     in the input is checked with the same detector, and text that matches is left out: the learning's category is blanked, a similar learning is dropped as the learning is, and a
     directive, a lesson, a mistake or a criterion is dropped whole (every free-text field counts, the agent names of a directive and of a mistake included), a summary or a note blanked; only a count of what was left out is kept.
     Not checked, because it is not free text: ids and codes, and the kind, status, scope, outcome, result and impact values, which the server checks against a fixed list when it writes them.
-    At most 20 inputs are built per call, newest learning first; the similar learnings are the best matches among the accepted and applied ones, listed by id.
+    At most 20 inputs are returned per call, newest learning first. The cap bounds what is returned, not the work: a learning that is already answered is built and hashed in full before it is skipped, inside the call's one read transaction, and takes no slot, so a call can build every proposed learning of the project. A learning whose run failed or was refused keeps no hash and is returned again on every call. The similar learnings are the best matches among the accepted and applied ones, listed by id.
     The input is hashed (SHA-256 of its canonical JSON), and the hash is stored in `review_inputs` (migration 0018) with the
     review's suggestion it belongs to. A learning is not put to the review again while the hash computed now equals the stored one, and is
     put again when its evidence has changed or no suggestion was made. The hash is a digest and holds no text. This is
     server-internal: no route, tool or Service call reads or writes it, and no agent key can reach it. Checked by a fake secret in each free-text field
-    of each kind of text gathered, one field at a time, absent from the input with the clean text beside it kept (and a test that fails when a string field is added to an
-    input struct without a case), by a learning skipped after a suggestion is
+    of each kind of text gathered, one field at a time, absent from the input with the clean text beside it kept (and a test that walks the input type by reflection, through struct, slice, array, pointer and map fields, and fails when a field that can hold text is added without a case or an exemption, when a case or exemption matches no field, or when a field is an interface; it checks types, not values), by a learning skipped after a suggestion is
     recorded and put again after a new directive or a change to the close record (`internal/core/review_evidence_test.go`,
     `internal/core/review_evidence_screen_test.go`), and by the migration on a copy of a v17
     database (`internal/store/review_inputs_test.go`).

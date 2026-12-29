@@ -26,9 +26,12 @@ const (
 	// accepted and applied learnings (store.SearchFilter.LearningStatuses), so no hit is lost to a proposed
 	// or rejected learning; the extra hits are for the learning itself and for those held back for a secret.
 	similarSearchLimit = 25
-	// maxReviewBatch is the most inputs one ReviewInputs call returns, so that a project with a long queue
-	// of proposed learnings does not hold one read transaction open over all of them. The learnings are
-	// taken newest first, as ReviewInputs lists them, and the rest are left for the next call.
+	// maxReviewBatch is the most inputs one ReviewInputs call returns, which bounds what a review run is
+	// given, not the work of the call. A learning that is Unchanged is built and hashed in full (a search,
+	// and up to 25 GetLearning calls) before it is skipped, and it takes no slot, so in a project where
+	// most proposed learnings already have a stored hash one call walks them all in one read transaction.
+	// The learnings are taken newest first, as ReviewInputs lists them, and the rest are left for the
+	// next call.
 	maxReviewBatch = 20
 	// maxSimilarWords is the most words of a learning's title the similarity search is given.
 	maxSimilarWords = 12
@@ -171,10 +174,13 @@ func (in ReviewInputs) Targets() []ReviewTarget {
 // is left alone until something it was made from changes. A learning the review has not made a
 // suggestion for keeps no hash, so a run that is refused or fails puts it to the review again.
 //
-// At most maxReviewBatch inputs are returned per call, newest learning first. The learnings after the
-// last one built are not looked at; the next call reaches them once the earlier ones have a stored hash
-// (Unchanged learnings do not count toward the cap, so they never starve the older ones). The read
-// transaction is per call.
+// At most maxReviewBatch inputs are returned per call, newest learning first. The cap bounds the inputs
+// returned, not the work: an Unchanged learning is built and hashed in full before it is skipped, so a
+// call can build every proposed learning of the project in its one read transaction. The learnings
+// after the last one returned are not looked at; the next call reaches them once the earlier ones have
+// a stored hash. Only Unchanged learnings do not count toward the cap. A learning whose run failed or
+// was refused keeps no hash, takes a slot on every call, and can delay the older ones; PLAN M6.8 item 6,
+// cut (d), has to handle that. The read transaction is per call.
 //
 // It takes the project as an argument and checks no caller: it is for the server's own review run, which
 // is not a Service call and has no route. The learnings are read in the project given and no other.

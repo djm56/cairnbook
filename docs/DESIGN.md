@@ -3824,6 +3824,10 @@ and has no code path to `LearningDecide` or `DirectiveRatify`. A test checks thi
    a change in rank order alone does not change the hash), and the close record of the source task when that
    task is done or failed. At most 20 inputs are returned per call, newest learning first, and learnings
    already answered do not count toward the 20; cut (d) sets the size from the learnings-per-run setting.
+   The cap bounds what is returned, not the work: an answered learning is built and hashed in full (a
+   search and up to 25 reads) before it is skipped, so one call can build every proposed learning in its
+   one read transaction. A learning whose run failed or was refused keeps no hash, takes a slot on every
+   call and can delay older ones; cut (d) has to handle that.
    Every free-text field of the input is checked with
    `secrets.Contains`: the learning's title, body, target, rationale and example by `SplitHeldBack`
    (which holds the learning back), and everything else one by one, the agent names of a directive and
@@ -3831,8 +3835,10 @@ and has no code path to `LearningDecide` or `DirectiveRatify`. A test checks thi
    learning, a directive, a lesson, a mistake or a criterion whole; a summary, a decision note or the
    category blanked), and the input counts what was left out, never which text. Not checked, because not
    free text: ids and codes, and the kind, status, scope, outcome, result and impact values, which the
-   server checks against a fixed list when it writes them. A test fails when a string field is
-   added to an input struct without a case that poisons it or a line that exempts it. The input is hashed (SHA-256 of its JSON in a fixed order, behind a
+   server checks against a fixed list when it writes them. A test walks the input type by reflection,
+   through struct, slice, array, pointer and map fields, and fails when a field that can hold text is
+   added without a case that poisons it or a line that exempts it, when a case or an exemption matches
+   no field, or when a field is an interface. It checks types, not values. The input is hashed (SHA-256 of its JSON in a fixed order, behind a
    version line); the hash is stored in the new table `review_inputs` (**migration 0018, one way**: a v17
    binary refuses a v18 database) with the id of the AI review's suggestion it belongs to, by
    `RecordReviewInput`, which cut (d) calls after writing a suggestion. A learning is skipped while the
