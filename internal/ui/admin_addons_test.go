@@ -454,3 +454,35 @@ func TestAddonSettingsPostJoinsTicksAndSelectsAll(t *testing.T) {
 		t.Errorf("a select-all for no setting: status %d, %d writes", rec.status(), len(fa.addonSetting)-writes)
 	}
 }
+
+// TestAddonSwitchSettingShowsItsBoxBeforeItsLabel: a switch setting (a bool, which no add-on in this build
+// declares, so the test uses the fake add-on of demoAddonList) is one row with the box first and its label
+// text after it, inside the one label, as the project ticks are, and not a label above a box. The block form
+// that holds it has the space after it that the Save settings button and the select-all paragraph need.
+func TestAddonSwitchSettingShowsItsBoxBeforeItsLabel(t *testing.T) {
+	hr, fa := adminHarness(t)
+	admin := adminSession(hr)
+	fa.addonList = demoAddonList()
+	b := hr.do(http.MethodGet, pathAdminAddons, "", admin, nil).body.String()
+	box := strings.Index(b, `<input type="checkbox" id="s-demo-addon-verbose"`)
+	text := strings.Index(b, `>Verbose</label>`)
+	if box < 0 || text < box {
+		t.Fatalf("the Verbose box is not before its label text (box at %d, text at %d)", box, text)
+	}
+	open := strings.LastIndex(b[:box], "<label")
+	if open < 0 || !strings.Contains(b[open:box], `class="check" for="s-demo-addon-verbose"`) {
+		t.Errorf("the box is not inside the label that names it")
+	}
+	if strings.Contains(b, `<label for="s-demo-addon-verbose">`) {
+		t.Error("the switch setting still has a label above its box")
+	}
+	gap := false
+	for _, r := range readCSSRulesWithContext(t) {
+		if len(r.context) == 0 && strings.Contains(r.selector, ".addon-card > form") && strings.Contains(r.body, "margin-bottom") && spaceToken(r.body) >= 4 {
+			gap = true
+		}
+	}
+	if !gap {
+		t.Error("app.css has no top-level .addon-card form rule with a margin-bottom of at least --cb-space-4")
+	}
+}

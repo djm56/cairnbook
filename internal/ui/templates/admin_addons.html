@@ -56,9 +56,11 @@
 {{else}}<p class="muted">There are no projects yet.</p>
 {{end}}{{if .Help}}<p class="hint">{{.Help}}</p>
 {{end}}</fieldset>
+{{else if eq .Kind "bool"}}<fieldset class="tick-group"><label class="check" for="{{.ID}}"><input type="checkbox" id="{{.ID}}" name="{{.Name}}" value="true"{{if .Checked}} checked{{end}}{{if $.Page.ForcedOff}} disabled{{end}}>{{.Label}}</label>
+{{if .Help}}<p class="hint">{{.Help}}</p>
+{{end}}</fieldset>
 {{else}}<label for="{{.ID}}">{{.Label}}</label>
-{{if eq .Kind "bool"}}<input type="checkbox" id="{{.ID}}" name="{{.Name}}" value="true"{{if .Checked}} checked{{end}}{{if $.Page.ForcedOff}} disabled{{end}}>
-{{else if eq .Kind "int"}}<input type="number" id="{{.ID}}" name="{{.Name}}" value="{{.Value}}" min="{{.Min}}" max="{{.Max}}"{{if $.Page.ForcedOff}} disabled{{end}} required>
+{{if eq .Kind "int"}}<input type="number" id="{{.ID}}" name="{{.Name}}" value="{{.Value}}" min="{{.Min}}" max="{{.Max}}"{{if $.Page.ForcedOff}} disabled{{end}} required>
 {{else if eq .Kind "choice"}}<select id="{{.ID}}" name="{{.Name}}"{{if $.Page.ForcedOff}} disabled{{end}}>
 {{$v := .Value}}{{range .Options}}<option value="{{.}}"{{if eq . $v}} selected{{end}}>{{.}}</option>
 {{end}}</select>

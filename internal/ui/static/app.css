@@ -490,6 +490,8 @@ dl.figures { margin: 0; }
    the same space below it as a paragraph has. */
 .addon-card > .inline-form, .addon-card > .blocked > .inline-form { margin: 0 0 var(--cb-space-4); }
 .addon-card > form + .inline-form { margin-top: var(--cb-space-4); }
+/* A block form (the key and settings forms) has the same space below it, before the paragraph or button after it. */
+.addon-card > form:not(.inline-form) { margin-bottom: var(--cb-space-4); }
 .addon-card p.hint { margin-bottom: var(--cb-space-4); }
 .addon-card > form .hint { margin-bottom: 0; }
 .addon-part { margin: var(--cb-space-6) 0 var(--cb-space-3); padding-top: var(--cb-space-4); border-top: 1px solid var(--cb-line); }
@@ -594,8 +596,9 @@ code { font-family: var(--font-mono); font-size: .9em; }
 .kinds { display: flex; flex-wrap: wrap; gap: var(--cb-space-2); margin: 0; padding: 0; border: 0; }
 .kinds legend { width: 100%; margin: 0 0 var(--cb-space-2); padding: 0; font-size: var(--cb-size-14); font-weight: 500; }
 .tick-group { margin: var(--cb-space-4) 0; padding: 0; border: 0; }
-/* One project a row: the label wraps its box and its name (`<label class="check" for=...><input> name</label>`, the
-   same shape as the Confirm ticks on Admin > Users), so the box sits before the name on one line. The label
+/* One project a row: the label wraps its box and its name (`<label class="check" for=...><input> name</label>`; the
+   Confirm ticks on Admin > Users have the same wrapping label, without a `for`; a switch setting is a one-row
+   group of the same shape), so the box sits before the name on one line. The label
    is a block, so each one is its own row; the base label rule's bottom margin is replaced by a top margin of
    --cb-space-4 as TestFormSpacingIsOneSharedRule requires. */
 .tick-group > label.check { margin: 0; margin-top: var(--cb-space-4); font-weight: 400; color: var(--cb-ink-soft); }
