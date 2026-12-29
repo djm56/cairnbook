@@ -3838,9 +3838,13 @@ and has no code path to `LearningDecide` or `DirectiveRatify`. A test checks thi
    category blanked), and the input counts what was left out, never which text. Not checked, because not
    free text: ids and codes, and the kind, status, scope, outcome, result and impact values, which the
    server checks against a fixed list when it writes them. A test walks the input type by reflection,
-   through struct, slice, array, pointer and map fields, and fails when a field that can hold text is
-   added without a case that poisons it or a line that exempts it, when a case or an exemption matches
-   no field, or when a field is an interface. It checks types, not values. The input is hashed (SHA-256 of its JSON in a fixed order, behind a
+   through struct, slice, array, pointer and map fields, and into embedded structs whether or not the
+   embedded type is exported. It takes as text a string kind, a byte slice (`json.RawMessage` included)
+   and any type that writes its own JSON or text (`json.Marshaler`, `encoding.TextMarshaler`, `time.Time`
+   among them), and fails when such a field is added without a case that poisons it or a line that
+   exempts it, when a case or an exemption matches no field, or when a field is an interface. It also
+   fails when the walk finds no text field, or misses a field that is known to be screened, so a broken
+   detector cannot pass. It checks types, not values. The input is hashed (SHA-256 of its JSON in a fixed order, behind a
    version line); the hash is stored in the new table `review_inputs` (**migration 0018, one way**: a v17
    binary refuses a v18 database) with the id of the AI review's suggestion it belongs to, by
    `RecordReviewInput`, which cut (d) calls after writing a suggestion. A learning is skipped while the

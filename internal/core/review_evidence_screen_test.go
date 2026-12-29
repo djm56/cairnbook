@@ -2,6 +2,7 @@ package core_test
 
 import (
 	"context"
+	"encoding"
 	"encoding/json"
 	"fmt"
 	"reflect"
@@ -217,13 +218,36 @@ type inputFields struct {
 	namedStrings         map[string]bool
 }
 
+var (
+	jsonMarshalerType = reflect.TypeOf((*json.Marshaler)(nil)).Elem()
+	textMarshalerType = reflect.TypeOf((*encoding.TextMarshaler)(nil)).Elem()
+)
+
+// writesItself reports whether encoding/json asks t, or a pointer to t, to write its own JSON: it
+// implements json.Marshaler (json.RawMessage does) or encoding.TextMarshaler. What such a type writes
+// cannot be known from its fields, so the walk treats it as text.
+func writesItself(t reflect.Type) bool {
+	p := reflect.PointerTo(t)
+	return t.Implements(jsonMarshalerType) || p.Implements(jsonMarshalerType) ||
+		t.Implements(textMarshalerType) || p.Implements(textMarshalerType)
+}
+
+// isByteSlice reports whether t is a slice of bytes, which encoding/json writes as a base64 string.
+func isByteSlice(t reflect.Type) bool {
+	return t.Kind() == reflect.Slice && t.Elem().Kind() == reflect.Uint8
+}
+
 // walkInputType walks typ and every type reachable from it through struct fields, slices, arrays,
 // pointers and maps, and records each field in f. A field holds text when its type, once the pointer,
-// slice, array or map around it is peeled off, is a string kind: a map counts both its key and its value.
-// A field tagged `json:"-"` is not in the JSON the model gets, so the walk does not go into it, and
-// an unexported field is not marshalled. A field of interface type is recorded as unchecked, because its
-// content cannot be known from the type. Fields are named by type name and field name, so two types with
-// a field of the same name stay apart.
+// slice, array or map around it is peeled off, is a string kind, or when any layer of it (as peeled) is a
+// byte slice, or a type that writes its own JSON (json.Marshaler or encoding.TextMarshaler, json.RawMessage
+// and time.Time among them): a map counts both its key and its value. A field tagged `json:"-"` is not in
+// the JSON the model gets, so the walk does not go into it, and a named unexported field is not marshalled.
+// An embedded struct is different: encoding/json promotes its exported fields into the parent whether or
+// not the embedded type is exported, so the walk goes into it, unless the field carries a JSON name, which
+// makes it an ordinary named field. A field of interface type is recorded as unchecked, because its content
+// cannot be known from the type. Fields are named by type name and field name, so two types with a field
+// of the same name stay apart.
 func walkInputType(typ reflect.Type, f *inputFields, seen map[reflect.Type]bool) {
 	for typ.Kind() == reflect.Pointer || typ.Kind() == reflect.Slice || typ.Kind() == reflect.Array {
 		typ = typ.Elem()
@@ -233,7 +257,7 @@ func walkInputType(typ reflect.Type, f *inputFields, seen map[reflect.Type]bool)
 		walkInputType(typ.Elem(), f, seen)
 		return
 	}
-	if typ.Kind() != reflect.Struct || seen[typ] {
+	if typ.Kind() != reflect.Struct || seen[typ] || writesItself(typ) {
 		return
 	}
 	seen[typ] = true
@@ -241,33 +265,57 @@ func walkInputType(typ reflect.Type, f *inputFields, seen map[reflect.Type]bool)
 		fld := typ.Field(i)
 		key := typ.Name() + "." + fld.Name
 		f.all[key] = true
-		if !fld.IsExported() || fld.Tag.Get("json") == "-" {
+		tag, _, _ := strings.Cut(fld.Tag.Get("json"), ",")
+		if fld.Tag.Get("json") == "-" { // exactly "-": "-," would name the field "-"
+			continue
+		}
+		base := fld.Type
+		for base.Kind() == reflect.Pointer {
+			base = base.Elem()
+		}
+		embeddedStruct := fld.Anonymous && base.Kind() == reflect.Struct
+		if embeddedStruct && tag == "" && !writesItself(base) {
+			// Promoted: its fields are named under the embedded type's own name.
+			walkInputType(base, f, seen)
+			continue
+		}
+		// encoding/json marshals an unexported field only when it is an embedded struct; with a JSON name
+		// that is an ordinary named field, and one that writes itself is handled as a leaf below.
+		if !fld.IsExported() && !embeddedStruct {
 			continue
 		}
 		leaf := fld.Type
+	peel:
 		for {
+			if writesItself(leaf) || isByteSlice(leaf) {
+				f.text[key] = true
+				break
+			}
 			switch leaf.Kind() {
 			case reflect.Pointer, reflect.Slice, reflect.Array:
 				leaf = leaf.Elem()
-				continue
 			case reflect.Map:
 				// A map holds text when its key or its value does. Walk both, and take the value as the leaf.
-				if k := leaf.Key(); k.Kind() == reflect.String {
-					f.noteText(key, k)
+				if k := leaf.Key(); k.Kind() == reflect.String || writesItself(k) {
+					if writesItself(k) {
+						f.text[key] = true
+					} else {
+						f.noteText(key, k)
+					}
 				}
 				walkInputType(leaf.Key(), f, seen)
 				leaf = leaf.Elem()
-				continue
+			default:
+				switch {
+				case leaf.Kind() == reflect.Interface:
+					f.unchecked[key] = true
+				case leaf.Kind() == reflect.String:
+					f.noteText(key, leaf)
+				case leaf.Kind() == reflect.Struct:
+					walkInputType(leaf, f, seen)
+				}
+				break peel
 			}
-			break
-		}
-		switch {
-		case leaf.Kind() == reflect.Interface:
-			f.unchecked[key] = true
-		case leaf.Kind() == reflect.String:
-			f.noteText(key, leaf)
-		case leaf.Kind() == reflect.Struct:
-			walkInputType(leaf, f, seen)
 		}
 	}
 }
@@ -286,10 +334,15 @@ func (f *inputFields) noteText(key string, t reflect.Type) {
 
 // TestReviewInputTextFieldsAreScreenedOrExempt guards the screen against a field added anywhere in the
 // input. It walks ReviewInput by reflection, through struct, slice, array, pointer and map fields, and
-// requires every field that can hold text (a string, a []string, a *string, a map with string keys or
-// values, or a named string type that is not a listed enum) to have a poison case or to be listed exempt.
-// It also fails on an interface field, whose content cannot be checked, and on a name in the poison
-// cases or the exempt lists that matches no field, a typo or a stale entry.
+// into embedded structs whether or not their type is exported, and requires every field that can hold
+// text to have a poison case or to be listed exempt. A field can hold text when it is a string, a []string,
+// a *string, a map with string keys or values, a named string type that is not a listed enum, a byte
+// slice (json.RawMessage included), or a type that writes its own JSON (json.Marshaler or
+// encoding.TextMarshaler, time.Time among them). It also fails on an interface field, whose content
+// cannot be checked, and on a name in the poison cases or the exempt lists that matches no field, a typo
+// or a stale entry. It fails if the walk finds no text field, or does not find every poison case, every
+// exempt field and a set of fields known to be screened, so a broken detector cannot pass by finding
+// nothing to check.
 //
 // It does not check that a poison case really reaches its field, which the case itself does, and it
 // reads the types, not the values: text built from a field of another kind (an int formatted into a
@@ -300,17 +353,31 @@ func TestReviewInputTextFieldsAreScreenedOrExempt(t *testing.T) {
 	}
 	walkInputType(reflect.TypeOf(core.ReviewInput{}), f, map[reflect.Type]bool{})
 
+	// The detector must have found text, or every check below that loops over f.text passes vacuously.
+	if len(f.text) == 0 {
+		t.Fatal("the walk found no field that holds text; the detector is broken")
+	}
+	for _, key := range []string{"ReviewLearning.Title", "ReviewDirective.Rule", "ReviewSimilar.DecisionNote", "ReviewCriterion.Evidence", "Lesson.Text", "Mistake.Prevention"} {
+		if !f.text[key] {
+			t.Errorf("the walk did not find %s as a field that holds text; the detector is broken", key)
+		}
+	}
+
 	covered := map[string]bool{}
 	for _, c := range poisonCases() {
 		covered[c.field] = true
 		if !f.all[c.field] {
 			t.Errorf("poison case %q matches no field of the input", c.field)
+		} else if !f.text[c.field] {
+			t.Errorf("poison case %q is a field the walk does not take as text", c.field)
 		}
 	}
 	for _, name := range exemptFields {
 		covered[name] = true
 		if !f.all[name] {
 			t.Errorf("exempt field %q matches no field of the input", name)
+		} else if !f.text[name] {
+			t.Errorf("exempt field %q is a field the walk does not take as text, so the exemption is stale", name)
 		}
 	}
 	for _, name := range exemptEnums {
@@ -330,6 +397,57 @@ func TestReviewInputTextFieldsAreScreenedOrExempt(t *testing.T) {
 	for _, key := range []string{"ReviewInput.Learning", "ReviewLearning.Title", "ReviewDirective.Rule", "ReviewSimilar.DecisionNote", "ReviewCriterion.Evidence", "Lesson.Text", "Mistake.Prevention"} {
 		if !f.all[key] {
 			t.Errorf("the walk did not reach %s", key)
+		}
+	}
+}
+
+// textMarshaled and jsonMarshaled are types that write their own text or JSON, for the walker test.
+type textMarshaled struct{ n int }
+
+func (textMarshaled) MarshalText() ([]byte, error) { return []byte("x"), nil }
+
+type jsonMarshaled struct{ n int }
+
+func (jsonMarshaled) MarshalJSON() ([]byte, error) { return []byte(`"x"`), nil }
+
+// hiddenEmbedded is an unexported type whose exported fields JSON promotes when it is embedded.
+type hiddenEmbedded struct{ Promoted string }
+
+// namedEmbedded is embedded with a JSON name, so it is an ordinary named field and not promoted.
+type namedEmbedded struct{ Inner string }
+
+// walkSample holds one field of each kind the walker must take as text or follow, and two it must not.
+type walkSample struct {
+	hiddenEmbedded
+	*namedEmbedded `json:"named"`
+	Bytes          []byte
+	Raw            json.RawMessage
+	Time           time.Time
+	Text           textMarshaled
+	JSON           *jsonMarshaled
+	List           []jsonMarshaled
+	Count          int
+	Skipped        string `json:"-"`
+	hidden         string
+}
+
+// TestWalkInputTypeFindsEveryKindOfText proves the walker on a type of its own, so the guard does not
+// rest on the real input happening to hold such a field: it must take each of the kinds above as text,
+// go into an unexported embedded struct, and leave out an int, a field tagged "-" and an unexported field.
+func TestWalkInputTypeFindsEveryKindOfText(t *testing.T) {
+	f := &inputFields{
+		all: map[string]bool{}, text: map[string]bool{}, unchecked: map[string]bool{}, namedStrings: map[string]bool{},
+	}
+	walkInputType(reflect.TypeOf(walkSample{}), f, map[reflect.Type]bool{})
+	for _, key := range []string{"hiddenEmbedded.Promoted", "walkSample.Bytes", "walkSample.Raw", "walkSample.Time", "walkSample.Text", "walkSample.JSON", "walkSample.List", "namedEmbedded.Inner"} {
+		if !f.text[key] {
+			t.Errorf("%s was not taken as text; text = %v", key, f.text)
+		}
+	}
+	// namedEmbedded has a JSON name and is reached as an ordinary field of *namedEmbedded, which is a struct.
+	for _, key := range []string{"walkSample.Count", "walkSample.Skipped", "walkSample.hidden"} {
+		if f.text[key] {
+			t.Errorf("%s was taken as text, but it is not marshalled as text", key)
 		}
 	}
 }
