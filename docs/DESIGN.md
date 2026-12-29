@@ -3653,7 +3653,7 @@ trigger, the index option and the rebuild; migration 0014 the `archived_at` colu
 
 ### 10.3 Add-ons (M6.8)
 
-*Proposed 2026-12-22; adopted by the operator as written, 2026-12-24; the registry, the `addons` table and the Admin page are built (PR #375, merged 4982998, 2026-12-24; M6.8 item 1, CONTRACT item 93), and the job scheduler (PR #385, M6.8 item 2 cut b, CONTRACT items 94 and 98, merged 2026-12-29), the outbound client (PR #384, cut a), the provider key storage (PR #394, item 3) and cut (c), the paused-job notice, the resume and the pruning (PR #403, merged a74f5cd, issue #400), are merged; the AI review is registered in open pull request #404 (issue #402, M6.8 item 10, first cut). See PLAN D49.*
+*Proposed 2026-12-22; adopted by the operator as written, 2026-12-24; the registry, the `addons` table and the Admin page are built (PR #375, merged 4982998, 2026-12-24; M6.8 item 1, CONTRACT item 93), and the job scheduler (PR #385, M6.8 item 2 cut b, CONTRACT item 94, merged 2026-12-29), the outbound client (PR #384, cut a), the provider key storage (PR #394, item 3) and cut (c), the paused-job notice, the resume and the pruning (PR #403, merged a74f5cd, issue #400), are merged; the AI review is registered in PR #404 (issue #402, M6.8 item 10, first cut; merged 14c33c8). See PLAN D49.*
 
 An add-on is a feature with a switch, compiled into the one binary and registered at start.
 It is not code uploaded at run time. Go's `plugin` package is not used (host and plugin must
@@ -3664,8 +3664,8 @@ ever write add-ons.
 - **Registry.** Each add-on declares a key, a name, a description, a settings schema, whether
   it makes network calls, its background job if any, and its Admin panel. *Built:* the package
   `internal/addons` holds the declarations (`Addon`, `Setting`, `Job`) and `Registry`. `addons.Builtin()`
-  is the registry of this build and holds the AI review (`aireview.go`), **built in open pull request #404 (issue #402;
-  M6.8 item 10, first cut), not merged**: it is off by default, declares network calls and declares no job. A settings schema is a list of settings of five
+  is the registry of this build and holds the AI review (`aireview.go`), **built and merged in PR #404 (issue #402;
+  M6.8 item 10, first cut)**: it is off by default, declares network calls and declares no job. A settings schema is a list of settings of five
   kinds, a line of text, a switch, a whole number, a choice among fixed options and a set of projects (stored as
   a sorted, comma-separated list of names), each with a label and its limits, and a text may carry a check
   function (the AI review's allowed private ranges use it), and an add-on may carry one check across its settings
@@ -3760,7 +3760,7 @@ ever write add-ons.
   `ciphertext`, `last4`, `updated_by`, `updated_at`). The key is sealed, and its storage and the three states
   it can be in are in §8.1. Three core calls, `AddonKeySet`, `AddonKeyClear` and `AddonKeyStatus`, are admin
   password session calls like the others. They have no `/v1/` route; the AI review's card on Admin > Add-ons
-(item 10, in open pull request #404) adds the form, `POST /ui/admin/addons/{key}/key` and `/key/clear`.
+(item 10, PR #404, merged) adds the form, `POST /ui/admin/addons/{key}/key` and `/key/clear`.
   `AddonList` carries each add-on's key state and last four, and an add-on whose stored key cannot be opened
   is not `Active`. The table is not covered by a redact (§8.1) and `db status` shows it without an oldest row.
   The migration is one way: a v16 binary refuses a v17 database.
@@ -3786,7 +3786,7 @@ ever write add-ons.
 
 ### 10.4 The scheduled AI review (M6.8)
 
-*Proposed 2026-12-22; adopted by the operator as written, 2026-12-24; built in part, as named below (the shared rubric, the reserved name and the output schema are merged; the run, the evidence, the writes and the provider are not built). See PLAN D47 and D48.*
+*Proposed 2026-12-22; adopted by the operator as written, 2026-12-24; built in part, as named below (the shared rubric, the reserved name, the output schema, evidence gathering and the input hash are merged, the last two in PR #401; the run, the writes and the provider are not built). See PLAN D47 and D48.*
 
 The first add-on (§10.3). It drafts suggestions on proposed learnings, and on the directives
 in force (§10.5), for the operator to decide. It delivers part of epic #30; classify and grade
@@ -3842,7 +3842,7 @@ and has no code path to `LearningDecide` or `DirectiveRatify`. A test checks thi
    is never held whole and one over 1 MiB still reaches core, which refuses it by size (core's
    cap is checked after the read and cannot limit it). `internal/review` imports nothing from
    core.
-   *Cut (b), evidence gathering and the input hash, is built in open pull request #401, not merged (item 6; CONTRACT item
+   *Cut (b), evidence gathering and the input hash, is built and merged in PR #401 (item 6; CONTRACT item
    111, proposed).* `core.Local.ReviewInputs(ctx, project)` reads one project in one read
    transaction and returns the input for each learning to put to the review; it makes no provider
    call and writes no suggestion. A learning whose own text matches a secret pattern is held back
@@ -3924,7 +3924,7 @@ run, tokens per run, cost per day and per month); and "Run now", which starts a 
 and returns to the run page. A run history page, and a label on each suggestion that shows it
 came from the AI review and which model.
 
-*Built in open pull request #404, not merged (M6.8 item 10, first cut, issue #402):* the add-on is registered (off, network
+*Built and merged in PR #404 (M6.8 item 10, first cut, issue #402):* the add-on is registered (off, network
 calls declared, **no job and no provider call**), and its card on Admin > Add-ons holds the settings form, the
 write-only key form and the Active display. Settings (keys in the stored JSON): `provider` (`anthropic` or
 `openai-compatible`), `base-url` (https, or http to localhost, a loopback address, or a literal private address inside the
