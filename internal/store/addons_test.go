@@ -56,7 +56,8 @@ func TestMigration0015AppliesOnV14WithData(t *testing.T) {
 		t.Fatalf("the addons table exists before 0015: %d, %v", hasTable, err)
 	}
 
-	if err := migrate(db, list); err != nil {
+	// Up to 0015 only: a later migration is checked by its own test, and does not change this step.
+	if err := migrate(db, list[:15]); err != nil {
 		t.Fatal(err)
 	}
 	if v, err := currentVersion(ctx, db); err != nil || v != 15 {

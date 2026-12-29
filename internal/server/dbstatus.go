@@ -31,6 +31,8 @@ var statusTimeColumns = map[string]string{
 	"directive_reaffirmations": "reaffirmed_at",
 	"directives":               "",
 	"events":                   "occurred_at",
+	"job_runs":                 "started_at",
+	"jobs":                     "", // a schedule, updated on every run: no creation time is kept
 	"learning_decisions":       "decided_at",
 	"learning_recommendations": "created_at",
 	"learnings":                "created_at",

@@ -1,8 +1,11 @@
 package addons
 
 import (
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 // demo returns a valid add-on to register, with the key given.
@@ -136,5 +139,44 @@ func TestFormatReadsStoredJSONValues(t *testing.T) {
 		if got := Format(in); got != want {
 			t.Errorf("Format(%v) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// TestJobIntervalDefaultsTo24Hours: a job that declares no interval runs daily, and a declared one is used.
+func TestJobIntervalDefaultsTo24Hours(t *testing.T) {
+	if got := (Job{}).Interval(); got != DefaultEvery || DefaultEvery != 24*time.Hour {
+		t.Errorf("Interval of a job with none = %v, want 24h", got)
+	}
+	if got := (Job{Every: 90 * time.Minute}).Interval(); got != 90*time.Minute {
+		t.Errorf("Interval = %v, want 90m", got)
+	}
+}
+
+// TestRegisterRefusesANegativeJobInterval: a job may not declare a negative interval.
+func TestRegisterRefusesANegativeJobInterval(t *testing.T) {
+	a := demo("neg")
+	a.Job = &Job{Name: "j", Every: -time.Second}
+	if err := NewRegistry().Register(a); err == nil {
+		t.Error("an add-on with a negative job interval was registered")
+	}
+}
+
+// TestRetryAfterWrapsAndUnwraps: RetryAfter keeps the cause visible to errors.Is, is found by errors.As
+// even when wrapped again, and wraps nothing for a nil error.
+func TestRetryAfterWrapsAndUnwraps(t *testing.T) {
+	cause := errors.New("provider busy")
+	err := fmt.Errorf("call failed: %w", RetryAfter(2*time.Minute, cause))
+	var ra *RetryAfterError
+	if !errors.As(err, &ra) || ra.After != 2*time.Minute {
+		t.Fatalf("errors.As = %v, %v; want a RetryAfterError of 2m", ra, errors.As(err, &ra))
+	}
+	if !errors.Is(err, cause) {
+		t.Error("the cause is not visible through the wrapper")
+	}
+	if !strings.Contains(RetryAfter(time.Minute, cause).Error(), "provider busy") {
+		t.Error("the text of the wrapper lost the cause")
+	}
+	if RetryAfter(time.Minute, nil) != nil {
+		t.Error("RetryAfter of nil is not nil")
 	}
 }

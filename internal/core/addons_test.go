@@ -260,6 +260,47 @@ func TestAddonsForcedOffByTheEnvironment(t *testing.T) {
 	}
 }
 
+// TestAddonActiveAgreesWithTheListAndNeedsNoSession: AddonActive, which the scheduler asks with no session,
+// gives for every add-on the same answer as the Active of AddonList, in each state: no row, on, off again,
+// forced off, and a key no build registers (not active, and not an error). It writes nothing.
+func TestAddonActiveAgreesWithTheListAndNeedsNoSession(t *testing.T) {
+	r := newAddonRig(t, false)
+	check := func(state string, want bool) {
+		t.Helper()
+		for _, key := range []string{"plain", "demo-addon"} {
+			got, err := r.l.AddonActive(context.Background(), key) // no admin in this context
+			if err != nil || got != r.addon(key).Active {
+				t.Errorf("%s: AddonActive(%s) = %v, %v; the list says %v", state, key, got, err, r.addon(key).Active)
+			}
+		}
+		if got, _ := r.l.AddonActive(context.Background(), "plain"); got != want {
+			t.Errorf("%s: AddonActive(plain) = %v, want %v", state, got, want)
+		}
+	}
+	check("no row", false)
+	if err := r.l.AddonSet(r.ctx, AddonSetRequest{Key: "plain", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	check("on", true)
+	r.l.SetAddons(r.l.addons, true)
+	check("forced off", false)
+	r.l.SetAddons(r.l.addons, false)
+	if err := r.l.AddonSet(r.ctx, AddonSetRequest{Key: "plain", Enabled: false}); err != nil {
+		t.Fatal(err)
+	}
+	check("off again", false)
+
+	// A row for an add-on this build does not register is not active, whatever it says.
+	if err := r.st.WithTx(context.Background(), func(q store.Querier) error {
+		return store.SetAddon(context.Background(), q, store.AddonRow{Key: "ghost", Enabled: true, UpdatedAt: r.l.now()})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := r.l.AddonActive(context.Background(), "ghost"); err != nil || got {
+		t.Errorf("AddonActive(ghost) = %v, %v; want false and no error", got, err)
+	}
+}
+
 // TestAddonUnknownKeyIsIgnoredAndReported: a row whose key no add-on of the build registers is not an error.
 // The list reports it apart from the add-ons, the start-up read names it, and a change to it is not_found.
 func TestAddonUnknownKeyIsIgnoredAndReported(t *testing.T) {
