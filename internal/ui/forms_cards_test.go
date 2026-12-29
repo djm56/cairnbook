@@ -341,6 +341,20 @@ func TestFormSpacingIsOneSharedRule(t *testing.T) {
 		}
 	}
 
+	// The tick group is outside the sibling rule, so it has its own: a label that follows a box inside it
+	// sets a margin-top of at least --cb-space-4, or its rows sit with no gap between them.
+	tickGap := false
+	for _, r := range rules {
+		if len(r.context) == 0 && strings.Contains(r.selector, ".tick-group >") && strings.Contains(r.selector, "label") &&
+			strings.Contains(r.body, "margin-top") && spaceToken(r.body) >= 4 {
+			tickGap = true
+		}
+	}
+	if !tickGap {
+		t.Errorf("app.css has no top-level `.tick-group > input + label` rule with a margin-top of at least --cb-space-4: the rows of a tick group have no gap")
+	}
+
+	tickGroups := 0
 	siblingForms, siblingLabels := 0, 0
 	for name, body := range readTemplates(t) {
 		for _, f := range regexp.MustCompile(`(?s)<form\b([^>]*)>(.*?)</form>`).FindAllStringSubmatch(body, -1) {
@@ -355,10 +369,12 @@ func TestFormSpacingIsOneSharedRule(t *testing.T) {
 				if isField(k) {
 					fields++
 				}
-				// A fieldset is a group of tick boxes with a legend (the Admin > Add-ons project opt-in). It
-				// is a direct child, and its boxes are counted as fields: the sibling gap rule does not reach
-				// inside it, and the group's own margin (.tick-group) gives the space around it.
-				if k.name == "fieldset" {
+				// Only the tick group (`fieldset.tick-group`, the Admin > Add-ons project opt-in) is exempt:
+				// its boxes are counted as fields, the sibling gap rule does not reach inside it, and
+				// .tick-group's own rules give the space around it and between its rows (checked below). Any
+				// other fieldset is not exempt, so its fields fail the direct-child check.
+				if k.name == "fieldset" && k.hasClass("tick-group") {
+					tickGroups++
 					fields += len(regexp.MustCompile(`<(?:select|textarea)\b|<input\b[^>]*>`).FindAllString(k.inner, -1)) - strings.Count(k.inner, `type="hidden"`)
 				}
 			}
@@ -388,6 +404,9 @@ func TestFormSpacingIsOneSharedRule(t *testing.T) {
 	}
 	// The shape the rule needs, on the pages M6.6b item 1 names: Make a key, Make a user, Change role,
 	// Change password, and the sign-in forms (three: a password form and a key form, or one key form).
+	if tickGroups < 1 {
+		t.Errorf("found no `fieldset.tick-group` in the templates: the tick group exemption is not being read")
+	}
 	if siblingForms < 6 || siblingLabels < 10 {
 		t.Errorf("found %d forms with `label for` and %d such labels, want at least 6 and 10: the scan is not reading the templates", siblingForms, siblingLabels)
 	}
