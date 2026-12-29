@@ -764,7 +764,7 @@ come before the pilot.
 maintenance command and never a request handler. `db status` can come now because
 it only reads.
 
-### M6.8 Add-ons and AI review (order adopted 2026-12-22; items 1, 3, 4 and 5 and parts of 2, 6 and 8 merged)
+### M6.8 Add-ons and AI review (order adopted 2026-12-22; items 1 to 5 merged, and parts of 6, 8 and 10)
 
 **Order adopted 2026-12-22 (D46).** D47, D48 and D49 were adopted by the operator as written
 on 2026-12-24 (§8), with questions 2, 3 and 4 of §10 answered the same day. The review would deliver part of epic #30 (the operator named it on 2026-12-22 as the issue this work belongs to; not checked here). Classify
