@@ -187,6 +187,24 @@ func TestLoadRefusesALooseFile(t *testing.T) {
 	}
 }
 
+// TestLoadRefusesACharacterDeviceBeforeOpeningIt: a path that holds a character device (/dev/null) is refused
+// as "not a regular file", by the pre-check, and is not a soft "no key yet" error.
+func TestLoadRefusesACharacterDeviceBeforeOpeningIt(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no /dev/null")
+	}
+	_, err := Load("/dev/null", "")
+	if err == nil || !strings.Contains(err.Error(), "not a regular file") {
+		t.Fatalf("a character device: err = %v, want \"not a regular file\"", err)
+	}
+	if errors.Is(err, ErrKeyFileMissing) || errors.Is(err, ErrNotConfigured) {
+		t.Errorf("a character device is a soft error: %v", err)
+	}
+	if strings.Contains(err.Error(), "/dev/null") {
+		t.Errorf("the message names the path: %v", err)
+	}
+}
+
 // TestLoadSoftAndHardFailures: nothing configured and a file that does not exist are the two "no key yet"
 // answers; a directory, a file with the wrong content and an oversized file are mistakes. None of the messages
 // holds the path or any text of the file.

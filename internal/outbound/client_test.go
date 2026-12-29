@@ -339,6 +339,41 @@ func TestCallerRangeCannotBypassSizeCap(t *testing.T) {
 	}
 }
 
+// TestHeadIsNotCappedOrEncodingChecked: a HEAD answer names the Content-Length and Content-Encoding of the
+// body a GET would get and carries no body, so neither the size limit nor the encoding check applies to it. The
+// same server refuses the same headers on a GET.
+func TestHeadIsNotCappedOrEncodingChecked(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", "1000")
+		w.Header().Set("Content-Encoding", "br")
+		if r.Method != http.MethodHead {
+			_, _ = io.WriteString(w, strings.Repeat("x", 1000))
+		}
+	}))
+	defer srv.Close()
+	c := mustNew(t, Options{MaxResponseBytes: 100})
+
+	resp, err := c.Do(context.Background(), Request{Method: http.MethodHead, URL: srv.URL})
+	if err != nil {
+		t.Fatalf("HEAD over the limit: want a response, got %v", err)
+	}
+	if resp.StatusCode != http.StatusOK || len(resp.Body) != 0 {
+		t.Errorf("HEAD: status %d with %d body bytes, want 200 and none", resp.StatusCode, len(resp.Body))
+	}
+	if _, err := c.Do(context.Background(), Request{URL: srv.URL}); !errors.Is(err, ErrContentEncoding) {
+		t.Errorf("GET with the same headers: want ErrContentEncoding, got %v", err)
+	}
+	// With an identity encoding, a GET over the limit is still ErrTooLarge: only HEAD is exempt.
+	big := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Length", "1000")
+		_, _ = io.WriteString(w, strings.Repeat("x", 1000))
+	}))
+	defer big.Close()
+	if _, err := c.Do(context.Background(), Request{URL: big.URL}); !errors.Is(err, ErrTooLarge) {
+		t.Errorf("GET over the limit: want ErrTooLarge, got %v", err)
+	}
+}
+
 // TestUnaskedContentEncodingRefused: net/http undoes only gzip it asked for, so a server that
 // sends br or deflate unasked is refused, and the error names the host and the encoding only.
 func TestUnaskedContentEncodingRefused(t *testing.T) {

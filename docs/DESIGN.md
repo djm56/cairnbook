@@ -3131,10 +3131,11 @@ would be the first thing that sends text off the host.
     `cairnbook-secret-key` in `$CREDENTIALS_DIRECTORY` (set by a unit with `LoadCredential=`); with neither, no
     provider key can be stored. **A file that group or others can read or write (any of the mode bits 0077), that
     is not a regular file, or that does not hold a key stops the server from starting**, with a message that
-    names the source and the fix, never the path or the file's text. The path is checked before it is opened, so a
-    FIFO is refused and does not hang the start (opening one for reading waits for a writer); the mode is then
-    read from the open file, not the path, so a swap between the check and the read is not the file that was
-    checked. The check is skipped on
+    names the source and the fix, never the path or the file's text. A path that is not a regular file is refused
+    before it is opened, so opening a device or a FIFO has no effect. The open does not wait (`O_NONBLOCK`), so a
+    FIFO swapped in after that check cannot hang the start (opening one for reading otherwise waits for a
+    writer). The kind and the mode are then checked on the open file, not the path, so the file that is checked
+    is the file that is read. The mode check is skipped on
     Windows, which has no such bits. *A file that is named and does not exist does not stop the server*: that is
     what a restore onto a host without the key looks like, and the server starts, logs one warning and holds the
     affected add-ons off (below). Refusing to start on a loose file and starting on a missing one is the choice:
@@ -3189,7 +3190,8 @@ would be the first thing that sends text off the host.
   refused as reserved, because the client cannot know how a network cuts that prefix (D3, 2026-12-28).
   The size limit counts decompressed bytes: the client drops a caller's `Accept-Encoding` and `Range`
   headers so net/http decompresses gzip before the limit applies, and it refuses any response that
-  still names a content encoding other than identity (D4, 2026-12-28). It has no caller yet, and the base-URL key clearing is not built.* An admin-set base URL makes the server a client, so the usual
+  still names a content encoding other than identity (D4, 2026-12-28). A `HEAD` answer has no body,
+  so neither the size limit nor the encoding refusal applies to it, and net/http asks for no gzip on it. It has no caller yet, and the base-URL key clearing is not built.* An admin-set base URL makes the server a client, so the usual
   request-forgery rules apply. HTTPS is required, except for loopback or a private address the admin
   has explicitly allowed (never a public host, so the provider key and the learnings are not
   sent in clear text over the internet). Redirects are not followed (`internal/client` already refuses them,
