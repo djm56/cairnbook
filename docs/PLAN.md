@@ -2042,7 +2042,8 @@ it was decided on its own.
   Cairnbook is licensed under the MIT licence again, as in Phase 0 (§3). `LICENSE` is the MIT
   text it held before D54. D54 is superseded; its text stays above as history. Copies published
   under FSL-1.1-ALv2 between the merge of D54 (PR #377, 2026-12-28) and this change keep that
-  licence, and copies published under MIT stay MIT. *Supersedes D54.*
+  licence, and copies published under MIT stay MIT. *Supersedes D54. Why: the operator
+  decided on 2026-12-29 to return the project to MIT. No further reason was given.*
 
 ## 9. Project management
 
