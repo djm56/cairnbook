@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -290,6 +291,7 @@ func (l *Local) TaskStart(ctx context.Context, req TaskStartRequest) (*TaskStart
 	if err != nil {
 		return nil, err
 	}
+	out.Warnings = secretWarnings(briefFields(req.Title, req.Goal, req.Context, req.Constraints, req.Criteria, req.KeyFiles, req.Steps)...)
 	return &out, nil
 }
 
@@ -625,5 +627,32 @@ func (l *Local) TaskUpdate(ctx context.Context, req TaskUpdateRequest) (*Task, e
 	if err != nil {
 		return nil, err
 	}
+	// Only the fields the call set are checked: the rest were not written by it.
+	fields := briefFields(deref(req.Title), deref(req.Goal), deref(req.Context), deref(req.Constraints), criteria, files, nil)
+	fields = append(fields, textField{"reason", req.Reason}, textField{"next_action", deref(req.NextAction)},
+		textField{"blockers", deref(req.Blockers)}, textField{"owner", deref(req.Owner)})
+	out.Warnings = secretWarnings(fields...)
 	return &out, nil
+}
+
+// deref returns the text p points to, or "" when p is nil (a field the call did not set).
+func deref(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
+// briefFields lists the free-text fields of a task's brief and plan, to be checked for secrets:
+// title, goal, context and constraints, each criterion, the path and note of each key file, and
+// each step title. A field that is empty is skipped by the check.
+func briefFields(title, goal, context, constraints string, criteria []string, files []TaskFile, steps []StepInput) []textField {
+	fields := []textField{{"title", title}, {"goal", goal}, {"context", context}, {"constraints", constraints}}
+	for i, c := range criteria {
+		fields = append(fields, textField{fmt.Sprintf("criteria[%d]", i+1), c})
+	}
+	for i, f := range files {
+		fields = append(fields, textField{numbered("key_files", i, "path"), f.Path}, textField{numbered("key_files", i, "note"), f.Note})
+	}
+	return append(fields, stepTitleFields(steps)...)
 }

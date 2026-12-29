@@ -164,6 +164,7 @@ func directivePropose(open Opener, args []string, stdout, stderr io.Writer) int 
 		return writeJSON(stdout, stderr, verb, p)
 	}
 	writeProposalLine(stdout, *p)
+	writeWarnings(stderr, p.Warnings)
 	return 0
 }
 

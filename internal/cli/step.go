@@ -95,6 +95,7 @@ func stepAdd(open Opener, args []string, stdin io.Reader, stdout, stderr io.Writ
 		return writeJSON(stdout, stderr, verb, step)
 	}
 	fmt.Fprintln(stdout, stepLine(*step))
+	writeWarnings(stderr, step.Warnings)
 	return 0
 }
 
@@ -144,6 +145,7 @@ func stepUpdate(open Opener, args []string, stdin io.Reader, stdout, stderr io.W
 		return writeJSON(stdout, stderr, verb, step)
 	}
 	fmt.Fprintln(stdout, stepLine(*step))
+	writeWarnings(stderr, step.Warnings)
 	return 0
 }
 
@@ -238,6 +240,7 @@ func stepPlan(open Opener, args []string, stdin io.Reader, stdout, stderr io.Wri
 		return 0
 	}
 	writeSteps(stdout, list.Steps)
+	writeWarnings(stderr, list.Warnings)
 	return 0
 }
 

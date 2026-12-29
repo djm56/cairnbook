@@ -101,6 +101,9 @@ type directiveSet struct {
 	Directives []Directive
 	Expired    int
 	Omitted    int
+	// OmittedList is the directives the cap left out, in rank order, so len(OmittedList)
+	// is Omitted. The three reads ignore it; the directive_browse cap view names them.
+	OmittedList []Directive
 }
 
 // directivesFor returns the directives that apply to a caller in project, as the
@@ -136,10 +139,86 @@ func directivesFor(ctx context.Context, q store.Querier, project, agent string, 
 	slices.SortFunc(live, rankDirectives)
 	if len(live) > DirectiveCap {
 		set.Omitted = len(live) - DirectiveCap
+		set.OmittedList = live[DirectiveCap:]
 		live = live[:DirectiveCap]
 	}
 	set.Directives = live
 	return set, nil
+}
+
+// directiveCapGroups finds, for every project and every role, the active directives the
+// cap leaves out, and returns one group for each project and role that has any. It makes
+// no ranking of its own: each project and role pair goes through directivesFor, the
+// function the three directive reads use, so the groups are exactly what those reads omit
+// (decision D16). The roles are the ones that have an agent-scoped directive, plus the
+// empty role, which stands for a caller whose role has none: it sees the global and
+// project directives only. Projects are the ones that are not archived. Groups come in
+// project name order, the empty role first, then the roles by name, then the all-roles
+// group. now is the time that decides which directives are expired, as for the other reads.
+//
+// The all-roles group is the listing of directive_list with no agent: every role's
+// agent-scoped directives compete for the slots together (directivesFor with allAgents
+// set), so they can push project and global directives out that no single role's group
+// does. Its DirectiveCapGroup has AllRoles set and no Agent.
+//
+// Cost: one read for the roles, then one directivesFor (one store read) for each project
+// and role, plus one for the all-roles group of each project. The pairs are not loaded
+// once and ranked in memory, because that would repeat the store's filter (which rows
+// apply to a project and role) in Go, a second copy to keep equal to the SQL. The caller
+// that does not use the groups skips the call (DirectiveBrowseRequest.IncludeCap).
+//
+// Read function: call it on the store or inside a transaction.
+func directiveCapGroups(ctx context.Context, q store.Querier, now time.Time) ([]DirectiveCapGroup, error) {
+	// With allAgents set and no project, the rows are the global directives and every
+	// role's agent-scoped ones; the role names are read from the latter.
+	rows, err := store.ListActiveDirectives(ctx, q, "", "", true)
+	if err != nil {
+		return nil, err
+	}
+	roles := []string{""}
+	for _, r := range rows {
+		if DirectiveScope(r.Scope) == ScopeAgent && !slices.Contains(roles, r.Agent) {
+			roles = append(roles, r.Agent)
+		}
+	}
+	slices.Sort(roles) // the empty role sorts first
+
+	var groups []DirectiveCapGroup
+	var after *string
+	for {
+		page, more, err := store.ListProjects(ctx, q, after, MaxLimit)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range page {
+			// The roles in order, then one more pass (all) for the listing with no agent.
+			for i := 0; i <= len(roles); i++ {
+				all := i == len(roles)
+				role := ""
+				if !all {
+					role = roles[i]
+				}
+				set, err := directivesFor(ctx, q, p.Name, role, all, now)
+				if err != nil {
+					return nil, err
+				}
+				if len(set.OmittedList) == 0 {
+					continue
+				}
+				g := DirectiveCapGroup{Project: p.Name, Agent: role, AllRoles: all}
+				for _, d := range set.OmittedList {
+					g.Omitted = append(g.Omitted, DirectiveRef{
+						Code: d.Code, Title: d.Title, Scope: d.Scope, Project: d.Project, Agent: d.Agent,
+					})
+				}
+				groups = append(groups, g)
+			}
+		}
+		if !more || len(page) == 0 {
+			return groups, nil
+		}
+		after = &page[len(page)-1].Name
+	}
 }
 
 // DirectiveList returns the active directives the caller's project applies:
