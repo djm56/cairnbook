@@ -3670,7 +3670,7 @@ ever write add-ons.
 - **Off by default.** Turning one off keeps its settings and data, and stops its job from starting
   again. *Built:* a row is written the first time an admin turns an
   add-on on or saves its settings, and turning off sets `enabled` to 0 and keeps the row. No add-on
-  and no job exist in this build. `Active` (on, not forced off, and its key can be opened: see the
+  and no job exist in this build. `Active` (on, not forced off, and no stored provider key that cannot be opened: see the
   provider key below) is the flag a job must test
   before it starts, and the scheduler below does. A run already under way is not left to finish
   (this amends the earlier wording of this section and of DEPLOY, which let a run under way continue; D49,

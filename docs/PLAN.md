@@ -800,7 +800,7 @@ and grade stay in Later.
   - In a live run on `cairnbook-test`, the operator works through one night's
     suggestions and records how many they agreed with.
 - **Next action.** Land the draft pull requests in progress (items 2(c), 6(b), 10 first cut, and the
-  review clean-up). Then build the rest of item 6 (cuts (b) to (f)), items 7 and 9, the rest of item 10,
+  review clean-up). Then build the rest of item 6 (cuts (d) to (f)), items 7 and 9, the rest of item 10,
   and last item 11. The questions that blocked them are answered
   (outside provider: yes, opt-in per project; key location: a file outside the database,
   0600, or a systemd credential; budget: $1 a day and $10 a month to start).
