@@ -1736,6 +1736,17 @@ form is named.
   and the oldest `review_by`, from the dashboard figures. A button leads to the
   ratify form.
 
+  > *Note, M6.8 item 8: on the active list, a "Left out by the cap" section follows the Proposed
+  > section. A call returns at most 12 directives (D16), so for each project and role with more, it
+  > lists the directives past the 12th in rank order, each linked to its page, in a card headed by the
+  > project and the role ("no role" for a caller whose role has no directive of its own, and
+  > "directive_list with no agent" for the listing in which every role's directives compete). It comes
+  > from `cap_omitted` on the first page of `directive_browse`, asked for with `include_cap` by this
+  > page only (CONTRACT §8.1, §9 item 110), which uses the capped reads' own ranking. A re-render of a
+  > failed form omits the section. When the cap leaves nothing out, the section says so. Operators and
+  > viewers read it alike, it holds no form, and it is plain markup, so it works without the script and
+  > wraps inside its card at 320 px. The retired list has no such section.*
+
   > *Note, 2026-12-22 (D45, built in M6.6b item 3): the table stacks by the width of its own
   > box, not only on a phone, and no page scrolls sideways at any width.*
 - **Directive** (`/ui/directives/{code}`, #322). The one directive: its code, title,
@@ -2465,6 +2476,7 @@ hash or a username typed at sign-in.
 | `key.revoke_other`, `key.reassign` | Admin action | the key; old and new owner |
 | `addon.enable`, `addon.disable` | Admin action: an add-on is turned on or off (§10.3) | the add-on's key |
 | `addon.settings` | Admin action: an add-on's settings are saved and at least one value changed (§10.3) | the add-on's key and the names of the settings that changed, never a value |
+| `addon.key_set`, `addon.key_clear` | Admin action: an add-on's provider key is stored (a replace is another `addon.key_set`) or removed (§8.1) | the add-on's key; never the provider key or any part of it, the last four characters included |
 
 **The bound on failure rows.** A flood of failures must not grow `account_events` without limit, and the table cannot be
 pruned (it is append-only). Failures have **two budgets, so a flood of one kind cannot hide the other**: at most
@@ -3088,28 +3100,84 @@ status; they only recommend.
 *Dated correction, 2026-12-24: this section was written as a proposal on 2026-12-22, when
 nothing in it was built. The admin redact action and the project archive (the bullet "The admin
 redact action" below, and §10.2) were built in PR #371 (issue #370, merged 2026-12-24).
-Everything else here is adopted (D47, D48) and not built, with one later exception: the provider-key
-storage, the prompt-injection rules, the privacy notice, the log rule and the secret pattern
-check have no code (a search of `internal` and `cmd` finds no add-on or provider-key code;
+Everything else here is adopted (D47, D48) and not built, with later exceptions: the provider-key
+storage, the prompt-injection rules, the privacy notice and the log rule
+have no code (a search of `internal` and `cmd` finds no add-on or provider-key code;
 correction, 2026-12-24: the reserved name `ai-review` now exists in `internal/core/reserved_names.go`,
 and nothing writes as it yet). The outbound client was built afterwards (M6.8 item 2a,
 `internal/outbound`, merged in PR #384; see the "Outbound requests" bullet), but nothing calls it, so
-the server still makes no outbound call. The wording below is otherwise as written on 2026-12-22.* It adds the
+the server still makes no outbound call. The secret pattern check is built in draft PR #380 (see its
+bullet below). The wording below is otherwise as written on 2026-12-22.* *Dated note, 2026-12-28: the provider-key storage, the first bullet below, is now built in a draft
+pull request (M6.8 item 3, migration 0017); the sentence above that says it has no code was true when
+it was written. The other bullets are not built, apart from those named above.* It adds the
 rules that the scheduled AI review (§10.4) and the redact action (§10.2) would need.
 The server makes no outbound call today: a search of the non-test Go code on
 `main` at `60dc436` (2026-12-22) found an HTTP client only in `internal/client` and
 `cmd/cairnbook`, which call the server, and none in `internal/server`. The AI review
 would be the first thing that sends text off the host.
 
-- **Provider-key storage.** Backups hold the whole database, so a plain-text provider
-  key would be in every backup. The working position is to encrypt the key with a
+- **Provider-key storage.** *Built in a draft PR (M6.8 item 3, issue #393, migration 0017), built on the job scheduler, which merged in #385.*
+  Backups hold the whole database, so a plain-text provider
+  key would be in every backup. The key is encrypted with a
   second key held outside the database (a file readable only by the service user, or a
-  systemd credential), or to supply the provider key by environment or file only, which
-  stores nothing. The key is write-only: afterwards the page shows set or not set, and the
+  systemd credential). The key is write-only: afterwards the page shows set or not set, and the
   last four characters. After a restore without the encryption key, the add-on turns
   itself off and asks for the key again; it never runs with a key it cannot read. Where the
   encryption key lives was answered on 2026-12-24 (PLAN §10, question 3): a file outside the
-  database, readable only by the service user (0600), or a systemd credential.
+  database, readable only by the service user (0600), or a systemd credential. As built:
+  - *The encryption key.* 32 random bytes, kept as 64 hex characters in a file (`openssl rand -hex 32`). `cairnbook
+    serve` takes the file from `--secret-key-file`, and when that is not given from the systemd credential
+    `cairnbook-secret-key` in `$CREDENTIALS_DIRECTORY` (set by a unit with `LoadCredential=`); with neither, no
+    provider key can be stored. **A file that group or others can read or write (any of the mode bits 0077), that
+    is not a regular file, or that does not hold a key stops the server from starting**, with a message that
+    names the source and the fix, never the path or the file's text. The path is checked before it is opened, so a
+    FIFO is refused and does not hang the start (opening one for reading waits for a writer); the mode is then
+    read from the open file, not the path, so a swap between the check and the read is not the file that was
+    checked. The check is skipped on
+    Windows, which has no such bits. *A file that is named and does not exist does not stop the server*: that is
+    what a restore onto a host without the key looks like, and the server starts, logs one warning and holds the
+    affected add-ons off (below). Refusing to start on a loose file and starting on a missing one is the choice:
+    a loose file is a fault the operator can fix at once and the key may already have been read, and a missing
+    file must not stop a restore that the operator is doing to get the data back.
+  - *The sealed value.* AES-256-GCM from the Go standard library (`internal/secretbox`), no new dependency. A
+    random 12-byte nonce is drawn for every write, so the same key sealed twice differs. The stored bytes are a
+    format byte, the nonce, and the ciphertext with its tag. The add-on's key is authenticated with it
+    (additional data `cairnbook/addon-secret/v1/<add-on key>`), so a row copied to another add-on does not open.
+  - *Last four.* The last four characters are stored **in clear text beside the ciphertext**, not worked out on
+    read. The reason: the status must show them also when the ciphertext cannot be opened (a restore without
+    the encryption key), which is when an admin most needs to see which key was there; and a page view then
+    needs no decryption. The cost is four characters of the key in every backup, which the page shows anyway. They
+    are kept only for a key of 16 characters or more; a shorter key (8 to 15) shows as set with none, since four
+    characters would be too much of it.
+  - *The key's own rules.* 8 to 512 printable ASCII characters, no space and no control character (a pasted
+    key with a line break or a space is refused, and not trimmed, so what is stored is what was typed). Only an
+    add-on that declares network calls may hold one. No message repeats any of it.
+  - *Write-only.* No call, page or log returns the key. `AddonKeySet` returns the status, `AddonKeyStatus` reads
+    one of `not_set`, `set` and `needs_key` with the last four, and `AddonList` carries the same. The one reader of
+    the clear key is `Local.providerKey`, which is not exported and is not reachable from a route; the code that
+    calls the provider (item 6) gets a narrow door when it is built. A request that carries a key prints without
+    it under every `fmt` verb, and `secretbox.Box` prints as a fixed word.
+  - *Restore without the encryption key.* A stored key that cannot be opened (no encryption key loaded, a wrong
+    one, or a changed value) is `needs_key`. The add-on is then **not active**: `AddonList` and `AddonActive` say
+    so, so its job does not start and it makes no call, and nothing crashes. At start the server logs one warning
+    for each add-on in this state (`Local.AddonKeysNeedingKey`, read from `logAddonStart`), whatever the
+    configuration, naming the add-on and never a path or any key text; with no encryption key configured it is
+    the only sign, since no route or page shows the state yet. The stored switch is not changed,
+    so setting the key again, or putting the old encryption key back and restarting, brings the add-on back as it
+    was. `needs_key` is the smallest way to show "needs the key again": a state, not a second switch.
+    `AddonKeyClear` works without the encryption key, so a key that can no longer be opened can be cleared.
+  - *Supply by environment or file only, storing nothing,* is not built. PLAN item 3 allows either; this one
+    stores the key encrypted. It would be a second source for the same accessor and is left for later.
+  - *Calls.* `AddonKeySet`, `AddonKeyClear` and `AddonKeyStatus`, admin password session only (a key of any scope is
+    `session_required`, any other role `admin_only`, before every other check). There is no `/v1/` route, no
+    `/ui` route and no CLI verb: the form is on the settings page of item 10. `AddonKeySet` and `AddonKeyClear`
+    are refused while `CAIRNBOOK_ADDONS=off`; the status is not. The actions `addon.key_set` and
+    `addon.key_clear` name the add-on and nothing of the key (§5.6.9).
+  - *Changing the base URL clears the stored key* is item 2 cut (c); it is not built here.
+  - *What it does not protect.* A person who can read the running server's memory, or who holds both the
+    database and the key file (the service user, root), can read the key. It protects a copy of the database
+    taken without the key file: a backup, an off-site copy, a copied file. DEPLOY says to keep the key file
+    out of the same backups.
 - **Outbound requests.** *The client is built (M6.8 item 2a, issue #381, draft PR, not merged):
   `internal/outbound`. Beyond the text below, it refuses a call whose resolved answer holds any
   bad address, treats 100.100.100.200 (Alibaba) and 168.63.129.16 (Azure) as metadata as well as
@@ -3148,12 +3216,32 @@ would be the first thing that sends text off the host.
   existing `redact` (`internal/server/handler.go`, which removes Cairnbook's own keys and
   bearer values) does not cover a provider key, so the provider key is never passed to a
   logger at all; masking is not the control.
-- **Secret pattern check.** Nothing checks learning, event or close-record text for secrets
-  today; only Cairnbook's own keys and bearer values are removed from logs. The proposal is
-  one pattern check for common keys, tokens and private keys. It warns when an agent writes
-  one, and a learning that matches is held back from the AI review. Pattern checks miss
-  things, and the docs say so. It is a net, not the control: the control is that the AI
-  review is opt-in per project.
+- **Secret pattern check.** *Built in draft PR #380 (issue #378), not merged; the operator
+  chose "warn and hold back" on 2026-12-24.* Before it, nothing checked learning, event or
+  close-record text for secrets; only Cairnbook's own keys and bearer values are removed from
+  logs (that removal is unchanged). One pattern check, in `internal/secrets`, finds a PEM
+  private key header, AWS access key ids, GitHub, Slack, Anthropic, OpenAI, Google and Stripe
+  keys, JWTs and Cairnbook's own keys (the two prefixes `internal/auth` defines, with the 43
+  characters of a whole key). It returns a kind and a byte range and never the matched text.
+  **It warns.** Core runs it after an agent write commits, over the free text of the call: a
+  learning's five text fields, an event's text and data, a close record, a step's title and
+  summary, a task's brief and a directive proposal. The write succeeds and is stored as
+  written, and the answer carries `warnings`: for each field and kind, a code, the field
+  (`lessons[2].why`), the kind and a message that names those two and nothing else. The
+  warning is not stored and writes no journal row, so it cannot become a second copy of the
+  secret. The call is in core, so the HTTP API and MCP return the list, and the CLI prints it
+  to stderr (the human form) or leaves it in the JSON (`--json`). **It holds back.**
+  `core.HeldBack` is true for a learning whose title, body, target, rationale or example
+  matches, and `core.SplitHeldBack` separates a list into what the AI review may read and what
+  it may not. Nothing is stored: the answer is computed from the text each time, so it covers a
+  learning written before the check and follows the pattern list as it stands. The review
+  (item 6) must build its input through one of them. The check does not read a task's close
+  record for `HeldBack`; item 6 gathers close records as evidence and checks them with the
+  package itself. **What it cannot do.** A pattern check misses a secret with no fixed shape (a
+  password, a token with no vendor prefix) and matches text that is not one (a documentation
+  example, a test fixture, a long identifier). It is a net, not the control: the control is
+  that the AI review is opt-in per project. Admin > Redact (below) is the remedy for a real
+  leak, after the secret is rotated.
 - **The admin redact action.** The only way to remove a leaked secret from the data (§10.2).
   It needs a signed-in admin password session; an API key of any scope is refused (D44, rule
   13). It replaces text and leaves the row and its id, and its audit row never repeats the
@@ -3559,7 +3647,7 @@ trigger, the index option and the rebuild; migration 0014 the `archived_at` colu
 
 ### 10.3 Add-ons (M6.8)
 
-*Proposed 2026-12-22; adopted by the operator as written, 2026-12-24; the registry, the `addons` table and the Admin page are built (PR #375, merged 4982998, 2026-12-24; M6.8 item 1, CONTRACT item 93); no add-on is registered yet. See PLAN D49.*
+*Proposed 2026-12-22; adopted by the operator as written, 2026-12-24; the registry, the `addons` table and the Admin page are built (PR #375, merged 4982998, 2026-12-24; M6.8 item 1, CONTRACT item 93), and the job scheduler in draft PR #385 (M6.8 item 2 cut b, CONTRACT items 94 and 98); no add-on is registered yet. See PLAN D49.*
 
 An add-on is a feature with a switch, compiled into the one binary and registered at start.
 It is not code uploaded at run time. Go's `plugin` package is not used (host and plugin must
@@ -3572,8 +3660,8 @@ ever write add-ons.
   `internal/addons` holds the declarations (`Addon`, `Setting`, `Job`) and `Registry`. `addons.Builtin()`
   is the registry of this build and is empty today. A settings schema is a list of settings of three
   kinds, a line of text, a switch and a whole number, each with a label and its limits; a setting
-  holds no secret. A `Job` is a declaration (name, description and a `Run` hook) and nothing runs it
-  yet. The panel is a title and no route.
+  holds no secret. A `Job` is a declaration (name, description and a `Run` hook) that the job scheduler
+  below runs. The panel is a title and no route.
 - **`addons` table (migration 0015, the next free number after 0014).** Key, enabled, settings, updated by, updated at. An
   unknown key is ignored and reported, not fatal. *Built:* `key` is the primary key, `enabled` is 0 or 1,
   `settings` is a JSON object (a `CHECK` holds it), `updated_by` is the admin's user id and `updated_at` is
@@ -3582,10 +3670,73 @@ ever write add-ons.
   The migration is one way: a v14 binary refuses a v15 database, so going back means restoring the backup
   taken before the upgrade.
 - **Off by default.** Turning one off keeps its settings and data, and stops its job from starting
-  again, not a run already under way. *Built:* a row is written the first time an admin turns an
+  again. *Built:* a row is written the first time an admin turns an
   add-on on or saves its settings, and turning off sets `enabled` to 0 and keeps the row. No add-on
   and no job exist in this build. `Active` (on, and not forced off) is the flag a job must test
-  before it starts; nothing in this build enforces that, so a later job must.
+  before it starts, and the scheduler below does. A run already under way is not left to finish
+  (this amends the earlier wording of this section and of DEPLOY, which let a run under way continue; D49,
+  "off stops the job", and CONTRACT item 94 agree with cancelling; operator to confirm, 2026-12-24): the
+  scheduler cancels it at its next look, within the poll interval (30 seconds), and records it as canceled.
+  That is not yet "from then on" in the sense of item 94: a run can make calls for up to 30 seconds after
+  the turn-off. A job that makes outbound calls therefore checks `AddonActive` before each call (a
+  requirement on item 2 cut (a) and item 6, in the PLAN).
+- **The job scheduler (M6.8 item 2, cut b).** *Built in this PR (issue #379); migration 0016.* One
+  `Scheduler` (`internal/server/scheduler.go`) runs in a goroutine of `cairnbook serve`, started
+  with the handler and stopped with it, and never inside a request (the write timeout is 30 s). It
+  wakes every 30 seconds and, for each registered add-on that declares a job with a `Run`, asks
+  `Local.AddonActive` (the same expression as `AddonList`'s `Active`, with no admin session) and starts
+  the job if it is due. The state is in two tables. `jobs` has one row for each add-on job, made
+  when the scheduler first sees the add-on active: `next_run_at`, `paused` and `paused_at`,
+  `failures` (in a row), the lock (`locked_by`, `locked_until`) and the last run's start, end, result
+  and error. `job_runs` has one row for each run: start, end, result (`running`, `ok`, `error`,
+  `canceled` or `abandoned`), error text, duration, the scheduler that ran it and `detail`, a JSON
+  object that is `{}` until the AI review (item 6) writes its counts, tokens and cost there. Rules:
+  - *Single-run lock.* A run is claimed by one write transaction that checks the job is not paused
+    and is due, and that it is not locked or its lock has lapsed, then sets the lock. The write
+    transaction is what keeps two schedulers, in two processes or one, from both claiming. The lock lasts
+    the run's time limit (30 minutes, which ends the run's context) plus a minute, so a live run ends
+    first and a dead process's lock lapses; the run it left is marked `abandoned` by the next claim.
+    Runs never overlap **as long as a job returns when its context ends**: the lock is not renewed (there
+    is no heartbeat), so a job that ignores its context past the lock lapses can overlap the next run. The
+    clocks of the processes must agree to within the minute of slack, or a lock can be taken early.
+  - *Restart and downtime.* `next_run_at` is stored. A job first seen is due one interval
+    (`addons.Job.Every`, 24 hours when 0) later, so switching an add-on on does not start its job
+    before its settings are saved. A run that succeeds sets the next one an interval after it ended; a
+    job that was due while the server was down runs once, and is next due an interval after that run.
+    A run cancelled by a stop keeps its due time, so it runs once after a restart. A run cancelled
+    because its add-on was turned off is next due an interval after it ended. While an add-on is
+    not active, each tick also moves the due time of its job, when the job is due and not locked, to one
+    interval from now. So turning the add-on back on waits one interval and does not start the job within
+    30 seconds: after a cancelled run, from the end of that run; for a job that was idle, from the tick
+    that saw the add-on off. One case is not covered: if the add-on goes off and on again between two
+    ticks, so that no tick sees it off and no run is cancelled by it, nothing moves the due time, and a
+    job that is due starts at once on the next tick. A run is at least once, not exactly
+    once: the end of a run is written with up to three tries, but a crash, or a write that keeps failing,
+    leaves the run `running`, and after the lock lapses (about 31 minutes) the next claim marks it
+    `abandoned` and runs the job again.
+  - *Back-off, Retry-After and pause.* After a failure the wait is 1 minute, doubled for each failure in a
+    row, at most 1 hour. A job that returns `addons.RetryAfter(d, err)` waits the longer of that and
+    the back-off, with `d` cut to 24 hours. The fifth failure in a row (`DefaultMaxFailures`) pauses the job,
+    and a success sets the count back to 0. Five gives about a quarter of an hour of tries, which
+    covers a short outage, and stops a job that is broken for good. A paused job is never started; nothing
+    resumes it yet, and the dashboard notice is cut (c).
+  - *Stop.* On a stop the runs under way are cancelled and the scheduler waits up to 10 seconds for them to be
+    recorded; a job that ignores its context is left, its row `running`, and is marked `abandoned` later.
+  - *Error text.* A failure's text has Cairnbook keys and `Bearer` tokens removed (no other key shape, such as a
+    provider's `x-api-key`) and is cut to 500 bytes before it is stored; a panic in a job is a failure and does
+    not stop the server. The scheduler cannot check that a job's error holds no prompt or response text, so
+    the `addons.Job.Run` comment forbids it, and item 6 decides again for `error` as well as `detail`.
+  The tables `jobs` and `job_runs` are not covered by a redact (no agent text, on the rule above; item 6 decides
+  again if `error` or `detail` ever holds some) and `db status` shows `job_runs` by its start time. The migration is one way:
+  a v15 binary refuses a v16 database. Run rows are not pruned yet.
+- **The provider key (M6.8 item 3).** *Built in a draft PR (issue #393); migration 0017.* An add-on that makes
+  network calls may hold one provider API key, in the table `addon_secrets` (`addon_key` primary key,
+  `ciphertext`, `last4`, `updated_by`, `updated_at`). The key is sealed, and its storage and the three states
+  it can be in are in §8.1. Three core calls, `AddonKeySet`, `AddonKeyClear` and `AddonKeyStatus`, are admin
+  password session calls like the others and have no route yet: the settings page of item 10 adds the form.
+  `AddonList` carries each add-on's key state and last four, and an add-on whose stored key cannot be opened
+  is not `Active`. The table is not covered by a redact (§8.1) and `db status` shows it without an oldest row.
+  The migration is one way: a v16 binary refuses a v17 database.
 - **Who.** Only an admin password session may see or change an add-on; an API key of any scope
   is refused on every add-on route (D44, rule 13). *Built:* `Local.AddonList`, `AddonSet` and
   `AddonSettingsSet`, and the routes `GET /ui/admin/addons` and `POST /ui/admin/addons/{key}/enable`,
@@ -3594,7 +3745,8 @@ ever write add-ons.
   are `addon.enable`, `addon.disable` and `addon.settings` (§5.6.9). The detail holds the add-on's key,
   and for a settings change the names of the settings that changed, and never a value.
 - **Recovery.** `CAIRNBOOK_ADDONS=off` disables every add-on, for use when an add-on stops
-  the server working. *Built:* `cairnbook serve` reads it (the one environment variable it reads); only
+  the server working. *Built:* `cairnbook serve` reads it (the one Cairnbook environment variable it reads; it also
+  reads systemd's `CREDENTIALS_DIRECTORY`, §8.1); only
   the value `off` counts, in any case and with surrounding spaces ignored, and any other non-empty value
   is logged and ignored. While it is set, no add-on
   is active whatever its row says, Admin > Add-ons shows every add-on as forced off with its controls

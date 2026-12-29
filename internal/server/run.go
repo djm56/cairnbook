@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/djm56/cairnbook/internal/addons"
+	"github.com/djm56/cairnbook/internal/secretbox"
 	"github.com/djm56/cairnbook/internal/store"
 )
 
@@ -42,6 +43,16 @@ type Options struct {
 	// AddonsEnv is the value of CAIRNBOOK_ADDONS as the command read it. "off" forces every add-on off,
 	// for recovery; any other non-empty value is logged at start and changes nothing.
 	AddonsEnv string
+
+	// SecretKeyFile is the file that holds the encryption key the add-ons' provider keys are sealed with
+	// (--secret-key-file): 64 hex characters, readable only by the service user. When it is empty,
+	// CredentialsDir is tried. A file that group or others can read, or that holds no key, stops the server
+	// from starting; one that does not exist does not (see loadSecretBox).
+	SecretKeyFile string
+	// CredentialsDir is the value of CREDENTIALS_DIRECTORY, which systemd sets for a unit with
+	// LoadCredential=. The credential cairnbook-secret-key in it is the encryption key when SecretKeyFile
+	// is empty.
+	CredentialsDir string
 }
 
 // Run serves the API until ctx is done or a SIGINT or SIGTERM arrives, then shuts down
@@ -73,6 +84,13 @@ func Run(ctx context.Context, o Options) error {
 		if tlsCfg, err = LoadTLS(o.TLSCert, o.TLSKey); err != nil {
 			return fmt.Errorf("cairnbook serve: %w", err)
 		}
+	}
+
+	// The encryption key of the provider keys is read before the database is opened, so a key file with the
+	// wrong mode stops the server before it changes anything.
+	box, boxWarning, err := loadSecretBox(o.SecretKeyFile, o.CredentialsDir)
+	if err != nil {
+		return fmt.Errorf("cairnbook serve: %w", err)
 	}
 
 	st, err := openDatabase(o.DB, true)
@@ -108,6 +126,9 @@ func Run(ctx context.Context, o Options) error {
 	logger := newLogger(o.Log)
 	logger.Info("listening", "addr", ln.Addr().String(), "db", o.DB,
 		"tls", tlsOn, "behind_proxy", o.BehindProxy, "active_keys", keys, "backup_dir", o.BackupDir)
+	if boxWarning != "" {
+		logger.Warn(boxWarning)
+	}
 
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -125,8 +146,11 @@ func Run(ctx context.Context, o Options) error {
 	ready := NewReadiness(st, ReadinessConfig{
 		DB: o.DB, BackupDir: o.BackupDir, BackupMaxAge: maxAge, DiskMinFree: o.DiskMinFree, Version: o.Version, Logger: logger,
 	})
-	h, stopSignIn := productionHandler(st, logger, transport, ready, addonSetup(o.AddonsEnv, logger))
-	// Deferred after st.Close, so it runs first: the sign-in timer's last write needs the store.
+	setup := addonSetup(o.AddonsEnv, logger)
+	setup.SecretBox = box
+	h, stopSignIn := productionHandler(st, logger, transport, ready, setup)
+	// Deferred after st.Close, so it runs first: the sign-in timer's last write and the scheduler's record
+	// of a canceled run need the store.
 	defer stopSignIn()
 	if err := Serve(ctx, ln, h, tlsCfg, logger); err != nil {
 		return fmt.Errorf("cairnbook serve: %w", err)
@@ -143,6 +167,25 @@ func addonSetup(env string, logger *slog.Logger) AddonSetup {
 		logger.Warn(addons.EnvAddons + " is set to a value other than off: it is ignored")
 	}
 	return AddonSetup{Registry: addons.Builtin(), ForcedOff: addons.ForcedOff(env)}
+}
+
+// loadSecretBox reads the encryption key of the add-ons' provider keys (internal/secretbox.Load). Nothing
+// configured is the ordinary case and gives no box and no warning. A key file or credential that is named and
+// does not exist gives no box and a warning for the log: this is a restore onto a host without the key, and the
+// server must start, with every add-on that holds a provider key held off until the key is put back. Any other
+// fault, such as a file that group or others can read or one that holds no key, is an error, and the server
+// does not start. Neither the warning nor the error holds a path or any text of the file.
+func loadSecretBox(keyFile, credentialsDir string) (*secretbox.Box, string, error) {
+	box, err := secretbox.Load(keyFile, credentialsDir)
+	switch {
+	case err == nil:
+		return box, "", nil
+	case errors.Is(err, secretbox.ErrNotConfigured):
+		return nil, "", nil
+	case errors.Is(err, secretbox.ErrKeyFileMissing):
+		return nil, err.Error() + ": a provider key cannot be stored or used, and an add-on that holds one stays off, until the file is put back", nil
+	}
+	return nil, "", fmt.Errorf("the encryption key of the provider keys: %w", err)
 }
 
 // checkOptions refuses the option values that are wrong whatever the bind is. The

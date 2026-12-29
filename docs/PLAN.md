@@ -815,10 +815,10 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    settings schema, the job declaration and `ForcedOff`), migration 0015, `Local.AddonList`,
    `AddonSet` and `AddonSettingsSet`, and the page with four routes. Production registers no add-on
    yet (`addons.Builtin()` is empty), so the page says "No add-ons are built in yet"; a test registers
-   its own. A job is only declared (`addons.Job`): no scheduler exists, and the add-on's `Active` flag
-   (on, and not forced off) is what item 2's scheduler must test before it starts one. The three
+   its own. A job is only declared (`addons.Job`): the scheduler is item 2 cut (b), and the add-on's `Active` flag
+   (on, and not forced off) is what it tests before it starts one. The three
    audit actions are `addon.enable`, `addon.disable` and `addon.settings`. `serve` reads
-   `CAIRNBOOK_ADDONS` (the one environment variable it reads) and, set to `off`, shows every add-on as
+   `CAIRNBOOK_ADDONS` (the one Cairnbook environment variable it reads) and, set to `off`, shows every add-on as
    forced off, refuses a switch and a settings change, and says so on the page and in the log.
 2. **Outbound client and background job.** The server makes no outbound call today
    and has no job scheduler. The only timer is the sign-in failure summary
@@ -838,6 +838,32 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    the HTTPS, redirect, address and size rules and tests against a local test
    server; (b) the job scheduler, with the single-run lock, the run row, restart and
    back-off behaviour; (c) the dashboard notice and the cleared key on a changed URL.*
+   **Cut (b), the job scheduler, is built in this PR (issue #379); (c) is not, and (a) is described in the paragraph after this one.**
+   `Scheduler` in `internal/server/scheduler.go`, started by `cairnbook serve` (inside `buildHandler`) and stopped
+   with it, and migration 0016 (`jobs`, `job_runs`; one way). It wakes every 30 seconds. A job runs only when
+   its add-on is active, asked through `Local.AddonActive`, which shares one expression with `AddonList`'s
+   `Active` (`addonActive`) and needs no admin session. `next_run_at` and the lock are in the database; the
+   lock is one row update in a write transaction, so two schedulers or two ticks never overlap, as long as a job
+   returns when its context ends (the run limit is 30 minutes); the lock lapses after that limit plus a minute,
+   so a dead process does not hold it for good, but it is not renewed (no heartbeat), and the clocks of the
+   processes must agree to within that minute. A run is at least once: a crash, or an end-of-run write that
+   fails its three tries, can repeat a run once after the lock lapses. A job seen
+   for the first time is due one interval later (`addons.Job.Every`, 24 hours when 0); after downtime it runs
+   once and is due one interval after that run. A failure backs off 1, 2, 4, 8 minutes (cap one hour),
+   waits at least the job's `addons.RetryAfter` (cap 24 hours), and the fifth failure in a row pauses the job:
+   `jobs.paused` is set, and nothing resumes it yet. A run still under way when its add-on is turned off is
+   cancelled at the next tick and recorded `canceled` (not a failure), and one under way at shutdown is cancelled
+   and recorded the same way; a shutdown cancel keeps the due time, a turn-off cancel sets it to one interval after
+   the run ended, and a due job whose add-on is off has its due time moved to one interval from now at each tick, so
+   turning it back on waits one interval. If the add-on goes off and on between two ticks, with no run under way,
+   no tick sees it off and a due job may start at once. The cancel comes at the next
+   tick, so a run can make calls for up to 30 seconds after the turn-off: **a job that makes outbound calls
+   (cut (a)'s client, and item 6) must check `AddonActive` before each call.** The text of a failed run's error is
+   stored with only Cairnbook keys and `Bearer` tokens removed, so a job must never put a prompt, a response
+   body or a provider key in it (the `addons.Job.Run` comment says so). Each run writes a `job_runs` row, which has a
+   `detail` JSON object for the counts, tokens and cost of item 6. Production registers no job
+   (`addons.Builtin()` is empty). Left for (c): the dashboard notice for a paused job, a way to resume one, and
+   pruning old run rows.
    **Cut (a) is built in a draft PR (issue #381), not merged.**
    `internal/outbound` has `Client.Do` and the `Doer` interface a caller takes, so a test can
    fake it. HTTPS is required, except to loopback and to a private address in the
@@ -866,6 +892,7 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    the add-on turns off and asks for the key again. The key is write-only: shown
    afterwards as set or not set, with the last four characters. Logs never hold the
    key, the prompt or the response body.
+   **Being built in a draft PR (issue #393), built on the job scheduler, which merged in #385 (migration 0017; not merged).**
 4. **Shared rubric.** The rules in `plugins/claude-code/commands/review-learnings.md`
    must not be copied into Go and left to drift. `go:embed` cannot reach a parent
    folder, and no `go:embed` site reads `plugins/` today, so the source lives in a
@@ -883,11 +910,29 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    keys, tokens and private keys: warn when an agent writes one, and hold back any
    learning that matches from the AI review. Pattern checks miss things, and the
    docs say so.
+   **Built in draft PR #380 (issue #378), not merged.** The operator chose "warn and hold back" on
+   2026-12-24. `internal/secrets` finds ten kinds (a PEM private key header, AWS access key ids,
+   GitHub, Slack, Anthropic, OpenAI, Google and Stripe keys, JWTs and Cairnbook's own keys) and returns
+   a kind and a byte range, never the text. Core checks the free text of every agent write after it
+   commits (`task_start`, `task_update`, `task_close`, `step_plan`, `step_add`, `step_update`,
+   `event_log`, `learning_add`, `learning_recommend`, `directive_propose`). The write succeeds, and the
+   answer carries a `warnings` list that names the field and the kind and never the value, so the API,
+   MCP and the CLI (which prints it to stderr) all get it. The list is proposed as CONTRACT item 109.
+   `core.HeldBack` and `core.SplitHeldBack` hold back a learning whose title, body, target, rationale
+   or example matches; they are computed from the text, so there is no column and no migration, and
+   item 6 must build its input through one of them. The Learnings page marks a held-back proposed
+   learning. Not covered: close records of a task are not read by `HeldBack` (item 6 gathers them as
+   evidence and must check them, and any other agent-written text it gathers, with `secrets.Scan` or
+   `secrets.Contains` itself; the requirement is in item 6's evidence bullet and cut (b)), and a secret with no
+   fixed shape is missed. Admin > Redact is the remedy for a real leak.
 6. **Per-project learnings review.** The scheduler needs a caller with no key.
    `callerFor(ctx, true)` (`internal/core/local_learnings.go:114`) reads the
    project and agent from the request context, and only `usage-collector` is
    reserved (`internal/core/account_policy.go:70`). A reserved name such as
    `ai-review` needs the same reservation, so that no human key can be named it.
+   The run checks `AddonActive` before each provider call (item 2, cut b), and decides again, for the stored
+   `error` text of `jobs` and `job_runs` as well as for `detail`, whether any of it can hold agent text, or
+   whether the scheduler's redaction must be widened first.
    Per project, one at a time (`LearningRecommend` and `DirectivePropose` are
    scoped to the caller's project, and another project's id is `not_found`, so
    per-project works under today's rules):
@@ -895,7 +940,10 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
      reviewer;
    - the server gathers the evidence itself: active directives, similar accepted or
      applied learnings through search, and the source task's close record; the model
-     gets it as input, with no tools, and cannot browse;
+     gets it as input, with no tools, and cannot browse. Any agent-written text gathered
+     as evidence (the close record, a recommendation's `reason`, any other) is checked
+     with `secrets.Contains` or `secrets.Scan`, and text that matches is left out of
+     the input, as `HeldBack` does for a learning;
    - ask for output matching a JSON schema, one entry per learning (verdict,
      reason, cited ids, superseded-by id); core validates everything and rejects
      unknown ids, ids not in the supplied evidence and over-long reasons (cap 2000
@@ -912,7 +960,9 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    A run history page, and a label on each suggestion that shows it came from the AI
    review and which model.
    *This item is larger than one pull request. Cut: (a) the reserved `ai-review`
-   name in core, with its tests; (b) evidence gathering and the input hash; (c) the
+   name in core, with its tests; (b) evidence gathering and the input hash, which
+checks every piece of agent-written text it gathers with `secrets.Contains` or
+`secrets.Scan` and leaves matching text out of the input; (c) the
    output schema and its validation in core, with a fake provider; (d) writing
    suggestions through the core calls and the run rows; (e) directive proposals from
    repeated lessons; (f) the run history page and the label. Each cut is its own
@@ -941,7 +991,10 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    (`DirectiveList.Omitted`, `:163`) but not which ones. Show on the Directives page
    which active directives are left out, per project and role; give the reviewer the
    count and have it prefer merging or retiring to adding; limit new proposals per
-   run. Do not raise the cap as the fix: D16 set it on purpose.
+   run. Do not raise the cap as the fix: D16 set it on purpose. *The Directives page part
+   (which directives are left out, per project and role) is being built in a draft PR; it adds
+   `cap_omitted` to `directive_browse` (CONTRACT §9 item 110, proposed). The reviewer's share of
+   this item is not built.*
 9. **Learn from the operator's decisions.** Give the reviewer the operator's
    recent rejections and overrides for the same project, with their notes, so it does
    not repeat refused suggestions. Record agree or override for each suggestion from
@@ -1042,13 +1095,16 @@ cleaning, so these wait for the pilot.
 
 ### M9 PostgreSQL (order adopted 2026-12-22, not built)
 
-**Order adopted 2026-12-22 (D46).** Still proposed, awaiting the operator: D52. The
-operator asked for this to be looked into thoroughly.
+**Order adopted 2026-12-22 (D46).** D52 adopted by the operator as written, 2026-12-28
+(operator decision D10). The operator asked for this to be looked into
+thoroughly.
 
 - **Goal.** A server can run on PostgreSQL instead of SQLite, chosen at start, one
   backend per server, with SQLite still the default.
-- **Status (2026-12-22).** Its place in the order is adopted (D46); not built. D52 is
-  still proposed. It is more work than "After v1" said before today (see below).
+- **Status (2026-12-28).** Its place in the order is adopted (D46) and so is D52; the
+  spike (item 1) is done as code reading and a compiled prototype, and points to Option 1;
+  its five database tests are not run yet (see "Spike result" below). Items 2 to 7 are
+  not built. It is more work than "After v1" said before 2026-12-22 (see below).
 - **Exit check.**
   - The conformance suite passes on both backends, including over HTTP.
   - Two processes creating tasks at once never share an id.
@@ -1056,8 +1112,10 @@ operator asked for this to be looked into thoroughly.
     hashes, and a scripted flow gives the same results on both.
   - Backup and restore for Postgres are documented and rehearsed.
   - An existing SQLite user sees no change.
-- **Next action.** The operator decides D52 and the structure (open question 6 in §10).
-  The first issue is the spike (item 1).
+- **Next action.** Item 2, the dialect layer and baseline, starting with its cut (a),
+  placeholder rebinding in the `Querier`, and cut (b), `RETURNING id`. Both can land on
+  SQLite alone. Before item 2 starts, run the spike's Postgres tests once against a real
+  server (see "Spike result", "Not run").
 - **Why, honestly.** At the current size SQLite is not the bottleneck. Postgres is for
   teams that already run it, managed backups, and more than one server process later.
   Never write to both at once: that adds a second source of truth and a class of
@@ -1066,7 +1124,9 @@ operator asked for this to be looked into thoroughly.
 **Items, each about one pull request unless the item says it is cut into more.**
 
 1. **Spike.** Settle the structure on three functions: `AllocateTaskID`, `Search` and
-   `ListLearnings`. Do not adopt an ORM.
+   `ListLearnings`. Do not adopt an ORM. *Done 2026-12-28 as code reading and a compiled
+   prototype, which points to Option 1; the five database tests are written and not run
+   yet. The prototype is kept behind the `pgspike` build tag; see "Spike result" below.*
 2. **Dialect layer and baseline.** Placeholders rebound in the `Querier`, `RETURNING id`
    in place of `LastInsertId`, a Postgres baseline migration equal to the current SQLite
    schema in its own folder (later migrations exist in both with the same number, checked
@@ -1118,13 +1178,133 @@ operator asked for this to be looked into thoroughly.
 | Backup and restore | `VACUUM INTO` (`internal/store/backup.go:102`), file locks, `PRAGMA integrity_check` (`backup.go:108-113`), and raw `sql.Open("sqlite", …)` at `backup.go:51,152,183` | `pg_dump` or managed backups |
 | CLI | `key`, `user`, `backup`, `restore` and `serve` open the file named by `--db` | Accept a Postgres target or refuse clearly |
 
-**Two structures; the working position is Option 1, to be confirmed by the spike.**
+**Two structures; Option 1 chosen by the spike, 2026-12-28.**
 
-- **Option 1 (working position): one store package with a small dialect layer.** Shared
+- **Option 1 (chosen): one store package with a small dialect layer.** Shared
   queries stay single-source. Placeholders are rebound in the `Querier`, and only search,
   locking, JSON, backup and migrations have two versions.
 - **Option 2: a store interface with two full packages.** Cleaner separation, but every
   query is written, tested and fixed twice.
+
+**Spike result (2026-12-28).** Verdict: **Option 1**, as a working verdict: it rests on
+code reading, a compiled prototype and the rebind test, and the five database tests have
+not run. D12's wording is amended by D52 as written if those tests pass; the "If the
+spike picks Option 2" clause then does not apply.
+
+- **What was built.** A prototype of the Postgres side of the three functions, in
+  `internal/store/pgspike.go` and `pgspike_test.go`, behind the `pgspike` build tag. The
+  shipped binary does not link pgx, and no SQLite code or test was edited;
+  `golang.org/x/sync` does move version (see "Dependency change"). Driver:
+  `github.com/jackc/pgx/v5/stdlib` through `database/sql`; pure Go; no ORM. The tag was
+  chosen, over a separate folder or module, so that the prototype can use the package's
+  own unexported helpers and row types, which is the point of Option 1. It is a
+  throw-away: item 2 builds the real layer, and may delete or reuse the file. (The
+  default binary does not link pgx; see "Dependency change" below for the one version
+  change that does reach it.)
+- **Cost of Option 1, measured.**
+
+  | Function | Shape on Postgres (tests written, not yet run; see "Not run") | Lines for Postgres |
+  | --- | --- | --- |
+  | `AllocateTaskID` | The shared function is called unchanged through a rebinding `Querier`, on a schema with `COLLATE "C"` ids. It needs the write lock (below). | 0 |
+  | `ListLearnings` | Called unchanged, with its filters, keyset and offset paging, and the text comparison of `deferred_until`. | 0 |
+  | `Search` | Needs its own version: `tsvector`, per-word `plainto_tsquery` joined with `&&` or `\|\|`, `ts_rank`, `ts_headline` on the returned page only. | about 100 (75 in the SQLite version); about 10 of them are checks that move into one shared function |
+  | Dialect layer | `rebind` (placeholders, skipping quoted literals), a `pgQuerier` wrapper, `WithTx` with one advisory lock, `WithReadTx` at Repeatable Read, read only. | about 115 with comments |
+  | Schema for the three functions | Four tables, one `tsvector` column with a GIN index, one PL/pgSQL sync trigger (21 are needed). | about 70 |
+
+  So, on the code as written and read (no query has run on Postgres), two of the three
+  functions look as if they need no change of their own, and the third needs one new
+  function of about its own size. The prototype is 336 lines of code and schema,
+  and 387 of tests (as of the polish step).
+- **Cost of Option 2, estimated from the code.** The store holds about 150 exported
+  functions in 25 non-test files, 7,250 lines. Option 2 puts all of that behind an
+  interface, then writes, tests and fixes it a second time, and core's 454 `store.`
+  lines move to the interface first. The spike found nothing that Option 1 could not do
+  and Option 2 could.
+- **Obstacles found, and how each resolved.**
+  - **Placeholders.** `?` to `$n` is a short pure function in the `Querier` wrapper. The
+    wrapper must skip quoted literals; the store holds no `?` in an identifier, comment
+    or jsonb operator, and a Postgres-only query must not use the jsonb `?` operator.
+  - **`RETURNING id`.** None of the three functions calls `LastInsertId`; the test
+    helpers use `RETURNING id`. It remains item 2 cut (b), at the 12 sites.
+  - **Locking.** Without a lock two Read Committed transactions read the same maximum and
+    the second insert fails on the primary key. The prototype has a test written to show
+    this, and a test of 20 concurrent writers through `WithTx` (one transaction-level
+    advisory lock) that should all get distinct ids. Both are in the set not yet run.
+    Item 3's design rests on them.
+  - **Search.** FTS5 against `tsvector` is the one place a function needs two versions.
+    The word-by-word `plainto_tsquery` keeps the rule that no word is read as query
+    syntax. Rank and snippet text differ from FTS5, as item 4 already says, and so does
+    the way words are split (see "Known conformance risk" below).
+  - **Text order.** The prototype schema declares ids and ISO times as `TEXT COLLATE "C"`,
+    so that the range on task ids and the comparison on `deferred_until` need no change.
+    A baseline must do the same for every such column.
+  - **`IS ?`.** Still item 2 or 4 work: `users.go:287-288` needs `IS NOT DISTINCT FROM`
+    and has no shared form. Not part of the three functions, so not prototyped.
+- **Differs from the table above.**
+  - `ON CONFLICT (...) DO UPDATE ... excluded` is used at `addons.go:77` and
+    `projects.go:21,86`. Postgres takes the same form, so these are not obstacles.
+  - `t.rowid` is used at `redact.go:670` and `ORDER BY rank, rowid` in `search.go`. The
+    table does not list `rowid`; Postgres has none. Use the primary key (as the
+    prototype's `search_index.id` does) for the order; the redact walk needs a key.
+  - The shared functions already build `IN (...)` lists with `placeholders(n)`, which
+    should work with the rebind unchanged (read, and covered by `TestRebind`).
+  - **Other SQLite-only constructs, found by reading `redact.go:659-670`** (the redact
+    find, M6.7 item 3). Not prototyped; each needs work in item 2 or 4, and the list is
+    a checklist, not a count of every one in the store:
+
+    | SQLite | Where | Postgres | State |
+    | --- | --- | --- | --- |
+    | `rowid` | `redact.go:670`, `ORDER BY rank, rowid` in `search.go` | A primary key | Needs work: the redact walk needs a key per table |
+    | `instr(x, y) > 0` | `redact.go:659,664` | `position(y in x) > 0` (or `strpos(x, y) > 0`) | Direct, but check the case and collation rules |
+    | `json_valid(x)` | `redact.go:659` | `x IS JSON` from Postgres 16 (none before); on `jsonb` columns the check is not needed | Needs work: decide whether the JSON columns become `jsonb` |
+    | `json_tree(x)` with `j.type`, `j.atom`, `j.key` | `redact.go:660` | `jsonb_path_query(x, 'strict $.**')` or a recursive walk over `jsonb_each` | Needs work: the redact find reads text, numbers and keys inside JSON, which has no one-line match |
+    | `typeof(x) = 'text'` | `redact.go:661` | `jsonb_typeof(x) = 'string'` for JSON values; `pg_typeof` for columns | Needs work, with `json_tree` above |
+  - **Known conformance risk, search tokenising (not remedied in the prototype).**
+    Item 4 compares which rows match. The two engines split text differently:
+    - Postgres's default parser, which `to_tsvector('simple', ...)` uses, keeps a host
+      name, file name, email address or URL as one token (`store.go` is one token,
+      for example). FTS5's `unicode61` tokenizer splits on punctuation, so a
+      search for `store` finds `store.go` on SQLite and misses it on Postgres.
+    - A word made only of punctuation (`&`) gives an empty `plainto_tsquery`. In an
+      all-words search `SearchPG` joins it with `&&`, and an empty part is dropped
+      quietly, so the search matches as if the word were not typed. What FTS5 does
+      with the same word is not checked here; item 4's cases must record it.
+    - Possible remedies, to be chosen and tested in item 4 (none is in the code): a
+      custom text search configuration with a parser that splits on punctuation;
+      splitting on non-alphanumerics before `to_tsvector` (in the trigger and in
+      `pgTsQuery`, the same way both times, for example with
+      `regexp_split_to_array(text, '[^[:alnum:]]+')`); or declaring the difference and
+      writing the conformance cases to avoid it. Each remedy must change both the
+      indexed text and the query, or searches will miss rows. Conformance cases to add
+      whichever is chosen: `store` against `store.go`, a punctuation-only word, and a
+      mixed query such as `store &`.
+- **Effect on items 2 to 7.**
+  - Item 2 starts from a tested rebind and a `pgQuerier` shape; its cuts (a) and (b) stay
+    as written, and (a) can land on SQLite first with a test of the rewrite.
+  - Item 3 stands as written (one advisory lock in `WithTx`, Repeatable Read read only
+    for `WithReadTx`), pending the tests above on a real server.
+  - Item 4 has a written pattern for search, compiled but never run (`SearchPG` has
+    not run on Postgres). Add the SQLite-only constructs in the list under "Differs
+    from the table above" to its list, and keep the 21 sync triggers in cut (b). Item 4's
+    conformance cases must include the tokeniser cases under "Known conformance risk"
+    below.
+  - Items 5 to 7 are unaffected; the CLI and copy work depend on item 2 only.
+- **Dependency change.** `go.mod` gains `github.com/jackc/pgx/v5` and its modules
+  (`pgpassfile`, `pgservicefile`, `puddle/v2`, `x/text`), and `golang.org/x/sync` moves from
+  0.24.0 to 0.25.0, forced by `x/crypto` and then `x/text`. No pgx package is in the
+  default build's dependency list (`go list -deps ./cmd/...`), so the shipped binary
+  does not link pgx. The `x/sync` bump
+  is a version change in a module the default build does use (through the MCP SDK's
+  `errgroup`); item 2 will import pgx unconditionally and so will carry the larger
+  change.
+- **Not run.** No Postgres server was available to the spike, and none was installed.
+  The Postgres tests run when `CAIRNBOOK_TEST_PG_URL` names a test database and skip
+  otherwise; each test works in its own schema and drops it. The prototype compiles and
+  vets with the tag, and the rebind test (which needs no server) passes; the five
+  database tests have not been run. The verdict rests on reading the code, the compile
+  and the rebind test, so it is a working verdict until those five pass on a real server.
+  The claims about locking and search behaviour in this section are what the tests are
+  written to show, not results.
 
 ### Scope of v1
 
@@ -1807,7 +1987,9 @@ proposed, awaiting the operator, and nothing in it is adopted.* Each entry says 
   keeps every `token_usage` row in v1 and revisits at about a million rows. Why: this
   product is a memory, so automatic deletion is the risky part.*
 - **D52. PostgreSQL is an either/or backend with a dialect layer. *Proposed
-  2026-12-22, awaiting the operator.*** One server uses SQLite or PostgreSQL, chosen at
+  2026-12-22; adopted by the operator as written, 2026-12-28 (operator decision D10).
+  The spike (M9 item 1, 2026-12-28) points to Option 1, so the amendment to D12 below
+  applies once the spike's database tests pass; they have not run yet.*** One server uses SQLite or PostgreSQL, chosen at
   start, never both at once; SQLite stays the default; moving between them is a one-off
   `cairnbook db copy`. The working structure is one store package with a small dialect
   layer (Option 1 in §3, M9), confirmed or reversed by a spike. *Amends D12.* D12 reads:
@@ -1969,9 +2151,12 @@ adopted the order in §2 but not this scope.
   automatically. Every other rule is opt-in, with a dry run, a backup and an audit row.
   Learnings, directives and decisions are never deleted. *Was blocking:* After the pilot,
   retention, and D51.
-- [ ] **6. What is the Postgres structure?** Working position: one store package with a
-  small dialect layer (Option 1), confirmed by the spike. *Blocks:* M9 after the spike
-  (D52, and the wording of D12).
+- [x] **6. What is the Postgres structure?** **Answered 2026-12-28:** one store package
+  with a small dialect layer (Option 1), pointed to by the M9 item 1 spike; D52 adopted the
+  same day, and D12's second sentence is amended as D52 says once the spike's Postgres
+  tests pass. They are still to be run on a real server (M9 section, "Not run"), so
+  this is a working answer until then. *Was blocking:* M9 after
+  the spike (D52, and the wording of D12).
 - [ ] **7. Where does "After the pilot" sit?** Working position: a small milestone after
   M8, not part of M8, for the reasons in its section (M8 is about the cut-over;
   deleting code should not share its risk; it needs M8's volumes). *Blocks:* the GitHub

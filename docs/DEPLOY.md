@@ -945,8 +945,9 @@ its description, whether it makes network calls, its background job, an on and o
 its settings if it has any. Only an admin signed in with a password can open it or change anything: an API
 key of any scope is refused. Every change is a row in the audit trail (Admin > Audit trail) that holds the
 add-on's key (its short identifier) and never a setting's value. Turning an add-on off stores the switch
-and keeps its settings and data. A job must check that its add-on is active before it starts, so turning
-one off stops later starts and not a run already under way.
+and keeps its settings and data. A job is started only while its add-on is active, so turning one off
+stops later starts, and a run already under way is cancelled within about 30 seconds (its context ends,
+and the run is recorded as `canceled`, not as a failure).
 
 **Nothing is built in yet.** This version has the switch and the page and no add-on and no job, so
 the page says "No add-ons are built in yet" and there is nothing to turn on or off. The first
@@ -954,6 +955,27 @@ add-on, the scheduled AI review, comes in a later version of M6.8. An upgrade to
 applies migration 0015 (the `addons` table, empty) when the server starts, and like the
 migrations before it, it cannot be undone by running the old binary: going back means restoring
 the backup taken before the upgrade ([Upgrade](#upgrade)).
+
+**The server now runs a job scheduler, with nothing scheduled.** `cairnbook serve` starts one background
+scheduler, which wakes every 30 seconds, looks for an active add-on that has a job, and starts it when it is
+due. No add-on in this build has a job, so it starts nothing and makes no outbound call. An upgrade to this
+version also applies **migration 0016** (the `jobs` and `job_runs` tables, empty). **It is one way:** the
+previous binary refuses the database, and going back means restoring the backup taken before the upgrade,
+which loses what the scheduler recorded after it. When a job exists, the schedule and the lock are in the
+database, so a restart does not lose a run, and a job that was due while the server was down
+runs once and does not catch up. A run happens at least once, not exactly once: if the server crashes during
+a run, or the write that records its end keeps failing (it is tried three times), the run is left marked
+running and, after its lock lapses (about 31 minutes), the next claim marks it abandoned and runs the job
+again. Two runs never overlap as long as the job stops when its time limit (30 minutes) ends, and the clocks
+of the processes that share one database agree to within a minute; there is no heartbeat. While an add-on is
+off, its job's due time is moved on to one interval from now at each check, and a run cancelled by the
+turn-off is due one interval after it ended, so turning it back on starts the job one interval later, not at
+once. The exception is an add-on turned off and on again between two checks (30 seconds apart) with no run
+under way: no check sees it off, so a job that is due may start at once. A failed run is retried after 1, 2, 4 and 8 minutes (or the wait the job asks
+for, up to 24 hours), and the fifth failure in a row pauses the job; a paused job is recorded in the `jobs`
+table and is not started again, and this version has no page or button to resume one (a later change adds the
+dashboard notice). A stop or restart of the server cancels a run under way and waits up to 10 seconds for it to
+be recorded.
 
 **`CAIRNBOOK_ADDONS=off` turns every add-on off, for recovery.** Use it when an add-on stops the server from
 working and you cannot reach the page to turn it off. Set it in the environment of `cairnbook serve`, for a
@@ -974,6 +996,86 @@ as it was. A row of the `addons` table whose add-on this version does not have (
 downgrade, say) is kept, listed on the page as unknown, and logged once at start; it never
 stops the server. This description is from the code and its tests; the `systemctl edit` steps
 were **not tested on a real unit in this build**.
+
+## Provider key
+
+An add-on that calls an outside provider, such as the scheduled AI review, needs the provider's API key. Cairnbook
+stores it **encrypted**, and holds the encryption key **outside the database**, so a copy of the database (a
+backup, an off-site copy) does not carry the provider key in clear text. **This version has the storage and no
+add-on that uses it:** nothing in the build holds a provider key yet, and the page to enter one comes with the
+settings page of M6.8 item 10. What follows is what to prepare before that, and what to expect. An upgrade to
+this version applies **migration 0017** (the `addon_secrets` table, empty) when the server starts. **It is one
+way:** the previous binary refuses the database, and going back means restoring the backup taken before the
+upgrade ([Upgrade](#upgrade)).
+
+**The encryption key** is 32 random bytes written as 64 hex characters in a file. Make it once, on the server,
+readable only by the service user:
+
+```bash
+sudo install -d -m 0700 -o cairnbook -g cairnbook /etc/cairnbook
+openssl rand -hex 32 | sudo -u cairnbook tee /etc/cairnbook/secret-key > /dev/null
+sudo chmod 0600 /etc/cairnbook/secret-key
+ls -l /etc/cairnbook/secret-key
+```
+
+The last line must show `-rw-------` and the owner `cairnbook`. The folder is mode 0700 and owned by the service
+user, so the file is not open to others in the moment between the second and the third command.
+
+**Tell the server where it is,** one of two ways:
+
+1. A flag. Add `--secret-key-file /etc/cairnbook/secret-key` to the `ExecStart` line of a drop-in
+   (`systemctl edit cairnbook`; the drop-in must clear `ExecStart=` and repeat the whole line, as the
+   [unit](#the-systemd-unit) shows it).
+2. A systemd credential, with no flag. Add this drop-in, and the server finds the file named
+   `cairnbook-secret-key` in `$CREDENTIALS_DIRECTORY`, which systemd sets for the unit:
+
+   ```ini
+   [Service]
+   LoadCredential=cairnbook-secret-key:/etc/cairnbook/secret-key
+   ```
+
+   systemd reads the source file as root and gives the service a copy that only the service user can read.
+   `LoadCredentialEncrypted=` works too, with a file made by `systemd-creds encrypt`; such a file is tied to the
+   host, so on a new host it is made again from the key you kept (below).
+
+Then `systemctl restart cairnbook`. With neither, no provider key can be stored, and the server says nothing
+about that: it is the state of a server that does not use an add-on with a key. (If the database already holds a
+provider key, the server does log one warning at start for each such add-on, whatever the configuration; see
+"After a restore" below.) If both are given, the flag wins.
+
+**The server refuses to start** when the key file can be read or written by group or others (any of the mode bits
+`0077`), when it is not a regular file, or when it does not hold a key (it must be exactly 64 hex characters, with a
+newline allowed). The message names the problem and the fix and never prints the path or what the file holds.
+Fix the mode (`chmod 0600`) and start again. A file that is **named and does not exist** does not stop the
+server: it starts, logs one warning, and any add-on that holds a provider key stays off (below). The check
+reads the mode from the open file. It is skipped on Windows, which has no such bits.
+
+**Back the key file up, and keep it apart from the database copies.** The database copies (the folder `backup`
+writes to, the off-site copy) must not hold the key file, and the key file must not be in the same bucket or
+folder as them: someone who holds both can read the provider key. Keep a copy somewhere else you control, such
+as a password manager or an offline medium, and put it back with `chmod 0600` and the service user as its
+owner. **If you lose it, the stored provider key cannot be read by anyone, you included.** Nothing else is lost:
+the add-on is held off, and you set the provider key again with a new encryption key.
+
+**After a restore without the encryption key** the server starts and nothing crashes. A provider key it cannot
+open is reported as **needs the key again**, and its add-on is **not active**: its job does not start and it
+makes no call, whatever its switch says. At start the server logs one warning for each such add-on, naming the
+add-on and never a path or any key text, also when no encryption key is configured at all. The switch is kept, so putting the old key file back and restarting
+brings the add-on back as it was, and so does setting the provider key again. (Core reports this state now; the
+page that shows it is item 10.) To change the encryption key on purpose: write a new file, restart, and set the
+provider key again; the old stored value cannot be opened by the new key, and meanwhile the add-on is off.
+
+**What it protects, and what not.** It protects a copy of the database taken without the key file. It does not
+protect against a person who can read both on the running server (root, or the service user), or the memory of
+the running process. The provider key is write-only: after it is set, Cairnbook shows only that it is set and its
+last four characters (for a key of 16 characters or more; a shorter one shows none). Those four characters are
+stored in clear beside the encrypted value, so that they can be shown also when the value cannot be opened.
+Nothing logs the key, and every change is an audit row (`addon.key_set`, `addon.key_clear`) that names the add-on
+and holds no part of the key.
+
+**Not built here:** supplying the key by environment or file only, so that nothing is stored; and clearing the
+stored key when the provider's base URL is changed (M6.8 item 2, cut c). These steps are from the code and its
+tests; the file commands and the drop-ins were **not tested on a real unit in this build**.
 
 ## Restore
 

@@ -207,5 +207,8 @@ func (l *Local) EventLog(ctx context.Context, req EventLogRequest) (*Event, erro
 	if err != nil {
 		return nil, err
 	}
+	// The data is checked as the JSON text it was sent in: a secret in a string value is
+	// still in it, whole. The warning names the field and the kind only.
+	out.Warnings = secretWarnings(textField{"text", req.Text}, textField{"data", string(req.Data)})
 	return &out, nil
 }

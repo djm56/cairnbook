@@ -12,6 +12,7 @@ import (
 	"github.com/djm56/cairnbook/internal/api"
 	"github.com/djm56/cairnbook/internal/auth"
 	"github.com/djm56/cairnbook/internal/core"
+	"github.com/djm56/cairnbook/internal/secretbox"
 	"github.com/djm56/cairnbook/internal/store"
 	"github.com/djm56/cairnbook/internal/ui"
 )
@@ -64,14 +65,17 @@ func productionHandler(st *store.Store, logger *slog.Logger, tr Transport, ready
 type AddonSetup struct {
 	Registry  *addons.Registry
 	ForcedOff bool
+	// SecretBox seals and opens the provider keys of the add-ons. Nil is a server with no encryption key
+	// loaded: no key can be stored, and a stored one is reported as needing the key (PLAN M6.8 item 3).
+	SecretBox *secretbox.Box
 }
 
 // buildHandler builds the server's handler, and with passwordSignIn set it wires the accounts: the UI gets
 // core's PasswordSignIn (which carries the key route's throttle reservation) and PasswordChanger,
 // the sign-in dummy hash is made now (DESIGN §5.6.2: made once, at server start), and the timer
 // that writes each minute's suppressed-failures summary is started. The returned function stops
-// that timer and writes the summary of the minute in progress; it is a no-op without
-// passwordSignIn. Nothing is prepared or started when it is off, so the key-only handler of the
+// that timer and writes the summary of the minute in progress, and stops the job scheduler that
+// passwordSignIn also starts (scheduler.go); it is a no-op without passwordSignIn. Nothing is prepared or started when it is off, so the key-only handler of the
 // tests (NewHandler, in handler_test.go) does no start-up hashing. A failure to make the dummy hash is logged and not fatal: the
 // first sign-in makes it itself, and fails if entropy is still unavailable. ready is passed on to
 // handler. ad is given to the core before it serves, and with passwordSignIn the keys of the addons
@@ -79,6 +83,7 @@ type AddonSetup struct {
 func buildHandler(st *store.Store, logger *slog.Logger, tr Transport, passwordSignIn bool, ready *Readiness, ad AddonSetup) (http.Handler, func()) {
 	local := core.NewLocal(st)
 	local.SetAddons(ad.Registry, ad.ForcedOff)
+	local.SetSecretBox(ad.SecretBox)
 	var accounts core.PasswordSignIn
 	var changer core.PasswordChanger
 	var keys core.OwnKeys
@@ -98,6 +103,14 @@ func buildHandler(st *store.Store, logger *slog.Logger, tr Transport, passwordSi
 		} else {
 			stop = s
 		}
+		// The job scheduler runs for the life of the server and starts no job until an add-on that declares
+		// one is active (none is registered in this build). Its stop runs with the sign-in timer's.
+		stopSched := NewScheduler(st, local, ad.Registry, logger, SchedulerConfig{}).Start(context.Background())
+		stopSignIn := stop
+		stop = func() {
+			stopSched()
+			stopSignIn()
+		}
 	}
 	return handler(api.NewStoreLookup(st), NewSessionStore(st), local, accounts, changer, keys, admin, logger, tr, ready), stop
 }
@@ -105,7 +118,8 @@ func buildHandler(st *store.Store, logger *slog.Logger, tr Transport, passwordSi
 // logAddonStart reports the add-on state at start: a line when CAIRNBOOK_ADDONS=off forces every add-on
 // off, and a line for each row of the addons table that no add-on of this build registers. Such a row is
 // ignored (it may belong to an add-on removed from this build, or one not yet added), so a failure to read
-// it is logged and the server starts all the same.
+// it is logged and the server starts all the same. A warning follows for each add-on whose stored provider key
+// cannot be opened (needs_key); it names the add-on and nothing of any key.
 func logAddonStart(ctx context.Context, local *core.Local, logger *slog.Logger, forcedOff bool) {
 	if forcedOff {
 		logger.Warn("every add-on is forced off by " + addons.EnvAddons + "=off: none runs, and Admin > Add-ons cannot change them")
@@ -117,6 +131,16 @@ func logAddonStart(ctx context.Context, local *core.Local, logger *slog.Logger, 
 	}
 	for _, key := range unknown {
 		logger.Warn("a row of the addons table names an add-on this build does not have: ignored", "addon", key)
+	}
+	// Whatever the configuration, a stored provider key that cannot be opened is said once at start: with no
+	// encryption key at all there is no route or page yet that would show it. The line names the add-on only.
+	held, err := local.AddonKeysNeedingKey(ctx)
+	if err != nil {
+		logger.Error("the provider keys were not checked at start", "cause", redact(err.Error()))
+		return
+	}
+	for _, key := range held {
+		logger.Warn("the stored provider key of an add-on cannot be opened, so the add-on is held off until the key is set again or the encryption key is put back", "addon", key)
 	}
 }
 

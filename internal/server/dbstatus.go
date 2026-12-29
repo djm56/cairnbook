@@ -25,12 +25,15 @@ import (
 // accident.
 var statusTimeColumns = map[string]string{
 	"account_events":           "occurred_at",
+	"addon_secrets":            "", // a row is replaced on each set: no creation time is kept
 	"addons":                   "", // only updated_at, which moves on every change
 	"api_keys":                 "created_at",
 	"directive_proposals":      "created_at",
 	"directive_reaffirmations": "reaffirmed_at",
 	"directives":               "",
 	"events":                   "occurred_at",
+	"job_runs":                 "started_at",
+	"jobs":                     "", // a schedule, updated on every run: no creation time is kept
 	"learning_decisions":       "decided_at",
 	"learning_recommendations": "created_at",
 	"learnings":                "created_at",

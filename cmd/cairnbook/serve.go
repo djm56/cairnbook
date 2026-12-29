@@ -35,6 +35,7 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 	backupDir := fl.String("backup-dir", "", "the folder that holds the backup copies (cairnbook-<UTC stamp>.db); /readyz and the dashboard warn when the newest is too old. The server only reads it. Empty: the backup is not monitored")
 	backupMaxAge := fl.Duration("backup-max-age", server.DefaultBackupMaxAge, "how old the newest backup copy may be before it counts as too old, such as 36h; used only with --backup-dir")
 	diskMinFree := fl.String("disk-min-free", "1GiB", "the free space on the database's disk under which /readyz fails, such as 1GiB or 512MiB; 0 turns the check off")
+	secretKeyFile := fl.String("secret-key-file", "", "the file that holds the key the add-ons' provider keys are encrypted with: 64 hex characters (openssl rand -hex 32), mode 0600 or 0400, owned by the service user. The server refuses to start when group or others can read it. Empty: the systemd credential cairnbook-secret-key in $CREDENTIALS_DIRECTORY is used if there is one, and otherwise no provider key can be stored")
 	if err := fl.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			fl.SetOutput(stdout)
@@ -79,8 +80,13 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 		BackupMaxAge: *backupMaxAge,
 		DiskMinFree:  minFree,
 		Version:      version,
-		// The one environment variable serve reads: "off" disables every add-on, for recovery (PLAN D49).
-		AddonsEnv: os.Getenv(addons.EnvAddons),
+		// The one Cairnbook environment variable serve reads: "off" disables every add-on, for recovery
+		// (PLAN D49).
+		AddonsEnv:     os.Getenv(addons.EnvAddons),
+		SecretKeyFile: *secretKeyFile,
+		// Set by systemd for a unit with LoadCredential=, not by Cairnbook: where the credential
+		// cairnbook-secret-key is when --secret-key-file is not given (PLAN M6.8 item 3).
+		CredentialsDir: os.Getenv("CREDENTIALS_DIRECTORY"),
 	})
 	if err != nil {
 		fmt.Fprintln(stderr, err)

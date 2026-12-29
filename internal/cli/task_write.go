@@ -78,6 +78,7 @@ func taskStart(open Opener, args []string, stdin io.Reader, stdout, stderr io.Wr
 		return writeJSON(stdout, stderr, verb, res)
 	}
 	writeStarted(stdout, res)
+	writeWarnings(stderr, res.Warnings)
 	return 0
 }
 
@@ -144,6 +145,7 @@ func taskClose(open Opener, args []string, stdin io.Reader, stdout, stderr io.Wr
 		return writeJSON(stdout, stderr, verb, t)
 	}
 	writeTask(stdout, t)
+	writeWarnings(stderr, t.Warnings)
 	return 0
 }
 
@@ -241,6 +243,7 @@ func taskUpdate(open Opener, args []string, stdin io.Reader, stdout, stderr io.W
 		return writeJSON(stdout, stderr, verb, t)
 	}
 	writeTask(stdout, t)
+	writeWarnings(stderr, t.Warnings)
 	return 0
 }
 

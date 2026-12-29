@@ -680,7 +680,7 @@ sent with a `cursor`. `not_found` when `project` names no row.
 ### `directive_browse` — read
 
 **In:** `state` (`active` or `retired`; default `active`); `limit` (default 20);
-`cursor`.
+`cursor`; `include_cap` (default false; asks for the cap view below).
 **Out:** `directives`, and `next`. Each directive has the fields `directive_list`
 gives it, and `retired_at` when retired. An active directive that is expired (item 46)
 carries `expired: true`. That is a flag on the directive, not a
@@ -688,6 +688,16 @@ count. Ordering: `active` by `review_by` ascending, then `code`; `retired` by
 `retired_at` descending, then `code`.
 Unlike `directive_list`, nothing is capped and nothing is left out. Every
 directive of the state is listed, expired ones included.
+**Cap view.** A request with `include_cap` set, for the first page of the `active` list (no `cursor`),
+also gets `cap_omitted`: one group for each project and role that the 12-directive cap leaves
+directives out for, and for each project the listing of `directive_list` with no agent (§9 item
+110). A group has `project`, `agent` (the role, left out for a caller whose role has no
+agent-scoped directive of its own), `all_roles` (true for the listing with no agent, where every role's
+agent-scoped directives compete for the slots; `agent` is then left out) and `omitted`, the left-out
+directives in rank order, each with `code`, `title`, `scope`, and `project` or `agent` when its scope
+sets one. A project and role the cap leaves nothing out of has no group, and `cap_omitted` is left
+out when there is none. A request without `include_cap`, a later page and the `retired` list never
+carry it; the view costs a store read for each project and role, so only a caller that shows it asks.
 **Errors:** `operator_only`. `invalid` for a bad `state`, `limit` or `cursor`.
 
 ### `dashboard` — read
@@ -1674,6 +1684,10 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     or any value, so a user demoted since the session was read gets `admin_only` whatever else is wrong with the call.
     Each change writes an `account_events` row (`addon.enable`, `addon.disable` or `addon.settings`) that names the
     add-on and, for a settings change, the names of the settings that changed, and never a setting's value.
+    *Amended 2026-12-28 in PR #394 (draft):* the three provider-key calls of PLAN M6.8 item 3, `AddonKeySet`, `AddonKeyClear` and `AddonKeyStatus` (DESIGN §8.1),
+    are add-on calls in this sense and are in the same table of item 81; their audit actions are `addon.key_set` and
+    `addon.key_clear`, which name the add-on and never the key. Whether the key's write-only rule needs an item of its
+    own is proposed in the pull request of item 3, not decided here.
 94. **An add-on that is off makes no outbound call.** *Adopted 2026-12-24; not built. See PLAN D47 and D49.*
     An add-on is off until an admin turns it on. While it is off, the server makes no outbound network call for it, its
     job does not run, and its data is kept. The AI review is one such add-on. Checked with a fake outbound client that
@@ -1830,3 +1844,39 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     "ready"), and by the dashboard of an admin, an operator, a viewer and a key session. A probe of the database, the
     backup folder, the disk or the file sizes is limited to 5 seconds, and a result is never served as ready once it is
     older than the cache time plus two such limits while a refresh is running.
+109. **A write that looks like it holds a secret still succeeds, and its answer carries `warnings`.** *Proposed 2026-12-24 (the operator chose "warn and hold back" for M6.8 item 5); built in PR #380 (issue #378). Not adopted: the operator adopts it, or sends it back.* See PLAN M6.8 item 5 and DESIGN §8.1.
+    Every agent write that takes free text is checked, after it commits, for text that looks like a credential: `task_start`,
+    `task_update`, `task_close`, `step_plan`, `step_add`, `step_update`, `event_log`, `learning_add`, `learning_recommend` and
+    `directive_propose`. A match changes nothing: the call succeeds, the text is stored as written, and no status, error kind or
+    HTTP code differs. The result gains one optional key, `warnings`, a list on `Task`, `Step`, `Event`, `Learning`,
+    `DirectiveProposal`, the `task_start` result and the `step_plan` result. Each warning is
+    `{"code": "possible_secret", "field": <where>, "kind": <what it looks like>, "message": <text>}`. `field` is the request's own
+    name, with a list item numbered from 1 (`body`, `goal`, `lessons[2].why`, `steps[1].title`). `kind` is one of
+    `private-key`, `aws-access-key-id`, `github-token`, `slack-token`, `anthropic-api-key`, `openai-api-key`, `google-api-key`,
+    `stripe-secret-key`, `jwt` and `cairnbook-api-key`. The key is left out when there is no warning, so an answer to a clean write
+    is as it was. There is one warning for each field and kind, and at most 20 to a call. A warning never holds the matched text,
+    a part of it or its position; it is not stored, writes no journal row and no `account_events` row, and no read returns one.
+    A learning whose title, body, target, rationale or example matches is held back from the AI review (PLAN M6.8 item 6): the
+    answer is computed from the stored text, not from a flag, so it needs no schema change. The check is a net. It misses secrets
+    with no fixed shape and it matches text that is not one; Admin > Redact (item 104) is the remedy for a real leak.
+    Checked by a true positive and a near miss for each pattern (`internal/secrets/secrets_test.go`), by every write path
+    returning the warning and still writing, with no event added and the value absent from the warning, and by a clean write
+    returning no `warnings` key (`internal/core/secret_check_test.go`), by the HTTP API, MCP and the served server with a log
+    that holds none of the value (`internal/api`, `internal/mcp` and `internal/server` `secret_warning_test.go`), by the CLI
+    printing the warning to stderr in the human form and carrying it in `--json` (`internal/cli/warnings_test.go`), and by the
+    hold-back keeping a clean learning and excluding a matching one (`internal/core/secret_check_test.go`).
+110. **`directive_browse` names the directives the cap leaves out.** *Proposed; built in a draft PR (M6.8 item 8, PR #388). Numbered 109 on the branch, and renumbered 110 when item 109 (the secret check) merged first. See PLAN D16.*
+    The 12-directive cap (D16) and its ranking do not change. The first page of the active list of `directive_browse`,
+    for a request with `include_cap`, carries `cap_omitted`, the directives the cap leaves out for each project and role
+    (§8.1), so an operator or viewer can see which rules an agent does not read. The groups are computed by the same
+    function the three capped reads use, so they are exactly what those reads leave out: the same ranking, the same
+    expired directives set aside first. The roles are the ones that have an agent-scoped directive, plus the empty role,
+    plus for each project an all-roles group (`all_roles`), the listing of `directive_list` with no agent, which pulls every
+    role's agent directives into the competition; the projects are the ones not archived. The view is opt-in
+    (`include_cap`, default false) because it costs a store read for each project and role; the Directives list page asks
+    for it and the directive's own page and a failed form's re-render do not. The
+    field is additive: a client that does not read it answers as before. It is a read of the operator route, so an agent
+    key is refused as before and a viewer reads it. No table and no migration. Checked by a project and role over the cap
+    and one within it, in rank order and against what `task_current` leaves out (`internal/core/local_directives_test.go`),
+    and by the Directives page for an operator and a viewer, with a viewer's POST refused
+    (`internal/server/ui_directive_page_test.go`).

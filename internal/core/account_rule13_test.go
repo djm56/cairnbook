@@ -88,6 +88,17 @@ var accountCalls = []accountCall{
 	{"AddonSettingsSet", true, func(r *siRig, ctx context.Context, _, _ int64) error {
 		return r.l.AddonSettingsSet(ctx, AddonSettingsRequest{Key: "no-such-addon"})
 	}},
+	{"AddonKeySet", true, func(r *siRig, ctx context.Context, _, _ int64) error {
+		_, err := r.l.AddonKeySet(ctx, AddonKeySetRequest{Key: "no-such-addon", Secret: "fake-provider-key-0000"})
+		return err
+	}},
+	{"AddonKeyClear", true, func(r *siRig, ctx context.Context, _, _ int64) error {
+		return r.l.AddonKeyClear(ctx, AddonKeyClearRequest{Key: "no-such-addon"})
+	}},
+	{"AddonKeyStatus", true, func(r *siRig, ctx context.Context, _, _ int64) error {
+		_, err := r.l.AddonKeyStatus(ctx, "no-such-addon")
+		return err
+	}},
 	{"PasswordChange", false, func(r *siRig, ctx context.Context, _, _ int64) error {
 		_, err := r.l.PasswordChange(ctx, PasswordChangeRequest{CurrentPassword: "wrong current!!", NewPassword: newPassphrase})
 		return err

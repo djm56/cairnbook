@@ -102,7 +102,7 @@ The header links to the close record, with its lesson and mistake counts, and, w
 
 ## Learnings
 
-What agents propose to keep, per project or across all of them, filtered by status, kind, category and project. The list pages 20 to a page, and a Clear link shows while a filter is set. Each proposed learning shows the newest suggested decision, and an operator's decide form that starts on it. A learning's Task link opens its task at that learning. [Learnings-Review](Learnings-Review) covers the whole review, with screenshots.
+What agents propose to keep, per project or across all of them, filtered by status, kind, category and project. The list pages 20 to a page, and a Clear link shows while a filter is set. Each proposed learning shows the newest suggested decision, and an operator's decide form that starts on it. A learning's Task link opens its task at that learning. A proposed learning whose text looks like a key, a token or a private key carries a **held back from AI review** pill: the AI review (M6.8, not built yet) will not read it. The mark is computed from the text each time, and it is a pattern check, so it misses secrets and can mark text that is not one. If the secret is real, rotate it and use Admin > Redact. Built in [PR #380](https://github.com/djm56/cairnbook/pull/380), not yet merged. [Learnings-Review](Learnings-Review) covers the whole review, with screenshots.
 
 For an operator, a learning's verbs show in a row: **Accept**, **Reject**, **Defer** and **Supersede**. On the lists they show only on a proposed learning. On a learning's own page they show whatever its status, with no verb for the status it already has, and **Defer** only while it is proposed. A viewer sees none.
 
