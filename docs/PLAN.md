@@ -879,7 +879,8 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    as reserved (D3, 2026-12-28). The response size and the whole call have limits (defaults 4 MiB
    and 60 s, both set by the caller); the size limit counts decompressed bytes, because the client
    drops a caller's `Accept-Encoding` and `Range` headers and refuses a response that still names
-   a content encoding other than identity (D4, 2026-12-28). And an error never holds a body, a header value, a URL's query or a
+   a content encoding other than identity (D4, 2026-12-28); a `HEAD` answer has no body, so neither
+   applies to it. And an error never holds a body, a header value, a URL's query or a
    key. No code calls it yet. **Left for (b):** the scheduler tests the add-on's `Active` flag and
    makes no call while it is off (CONTRACT item 94, checked with a fake `Doer` that records calls),
    and reads `Retry-After` from `Response.Header`. **Left for (c) and items 3 and 10:** clearing the
@@ -1243,22 +1244,24 @@ spike picks Option 2" clause then does not apply.
 - **Differs from the table above.**
   - `ON CONFLICT (...) DO UPDATE ... excluded` is used at `addons.go:77` and
     `projects.go:21,86`. Postgres takes the same form, so these are not obstacles.
-  - `t.rowid` is used at `redact.go:670` and `ORDER BY rank, rowid` in `search.go`. The
+  - `t.rowid` is used at `redact.go:673` and `ORDER BY rank, rowid` in `search.go`. The
     table does not list `rowid`; Postgres has none. Use the primary key (as the
     prototype's `search_index.id` does) for the order; the redact walk needs a key.
   - The shared functions already build `IN (...)` lists with `placeholders(n)`, which
     should work with the rebind unchanged (read, and covered by `TestRebind`).
-  - **Other SQLite-only constructs, found by reading `redact.go:659-670`** (the redact
+  - **Other SQLite-only constructs, found by reading `redact.go:662-673`** (the redact
     find, M6.7 item 3). Not prototyped; each needs work in item 2 or 4, and the list is
     a checklist, not a count of every one in the store:
 
     | SQLite | Where | Postgres | State |
     | --- | --- | --- | --- |
-    | `rowid` | `redact.go:670`, `ORDER BY rank, rowid` in `search.go` | A primary key | Needs work: the redact walk needs a key per table |
-    | `instr(x, y) > 0` | `redact.go:659,664` | `position(y in x) > 0` (or `strpos(x, y) > 0`) | Direct, but check the case and collation rules |
-    | `json_valid(x)` | `redact.go:659` | `x IS JSON` from Postgres 16 (none before); on `jsonb` columns the check is not needed | Needs work: decide whether the JSON columns become `jsonb` |
-    | `json_tree(x)` with `j.type`, `j.atom`, `j.key` | `redact.go:660` | `jsonb_path_query(x, 'strict $.**')` or a recursive walk over `jsonb_each` | Needs work: the redact find reads text, numbers and keys inside JSON, which has no one-line match |
-    | `typeof(x) = 'text'` | `redact.go:661` | `jsonb_typeof(x) = 'string'` for JSON values; `pg_typeof` for columns | Needs work, with `json_tree` above |
+    | `rowid` | `redact.go:673`, `ORDER BY rank, rowid` in `search.go` | A primary key | Needs work: the redact walk needs a key per table |
+    | `instr(x, y) > 0` | `redact.go:662-664` (JSON columns), `redact.go:667` (other columns) | `position(y in x) > 0` (or `strpos(x, y) > 0`) | Direct, but check the case and collation rules |
+    | `json_valid(x)` | `redact.go:662` | `x IS JSON` from Postgres 16 (none before); on `jsonb` columns the check is not needed | Needs work: decide whether the JSON columns become `jsonb` |
+    | `json_tree(x)` with `j.type`, `j.atom`, `j.key` | `redact.go:663-664` | `jsonb_path_query(x, 'strict $.**')` or a recursive walk over `jsonb_each` | Needs work: the redact find reads text, numbers and keys inside JSON, which has no one-line match |
+    | `j.type = 'text'` (the type of a JSON value) | `redact.go:663` | `jsonb_typeof(v) = 'string'` on the value | Needs work, with `json_tree` above |
+    | `typeof(j.key) = 'text'` (a key is text for an object member and an integer for an array element) | `redact.go:664` | No test: a walk over `jsonb_each` reaches only object members, whose keys are always text, and array elements come from `jsonb_array_elements`, which has no key. `jsonb_typeof` does not apply, since a key is not a JSON value | Needs work, with `json_tree` above |
+    | `CASE WHEN json_valid(x) THEN EXISTS (...) ELSE 0 END` mixes a boolean and an integer | `redact.go:662-664` | `ELSE FALSE`: Postgres needs one type in every CASE branch and refuses `boolean` with `integer` | Needs work: small, but it fails on Postgres as written |
   - **Known conformance risk, search tokenising (not remedied in the prototype).**
     Item 4 compares which rows match. The two engines split text differently:
     - Postgres's default parser, which `to_tsvector('simple', ...)` uses, keeps a host

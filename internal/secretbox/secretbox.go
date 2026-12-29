@@ -8,6 +8,7 @@
 package secretbox
 
 import (
+	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
@@ -19,7 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
+	"syscall"
 )
 
 // CredentialName is the name of the systemd credential that holds the encryption key: the file
@@ -125,9 +126,11 @@ func (b *Box) Open(sealed, purpose []byte) ([]byte, error) {
 // cannot be read, and one that is not 64 hex characters. The error names the source, never a path, and never
 // repeats anything read from the file.
 //
-// The path is checked for being a regular file before it is opened, so a FIFO is refused and does not block
-// the open. The mode is read from the open file, not from the path, so a file swapped between the check and
-// the read is not the one that was checked.
+// A pre-check refuses a non-regular path before any open, so a device, a socket or a FIFO is never opened. The
+// open's own fstat is what counts: the file is opened with O_NONBLOCK, which keeps a FIFO swapped in after the
+// pre-check from blocking the open, and its kind and mode are read from the open file, not from the path. So the
+// file whose kind and mode were checked is the file that is read, and a FIFO that got there after the pre-check
+// is refused and not read. The bytes read from the file are cleared once the key is parsed.
 func Load(keyFile, credentialsDir string) (*Box, error) {
 	var path, source string
 	switch {
@@ -138,31 +141,17 @@ func Load(keyFile, credentialsDir string) (*Box, error) {
 	default:
 		return nil, ErrNotConfigured
 	}
-	// The path is checked before it is opened: opening a FIFO for reading blocks until a writer appears, so a
-	// FIFO given as the key file would hang the server at start instead of being refused. The check on the open
-	// file below stays, and is the one that holds if the path is swapped between the two.
-	pre, err := os.Stat(path)
+	f, info, err := openKeyFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("%s: %w", source, ErrKeyFileMissing)
 	}
-	if err != nil {
-		return nil, fmt.Errorf("%s cannot be opened: %s", source, reason(err))
-	}
-	if !pre.Mode().IsRegular() {
+	if errors.Is(err, errNotRegular) {
 		return nil, fmt.Errorf("%s is not a regular file", source)
-	}
-	f, err := os.Open(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("%s: %w", source, ErrKeyFileMissing)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("%s cannot be opened: %s", source, reason(err))
 	}
 	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		return nil, fmt.Errorf("%s cannot be read: %s", source, reason(err))
-	}
 	if !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("%s is not a regular file", source)
 	}
@@ -171,15 +160,54 @@ func Load(keyFile, credentialsDir string) (*Box, error) {
 			"set it to 0600 or 0400 and make the service user its owner", source, info.Mode().Perm())
 	}
 	raw, err := io.ReadAll(io.LimitReader(f, maxKeyFileLen+1))
+	// The bytes of the file are the key in text form: clear them as soon as the key is parsed (or the read
+	// failed part way), so they do not stay in memory longer than needed.
+	defer clear(raw)
 	if err != nil {
 		return nil, fmt.Errorf("%s cannot be read: %s", source, reason(err))
 	}
 	key, ok := parseKey(raw)
+	defer clear(key) // New copies the key into the cipher, so this slice is not needed after it
 	if !ok {
 		return nil, fmt.Errorf("%s does not hold a key: it must be %d hex characters, as \"openssl rand -hex %d\" prints them",
 			source, 2*keyLen, keyLen)
 	}
 	return New(key)
+}
+
+// errNotRegular is what openKeyFile returns for a path that holds something other than a regular file, found
+// before any open. Load turns it into the "is not a regular file" message.
+var errNotRegular = errors.New("not a regular file")
+
+// openKeyFile opens path for reading without waiting and returns the open file with its mode, read from the
+// open file and not from the path. It first stats the path and, when something exists there that is not a
+// regular file (a device, a socket, a directory, a FIFO), returns errNotRegular before any open, so opening
+// such a file cannot have side effects. That pre-check is a fast refusal only: the fstat of the open file is
+// what counts, and it still catches a file swapped in after the pre-check. O_NONBLOCK is what keeps a FIFO
+// swapped in after the pre-check from hanging the open: opening a FIFO for reading otherwise blocks until a
+// writer appears. The caller refuses any open file that is not regular, so such a FIFO is never read. On a
+// regular file O_NONBLOCK changes nothing. A stat error, including a missing path, is left for the open to
+// report. The caller closes the file. The errors are those of the open and the fstat, and carry the path.
+func openKeyFile(path string) (*os.File, fs.FileInfo, error) {
+	if pre, err := os.Stat(path); err == nil && !pre.Mode().IsRegular() {
+		return nil, nil, errNotRegular
+	}
+	return openNonBlocking(path)
+}
+
+// openNonBlocking is the open and fstat half of openKeyFile, with no check of the path before it. It is a
+// separate function so a test can reach the case the pre-check cannot: a FIFO swapped in after it.
+func openNonBlocking(path string) (*os.File, fs.FileInfo, error) {
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	info, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return nil, nil, err
+	}
+	return f, info, nil
 }
 
 // reason gives the cause of a file error without the path that *fs.PathError carries.
@@ -191,17 +219,20 @@ func reason(err error) string {
 	return "an error occurred"
 }
 
-// parseKey decodes the text of a key file: 64 hex characters, with whitespace around them ignored.
+// parseKey decodes the text of a key file: 64 hex characters, with whitespace around them ignored. It works on
+// the bytes and makes no string of the text, so the caller can clear raw and the returned key and no copy of the
+// key is left behind.
 func parseKey(raw []byte) ([]byte, bool) {
 	if len(raw) > maxKeyFileLen {
 		return nil, false
 	}
-	text := strings.TrimSpace(string(raw))
+	text := bytes.TrimSpace(raw)
 	if len(text) != 2*keyLen {
 		return nil, false
 	}
-	key, err := hex.DecodeString(text)
-	if err != nil {
+	key := make([]byte, keyLen)
+	if _, err := hex.Decode(key, text); err != nil {
+		clear(key) // a part decoded before the bad character
 		return nil, false
 	}
 	return key, true
