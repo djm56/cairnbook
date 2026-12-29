@@ -994,7 +994,7 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
    evidence and output-schema cuts need the rules on what to cite and how long a reason may be.
    *Cut (a) is built and merged (PR #383, 2026-12-28): `ai-review` is refused as a username, a
    key name, and the agent of every write (CONTRACT item 96 lists what differs from its wording).*
-   *Cut (b) is built in a draft pull request: `core.Local.ReviewInputs` lists a project's proposed,
+   *Cut (b) is built in open pull request #401, not merged: `core.Local.ReviewInputs` lists a project's proposed,
    non-deferred learnings, drops the held-back ones (`SplitHeldBack`), gathers each one's evidence
    (directives in force, similar accepted or applied learnings, the source task's close record), leaves
    out any gathered text that matches a secret pattern, and hashes the input; the hash is stored by

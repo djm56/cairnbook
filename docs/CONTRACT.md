@@ -1880,7 +1880,7 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     and one within it, in rank order and against what `task_current` leaves out (`internal/core/local_directives_test.go`),
     and by the Directives page for an operator and a viewer, with a viewer's POST refused
     (`internal/server/ui_directive_page_test.go`).
-111. **The AI review's input holds no text that matches a secret pattern, and an input it has already answered is not sent again.** *Proposed; built in a draft PR (M6.8 item 6, cut b). Not adopted: the operator adopts it, or sends it back. See PLAN M6.8 items 5 and 6, and DESIGN §10.4.*
+111. **The AI review's input holds no text that matches a secret pattern, and an input it has already answered is not sent again.** *Proposed; built in open pull request #401, not merged (M6.8 item 6, cut b). Not adopted: the operator adopts it, or sends it back. See PLAN M6.8 items 5 and 6, and DESIGN §10.4.*
     For each project the server builds the review's input itself: the proposed, non-deferred learnings, each with the active
     directives in force for the project, similar accepted or applied learnings of the project found by search, and the
     source task's close record. A learning whose own text (title, body, target, rationale, example) matches a secret pattern (item 109) is held back and is not put to the review. Every other piece of free text

@@ -3815,7 +3815,7 @@ and has no code path to `LearningDecide` or `DirectiveRatify`. A test checks thi
    is never held whole and one over 1 MiB still reaches core, which refuses it by size (core's
    cap is checked after the read and cannot limit it). `internal/review` imports nothing from
    core.
-   *Cut (b), evidence gathering and the input hash, is built in a draft PR (item 6; CONTRACT item
+   *Cut (b), evidence gathering and the input hash, is built in open pull request #401, not merged (item 6; CONTRACT item
    111, proposed).* `core.Local.ReviewInputs(ctx, project)` reads one project in one read
    transaction and returns the input for each learning to put to the review; it makes no provider
    call and writes no suggestion. A learning whose own text matches a secret pattern is held back
@@ -3843,8 +3843,11 @@ and has no code path to `LearningDecide` or `DirectiveRatify`. A test checks thi
    and any type that writes its own JSON or text (`json.Marshaler`, `encoding.TextMarshaler`, `time.Time`
    among them), and fails when such a field is added without a case that poisons it or a line that
    exempts it, when a case or an exemption matches no field, or when a field is an interface. It also
-   fails when the walk finds no text field, or misses a field that is known to be screened, so a broken
-   detector cannot pass. It checks types, not values. The input is hashed (SHA-256 of its JSON in a fixed order, behind a
+   fails when the walk finds no text field, or misses a field that is known to be screened. A second test
+   runs the walk on a sample type of its own, with a map key, a map value, a named string type that is not
+   a listed enum, a byte slice, a self-writing type and an interface, and fails if the walk does not take
+   each as text or as unchecked as it should; a break in one of those branches fails that test. It checks
+   types, not values, and a break the sample does not exercise is not caught. The input is hashed (SHA-256 of its JSON in a fixed order, behind a
    version line); the hash is stored in the new table `review_inputs` (**migration 0018, one way**: a v17
    binary refuses a v18 database) with the id of the AI review's suggestion it belongs to, by
    `RecordReviewInput`, which cut (d) calls after writing a suggestion. A learning is skipped while the

@@ -212,10 +212,36 @@ func TestReviewInputsScreensEachFreeTextField(t *testing.T) {
 }
 
 // inputFields is what walkInputType found under a type: every field it visited ("Type.Field"), the
-// fields that hold text, the named string types it met, and the fields it cannot check.
+// fields that hold text, the named string types it met, and the fields it cannot check. A type of the
+// package of the root type is named bare in a key; a type of any other package is named by its package
+// path and name, and an anonymous struct by the field that holds it (see typeKey).
 type inputFields struct {
 	all, text, unchecked map[string]bool
 	namedStrings         map[string]bool
+	home                 string // import path of the package of the root type
+}
+
+// newInputFields returns an empty inputFields for a walk from root.
+func newInputFields(root reflect.Type) *inputFields {
+	return &inputFields{
+		all: map[string]bool{}, text: map[string]bool{}, unchecked: map[string]bool{}, namedStrings: map[string]bool{},
+		home: root.PkgPath(),
+	}
+}
+
+// typeKey names a struct type in a field key so that two distinct types never share a name. A named type
+// of the root's package is its bare name (the form the poison cases and exemptions use); a named type
+// from another package is its package path and name, so a same-named type there stays apart; an anonymous
+// struct has no name, so it is named by via, the key of the field that holds it, plus "{}".
+func (f *inputFields) typeKey(typ reflect.Type, via string) string {
+	switch {
+	case typ.Name() == "":
+		return via + "{}"
+	case typ.PkgPath() == f.home:
+		return typ.Name()
+	default:
+		return typ.PkgPath() + "." + typ.Name()
+	}
 }
 
 var (
@@ -246,24 +272,28 @@ func isByteSlice(t reflect.Type) bool {
 // An embedded struct is different: encoding/json promotes its exported fields into the parent whether or
 // not the embedded type is exported, so the walk goes into it, unless the field carries a JSON name, which
 // makes it an ordinary named field. A field of interface type is recorded as unchecked, because its content
-// cannot be known from the type. Fields are named by type name and field name, so two types with a field
-// of the same name stay apart.
-func walkInputType(typ reflect.Type, f *inputFields, seen map[reflect.Type]bool) {
+// cannot be known from the type. Fields are named by the type's key (see typeKey) and the field name, so
+// two types with a field of the same name stay apart even when the types share a name, whether they come
+// from different packages or are anonymous structs. via is the key of the field that led to typ, "" for
+// the root; it names an anonymous struct. A type is walked once, so an identical type held by two fields
+// is keyed by the first.
+func walkInputType(typ reflect.Type, f *inputFields, seen map[reflect.Type]bool, via string) {
 	for typ.Kind() == reflect.Pointer || typ.Kind() == reflect.Slice || typ.Kind() == reflect.Array {
 		typ = typ.Elem()
 	}
 	if typ.Kind() == reflect.Map {
-		walkInputType(typ.Key(), f, seen)
-		walkInputType(typ.Elem(), f, seen)
+		walkInputType(typ.Key(), f, seen, via+"[key]")
+		walkInputType(typ.Elem(), f, seen, via)
 		return
 	}
 	if typ.Kind() != reflect.Struct || seen[typ] || writesItself(typ) {
 		return
 	}
 	seen[typ] = true
+	tk := f.typeKey(typ, via)
 	for i := 0; i < typ.NumField(); i++ {
 		fld := typ.Field(i)
-		key := typ.Name() + "." + fld.Name
+		key := tk + "." + fld.Name
 		f.all[key] = true
 		tag, _, _ := strings.Cut(fld.Tag.Get("json"), ",")
 		if fld.Tag.Get("json") == "-" { // exactly "-": "-," would name the field "-"
@@ -276,7 +306,7 @@ func walkInputType(typ reflect.Type, f *inputFields, seen map[reflect.Type]bool)
 		embeddedStruct := fld.Anonymous && base.Kind() == reflect.Struct
 		if embeddedStruct && tag == "" && !writesItself(base) {
 			// Promoted: its fields are named under the embedded type's own name.
-			walkInputType(base, f, seen)
+			walkInputType(base, f, seen, key)
 			continue
 		}
 		// encoding/json marshals an unexported field only when it is an embedded struct; with a JSON name
@@ -303,7 +333,7 @@ func walkInputType(typ reflect.Type, f *inputFields, seen map[reflect.Type]bool)
 						f.noteText(key, k)
 					}
 				}
-				walkInputType(leaf.Key(), f, seen)
+				walkInputType(leaf.Key(), f, seen, key+"[key]")
 				leaf = leaf.Elem()
 			default:
 				switch {
@@ -312,7 +342,7 @@ func walkInputType(typ reflect.Type, f *inputFields, seen map[reflect.Type]bool)
 				case leaf.Kind() == reflect.String:
 					f.noteText(key, leaf)
 				case leaf.Kind() == reflect.Struct:
-					walkInputType(leaf, f, seen)
+					walkInputType(leaf, f, seen, key)
 				}
 				break peel
 			}
@@ -348,10 +378,9 @@ func (f *inputFields) noteText(key string, t reflect.Type) {
 // reads the types, not the values: text built from a field of another kind (an int formatted into a
 // string, say) is out of its reach.
 func TestReviewInputTextFieldsAreScreenedOrExempt(t *testing.T) {
-	f := &inputFields{
-		all: map[string]bool{}, text: map[string]bool{}, unchecked: map[string]bool{}, namedStrings: map[string]bool{},
-	}
-	walkInputType(reflect.TypeOf(core.ReviewInput{}), f, map[reflect.Type]bool{})
+	root := reflect.TypeOf(core.ReviewInput{})
+	f := newInputFields(root)
+	walkInputType(root, f, map[reflect.Type]bool{}, "")
 
 	// The detector must have found text, or every check below that loops over f.text passes vacuously.
 	if len(f.text) == 0 {
@@ -416,7 +445,14 @@ type hiddenEmbedded struct{ Promoted string }
 // namedEmbedded is embedded with a JSON name, so it is an ordinary named field and not promoted.
 type namedEmbedded struct{ Inner string }
 
-// walkSample holds one field of each kind the walker must take as text or follow, and two it must not.
+// freeText is a named string type that is not a listed enum, so the walker must take it as text.
+type freeText string
+
+// Lesson has the name of core.Lesson and a Text field like it, but it is a type of another package
+// (this test package), so the walker must keep its fields apart from core.Lesson's.
+type Lesson struct{ Text string }
+
+// walkSample holds one field of each kind the walker must take as text or follow, and several it must not.
 type walkSample struct {
 	hiddenEmbedded
 	*namedEmbedded `json:"named"`
@@ -426,28 +462,71 @@ type walkSample struct {
 	Text           textMarshaled
 	JSON           *jsonMarshaled
 	List           []jsonMarshaled
+	KeyText        map[string]int // text in the key only
+	ValueText      map[int]string // text in the value only
+	Named          freeText
+	Open           any // an interface: its content cannot be checked
 	Count          int
+	Counts         map[int]int
 	Skipped        string `json:"-"`
 	hidden         string
+	// Two types that share a name, from different packages.
+	Mine   Lesson
+	Theirs core.Lesson
+	// Two anonymous structs that share a field name and differ in type.
+	Anon1 struct{ Note string }
+	Anon2 struct {
+		Note  string
+		Extra int
+	}
 }
 
 // TestWalkInputTypeFindsEveryKindOfText proves the walker on a type of its own, so the guard does not
-// rest on the real input happening to hold such a field: it must take each of the kinds above as text,
-// go into an unexported embedded struct, and leave out an int, a field tagged "-" and an unexported field.
+// rest on the real input happening to hold such a field: it must take each of the kinds above as text
+// (a map by its key or its value, a named string type that is not an enum), report an interface as
+// unchecked, go into an unexported embedded struct, and leave out an int, an int map, a field tagged "-"
+// and an unexported field.
 func TestWalkInputTypeFindsEveryKindOfText(t *testing.T) {
-	f := &inputFields{
-		all: map[string]bool{}, text: map[string]bool{}, unchecked: map[string]bool{}, namedStrings: map[string]bool{},
-	}
-	walkInputType(reflect.TypeOf(walkSample{}), f, map[reflect.Type]bool{})
-	for _, key := range []string{"hiddenEmbedded.Promoted", "walkSample.Bytes", "walkSample.Raw", "walkSample.Time", "walkSample.Text", "walkSample.JSON", "walkSample.List", "namedEmbedded.Inner"} {
+	root := reflect.TypeOf(walkSample{})
+	f := newInputFields(root)
+	walkInputType(root, f, map[reflect.Type]bool{}, "")
+	for _, key := range []string{
+		"hiddenEmbedded.Promoted", "walkSample.Bytes", "walkSample.Raw", "walkSample.Time", "walkSample.Text", "walkSample.JSON",
+		"walkSample.List", "namedEmbedded.Inner", "walkSample.KeyText", "walkSample.ValueText", "walkSample.Named",
+	} {
 		if !f.text[key] {
 			t.Errorf("%s was not taken as text; text = %v", key, f.text)
 		}
 	}
 	// namedEmbedded has a JSON name and is reached as an ordinary field of *namedEmbedded, which is a struct.
-	for _, key := range []string{"walkSample.Count", "walkSample.Skipped", "walkSample.hidden"} {
+	for _, key := range []string{"walkSample.Count", "walkSample.Counts", "walkSample.Skipped", "walkSample.hidden", "walkSample.Open"} {
 		if f.text[key] {
 			t.Errorf("%s was taken as text, but it is not marshalled as text", key)
+		}
+	}
+	if !f.namedStrings["freeText"] {
+		t.Errorf("the named string type freeText was not met; namedStrings = %v", f.namedStrings)
+	}
+	if len(f.unchecked) != 1 || !f.unchecked["walkSample.Open"] {
+		t.Errorf("unchecked = %v, want only walkSample.Open, the interface", f.unchecked)
+	}
+}
+
+// TestWalkInputTypeKeepsSameNamedTypesApart proves that two types that share a name never share a key: a
+// type of this package and core.Lesson (the names are the same, the packages differ), and two anonymous
+// structs with a field of the same name.
+func TestWalkInputTypeKeepsSameNamedTypesApart(t *testing.T) {
+	root := reflect.TypeOf(walkSample{})
+	f := newInputFields(root)
+	walkInputType(root, f, map[reflect.Type]bool{}, "")
+	for _, key := range []string{
+		"Lesson.Text", // this package's, named bare because it is the root's package
+		reflect.TypeOf(core.Lesson{}).PkgPath() + ".Lesson.Text",
+		"walkSample.Anon1{}.Note",
+		"walkSample.Anon2{}.Note",
+	} {
+		if !f.all[key] || !f.text[key] {
+			t.Errorf("%s is missing from the walk, so it shares a key with another field; all = %v", key, f.all)
 		}
 	}
 }
