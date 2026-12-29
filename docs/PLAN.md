@@ -142,7 +142,7 @@ is under the heading Milestone table, below Phase 2.
 **Work.** Go module `github.com/djm56/cairnbook`, Go 1.26. `cmd/cairnbook` with
 the sub-command frame and `cairnbook version`. Makefile (`build`, `test`, `vet`,
 `fmt`, `run`). CI on pull requests: `go vet`, `go test -race`, `gofmt` check.
-MIT licence (as bishop-memory; replaced by FSL-1.1-ALv2 on 2026-12-24, see D54). `CONTRIBUTING.md` with the rules in §6.
+MIT licence (as bishop-memory). `CONTRIBUTING.md` with the rules in §6.
 `.gitignore` for `bin/`, `dist/`, `*.db`.
 
 **Exit.** `make test` passes in CI on an empty suite; `bin/cairnbook version`
@@ -2026,7 +2026,7 @@ proposed, awaiting the operator, and nothing in it is adopted.* Each entry says 
 **Adopted 2026-12-24: D54.** The entry below is not part of the proposal above ("D47 to D53");
 it was decided on its own.
 
-- **D54 (adopted, operator decision 2026-12-24). Cairnbook is licensed FSL-1.1-ALv2.**
+- **D54 (adopted, operator decision 2026-12-24; superseded by D55 (2026-12-29)). Cairnbook is licensed FSL-1.1-ALv2.**
   The Functional Source License, Version 1.1, with Apache 2.0 as the future licence,
   replaces MIT. The source is public, anyone may use, copy, change and self-host it, no one
   may make it available to others in a commercial product or service that competes with it
@@ -2035,6 +2035,14 @@ it was decided on its own.
   two years after its release. The product was not launched and had no other users, so the
   change was made before release. Copies published before it stay under MIT. The other form,
   FSL-1.1-MIT, was not chosen. *Amends the MIT licence of Phase 0 (§3).*
+
+**Adopted 2026-12-29: D55.** It supersedes D54 and was decided on its own.
+
+- **D55. Return to the MIT licence. *Adopted 2026-12-29 by the operator.***
+  Cairnbook is licensed under the MIT licence again, as in Phase 0 (§3). `LICENSE` is the MIT
+  text it held before D54. D54 is superseded; its text stays above as history. Copies published
+  under FSL-1.1-ALv2 between the merge of D54 (PR #377, 2026-12-28) and this change keep that
+  licence, and copies published under MIT stay MIT. *Supersedes D54.*
 
 ## 9. Project management
 
