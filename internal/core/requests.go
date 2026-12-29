@@ -426,16 +426,50 @@ type TaskBrowse struct {
 
 // DirectiveBrowseRequest asks for the directives of one state, every one of them and
 // none capped. State is active (the default) or retired.
+//
+// IncludeCap asks for the cap view (DirectiveBrowse.CapOmitted). It is off by default
+// because the view costs a store read for each project and role; only the Directives
+// list page asks for it.
 type DirectiveBrowseRequest struct {
-	State  DirectiveStatus `json:"state,omitempty"`
-	Limit  int             `json:"limit,omitempty"` // default 20
-	Cursor string          `json:"cursor,omitempty"`
+	State      DirectiveStatus `json:"state,omitempty"`
+	Limit      int             `json:"limit,omitempty"` // default 20
+	Cursor     string          `json:"cursor,omitempty"`
+	IncludeCap bool            `json:"include_cap,omitempty"`
 }
 
 // DirectiveBrowse is a page of directives in the order of their state.
+//
+// CapOmitted is set only when the request had IncludeCap, on the first page of the active
+// list (a request with no cursor), and lists, for each project and role that has any, the
+// active directives the cap of DirectiveCap leaves out of directive_list, task_current and
+// recall, and for each project the listing of directive_list with no agent (CONTRACT §9
+// item 110). A project and role the cap leaves nothing out of has no group.
 type DirectiveBrowse struct {
-	Directives []BrowsedDirective `json:"directives"`
-	Next       string             `json:"next,omitempty"`
+	Directives []BrowsedDirective  `json:"directives"`
+	Next       string              `json:"next,omitempty"`
+	CapOmitted []DirectiveCapGroup `json:"cap_omitted,omitempty"`
+}
+
+// DirectiveCapGroup is the directives the cap leaves out for one project and one role.
+// Agent is the role, or empty for a caller whose role has no agent-scoped directive of
+// its own. AllRoles is set instead for the listing of directive_list with no agent, where
+// every role's agent-scoped directives compete for the slots; Agent is then empty too, so
+// AllRoles is what tells that group from the no-role one. Omitted is in rank order, the
+// highest ranked first, and is never empty.
+type DirectiveCapGroup struct {
+	Project  string         `json:"project"`
+	Agent    string         `json:"agent,omitempty"`
+	AllRoles bool           `json:"all_roles,omitempty"`
+	Omitted  []DirectiveRef `json:"omitted"`
+}
+
+// DirectiveRef names a directive without its text: enough to list it and link to it.
+type DirectiveRef struct {
+	Code    string         `json:"code"`
+	Title   string         `json:"title"`
+	Scope   DirectiveScope `json:"scope"`
+	Project string         `json:"project,omitempty"` // set only for scope project
+	Agent   string         `json:"agent,omitempty"`   // set only for scope agent
 }
 
 // Dashboard is the figures of the web UI's dashboard (CONTRACT §8.1, §9 item 51). Every

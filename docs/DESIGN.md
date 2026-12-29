@@ -1736,6 +1736,17 @@ form is named.
   and the oldest `review_by`, from the dashboard figures. A button leads to the
   ratify form.
 
+  > *Note, M6.8 item 8: on the active list, a "Left out by the cap" section follows the Proposed
+  > section. A call returns at most 12 directives (D16), so for each project and role with more, it
+  > lists the directives past the 12th in rank order, each linked to its page, in a card headed by the
+  > project and the role ("no role" for a caller whose role has no directive of its own, and
+  > "directive_list with no agent" for the listing in which every role's directives compete). It comes
+  > from `cap_omitted` on the first page of `directive_browse`, asked for with `include_cap` by this
+  > page only (CONTRACT §8.1, §9 item 110), which uses the capped reads' own ranking. A re-render of a
+  > failed form omits the section. When the cap leaves nothing out, the section says so. Operators and
+  > viewers read it alike, it holds no form, and it is plain markup, so it works without the script and
+  > wraps inside its card at 320 px. The retired list has no such section.*
+
   > *Note, 2026-12-22 (D45, built in M6.6b item 3): the table stacks by the width of its own
   > box, not only on a phone, and no page scrolls sideways at any width.*
 - **Directive** (`/ui/directives/{code}`, #322). The one directive: its code, title,
