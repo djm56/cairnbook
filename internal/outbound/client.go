@@ -21,7 +21,10 @@
 //     client drops a caller's Accept-Encoding and Range headers, so net/http asks for gzip
 //     itself and undoes it before the limit is applied. A response that still names a
 //     content encoding other than identity afterwards (deflate, br, or anything unasked) is
-//     refused, so no body is returned that the caller would have to decompress. The
+//     refused, so no body is returned that the caller would have to decompress. A HEAD
+//     request is the exception: it has no body, net/http does not ask for gzip on it, and
+//     neither the size limit nor the encoding check applies, so its Content-Length and
+//     Content-Encoding headers are returned as the server sent them. The
 //     response headers have their own limit, DefaultMaxHeaderBytes.
 //   - An error never holds a request body, a header value or a key.
 //
@@ -254,7 +257,8 @@ func (p policy) control(_ context.Context, _, address string, _ syscall.RawConn)
 // still names a Content-Encoding other than identity (deflate or br, which net/http never
 // undoes, or any encoding the server sends unasked), Do returns ErrContentEncoding and
 // reads no body, so a body that comes back is never one the caller must decode. A HEAD
-// response is exempt, as it has no body.
+// response is exempt from this check and from the size limit, Content-Length included, as
+// it has no body; net/http does not ask for gzip on a HEAD either.
 func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 	u, err := url.Parse(req.URL)
 	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
@@ -311,7 +315,9 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 		// it is the server's word, but never a request value. HEAD has no body to cap.
 		return nil, fmt.Errorf("outbound: request to %s failed: %w (%q)", host, ErrContentEncoding, resp.Header.Get("Content-Encoding"))
 	}
-	if resp.ContentLength > c.max {
+	// A HEAD response carries a Content-Length that describes the body a GET would have had, and no body
+	// at all, so there is nothing to cap and the header must not fail the call.
+	if method != http.MethodHead && resp.ContentLength > c.max {
 		return nil, fmt.Errorf("outbound: request to %s failed: %w (%d bytes allowed)", host, ErrTooLarge, c.max)
 	}
 	// Read one byte past the limit: that byte is how a body of exactly the limit is told
