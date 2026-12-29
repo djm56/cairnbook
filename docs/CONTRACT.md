@@ -14,7 +14,7 @@ collector (8c); the web UI (8d) is built too, with the operator's check of its t
 price lock, and the collector's reserved agent name. Items 80–92 (M6.6 Accounts, phase A,
 D44) were **approved by the operator on 2026-12-15 (M6.6 phase A)** and are **built** in M6.6
 phases B to E (B merged as #348, C as #349, D as #350, E as #351); the tests are named in the phase-E paragraph before item 80.
-Items 93–107 were proposed on 2026-12-22. Items 100–107 were adopted on 2026-12-23 (with D50, D51 and D53), and items 100–102 are built (PR #364), item 103 is built (PR #366), and items 104–107 are built (PR #371, merged 2026-12-24). Items 93–98 were adopted on 2026-12-24 (with D47, D48 and D49); item 93 is built (PR #375), the reservation of item 96 is built, and items 94, 95, 97 and 98 are not; item 99 (the readiness URL) is superseded by item 108. Item 108 was proposed 2026-12-23 with the build of M6.7 items 4 and 5, adopted by the operator 2026-12-24 and is built (PR #372).
+Items 93–107 were proposed on 2026-12-22. Items 100–107 were adopted on 2026-12-23 (with D50, D51 and D53), and items 100–102 are built (PR #364), item 103 is built (PR #366), and items 104–107 are built (PR #371, merged 2026-12-24). Items 93–98 were adopted on 2026-12-24 (with D47, D48 and D49); item 93 is built (PR #375), the reservation of item 96 is built, item 94's scheduler half is built (PR #385), item 97's validation is built (PR #395), and items 95 and 98 are not; item 99 (the readiness URL) is superseded by item 108. Item 108 was proposed 2026-12-23 with the build of M6.7 items 4 and 5, adopted by the operator 2026-12-24 and is built (PR #372). Items 109 (the secret warnings, PR #380) and 110 (`directive_browse` names the directives the cap leaves out, PR #388) are built and merged, proposed, and not adopted.
 *Corrected 2026-12-22: the sentence on items 80–92 read "nothing in them is built"; the rest
 of this header is as of 2026-12-15.*
 `core.Local` passes every case in `internal/conformance` (117 as of
@@ -1663,9 +1663,9 @@ Items 93 to 107 were proposed 2026-12-22. They come from PLAN D47 to D53 and the
 and DESIGN §8.1 and §10. Each is the rule a conformance case, or a core, store or CLI test, would check once it is built.
 **Items 100 to 107 were adopted 2026-12-23**, when the operator adopted PLAN D50, D51 and D53 as written; items 100 to 102
 are built (PR #364, M6.7 item 1), item 103 is built (PR #366, M6.7 item 2), and items 104 to 107 are built (PR #371, issue #370, M6.7 item 3, merged 2026-12-24). Item 108 was proposed 2026-12-23, adopted by the operator 2026-12-24 and is built (PR #372, M6.7 items 4 and 5).
-**Items 93 to 98 were adopted 2026-12-24**, when the operator adopted PLAN D47, D48 and D49 and the wording of these six items as written; item 93 is built (PR #375, M6.8 item 1), the reservation of item 96 is built (M6.8 item 6, cut a), and items 94, 95, 97 and 98 are not built yet. They come from D47 (items 94 to 97), D48 (item 98) and D49 (items 93 and 94).
+**Items 93 to 98 were adopted 2026-12-24**, when the operator adopted PLAN D47, D48 and D49 and the wording of these six items as written; item 93 is built (PR #375, M6.8 item 1), the reservation of item 96 is built (M6.8 item 6, cut a), item 94's scheduler half is built (PR #385), item 97's validation is built (PR #395), and items 95 and 98 are not built yet. They come from D47 (items 94 to 97), D48 (item 98) and D49 (items 93 and 94).
 **Item 99 is superseded by item 108** (the operator's decision of 2026-12-24): it came from PLAN D50 and M6.7 item 4, not from D47 to D49, and item 108 is the readiness rule as adopted and built.
-Items 94, 95, 97 and 98 are marked *Adopted 2026-12-24; not built.* The amendments they call for are not written yet and land with the items that build them. The amendments item 96 calls for were made when its reservation was built: §1.1, Agent and item 79 carry a dated note, and item 80 names `ai-review`. Item 81 (its closed list of admin actions) was widened by item 93 (built, PR #375) and by item 104,
+Items 95 and 98 are marked *Adopted 2026-12-24; not built.* Items 94 and 97 are marked as built in part, with what is built named in each. The amendments they call for are not written yet and land with the items that build them. The amendments item 96 calls for were made when its reservation was built: §1.1, Agent and item 79 carry a dated note, and item 80 names `ai-review`. Item 81 (its closed list of admin actions) was widened by item 93 (built, PR #375) and by item 104,
 which is adopted and built; and the `project_list` read (its own section, "`project_list` — read") stops returning an archived project (item 107, adopted). The amendments that items 93, 104 and 107 call for were made when they were built.
 One thing is left open on purpose, so no item states it: what PostgreSQL must pass (M9: the same suite, so no new item
 yet). Questions 12 and 13 were answered on 2026-12-23 and are in items 105 and 106. Question 14 (redact covers
@@ -1684,15 +1684,15 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     or any value, so a user demoted since the session was read gets `admin_only` whatever else is wrong with the call.
     Each change writes an `account_events` row (`addon.enable`, `addon.disable` or `addon.settings`) that names the
     add-on and, for a settings change, the names of the settings that changed, and never a setting's value.
-    *Amended 2026-12-28 in PR #394 (draft):* the three provider-key calls of PLAN M6.8 item 3, `AddonKeySet`, `AddonKeyClear` and `AddonKeyStatus` (DESIGN §8.1),
+    *Amended 2026-12-28 in PR #394 (merged 2026-12-29):* the three provider-key calls of PLAN M6.8 item 3, `AddonKeySet`, `AddonKeyClear` and `AddonKeyStatus` (DESIGN §8.1),
     are add-on calls in this sense and are in the same table of item 81; their audit actions are `addon.key_set` and
     `addon.key_clear`, which name the add-on and never the key. Whether the key's write-only rule needs an item of its
     own is proposed in the pull request of item 3, not decided here.
-    *Amended 2026-12-29 in PR #403 (draft):* the paused-job calls of PLAN M6.8 item 2, `AddonJobsPaused` and
+    *Amended 2026-12-29 in PR #403 (an open pull request):* the paused-job calls of PLAN M6.8 item 2, `AddonJobsPaused` and
     `AddonJobResume` (DESIGN §10.3), are add-on calls in this sense and are in the same table of item 81. They are built
     with one more `/ui/admin` route, `POST /ui/admin/addons/{key}/resume-job`; the resume writes an `account_events` row,
     `addon.job_resume`, which names the add-on and the job and nothing else.
-94. **An add-on that is off makes no outbound call.** *Adopted 2026-12-24; not built. See PLAN D47 and D49.*
+94. **An add-on that is off makes no outbound call.** *Adopted 2026-12-24; the scheduler half is built (PR #385: the scheduler starts a job only while its add-on is active and cancels a run at its next tick after the turn-off); the check before each outbound call, which belongs to the job of M6.8 item 6, and the test with a fake outbound client are not built. See PLAN D47 and D49.*
     An add-on is off until an admin turns it on. While it is off, the server makes no outbound network call for it, its
     job does not run, and its data is kept. The AI review is one such add-on. Checked with a fake outbound client that
     records every call: a started server with the add-on off, a run triggered by the clock, and a turn-off in the middle
@@ -1719,7 +1719,7 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     collector's name is compared exactly. (4) The write refusal sits in the caller check that `usage_report` and every other
     agent call share, and in the operator-name check, so `usage_report` is refused too (it is the one call that lets a reserved
     name through, and only the collector's). The review's own way of writing under the name is not built.
-97. **AI review output is validated before anything is written.** *Adopted 2026-12-24; not built. See PLAN D47.*
+97. **AI review output is validated before anything is written.** *Adopted 2026-12-24; the validation is built (`core.ValidateReviewOutput`, M6.8 item 6 cut c, PR #395, a re-land of #392, issue #391); nothing writes from it yet. See PLAN D47.*
     Core validates the model's output and does not trust the provider's schema enforcement alone. An entry that names an
     id that does not exist, an id outside the evidence the server supplied for that learning, or a reason over 2000
     runes (the `LearningRecommend` cap, `maxReasonRunes`) is refused, and nothing from that output is written: no
@@ -1848,7 +1848,7 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     "ready"), and by the dashboard of an admin, an operator, a viewer and a key session. A probe of the database, the
     backup folder, the disk or the file sizes is limited to 5 seconds, and a result is never served as ready once it is
     older than the cache time plus two such limits while a refresh is running.
-109. **A write that looks like it holds a secret still succeeds, and its answer carries `warnings`.** *Proposed 2026-12-24 (the operator chose "warn and hold back" for M6.8 item 5); built in PR #380 (issue #378). Not adopted: the operator adopts it, or sends it back.* See PLAN M6.8 item 5 and DESIGN §8.1.
+109. **A write that looks like it holds a secret still succeeds, and its answer carries `warnings`.** *Proposed 2026-12-24 (the operator chose "warn and hold back" for M6.8 item 5); built and merged (PR #380, issue #378). Not adopted: the operator adopts it, or sends it back.* See PLAN M6.8 item 5 and DESIGN §8.1.
     Every agent write that takes free text is checked, after it commits, for text that looks like a credential: `task_start`,
     `task_update`, `task_close`, `step_plan`, `step_add`, `step_update`, `event_log`, `learning_add`, `learning_recommend` and
     `directive_propose`. A match changes nothing: the call succeeds, the text is stored as written, and no status, error kind or
@@ -1869,7 +1869,7 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     that holds none of the value (`internal/api`, `internal/mcp` and `internal/server` `secret_warning_test.go`), by the CLI
     printing the warning to stderr in the human form and carrying it in `--json` (`internal/cli/warnings_test.go`), and by the
     hold-back keeping a clean learning and excluding a matching one (`internal/core/secret_check_test.go`).
-110. **`directive_browse` names the directives the cap leaves out.** *Proposed; built in a draft PR (M6.8 item 8, PR #388). Numbered 109 on the branch, and renumbered 110 when item 109 (the secret check) merged first. See PLAN D16.*
+110. **`directive_browse` names the directives the cap leaves out.** *Proposed; built and merged (M6.8 item 8, PR #388, issue #387). Not adopted: the operator adopts it, or sends it back. Numbered 109 on the branch, and renumbered 110 when item 109 (the secret check) merged first. See PLAN D16.*
     The 12-directive cap (D16) and its ranking do not change. The first page of the active list of `directive_browse`,
     for a request with `include_cap`, carries `cap_omitted`, the directives the cap leaves out for each project and role
     (§8.1), so an operator or viewer can see which rules an agent does not read. The groups are computed by the same
