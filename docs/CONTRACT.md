@@ -1684,11 +1684,11 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     or any value, so a user demoted since the session was read gets `admin_only` whatever else is wrong with the call.
     Each change writes an `account_events` row (`addon.enable`, `addon.disable` or `addon.settings`) that names the
     add-on and, for a settings change, the names of the settings that changed, and never a setting's value.
-    *Amended 2026-12-28 in PR #394 (draft):* the three provider-key calls of PLAN M6.8 item 3, `AddonKeySet`, `AddonKeyClear` and `AddonKeyStatus` (DESIGN §8.1),
+    *Amended 2026-12-28 in PR #394 (merged 2026-12-29):* the three provider-key calls of PLAN M6.8 item 3, `AddonKeySet`, `AddonKeyClear` and `AddonKeyStatus` (DESIGN §8.1),
     are add-on calls in this sense and are in the same table of item 81; their audit actions are `addon.key_set` and
     `addon.key_clear`, which name the add-on and never the key. Whether the key's write-only rule needs an item of its
     own is proposed in the pull request of item 3, not decided here.
-94. **An add-on that is off makes no outbound call.** *Adopted 2026-12-24; not built. See PLAN D47 and D49.*
+94. **An add-on that is off makes no outbound call.** *Adopted 2026-12-24; the scheduler half is built (PR #385: the scheduler starts a job only while its add-on is active and cancels a run at its next tick after the turn-off); the check before each outbound call, which belongs to the job of M6.8 item 6, and the test with a fake outbound client are not built. See PLAN D47 and D49.*
     An add-on is off until an admin turns it on. While it is off, the server makes no outbound network call for it, its
     job does not run, and its data is kept. The AI review is one such add-on. Checked with a fake outbound client that
     records every call: a started server with the add-on off, a run triggered by the clock, and a turn-off in the middle
@@ -1715,7 +1715,7 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     collector's name is compared exactly. (4) The write refusal sits in the caller check that `usage_report` and every other
     agent call share, and in the operator-name check, so `usage_report` is refused too (it is the one call that lets a reserved
     name through, and only the collector's). The review's own way of writing under the name is not built.
-97. **AI review output is validated before anything is written.** *Adopted 2026-12-24; not built. See PLAN D47.*
+97. **AI review output is validated before anything is written.** *Adopted 2026-12-24; the validation is built (`core.ValidateReviewOutput`, M6.8 item 6 cut c, PR #395, a re-land of #392, issue #391); nothing writes from it yet. See PLAN D47.*
     Core validates the model's output and does not trust the provider's schema enforcement alone. An entry that names an
     id that does not exist, an id outside the evidence the server supplied for that learning, or a reason over 2000
     runes (the `LearningRecommend` cap, `maxReasonRunes`) is refused, and nothing from that output is written: no
@@ -1844,7 +1844,7 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     "ready"), and by the dashboard of an admin, an operator, a viewer and a key session. A probe of the database, the
     backup folder, the disk or the file sizes is limited to 5 seconds, and a result is never served as ready once it is
     older than the cache time plus two such limits while a refresh is running.
-109. **A write that looks like it holds a secret still succeeds, and its answer carries `warnings`.** *Proposed 2026-12-24 (the operator chose "warn and hold back" for M6.8 item 5); built in PR #380 (issue #378). Not adopted: the operator adopts it, or sends it back.* See PLAN M6.8 item 5 and DESIGN §8.1.
+109. **A write that looks like it holds a secret still succeeds, and its answer carries `warnings`.** *Proposed 2026-12-24 (the operator chose "warn and hold back" for M6.8 item 5); built and merged (PR #380, issue #378). Not adopted: the operator adopts it, or sends it back.* See PLAN M6.8 item 5 and DESIGN §8.1.
     Every agent write that takes free text is checked, after it commits, for text that looks like a credential: `task_start`,
     `task_update`, `task_close`, `step_plan`, `step_add`, `step_update`, `event_log`, `learning_add`, `learning_recommend` and
     `directive_propose`. A match changes nothing: the call succeeds, the text is stored as written, and no status, error kind or
@@ -1865,7 +1865,7 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     that holds none of the value (`internal/api`, `internal/mcp` and `internal/server` `secret_warning_test.go`), by the CLI
     printing the warning to stderr in the human form and carrying it in `--json` (`internal/cli/warnings_test.go`), and by the
     hold-back keeping a clean learning and excluding a matching one (`internal/core/secret_check_test.go`).
-110. **`directive_browse` names the directives the cap leaves out.** *Proposed; built in a draft PR (M6.8 item 8, PR #388). Numbered 109 on the branch, and renumbered 110 when item 109 (the secret check) merged first. See PLAN D16.*
+110. **`directive_browse` names the directives the cap leaves out.** *Proposed; built and merged (M6.8 item 8, PR #388, issue #387). Not adopted: the operator adopts it, or sends it back. Numbered 109 on the branch, and renumbered 110 when item 109 (the secret check) merged first. See PLAN D16.*
     The 12-directive cap (D16) and its ranking do not change. The first page of the active list of `directive_browse`,
     for a request with `include_cap`, carries `cap_omitted`, the directives the cap leaves out for each project and role
     (§8.1), so an operator or viewer can see which rules an agent does not read. The groups are computed by the same

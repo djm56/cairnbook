@@ -3093,30 +3093,28 @@ status; they only recommend.
   - Not covered in v1: a second factor, a breached-password check, email, and a sub-domain that can set cookies
     for the host (§5.6.13).
 
-### 8.1 Security additions: AI provider, secrets and redaction (redaction built; the rest adopted, not built)
+### 8.1 Security additions: AI provider, secrets and redaction (redaction, the outbound client, the provider key and the secret check built; the rest adopted, not built)
 
-*D53 adopted 2026-12-23 and built (PR #371). D47 and D48 proposed 2026-12-22 and adopted by the operator as written on 2026-12-24; not built. See PLAN D47, D48 and D53.*
+*D53 adopted 2026-12-23 and built (PR #371). D47 and D48 proposed 2026-12-22 and adopted by the operator as written on 2026-12-24; their rules below are built only where a bullet says so. See PLAN D47, D48 and D53.*
 
 *Dated correction, 2026-12-24: this section was written as a proposal on 2026-12-22, when
 nothing in it was built. The admin redact action and the project archive (the bullet "The admin
 redact action" below, and §10.2) were built in PR #371 (issue #370, merged 2026-12-24).
-Everything else here is adopted (D47, D48) and not built, with later exceptions: the provider-key
-storage, the prompt-injection rules, the privacy notice and the log rule
-have no code (a search of `internal` and `cmd` finds no add-on or provider-key code;
-correction, 2026-12-24: the reserved name `ai-review` now exists in `internal/core/reserved_names.go`,
-and nothing writes as it yet). The outbound client was built afterwards (M6.8 item 2a,
-`internal/outbound`, merged in PR #384; see the "Outbound requests" bullet), but nothing calls it, so
-the server still makes no outbound call. The secret pattern check is built in draft PR #380 (see its
-bullet below). The wording below is otherwise as written on 2026-12-22.* *Dated note, 2026-12-28: the provider-key storage, the first bullet below, is now built in a draft
-pull request (M6.8 item 3, migration 0017); the sentence above that says it has no code was true when
-it was written. The other bullets are not built, apart from those named above.* It adds the
+Everything else here is adopted (D47, D48). Built since, each named in its bullet: the reserved
+name `ai-review` (`internal/core/reserved_names.go`, PR #383; nothing writes as it yet), the
+outbound client (M6.8 item 2a, `internal/outbound`, PR #384; nothing calls it, so the server
+still makes no outbound call), the secret pattern check (PR #380) and the provider-key storage
+(M6.8 item 3, migration 0017, PR #394). Not built, with no code: the prompt-injection rules,
+the privacy notice and the log rule. The wording below is otherwise as written on 2026-12-22.*
+*Dated note, 2026-12-29: the provider-key storage, the first bullet below, is merged; the sentence
+of 2026-12-22 that said no provider-key code existed was true when it was written.* It adds the
 rules that the scheduled AI review (§10.4) and the redact action (§10.2) would need.
 The server makes no outbound call today: a search of the non-test Go code on
 `main` at `60dc436` (2026-12-22) found an HTTP client only in `internal/client` and
 `cmd/cairnbook`, which call the server, and none in `internal/server`. The AI review
 would be the first thing that sends text off the host.
 
-- **Provider-key storage.** *Built in a draft PR (M6.8 item 3, issue #393, migration 0017), built on the job scheduler, which merged in #385.*
+- **Provider-key storage.** *Built and merged (PR #394, M6.8 item 3, issue #393, migration 0017).*
   Backups hold the whole database, so a plain-text provider
   key would be in every backup. The key is encrypted with a
   second key held outside the database (a file readable only by the service user, or a
@@ -3178,7 +3176,7 @@ would be the first thing that sends text off the host.
     database and the key file (the service user, root), can read the key. It protects a copy of the database
     taken without the key file: a backup, an off-site copy, a copied file. DEPLOY says to keep the key file
     out of the same backups.
-- **Outbound requests.** *The client is built (M6.8 item 2a, issue #381, draft PR, not merged):
+- **Outbound requests.** *The client is built and merged (M6.8 item 2a, issue #381, PR #384):
   `internal/outbound`. Beyond the text below, it refuses a call whose resolved answer holds any
   bad address, treats 100.100.100.200 (Alibaba) and 168.63.129.16 (Azure) as metadata as well as
   169.254.169.254 and fd00:ec2::254, accepts an allow list only inside the private ranges, never
@@ -3216,7 +3214,7 @@ would be the first thing that sends text off the host.
   existing `redact` (`internal/server/handler.go`, which removes Cairnbook's own keys and
   bearer values) does not cover a provider key, so the provider key is never passed to a
   logger at all; masking is not the control.
-- **Secret pattern check.** *Built in draft PR #380 (issue #378), not merged; the operator
+- **Secret pattern check.** *Built and merged (PR #380, issue #378); the operator
   chose "warn and hold back" on 2026-12-24.* Before it, nothing checked learning, event or
   close-record text for secrets; only Cairnbook's own keys and bearer values are removed from
   logs (that removal is unchanged). One pattern check, in `internal/secrets`, finds a PEM
@@ -3311,10 +3309,10 @@ count of lines the reader skips for size, which is not logged yet.
 
 ## 10. Work after M6.6 (adopted and proposed)
 
-*D45 and D46 were adopted by the operator on 2026-12-22, D50, D51 and D53 on 2026-12-23, and D47, D48 and D49 on 2026-12-24, as written. The design of D52 remains proposed, awaiting the operator. Of what is adopted, `backup prune` (D50, §10.1) is built (PR #364), `cairnbook db status` (§10.1) is built (PR #366), readiness and Admin > System (§10.1) are built (PR #372), and redact and project archive (D53, §10.2) are built (PR #371, issue #370, merged 2026-12-24); the add-on registry and Admin > Add-ons (D49, §10.3) are built (PR #375, M6.8 item 1, merged 4982998, 2026-12-24); nothing else is. See PLAN D45 to D53.*
+*D45 and D46 were adopted by the operator on 2026-12-22, D50, D51 and D53 on 2026-12-23, and D47, D48 and D49 on 2026-12-24, as written. D52 was adopted by the operator on 2026-12-28, as written. Of what is adopted, `backup prune` (D50, §10.1) is built (PR #364), `cairnbook db status` (§10.1) is built (PR #366), readiness and Admin > System (§10.1) are built (PR #372), and redact and project archive (D53, §10.2) are built (PR #371, issue #370, merged 2026-12-24); the add-on registry and Admin > Add-ons (D49, §10.3) are built (PR #375, M6.8 item 1, merged 4982998, 2026-12-24); of M6.8 (§10.3 to §10.5) the merged parts are named in §10.3; of M9 (§10.6) only the spike is merged (PR #390); nothing else is. See PLAN D45 to D53.*
 
 D45 and D46 were adopted on 2026-12-22, and the order of work is PLAN §2. D50, D51 and D53 were
-adopted on 2026-12-23, and D47, D48 and D49 on 2026-12-24. The designs of D47 and D48 are adopted and unbuilt, that of D49 is adopted and its registry is built (PR #375, merged 4982998, 2026-12-24; §10.3; nothing is registered in it yet), and that of D52 remains proposed and unbuilt. Of the
+adopted on 2026-12-23, and D47, D48 and D49 on 2026-12-24. The design of D47 and D48 is adopted and built in part (the parts merged are named in §8.1 and §10.3), that of D49 is adopted and its registry is built (PR #375, merged 4982998, 2026-12-24; §10.3; nothing is registered in it yet), and that of D52 is adopted (2026-12-28) and unbuilt apart from the spike (PR #390). Of the
 rest of §10, `backup prune`, `db status`, and readiness with Admin > System are built, redact and archive are built (PR #371, issue #370), and nothing else is. Nothing in §10 changes what the rest of this
 document describes. Each subsection is an outline: the shape, the rules and the open
 choices, with the detail in the milestone sections of PLAN §3. Where a proposal would
@@ -3647,7 +3645,7 @@ trigger, the index option and the rebuild; migration 0014 the `archived_at` colu
 
 ### 10.3 Add-ons (M6.8)
 
-*Proposed 2026-12-22; adopted by the operator as written, 2026-12-24; the registry, the `addons` table and the Admin page are built (PR #375, merged 4982998, 2026-12-24; M6.8 item 1, CONTRACT item 93), and the job scheduler in draft PR #385 (M6.8 item 2 cut b, CONTRACT items 94 and 98); no add-on is registered yet. See PLAN D49.*
+*Proposed 2026-12-22; adopted by the operator as written, 2026-12-24; the registry, the `addons` table and the Admin page are built (PR #375, merged 4982998, 2026-12-24; M6.8 item 1, CONTRACT item 93), and the job scheduler (PR #385, M6.8 item 2 cut b, CONTRACT items 94 and 98, merged 2026-12-29), the outbound client (PR #384, cut a) and the provider key storage (PR #394, item 3) are merged; no add-on is registered yet. See PLAN D49.*
 
 An add-on is a feature with a switch, compiled into the one binary and registered at start.
 It is not code uploaded at run time. Go's `plugin` package is not used (host and plugin must
@@ -3672,15 +3670,17 @@ ever write add-ons.
 - **Off by default.** Turning one off keeps its settings and data, and stops its job from starting
   again. *Built:* a row is written the first time an admin turns an
   add-on on or saves its settings, and turning off sets `enabled` to 0 and keeps the row. No add-on
-  and no job exist in this build. `Active` (on, and not forced off) is the flag a job must test
+  and no job exist in this build. `Active` (on, not forced off, and its key can be opened: see the
+  provider key below) is the flag a job must test
   before it starts, and the scheduler below does. A run already under way is not left to finish
   (this amends the earlier wording of this section and of DEPLOY, which let a run under way continue; D49,
   "off stops the job", and CONTRACT item 94 agree with cancelling; operator to confirm, 2026-12-24): the
   scheduler cancels it at its next look, within the poll interval (30 seconds), and records it as canceled.
   That is not yet "from then on" in the sense of item 94: a run can make calls for up to 30 seconds after
   the turn-off. A job that makes outbound calls therefore checks `AddonActive` before each call (a
-  requirement on item 2 cut (a) and item 6, in the PLAN).
-- **The job scheduler (M6.8 item 2, cut b).** *Built in this PR (issue #379); migration 0016.* One
+  requirement on the job, item 6's run, in the PLAN; the scheduler does not guard each call, and the
+  outbound client of cut (a) knows nothing about add-ons).
+- **The job scheduler (M6.8 item 2, cut b).** *Built and merged (PR #385, issue #379); migration 0016.* One
   `Scheduler` (`internal/server/scheduler.go`) runs in a goroutine of `cairnbook serve`, started
   with the handler and stopped with it, and never inside a request (the write timeout is 30 s). It
   wakes every 30 seconds and, for each registered add-on that declares a job with a `Run`, asks
@@ -3729,7 +3729,7 @@ ever write add-ons.
   The tables `jobs` and `job_runs` are not covered by a redact (no agent text, on the rule above; item 6 decides
   again if `error` or `detail` ever holds some) and `db status` shows `job_runs` by its start time. The migration is one way:
   a v15 binary refuses a v16 database. Run rows are not pruned yet.
-- **The provider key (M6.8 item 3).** *Built in a draft PR (issue #393); migration 0017.* An add-on that makes
+- **The provider key (M6.8 item 3).** *Built and merged (PR #394, issue #393); migration 0017.* An add-on that makes
   network calls may hold one provider API key, in the table `addon_secrets` (`addon_key` primary key,
   `ciphertext`, `last4`, `updated_by`, `updated_at`). The key is sealed, and its storage and the three states
   it can be in are in §8.1. Three core calls, `AddonKeySet`, `AddonKeyClear` and `AddonKeyStatus`, are admin
@@ -3757,7 +3757,7 @@ ever write add-ons.
 
 ### 10.4 The scheduled AI review (M6.8)
 
-*Proposed 2026-12-22; adopted by the operator as written, 2026-12-24; not built. See PLAN D47 and D48.*
+*Proposed 2026-12-22; adopted by the operator as written, 2026-12-24; built in part, as named below (the shared rubric, the reserved name and the output schema are merged; the run, the evidence, the writes and the provider are not built). See PLAN D47 and D48.*
 
 The first add-on (§10.3). It drafts suggestions on proposed learnings, and on the directives
 in force (§10.5), for the operator to decide. It delivers part of epic #30; classify and grade
@@ -3783,7 +3783,7 @@ and has no code path to `LearningDecide` or `DirectiveRatify`. A test checks thi
    trust provider-side schema enforcement alone, since support differs between compatible
    services. Invalid output writes nothing.
 
-   *Built in a draft pull request (M6.8 item 6, cut c; the writes are cut d).* The schema is
+   *Built and merged (PR #395, a re-land of #392, issue #391; M6.8 item 6, cut c; the writes are cut d, not built).* The schema is
    `internal/review/output_schema.json`, a JSON object `{"entries": [...]}` with one entry per
    learning: `learning_id`, `verdict`, `reason`, `cites` (`directives`, `learnings`, `tasks`) and
    `superseded_by` (an id, or null, or left out). `core.ValidateReviewOutput` takes the learnings
@@ -3838,8 +3838,10 @@ must not be copied into Go and left to drift. `go:embed` cannot reach a parent f
 example `internal/review/`), with a test that reads the plugin command file and checks that
 the two agree.
 
-**Scheduling rules.** `next_run_at` is stored in the database, so a restart neither loses nor
-repeats a run. After downtime it runs once and does not catch up. It never overlaps. On errors
+**Scheduling rules.** `next_run_at` is stored in the database, so a restart does not lose a run.
+A run is at least once, not exactly once: it can repeat after a crash or a failed end-of-run write
+(§10.3). After downtime it runs once and does not catch up. Runs do not overlap, as long as a job
+returns when its context ends and the clocks of the processes agree within a minute (§10.3). On errors
 it backs off and honours `Retry-After`, and after repeated failures it pauses with a notice on
 the dashboard. The default is every 24 hours; the schedule may also be a time of day with a
 named time zone. Scope is opt-in per project; a new project starts off.
@@ -3873,7 +3875,7 @@ call is made.
 
 ### 10.5 The directive review (M6.8)
 
-*Proposed 2026-12-22; adopted by the operator as written (D47), 2026-12-24; not built. See PLAN D47 and D16.*
+*Proposed 2026-12-22; adopted by the operator as written (D47), 2026-12-24; the Directives page part of the cap (below) is merged (PR #388, issue #387; CONTRACT item 110, proposed), the rest is not built. See PLAN D47 and D16.*
 
 `/cairnbook:review-learnings` suggests on learnings and drafts new directives. Nothing
 reviews the directives already in force, apart from their `review_by` date. The proposal is a
@@ -3904,7 +3906,7 @@ decides.
 
 ### 10.6 The PostgreSQL backend (M9)
 
-*Proposed 2026-12-22, awaiting the operator; not built. See PLAN D52.*
+*Proposed 2026-12-22; adopted by the operator as written, 2026-12-28, with question 6 answered; the spike is merged (PR #390, M9 item 1) and the backend is not built. See PLAN D52.*
 
 One server uses SQLite or PostgreSQL, chosen at start, never both at once. SQLite stays the
 default. Moving between them is a one-off copy. Honestly, at the current size SQLite is not
