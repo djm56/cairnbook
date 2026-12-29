@@ -973,9 +973,26 @@ turn-off is due one interval after it ended, so turning it back on starts the jo
 once. The exception is an add-on turned off and on again between two checks (30 seconds apart) with no run
 under way: no check sees it off, so a job that is due may start at once. A failed run is retried after 1, 2, 4 and 8 minutes (or the wait the job asks
 for, up to 24 hours), and the fifth failure in a row pauses the job; a paused job is recorded in the `jobs`
-table and is not started again, and this version has no page or button to resume one (a later change adds the
-dashboard notice). A stop or restart of the server cancels a run under way and waits up to 10 seconds for it to
-be recorded.
+table and is not started again. A stop or restart of the server cancels a run under way and waits up to 10
+seconds for it to be recorded.
+
+**A paused job shows on the dashboard, and an admin resumes it (no migration).** When a job is paused, the
+dashboard of an admin signed in with a password shows a notice for it: the add-on, the job, how many runs
+failed in a row, when it paused, and the stored error text, with a link to the add-on's card on Admin >
+Add-ons. Nobody else sees the notice. The card has a **Resume job** button. It clears the pause and the
+failure count, and sets the next run to one interval after the click (24 hours unless the job declares
+another), so there is time to fix the cause first: a provider key that expired, a setting, a host that was
+down. If the cause is not fixed the job fails five more times and pauses again. An API key cannot resume a job,
+whatever its scope, and each resume writes an audit event, `addon.job_resume`, that names the add-on and the
+job and nothing else. While `CAIRNBOOK_ADDONS=off` is set, nothing can be resumed. The error text of a failed run is stored with
+Cairnbook keys, `Bearer` tokens and anything that looks like a provider key or token masked, cut to 500 bytes;
+the patterns are a net, so a job must still never put a prompt or a response in its error.
+
+**Old run rows are pruned.** About once an hour the scheduler deletes finished `job_runs` rows that started
+more than 90 days ago, or that are not among the newest 100 runs of their job, at most 1000 rows at a time. A
+run still marked running is never deleted. The `jobs` rows stay, so a job's last result and error stay on its
+row. The limits are fixed in this version; there is no setting for them. Nothing needs doing on upgrade, and
+the first prune happens when the server starts.
 
 **`CAIRNBOOK_ADDONS=off` turns every add-on off, for recovery.** Use it when an add-on stops the server from
 working and you cannot reach the page to turn it off. Set it in the environment of `cairnbook serve`, for a

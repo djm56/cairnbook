@@ -2476,6 +2476,7 @@ hash or a username typed at sign-in.
 | `key.revoke_other`, `key.reassign` | Admin action | the key; old and new owner |
 | `addon.enable`, `addon.disable` | Admin action: an add-on is turned on or off (§10.3) | the add-on's key |
 | `addon.settings` | Admin action: an add-on's settings are saved and at least one value changed (§10.3) | the add-on's key and the names of the settings that changed, never a value |
+| `addon.job_resume` | Admin action: a paused add-on job is resumed (§10.3) | the add-on's key and the job's name, never an error text |
 | `addon.key_set`, `addon.key_clear` | Admin action: an add-on's provider key is stored (a replace is another `addon.key_set`) or removed (§8.1) | the add-on's key; never the provider key or any part of it, the last four characters included |
 
 **The bound on failure rows.** A flood of failures must not grow `account_events` without limit, and the table cannot be
@@ -3647,7 +3648,7 @@ trigger, the index option and the rebuild; migration 0014 the `archived_at` colu
 
 ### 10.3 Add-ons (M6.8)
 
-*Proposed 2026-12-22; adopted by the operator as written, 2026-12-24; the registry, the `addons` table and the Admin page are built (PR #375, merged 4982998, 2026-12-24; M6.8 item 1, CONTRACT item 93), and the job scheduler in draft PR #385 (M6.8 item 2 cut b, CONTRACT items 94 and 98); no add-on is registered yet. See PLAN D49.*
+*Proposed 2026-12-22; adopted by the operator as written, 2026-12-24; the registry, the `addons` table and the Admin page are built (PR #375, merged 4982998, 2026-12-24; M6.8 item 1, CONTRACT item 93), and the job scheduler in draft PR #385 (M6.8 item 2 cut b, CONTRACT item 94); cut (c), the paused-job notice, the resume and the pruning, is built in a draft PR (issue #400); no add-on is registered yet. See PLAN D49.*
 
 An add-on is a feature with a switch, compiled into the one binary and registered at start.
 It is not code uploaded at run time. Go's `plugin` package is not used (host and plugin must
@@ -3718,17 +3719,31 @@ ever write add-ons.
     row, at most 1 hour. A job that returns `addons.RetryAfter(d, err)` waits the longer of that and
     the back-off, with `d` cut to 24 hours. The fifth failure in a row (`DefaultMaxFailures`) pauses the job,
     and a success sets the count back to 0. Five gives about a quarter of an hour of tries, which
-    covers a short outage, and stops a job that is broken for good. A paused job is never started; nothing
-    resumes it yet, and the dashboard notice is cut (c).
+    covers a short outage, and stops a job that is broken for good. A paused job is never started.
+  - *Paused jobs (cut c, built in a draft pull request, issue #400; no migration).* An admin's dashboard shows a
+    notice for each paused job: the add-on, the job, how many runs failed in a row, when it paused, and the
+    stored error text (masked with the secret patterns again as it is read), with a link to that add-on's card
+    on Admin > Add-ons. The card has a "Resume job" form, `POST /ui/admin/addons/{key}/resume-job`, behind
+    `adminForm`. `Local.AddonJobResume` (admin password session only, rule 13: a key of any scope is
+    `session_required`) clears `paused`, `paused_at` and `failures`, sets `next_run_at` one interval from now
+    (the wait of a job seen for the first time, so the cause can be fixed first), keeps the last error text
+    and writes one `addon.job_resume` event whose detail is the add-on key and the job name. It is refused
+    for an add-on with no job, for a job that is not paused, and while `CAIRNBOOK_ADDONS=off`.
+    `Local.AddonJobsPaused` lists the paused jobs of the registered add-ons; a row no build registers is not shown.
+  - *Pruning (cut c).* The scheduler's tick deletes old `job_runs` rows at most once an hour, at most 1000 at a
+    time: a finished run is deleted when it started more than 90 days ago or is not among the newest 100 runs
+    of its job. A run still `running` is never deleted, and the `jobs` rows are left alone, so the last result
+    and error of a job stay on its row.
   - *Stop.* On a stop the runs under way are cancelled and the scheduler waits up to 10 seconds for them to be
     recorded; a job that ignores its context is left, its row `running`, and is marked `abandoned` later.
-  - *Error text.* A failure's text has Cairnbook keys and `Bearer` tokens removed (no other key shape, such as a
-    provider's `x-api-key`) and is cut to 500 bytes before it is stored; a panic in a job is a failure and does
+  - *Error text.* A failure's text has Cairnbook keys and `Bearer` tokens removed, then anything the
+    `internal/secrets` patterns find (a provider key, a token, a private key header) replaced by `<redacted: kind>`
+    (cut c; a secret with no fixed shape is still kept), and is cut to 500 bytes before it is stored; a panic in a job is a failure and does
     not stop the server. The scheduler cannot check that a job's error holds no prompt or response text, so
     the `addons.Job.Run` comment forbids it, and item 6 decides again for `error` as well as `detail`.
   The tables `jobs` and `job_runs` are not covered by a redact (no agent text, on the rule above; item 6 decides
   again if `error` or `detail` ever holds some) and `db status` shows `job_runs` by its start time. The migration is one way:
-  a v15 binary refuses a v16 database. Run rows are not pruned yet.
+  a v15 binary refuses a v16 database. Run rows are pruned from cut (c) on, by the rule above.
 - **The provider key (M6.8 item 3).** *Built in a draft PR (issue #393); migration 0017.* An add-on that makes
   network calls may hold one provider API key, in the table `addon_secrets` (`addon_key` primary key,
   `ciphertext`, `last4`, `updated_by`, `updated_at`). The key is sealed, and its storage and the three states
@@ -3740,9 +3755,11 @@ ever write add-ons.
 - **Who.** Only an admin password session may see or change an add-on; an API key of any scope
   is refused on every add-on route (D44, rule 13). *Built:* `Local.AddonList`, `AddonSet` and
   `AddonSettingsSet`, and the routes `GET /ui/admin/addons` and `POST /ui/admin/addons/{key}/enable`,
-  `/disable` and `/settings`, all behind `adminPage` and `adminForm` like the other Admin pages.
+  `/disable` and `/settings`, all behind `adminPage` and `adminForm` like the other Admin pages. Item 2
+  cut (c) adds `Local.AddonJobsPaused`, `Local.AddonJobResume` and `/resume-job`, under the same rule.
 - **Audit.** Every change writes an `account_events` row, with secrets left out. *Built:* the actions
-  are `addon.enable`, `addon.disable` and `addon.settings` (§5.6.9). The detail holds the add-on's key,
+  are `addon.enable`, `addon.disable` and `addon.settings` (§5.6.9), and, from item 2 cut (c),
+  `addon.job_resume`. The detail holds the add-on's key (and, for a resume, the job's name),
   and for a settings change the names of the settings that changed, and never a value.
 - **Recovery.** `CAIRNBOOK_ADDONS=off` disables every add-on, for use when an add-on stops
   the server working. *Built:* `cairnbook serve` reads it (the one Cairnbook environment variable it reads; it also

@@ -838,7 +838,7 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    the HTTPS, redirect, address and size rules and tests against a local test
    server; (b) the job scheduler, with the single-run lock, the run row, restart and
    back-off behaviour; (c) the dashboard notice and the cleared key on a changed URL.*
-   **Cut (b), the job scheduler, is built in this PR (issue #379); (c) is not, and (a) is described in the paragraph after this one.**
+   **Cut (b), the job scheduler, is built in this PR (issue #379); (c) is built in a later draft PR (issue #400, described below), and (a) is described in the paragraph after this one.**
    `Scheduler` in `internal/server/scheduler.go`, started by `cairnbook serve` (inside `buildHandler`) and stopped
    with it, and migration 0016 (`jobs`, `job_runs`; one way). It wakes every 30 seconds. A job runs only when
    its add-on is active, asked through `Local.AddonActive`, which shares one expression with `AddonList`'s
@@ -851,19 +851,36 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    for the first time is due one interval later (`addons.Job.Every`, 24 hours when 0); after downtime it runs
    once and is due one interval after that run. A failure backs off 1, 2, 4, 8 minutes (cap one hour),
    waits at least the job's `addons.RetryAfter` (cap 24 hours), and the fifth failure in a row pauses the job:
-   `jobs.paused` is set, and nothing resumes it yet. A run still under way when its add-on is turned off is
+   `jobs.paused` is set, and (in cut (b)) nothing resumed it; cut (c) below adds that. A run still under way when its add-on is turned off is
    cancelled at the next tick and recorded `canceled` (not a failure), and one under way at shutdown is cancelled
    and recorded the same way; a shutdown cancel keeps the due time, a turn-off cancel sets it to one interval after
    the run ended, and a due job whose add-on is off has its due time moved to one interval from now at each tick, so
    turning it back on waits one interval. If the add-on goes off and on between two ticks, with no run under way,
    no tick sees it off and a due job may start at once. The cancel comes at the next
    tick, so a run can make calls for up to 30 seconds after the turn-off: **a job that makes outbound calls
-   (cut (a)'s client, and item 6) must check `AddonActive` before each call.** The text of a failed run's error is
-   stored with only Cairnbook keys and `Bearer` tokens removed, so a job must never put a prompt, a response
+   (cut (a)'s client, and item 6) must check `AddonActive` before each call.** The text of a failed run's error
+   is stored with Cairnbook keys and `Bearer` tokens removed (in cut (c), also anything the `internal/secrets`
+   patterns find), so a job must never put a prompt, a response
    body or a provider key in it (the `addons.Job.Run` comment says so). Each run writes a `job_runs` row, which has a
    `detail` JSON object for the counts, tokens and cost of item 6. Production registers no job
-   (`addons.Builtin()` is empty). Left for (c): the dashboard notice for a paused job, a way to resume one, and
-   pruning old run rows.
+   (`addons.Builtin()` is empty). The scheduler's header cited CONTRACT item 98, which it does not implement; the
+   citation is now item 94 only.
+   **Cut (c), the paused-job notice, the resume and the pruning, is built in a draft PR (issue #400), not merged.
+   No migration.** An admin's dashboard shows a notice for each paused job (add-on, job, failures in a
+   row, when it paused, and the stored error text, which is masked with the `internal/secrets` patterns again on
+   the way out), linking to that add-on's card on Admin > Add-ons. The card has a "Resume job" button:
+   `POST /ui/admin/addons/{key}/resume-job`, behind `adminForm` (admin password session, origin and CSRF checks), calling
+   `Local.AddonJobResume`, which clears `paused`, `paused_at` and `failures`, sets the next run to one interval from
+   now (the wait a newly switched-on job gets, so the admin can fix the cause first), keeps the last error text
+   and writes one `addon.job_resume` account event holding the add-on key and the job name only. It is refused (409) while
+   `CAIRNBOOK_ADDONS=off`, for an add-on with no job and for a job that is not paused; `Local.AddonJobsPaused` lists
+   the paused jobs. Both calls are admin calls under rule 13: an API key of any scope is `session_required`.
+   Old `job_runs` rows are pruned from the scheduler tick, at most once an hour, 1000 rows at a time: a finished
+   run goes when it started more than 90 days ago (`DefaultKeepFor`) or is not among the newest 100 of its job
+   (`DefaultKeepRuns`); a run still `running` is never pruned, and the `jobs` rows are kept. The failed run's stored
+   text now also has anything the secret patterns find replaced by `<redacted: kind>`, before the 500-byte cut.
+   This cut does not do the cleared key on a changed base URL: no add-on has a base-URL setting yet, so that
+   stays with the item that adds one.
    **Cut (a) is built in a draft PR (issue #381), not merged.**
    `internal/outbound` has `Client.Do` and the `Doer` interface a caller takes, so a test can
    fake it. HTTPS is required, except to loopback and to a private address in the

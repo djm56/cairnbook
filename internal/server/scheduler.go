@@ -13,10 +13,12 @@ import (
 	"time"
 
 	"github.com/djm56/cairnbook/internal/addons"
+	"github.com/djm56/cairnbook/internal/secrets"
 	"github.com/djm56/cairnbook/internal/store"
 )
 
-// The job scheduler (PLAN M6.8 item 2 cut b, DESIGN §10.3, CONTRACT items 94 and 98). cairnbook serve runs
+// The job scheduler (PLAN M6.8 item 2 cuts b and c, DESIGN §10.3, CONTRACT item 94: an add-on that is off
+// makes no outbound call). Item 98 (a project's AI review) is not implemented here. cairnbook serve runs
 // one Scheduler in the background. It wakes every Poll, and for each registered add-on that declares a
 // job and is active (on, and not forced off by CAIRNBOOK_ADDONS=off) it starts the job if it is due.
 // Nothing here runs inside a request: the write timeout of a request is 30 s, and a job may take longer.
@@ -37,8 +39,12 @@ import (
 //
 // A failed run is backed off from, doubling from BackoffBase up to BackoffMax; a job that asks for a wait
 // (addons.RetryAfter) waits at least that long, at most MaxRetryAfter; and after MaxFailures failures in a
-// row the job is paused, which the table records and which only a later change resumes. A run is
-// canceled, not failed, when its add-on is turned off while it is under way or the server stops.
+// row the job is paused, which the table records and which only an admin resumes (core AddonJobResume, from
+// the dashboard notice). A run is canceled, not failed, when its add-on is turned off while it is under way
+// or the server stops.
+//
+// Old run rows are pruned from the tick, at most once an hour (pruneRuns, store.PruneJobRuns): a finished
+// run is removed when it started more than KeepFor ago or is not among the newest KeepRuns of its job.
 
 // The scheduler's defaults. A SchedulerConfig field that is zero takes the default.
 const (
@@ -58,6 +64,20 @@ const (
 	DefaultMaxRetryAfter = 24 * time.Hour
 	// DefaultMaxRun is the longest a run may take. Its context ends then, and the run is a failure.
 	DefaultMaxRun = 30 * time.Minute
+	// DefaultKeepRuns is how many of the newest finished runs of a job are kept: older ones are pruned. A
+	// job that runs about daily gets 90 days of history from DefaultKeepFor first; one that runs every few
+	// minutes is held to this many rows.
+	DefaultKeepRuns = 100
+	// DefaultKeepFor is how long a finished run row is kept, from its start: older ones are pruned, whatever
+	// the count. 90 days is long enough to look back over a quarter and short enough that a table of a
+	// daily job stays under a hundred rows.
+	DefaultKeepFor = 90 * 24 * time.Hour
+
+	// pruneEvery is how often the tick prunes. The prune scans the table, so once an hour is plenty.
+	pruneEvery = time.Hour
+	// pruneBatch bounds the rows one prune removes, so the write lock is held briefly; a backlog is
+	// cleared over the next hours.
+	pruneBatch = 1000
 
 	// lockSlack is added to MaxRun for the lock, so a run's own deadline comes first.
 	lockSlack = time.Minute
@@ -93,6 +113,10 @@ type SchedulerConfig struct {
 	BackoffBase, BackoffMax, MaxRetryAfter time.Duration
 	// MaxRun is the longest a run may take.
 	MaxRun time.Duration
+	// KeepRuns is how many of the newest finished runs of each job the prune keeps, and KeepFor how long a
+	// finished run is kept; a run beyond either is pruned.
+	KeepRuns int
+	KeepFor  time.Duration
 	// Owner names this scheduler in the lock and the run rows; empty makes a unique name.
 	Owner string
 }
@@ -120,6 +144,12 @@ func (c SchedulerConfig) withDefaults() SchedulerConfig {
 	if c.MaxRun <= 0 {
 		c.MaxRun = DefaultMaxRun
 	}
+	if c.KeepRuns <= 0 {
+		c.KeepRuns = DefaultKeepRuns
+	}
+	if c.KeepFor <= 0 {
+		c.KeepFor = DefaultKeepFor
+	}
 	if c.Owner == "" {
 		c.Owner = newSchedulerOwner()
 	}
@@ -146,9 +176,10 @@ type Scheduler struct {
 	log  *slog.Logger
 	cfg  SchedulerConfig
 
-	mu      sync.Mutex
-	running map[string]context.CancelCauseFunc // a job running in this scheduler, by add-on key
-	wg      sync.WaitGroup                     // every run in progress
+	mu        sync.Mutex
+	running   map[string]context.CancelCauseFunc // a job running in this scheduler, by add-on key
+	lastPrune time.Time                          // when the tick last pruned; the zero time is never
+	wg        sync.WaitGroup                     // every run in progress
 }
 
 // NewScheduler returns a scheduler over st for the jobs of the add-ons in reg, asking gate whether each is
@@ -214,9 +245,11 @@ func (s *Scheduler) waitForRuns() {
 }
 
 // tick is one look at the jobs. It cancels the runs whose add-on is no longer active, then starts, in the
-// background, every job that is active and due. It returns when the runs are started, not when they end.
+// background, every job that is active and due, and prunes old run rows when an hour has passed. It returns
+// when the runs are started, not when they end.
 func (s *Scheduler) tick(ctx context.Context) {
 	s.cancelInactive(ctx)
+	s.pruneRuns(ctx)
 	for _, a := range s.reg.All() {
 		if ctx.Err() != nil {
 			return
@@ -251,6 +284,36 @@ func (s *Scheduler) deferIdle(ctx context.Context, a addons.Addon) {
 	})
 	if err != nil && ctx.Err() == nil {
 		s.log.Error("the scheduler could not move the due time of a job whose add-on is off", "addon", a.Key, "cause", redact(err.Error()))
+	}
+}
+
+// pruneRuns removes old finished run rows when pruneEvery has passed since the last prune (the first tick
+// prunes). A finished run goes when it started more than KeepFor ago, or when it is not among the newest
+// KeepRuns of its job; a run still under way is never touched, and at most pruneBatch rows go each time. It
+// does this for every job row, including one whose add-on is off or no longer built in, because the rows
+// are the scheduler's own. A failure is logged and the next hour tries again.
+func (s *Scheduler) pruneRuns(ctx context.Context) {
+	now := s.cfg.Clock()
+	s.mu.Lock()
+	due := s.lastPrune.IsZero() || now.Sub(s.lastPrune) >= pruneEvery
+	if due {
+		s.lastPrune = now
+	}
+	s.mu.Unlock()
+	if !due {
+		return
+	}
+	var n int64
+	err := s.st.WithTx(ctx, func(q store.Querier) error {
+		var err error
+		n, err = store.PruneJobRuns(ctx, q, s.cfg.KeepRuns, now.Add(-s.cfg.KeepFor), pruneBatch)
+		return err
+	})
+	switch {
+	case err != nil && ctx.Err() == nil:
+		s.log.Error("the scheduler could not prune old job runs", "cause", redact(err.Error()))
+	case err == nil && n > 0:
+		s.log.Info("old job runs were pruned", "rows", n)
 	}
 }
 
@@ -383,7 +446,7 @@ func (s *Scheduler) outcome(a addons.Addon, claim store.JobClaim, runCtx, timed 
 		}
 		return store.JobOutcome{Result: store.JobCanceled, Error: "the server was stopping", NextRunAt: claim.NextRunAt, Failures: claim.Failures}
 	}
-	text := clipError(redact(err.Error()))
+	text := clipError(redactJobError(err.Error()))
 	if timed.Err() != nil {
 		text = fmt.Sprintf("the run took longer than %s and was stopped", s.cfg.MaxRun)
 	}
@@ -418,6 +481,14 @@ func callJob(ctx context.Context, run func(context.Context) error) (err error) {
 		}
 	}()
 	return run(ctx)
+}
+
+// redactJobError removes a credential from the text of a failed run before it is stored or logged: first
+// what redact removes (a Cairnbook key of any length, a Bearer credential), then whatever the secret
+// patterns of internal/secrets find (a provider key, a token, a private key header). It runs before
+// clipError, so a secret cut in two by the clip cannot escape the patterns.
+func redactJobError(text string) string {
+	return secrets.Mask(redact(text))
 }
 
 // clipError cuts text to maxJobError bytes, on a character boundary, and marks the cut.

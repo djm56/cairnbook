@@ -215,6 +215,36 @@ func TestSeveralFindingsComeInOrder(t *testing.T) {
 	}
 }
 
+// TestMaskReplacesEveryFindingAndKeepsTheRest checks Mask for each kind: the match is gone, the kind
+// is named in its place, the text around it is kept, and a scan of the result finds nothing.
+func TestMaskReplacesEveryFindingAndKeepsTheRest(t *testing.T) {
+	for _, c := range cases {
+		got := Mask("before " + c.match + " after")
+		want := "before <redacted: " + c.kind + "> after"
+		if got != want {
+			t.Errorf("%s: Mask = %q, want %q", c.kind, got, want)
+		}
+		if Contains(got) {
+			t.Errorf("%s: the masked text still holds a finding", c.kind)
+		}
+	}
+	for _, miss := range []string{"", "plain text", "the ghp_ prefix is what GitHub uses"} {
+		if got := Mask(miss); got != miss {
+			t.Errorf("Mask(%q) = %q, want it unchanged", miss, got)
+		}
+	}
+}
+
+// TestMaskCoversMoreMatchesThanOneScanReports checks the rescan: Scan stops at 100 matches of a
+// kind, and Mask goes on until none is left.
+func TestMaskCoversMoreMatchesThanOneScanReports(t *testing.T) {
+	aws := "AKI" + "A" + "ABCDEFGHIJKLMNOP"
+	got := Mask(rep(aws+" ", 250))
+	if Contains(got) || strings.Contains(got, "AKI"+"A") {
+		t.Errorf("a masked text of 250 keys still holds one: %.80q", got)
+	}
+}
+
 // TestPlainTextAndEmptyTextFindNothing checks the ordinary cases: no findings, and no panic.
 func TestPlainTextAndEmptyTextFindNothing(t *testing.T) {
 	for _, text := range []string{"", "  ", "A plain learning about retry back-off, with a task id task-20261207-06."} {

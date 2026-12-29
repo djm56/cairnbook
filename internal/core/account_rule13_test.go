@@ -88,6 +88,13 @@ var accountCalls = []accountCall{
 	{"AddonSettingsSet", true, func(r *siRig, ctx context.Context, _, _ int64) error {
 		return r.l.AddonSettingsSet(ctx, AddonSettingsRequest{Key: "no-such-addon"})
 	}},
+	{"AddonJobsPaused", true, func(r *siRig, ctx context.Context, _, _ int64) error {
+		_, err := r.l.AddonJobsPaused(ctx)
+		return err
+	}},
+	{"AddonJobResume", true, func(r *siRig, ctx context.Context, _, _ int64) error {
+		return r.l.AddonJobResume(ctx, AddonJobResumeRequest{Key: "no-such-addon"})
+	}},
 	{"AddonKeySet", true, func(r *siRig, ctx context.Context, _, _ int64) error {
 		_, err := r.l.AddonKeySet(ctx, AddonKeySetRequest{Key: "no-such-addon", Secret: "fake-provider-key-0000"})
 		return err
