@@ -3647,7 +3647,7 @@ trigger, the index option and the rebuild; migration 0014 the `archived_at` colu
 
 ### 10.3 Add-ons (M6.8)
 
-*Proposed 2026-12-22; adopted by the operator as written, 2026-12-24; the registry, the `addons` table and the Admin page are built (PR #375, merged 4982998, 2026-12-24; M6.8 item 1, CONTRACT item 93), and the job scheduler in draft PR #385 (M6.8 item 2 cut b, CONTRACT items 94 and 98); no add-on is registered yet. See PLAN D49.*
+*Proposed 2026-12-22; adopted by the operator as written, 2026-12-24; the registry, the `addons` table and the Admin page are built (PR #375, merged 4982998, 2026-12-24; M6.8 item 1, CONTRACT item 93), and the job scheduler in draft PR #385 (M6.8 item 2 cut b, CONTRACT items 94 and 98); the AI review is registered in a draft PR (issue #402, M6.8 item 10, first cut). See PLAN D49.*
 
 An add-on is a feature with a switch, compiled into the one binary and registered at start.
 It is not code uploaded at run time. Go's `plugin` package is not used (host and plugin must
@@ -3658,8 +3658,11 @@ ever write add-ons.
 - **Registry.** Each add-on declares a key, a name, a description, a settings schema, whether
   it makes network calls, its background job if any, and its Admin panel. *Built:* the package
   `internal/addons` holds the declarations (`Addon`, `Setting`, `Job`) and `Registry`. `addons.Builtin()`
-  is the registry of this build and is empty today. A settings schema is a list of settings of three
-  kinds, a line of text, a switch and a whole number, each with a label and its limits; a setting
+  is the registry of this build and holds the AI review (`aireview.go`), **built in a draft PR (issue #402;
+  M6.8 item 10, first cut)**: it is off by default, declares network calls and declares no job. A settings schema is a list of settings of five
+  kinds, a line of text, a switch, a whole number, a choice among fixed options and a set of projects (stored as
+  a sorted, comma-separated list of names), each with a label and its limits, and a text may carry a check
+  function (the AI review's base URL and allowed private ranges use it); a setting
   holds no secret. A `Job` is a declaration (name, description and a `Run` hook) that the job scheduler
   below runs. The panel is a title and no route.
 - **`addons` table (migration 0015, the next free number after 0014).** Key, enabled, settings, updated by, updated at. An
@@ -3733,7 +3736,8 @@ ever write add-ons.
   network calls may hold one provider API key, in the table `addon_secrets` (`addon_key` primary key,
   `ciphertext`, `last4`, `updated_by`, `updated_at`). The key is sealed, and its storage and the three states
   it can be in are in §8.1. Three core calls, `AddonKeySet`, `AddonKeyClear` and `AddonKeyStatus`, are admin
-  password session calls like the others and have no route yet: the settings page of item 10 adds the form.
+  password session calls like the others. They have no `/v1/` route; the AI review's card on Admin > Add-ons
+(item 10, in a draft PR) adds the form, `POST /ui/admin/addons/{key}/key` and `/key/clear`.
   `AddonList` carries each add-on's key state and last four, and an add-on whose stored key cannot be opened
   is not `Active`. The table is not covered by a redact (§8.1) and `db status` shows it without an oldest row.
   The migration is one way: a v16 binary refuses a v17 database.
@@ -3851,6 +3855,21 @@ connection" button; schedule; scope; limits (learnings per run, new directive pr
 run, tokens per run, cost per day and per month); and "Run now", which starts a background run
 and returns to the run page. A run history page, and a label on each suggestion that shows it
 came from the AI review and which model.
+
+*Built in a draft pull request (M6.8 item 10, first cut, issue #402):* the add-on is registered (off, network
+calls declared, **no job and no provider call**), and its card on Admin > Add-ons holds the settings form, the
+write-only key form and the Active display. Settings (keys in the stored JSON): `provider` (`anthropic` or
+`openai-compatible`), `base-url` (https, or http to localhost or a loopback address only; no user name, query or
+fragment), `model`, `every-hours` (1 to 720, default 24), `projects` (the opted-in set; a new project is not in it),
+`learnings-per-run` (default 50), `proposals-per-run` (default 3), `tokens-per-run` (default 200000),
+`cost-per-day-cents` (default 100) and `cost-per-month-cents` (default 1000), and `allowed-ranges` (empty; each
+entry inside the private blocks, read by `outbound.ParseAllowPrivate`). Core checks every value, and checks that
+each opted-in project exists. Admin > Add-ons shows D48's notice above the project tick boxes. **Not built in this
+cut:** "Test connection", "Run now", the run history page, a daily time with a named time zone (the schedule is
+every N hours only), clearing the key when the base URL changes, and a per-project record of the accepting admin
+(the `addon.settings` event names the admin and the time of each change to `projects` but not which project; a
+record for each project needs a table or column, so a migration). The cost limits are in whole US cents because a
+setting is a whole number.
 
 **Cost.** *Working position (proposed, awaiting the operator):* the add-on's usage is priced through the existing `model_prices` table
 where a price exists. A model with no price has no cost cap, so the token cap applies and the

@@ -949,12 +949,48 @@ and keeps its settings and data. A job is started only while its add-on is activ
 stops later starts, and a run already under way is cancelled within about 30 seconds (its context ends,
 and the run is recorded as `canceled`, not as a failure).
 
-**Nothing is built in yet.** This version has the switch and the page and no add-on and no job, so
-the page says "No add-ons are built in yet" and there is nothing to turn on or off. The first
-add-on, the scheduled AI review, comes in a later version of M6.8. An upgrade to this version
-applies migration 0015 (the `addons` table, empty) when the server starts, and like the
-migrations before it, it cannot be undone by running the old binary: going back means restoring
-the backup taken before the upgrade ([Upgrade](#upgrade)).
+**One add-on is built in: the AI review.** The page lists it, off. In this version it is the switch, its
+settings and its provider key, and **nothing more: it has no job and no code calls an AI provider, so turning it
+on starts nothing and makes no outbound call.** The review itself, "Test connection" and "Run now" come in later
+versions of M6.8. Migration 0015 (the `addons` table) came with the registry, and like the migrations after it,
+it cannot be undone by running the old binary: going back means restoring the backup taken before the upgrade
+([Upgrade](#upgrade)). A build with no add-on shows "No add-ons are built in yet".
+
+**Set up the AI review.** Do these in order; nothing is sent anywhere at any step in this version.
+
+1. **Make the encryption key file first** ([Provider key](#provider-key)). Without it the page cannot store a
+   provider key and says so.
+2. Open **Admin > Add-ons** as an admin signed in with a password. On the AI review card, under **Provider key**,
+   type the key into the password field and press **Store key**. The page then shows `set` and the last four
+   characters (for a key of 16 characters or more), and never the key. **Replace key** stores a new one;
+   **Remove key** deletes it. The state `needs_key` means a key is stored that this server cannot open (the
+   encryption key is missing or not the one it was sealed under): the add-on shows "on, not active: needs key"
+   until you store the key again.
+3. Under **Settings**: choose the provider type (`anthropic`, or `openai-compatible` for a gateway or a local server
+   such as Ollama), the **base URL** (https; plain http is accepted only to this machine, `localhost`, `127.0.0.1`
+   or `::1`; no user name, query or fragment), and the **model**. The schedule is every N hours (default 24, 1 to
+   720); a daily time with a named time zone is not offered yet. The limits default to 50 learnings, 3 new
+   directive proposals and 200,000 tokens a run, and **100 cents a day and 1,000 cents a month** ($1 and $10, in
+   US cents). **Allowed private address ranges** are empty by default; add one only for a provider on your own
+   network, each inside 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10 or fc00::/7, separated by commas
+   (link-local and cloud-metadata addresses are never reachable, whatever is listed). Every value is checked by the
+   server when you save; a refused form saves nothing.
+4. **Choose the projects.** Each project is off until you tick it, and a project made later starts off.
+   **Select all projects and save** ticks every project that is not archived and saves the form. Read the notice on
+   the page first. When a project is opted in, the review would send that project's **learnings** (title, body,
+   target, rationale and example) and the **close records** of its tasks, with the directives in force and similar
+   learnings it finds, to the provider you set. It never sends the provider key. A learning that looks as if it
+   holds a secret is held back (M6.8 item 5), but that check misses secrets with no fixed shape. A project for work
+   needs your employer's approval first, or a local model through an `openai-compatible` address.
+5. Turn the add-on on with **Turn on**. The card shows **on, active** when it may run. It shows **on, not active:
+   needs key** when the stored key cannot be opened. Nothing runs in this version either way.
+
+Each change is a row in the audit trail: `addon.settings` names the settings changed and never a value (so
+the project list and the key are not in it), `addon.key_set` and `addon.key_clear` name the add-on only. **The
+admin who opted a project in is the one the audit row of that change names, and the time is the row's time; the
+row does not say which project changed.** A record of the accepting admin for each project is not kept in this
+version (it needs a migration). Changing the base URL does not clear the stored key yet (M6.8 item 2, cut c): store
+the key again yourself after pointing the add-on at another host.
 
 **The server now runs a job scheduler, with nothing scheduled.** `cairnbook serve` starts one background
 scheduler, which wakes every 30 seconds, looks for an active add-on that has a job, and starts it when it is
@@ -1001,11 +1037,10 @@ were **not tested on a real unit in this build**.
 
 An add-on that calls an outside provider, such as the scheduled AI review, needs the provider's API key. Cairnbook
 stores it **encrypted**, and holds the encryption key **outside the database**, so a copy of the database (a
-backup, an off-site copy) does not carry the provider key in clear text. **This version has the storage and no
-add-on that uses it:** nothing in the build holds a provider key yet, and the page to enter one comes with the
-settings page of M6.8 item 10. What follows is what to prepare before that, and what to expect. An upgrade to
-this version applies **migration 0017** (the `addon_secrets` table, empty) when the server starts. **It is one
-way:** the previous binary refuses the database, and going back means restoring the backup taken before the
+backup, an off-site copy) does not carry the provider key in clear text. **The AI review holds one, entered on
+Admin > Add-ons ([Add-ons](#add-ons)); nothing calls a provider with it yet.** What follows is what to prepare
+before you enter it, and what to expect. The upgrade that added the storage applied **migration 0017** (the `addon_secrets` table) when the
+server started. **It is one way:** the previous binary refuses the database, and going back means restoring the backup taken before the
 upgrade ([Upgrade](#upgrade)).
 
 **The encryption key** is 32 random bytes written as 64 hex characters in a file. Make it once, on the server,
@@ -1061,8 +1096,8 @@ the add-on is held off, and you set the provider key again with a new encryption
 open is reported as **needs the key again**, and its add-on is **not active**: its job does not start and it
 makes no call, whatever its switch says. At start the server logs one warning for each such add-on, naming the
 add-on and never a path or any key text, also when no encryption key is configured at all. The switch is kept, so putting the old key file back and restarting
-brings the add-on back as it was, and so does setting the provider key again. (Core reports this state now; the
-page that shows it is item 10.) To change the encryption key on purpose: write a new file, restart, and set the
+brings the add-on back as it was, and so does setting the provider key again. (Admin > Add-ons shows this state as
+`needs_key`, and the add-on as "on, not active: needs key".) To change the encryption key on purpose: write a new file, restart, and set the
 provider key again; the old stored value cannot be opened by the new key, and meanwhile the add-on is off.
 
 **What it protects, and what not.** It protects a copy of the database taken without the key file. It does not

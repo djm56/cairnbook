@@ -287,6 +287,9 @@ func (l *Local) AddonSettingsSet(ctx context.Context, req AddonSettingsRequest) 
 		if err != nil {
 			return err
 		}
+		if err := checkAddonProjects(ctx, q, a, next); err != nil {
+			return err
+		}
 		row, err := store.GetAddon(ctx, q, a.Key)
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			return err
@@ -352,6 +355,28 @@ func checkAddonSettings(a addons.Addon, values map[string]string) (map[string]an
 		next[s.Key] = v
 	}
 	return next, nil
+}
+
+// checkAddonProjects checks that every project a SettingProjects value names exists (an archived one still
+// does), so a typo or a name made up in a forged form is refused whole and never stored. The message names no
+// project. It runs inside the transaction that saves the settings, so a project cannot vanish between the
+// check and the write. next holds the checked values, in which a projects value is already canonical.
+func checkAddonProjects(ctx context.Context, q store.Querier, a addons.Addon, next map[string]any) error {
+	for _, s := range a.Settings {
+		if s.Kind != addons.SettingProjects {
+			continue
+		}
+		text, _ := next[s.Key].(string)
+		for _, name := range addons.ProjectNames(text) {
+			if _, err := store.GetProject(ctx, q, name); err != nil {
+				if errors.Is(err, store.ErrNotFound) {
+					return Invalid("%s names a project that does not exist", s.Label)
+				}
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // addonFor returns the registered add-on for a change: invalid for a key of the wrong form, refused while

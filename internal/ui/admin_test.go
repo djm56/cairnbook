@@ -63,19 +63,36 @@ type fakeAdmin struct {
 	addonList    *core.AddonListResult
 	addonSets    []core.AddonSetRequest
 	addonSetting []core.AddonSettingsRequest
+	addonKeys    []core.AddonKeySetRequest
+	addonClears  []core.AddonKeyClearRequest
 }
 
 // calls is how many calls of any kind reached the fake.
 func (f *fakeAdmin) calls() int {
 	return f.reads + len(f.creates) + len(f.roles) + len(f.disables) + len(f.enables) + len(f.resets) +
 		len(f.revokes) + len(f.reassigns) + len(f.eventReqs) + len(f.finds) + len(f.applies) + f.checkpoints +
-		len(f.archives) + len(f.unarchives) + len(f.addonSets) + len(f.addonSetting)
+		len(f.archives) + len(f.unarchives) + len(f.addonSets) + len(f.addonSetting) + len(f.addonKeys) + len(f.addonClears)
 }
 
 // writes is how many calls that change something reached the fake.
 func (f *fakeAdmin) writes() int {
 	return len(f.creates) + len(f.roles) + len(f.disables) + len(f.enables) + len(f.resets) + len(f.revokes) + len(f.reassigns) +
-		len(f.applies) + len(f.archives) + len(f.unarchives) + len(f.addonSets) + len(f.addonSetting)
+		len(f.applies) + len(f.archives) + len(f.unarchives) + len(f.addonSets) + len(f.addonSetting) + len(f.addonKeys) + len(f.addonClears)
+}
+
+// AddonKeySet records req and answers as set. It answers no key information: the real core's answer has
+// only a state and the last four characters, and the UI reads neither.
+func (f *fakeAdmin) AddonKeySet(ctx context.Context, req core.AddonKeySetRequest) (core.AddonKeyInfo, error) {
+	f.addonKeys = append(f.addonKeys, req)
+	f.note(ctx)
+	return core.AddonKeyInfo{}, f.err
+}
+
+// AddonKeyClear records req and answers as set.
+func (f *fakeAdmin) AddonKeyClear(ctx context.Context, req core.AddonKeyClearRequest) error {
+	f.addonClears = append(f.addonClears, req)
+	f.note(ctx)
+	return f.err
 }
 
 // AddonList answers as set: an empty list when none is set, which is a build with no add-on.
@@ -318,9 +335,9 @@ func TestEveryAdminRouteIsForAnAdminSessionOnly(t *testing.T) {
 	routes := adminRoutes(hr)
 	// The three users pages, the make route, four actions, the keys page and two actions, the trail,
 	// the redact page with its find, apply and checkpoint, the projects page with its two actions, the
-	// Add-ons page with its on, off and settings forms, and the System page.
-	if len(routes) != 24 {
-		t.Fatalf("the route table has %d /ui/admin routes, want 24: %+v", len(routes), routes)
+	// Add-ons page with its on, off, settings, key and key-clear forms, and the System page.
+	if len(routes) != 26 {
+		t.Fatalf("the route table has %d /ui/admin routes, want 26: %+v", len(routes), routes)
 	}
 	fill := strings.NewReplacer("{id}", "2", "{project}", "demo", "{key}", "demo-addon")
 	do := func(r route, cookie *http.Cookie, form url.Values, hdr map[string]string) *recorder {
@@ -424,8 +441,8 @@ func TestEveryAdminPostChecksOriginAndCSRF(t *testing.T) {
 			}
 		}
 	}
-	if posts != 15 {
-		t.Fatalf("the route table has %d admin POST routes, want 15", posts)
+	if posts != 17 {
+		t.Fatalf("the route table has %d admin POST routes, want 17", posts)
 	}
 	if fa.calls() != 0 {
 		t.Errorf("a refused form reached the admin calls %d times", fa.calls())

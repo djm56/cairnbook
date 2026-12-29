@@ -47,6 +47,10 @@ type AdminAccounts interface {
 	AddonSet(ctx context.Context, req AddonSetRequest) error
 	// AddonSettingsSet saves the settings of an add-on. See Local.AddonSettingsSet.
 	AddonSettingsSet(ctx context.Context, req AddonSettingsRequest) error
+	// AddonKeySet stores the write-only provider key of an add-on. See Local.AddonKeySet.
+	AddonKeySet(ctx context.Context, req AddonKeySetRequest) (AddonKeyInfo, error)
+	// AddonKeyClear removes the provider key of an add-on. See Local.AddonKeyClear.
+	AddonKeyClear(ctx context.Context, req AddonKeyClearRequest) error
 }
 
 var _ AdminAccounts = (*Local)(nil)

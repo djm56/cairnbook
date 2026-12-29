@@ -1016,6 +1016,17 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
     first version. The settings list also holds the allowed private address ranges (empty by
     default; each inside 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10 or fc00::/7),
     which fill `outbound.Options.AllowPrivate` (item 2a).
+    *This item is larger than one pull request. First cut: built in a draft pull request (issue #402), not
+    merged.* It registers the add-on (off by default, network calls declared, **no job and no provider call**, so
+    Admin > Add-ons now lists it in production), its settings schema with every value checked in core (provider
+    type, base URL, model, run every N hours, the opted-in projects, the three per-run limits, cost per day and
+    per month in US cents with defaults $1 and $10, and the allowed private ranges, read by
+    `outbound.ParseAllowPrivate`), the per-project opt-in (a project is off until ticked, "select all", D48's
+    notice shown), the write-only provider key form, and the Active display. **Deferred:** "Test connection",
+    "Run now" and the run history page (they need a call, cut (d) of item 6); the daily-at-a-time schedule with a
+    named time zone (this cut offers every N hours only); clearing the key when the base URL changes (item 2 cut c);
+    and a per-project record of the admin who accepted the notice (CONTRACT item 98), which needs a migration: the
+    audit row of a change to the project list names the admin and the time, not the project.
 11. **Bulk decisions and a duplicate check.** Assessed under "Other improvements" in
     §10; if the operator accepts them they land here, as two more items.
 
