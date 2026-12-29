@@ -341,8 +341,11 @@ func TestFormSpacingIsOneSharedRule(t *testing.T) {
 		}
 	}
 
-	// The tick group is outside the sibling rule, so it has its own: a label that follows a box inside it
-	// sets a margin-top of at least --cb-space-4, or its rows sit with no gap between them.
+	// The tick group is outside the sibling rule, so it has its own. This check is deliberately narrow: it
+	// proves only that app.css holds a top-level rule whose selector names `.tick-group >` and `label` and
+	// whose body sets a margin-top of at least --cb-space-4. It does not prove that the selector matches the
+	// markup's order of box and label, that no media query or later rule overrides the margin, or that the
+	// rendered rows have a gap; the rendered gap is for the QA verifier's browser pass.
 	tickGap := false
 	for _, r := range rules {
 		if len(r.context) == 0 && strings.Contains(r.selector, ".tick-group >") && strings.Contains(r.selector, "label") &&
@@ -351,7 +354,7 @@ func TestFormSpacingIsOneSharedRule(t *testing.T) {
 		}
 	}
 	if !tickGap {
-		t.Errorf("app.css has no top-level `.tick-group > input + label` rule with a margin-top of at least --cb-space-4: the rows of a tick group have no gap")
+		t.Errorf("app.css has no top-level rule whose selector names `.tick-group >` and `label` and whose body sets a margin-top of at least --cb-space-4")
 	}
 
 	tickGroups := 0
