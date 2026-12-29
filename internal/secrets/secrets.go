@@ -12,6 +12,7 @@ package secrets
 import (
 	"regexp"
 	"sort"
+	"strings"
 
 	"github.com/djm56/cairnbook/internal/auth"
 )
@@ -113,6 +114,42 @@ func Scan(text string) []Finding {
 		kept = append(kept, f)
 	}
 	return kept
+}
+
+// maxMaskPasses bounds the rescans of Mask. Scan reports a kind at most maxScannedPerKind times, so a
+// text with more matches of one kind than that needs another pass; ten passes cover a thousand.
+const maxMaskPasses = 10
+
+// Mask returns text with every finding of Scan replaced by "<redacted: kind>", where kind is the
+// Finding's Kind. The marker holds none of the matched text and matches no pattern, so a second
+// scan of the result finds nothing it has already replaced. Text with no finding is returned as it is.
+// Mask fails closed: it rescans at most maxMaskPasses times, and if a finding is still left after
+// the last pass (a text with more than about a thousand matches of one kind) it replaces everything
+// from the first remaining finding to the end of the text with the single marker
+// "<redacted: truncated>", which matches no pattern. No finding of Scan survives in the result.
+// Like Scan it is a net, not a control: a secret with no fixed shape is left in.
+func Mask(text string) string {
+	for pass := 0; pass < maxMaskPasses; pass++ {
+		found := Scan(text)
+		if len(found) == 0 {
+			return text
+		}
+		var b strings.Builder
+		at := 0
+		for _, f := range found { // in order of position, and never overlapping
+			b.WriteString(text[at:f.Start])
+			b.WriteString("<redacted: " + f.Kind + ">")
+			at = f.End
+		}
+		b.WriteString(text[at:])
+		text = b.String()
+	}
+	// The passes ran out. Anything still found is dropped with all that follows it, so the cap
+	// can never hand back an unmasked secret.
+	if found := Scan(text); len(found) > 0 {
+		return text[:found[0].Start] + "<redacted: truncated>"
+	}
+	return text
 }
 
 // Contains reports whether text holds at least one finding.

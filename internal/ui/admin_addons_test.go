@@ -2,6 +2,7 @@ package ui
 
 import (
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -200,5 +201,225 @@ func TestAddonFailuresAreAnsweredByKind(t *testing.T) {
 				t.Errorf("%s with %v: status %d, want %d with %q", path, core.KindOf(c.err), rec.status(), c.status, c.text)
 			}
 		}
+	}
+}
+
+// reviewAddon is an add-on shaped like the AI review for the page tests: it makes network calls, has a
+// choice and a set of projects, and its switch, key state and activity are set by the test.
+func reviewAddon(enabled, active bool, keyState, last4 string) core.AddonInfo {
+	return core.AddonInfo{
+		Key: "ai-review", Name: "AI review", Description: "Suggests.", Network: true,
+		Enabled: enabled, Active: active, KeyState: keyState, KeyLast4: last4,
+		Settings: []core.AddonSettingValue{
+			{Setting: addons.Setting{Key: "provider", Label: "Provider type", Kind: addons.SettingChoice, Options: []string{"anthropic", "openai-compatible"}}, Value: "openai-compatible"},
+			{Setting: addons.Setting{Key: "projects", Label: "Projects the review may read", Kind: addons.SettingProjects}, Value: "alpha"},
+			{Setting: addons.Setting{Key: "note", Label: "Note", Kind: addons.SettingText}, Value: ""},
+		},
+	}
+}
+
+// reviewHarness is the admin harness with one add-on shaped like the AI review and three projects, one of
+// them archived. It returns the signed-in admin's cookie.
+func reviewHarness(t *testing.T, a core.AddonInfo) (*harness, *fakeAdmin, *http.Cookie) {
+	t.Helper()
+	hr, fa := adminHarness(t)
+	fa.addonList = &core.AddonListResult{Addons: []core.AddonInfo{a}}
+	gone := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	fa.projects = []core.AdminProject{{Name: "alpha"}, {Name: "beta"}, {Name: "old", ArchivedAt: &gone}}
+	return hr, fa, adminSession(hr)
+}
+
+// TestAddonsPageShowsActiveNotOnlyTheSwitch: the pill and the facts say whether an add-on is active, not only
+// whether its stored switch is on: on and active, on but not active because its key cannot be opened, off, and
+// forced off (where the page says that once and shows no on state).
+func TestAddonsPageShowsActiveNotOnlyTheSwitch(t *testing.T) {
+	cases := []struct {
+		name         string
+		a            core.AddonInfo
+		forced       bool
+		want, reject []string
+	}{
+		{"on and active", reviewAddon(true, true, core.KeySet, "7654"), false,
+			[]string{`pill-on">on, active`, "on and active: it may run"}, []string{"not active", "needs key"}},
+		{"on, needs a key", reviewAddon(true, false, core.KeyNeedsKey, "7654"), false,
+			[]string{`pill-blocked">on, not active: needs key`, "switched on, but not active: needs key", "held off until you set the key again"}, []string{`pill-on">on`}},
+		{"off", reviewAddon(false, false, core.KeyNotSet, ""), false,
+			[]string{`pill-off">off`}, []string{"not active", `pill-on">on`}},
+		{"forced off", reviewAddon(true, false, core.KeySet, "7654"), true,
+			[]string{`pill-blocked">forced off`}, []string{`pill-on">on`, "on, not active"}},
+	}
+	for _, c := range cases {
+		hr, fa, admin := reviewHarness(t, c.a)
+		fa.addonList.ForcedOff = c.forced
+		b := hr.do(http.MethodGet, pathAdminAddons, "", admin, nil).body.String()
+		for _, w := range c.want {
+			if !strings.Contains(b, w) {
+				t.Errorf("%s: the page lacks %q", c.name, w)
+			}
+		}
+		for _, w := range c.reject {
+			if strings.Contains(b, w) {
+				t.Errorf("%s: the page holds %q", c.name, w)
+			}
+		}
+	}
+}
+
+// TestAddonsPageDrawsTheKeyFormWriteOnly: the key form is for an add-on that makes network calls, its input is
+// a password field with autocomplete="new-password" (browsers ignore "off" there) and no value, each state is named with its token, the last four
+// characters show only when stored, and Remove is offered only when a key is stored.
+func TestAddonsPageDrawsTheKeyFormWriteOnly(t *testing.T) {
+	for _, c := range []struct {
+		state, last4 string
+		remove       bool
+		button       string
+	}{{core.KeyNotSet, "", false, "Store key"}, {core.KeySet, "7654", true, "Replace key"}, {core.KeyNeedsKey, "7654", true, "Replace key"}} {
+		hr, _, admin := reviewHarness(t, reviewAddon(true, c.state != core.KeyNeedsKey, c.state, c.last4))
+		b := hr.do(http.MethodGet, pathAdminAddons, "", admin, nil).body.String()
+		for _, w := range []string{
+			`action="/ui/admin/addons/ai-review/key"`, `type="password" id="key-ai-review" name="secret" autocomplete="new-password"`,
+			`name="csrf" value="` + csrfFor(admin) + `"`, ">" + c.state + "</span>", c.button,
+		} {
+			if !strings.Contains(b, w) {
+				t.Errorf("%s: the page lacks %q", c.state, w)
+			}
+		}
+		if strings.Contains(b, `name="secret" value`) || strings.Contains(b, `maxlength="512" value`) {
+			t.Errorf("%s: the key input carries a value", c.state)
+		}
+		if got := strings.Contains(b, `action="/ui/admin/addons/ai-review/key/clear"`); got != c.remove {
+			t.Errorf("%s: the Remove form is drawn = %v, want %v", c.state, got, c.remove)
+		}
+		if got := strings.Contains(b, `ends in <span class="id">7654</span>`); got != (c.last4 != "") {
+			t.Errorf("%s: the last four characters are shown = %v, want %v", c.state, got, c.last4 != "")
+		}
+	}
+	// An add-on that makes no network calls has no key form.
+	hr, fa, admin := reviewHarness(t, reviewAddon(true, true, core.KeyNotSet, ""))
+	fa.addonList.Addons[0].Network = false
+	if b := hr.do(http.MethodGet, pathAdminAddons, "", admin, nil).body.String(); strings.Contains(b, "addons/ai-review/key") {
+		t.Error("an add-on with no network calls has a key form")
+	}
+}
+
+// TestAddonKeyPostsCallCoreAndNeverEchoTheKey: set and clear are POSTs behind the admin form checks; core is
+// given the key from the form and the add-on from the address; the answer is a 303 to a fixed notice that does
+// not hold the key; and a refusal from core is shown without the key, in the page or anywhere in the answer.
+func TestAddonKeyPostsCallCoreAndNeverEchoTheKey(t *testing.T) {
+	const typed = "sk-TYPED-secret-value-0001"
+	hr, fa, admin := reviewHarness(t, reviewAddon(true, true, core.KeyNotSet, ""))
+
+	rec := postAdmin(hr, "/ui/admin/addons/ai-review/key", admin, csrfForm(admin, "secret", typed), nil)
+	if rec.status() != http.StatusSeeOther || rec.Header().Get("Location") != pathAdminAddons+"?done=key-set" ||
+		len(fa.addonKeys) != 1 || fa.addonKeys[0].Key != "ai-review" || fa.addonKeys[0].Secret != typed {
+		t.Fatalf("set: status %d, location %q, calls %v", rec.status(), rec.Header().Get("Location"), len(fa.addonKeys))
+	}
+	if strings.Contains(rec.body.String(), typed) || strings.Contains(strings.Join(rec.Header().Values("Location"), " "), typed) {
+		t.Error("the answer to a set repeats the key")
+	}
+	if b := hr.do(http.MethodGet, pathAdminAddons+"?done=key-set", "", admin, nil).body.String(); !strings.Contains(b, "The provider key was stored.") || strings.Contains(b, typed) {
+		t.Error("the notice of a good set is missing, or the page holds the key")
+	}
+
+	rec = postAdmin(hr, "/ui/admin/addons/ai-review/key/clear", admin, csrfForm(admin), nil)
+	if rec.status() != http.StatusSeeOther || rec.Header().Get("Location") != pathAdminAddons+"?done=key-clear" ||
+		len(fa.addonClears) != 1 || fa.addonClears[0].Key != "ai-review" {
+		t.Fatalf("clear: status %d, location %q, calls %+v", rec.status(), rec.Header().Get("Location"), fa.addonClears)
+	}
+	if b := hr.do(http.MethodGet, pathAdminAddons+"?done=key-clear", "", admin, nil).body.String(); !strings.Contains(b, "The provider key was removed.") {
+		t.Error("the notice of a good clear is missing")
+	}
+
+	// A refusal answers by kind with core's own message, which holds no key, and the page does not echo the field.
+	for _, err := range []error{
+		core.Invalid("a provider key is 8 to 512 characters"), core.Refused("No encryption key is configured on the server"),
+	} {
+		fa.err = err
+		rec = postAdmin(hr, "/ui/admin/addons/ai-review/key", admin, csrfForm(admin, "secret", typed), nil)
+		want := http.StatusBadRequest
+		if core.KindOf(err) == core.KindRefused {
+			want = http.StatusConflict
+		}
+		if rec.status() != want || strings.Contains(rec.body.String(), typed) {
+			t.Errorf("a %v refusal: status %d (want %d), the answer holds the key = %v", core.KindOf(err), rec.status(), want, strings.Contains(rec.body.String(), typed))
+		}
+	}
+	// A request with no csrf value never reaches core.
+	before := len(fa.addonKeys)
+	if rec := postAdmin(hr, "/ui/admin/addons/ai-review/key", admin, url.Values{"secret": {typed}}, nil); rec.status() != http.StatusForbidden || len(fa.addonKeys) != before {
+		t.Errorf("a key post with no csrf value: status %d, %d calls to core", rec.status(), len(fa.addonKeys)-before)
+	}
+}
+
+// TestAddonsPageDrawsTheProjectOptIn: a set of projects is drawn as one tick box per project (an archived one
+// marked), with those in the stored set ticked, D48's privacy notice above them, a choice as a select with
+// its stored value chosen, and a "select all" button that belongs to the settings form.
+func TestAddonsPageDrawsTheProjectOptIn(t *testing.T) {
+	hr, _, admin := reviewHarness(t, reviewAddon(true, true, core.KeySet, "7654"))
+	b := hr.do(http.MethodGet, pathAdminAddons, "", admin, nil).body.String()
+	for _, w := range []string{
+		"Privacy notice.", "learnings and close records", "never part of what is sent", "employer", "records you, the admin",
+		`<input type="hidden" name="set-projects" value="">`,
+		`id="s-ai-review-projects-alpha" name="set-projects" value="alpha" checked`,
+		`id="s-ai-review-projects-beta" name="set-projects" value="beta">`,
+		`id="s-ai-review-projects-old" name="set-projects" value="old">`, "old (archived)",
+		`<option value="openai-compatible" selected>`, `<option value="anthropic">`,
+		`<form method="post" action="/ui/admin/addons/ai-review/settings" id="settings-ai-review">`,
+		`form="settings-ai-review" class="quiet" name="select-all" value="projects"`,
+	} {
+		if !strings.Contains(b, w) {
+			t.Errorf("the page lacks %q", w)
+		}
+	}
+	// The notice sits above the first tick box, and the select-all button is after the form it submits, so that
+	// pressing Enter in a field saves with the ticks as they are and never ticks everything.
+	if strings.Index(b, "Privacy notice.") > strings.Index(b, `value="alpha" checked`) {
+		t.Error("the privacy notice is not above the tick boxes")
+	}
+	if strings.Index(b, `name="select-all"`) < strings.Index(b, "</form>\n<p class=\"muted\">Or save the form above") {
+		t.Error("the select-all button is inside the settings form, so it would be its default button")
+	}
+}
+
+// TestAddonSettingsPostJoinsTicksAndSelectsAll: several ticked projects are passed to core as one
+// comma-separated value, the hidden empty value is dropped, an untouched set passes as the empty text, and
+// "select all" fills the set with every project that is not archived. A forged select-all for a setting that is
+// not a set of projects is refused as invalid and reaches no write.
+func TestAddonSettingsPostJoinsTicksAndSelectsAll(t *testing.T) {
+	hr, fa, admin := reviewHarness(t, reviewAddon(true, true, core.KeySet, "7654"))
+	path := "/ui/admin/addons/ai-review/settings"
+
+	form := csrfForm(admin, "set-provider", "anthropic", "set-note", "x")
+	form["set-projects"] = []string{"", "beta", "alpha"}
+	if rec := postAdmin(hr, path, admin, form, nil); rec.status() != http.StatusSeeOther {
+		t.Fatalf("settings: status %d", rec.status())
+	}
+	if got := fa.addonSetting[0].Values["projects"]; got != "beta,alpha" {
+		t.Errorf("ticked projects = %q, want beta,alpha (core sorts them)", got)
+	}
+
+	none := csrfForm(admin, "set-provider", "anthropic", "set-note", "x", "set-projects", "")
+	postAdmin(hr, path, admin, none, nil)
+	if got, ok := fa.addonSetting[1].Values["projects"]; !ok || got != "" {
+		t.Errorf("an untouched set = %q (present %v), want the empty text", got, ok)
+	}
+
+	all := csrfForm(admin, "set-provider", "openai-compatible", "set-note", "kept", "set-projects", "", "select-all", "projects")
+	if rec := postAdmin(hr, path, admin, all, nil); rec.status() != http.StatusSeeOther {
+		t.Fatalf("select all: status %d", rec.status())
+	}
+	got := fa.addonSetting[2].Values
+	if got["projects"] != "alpha,beta" || got["provider"] != "openai-compatible" || got["note"] != "kept" {
+		t.Errorf("select all saved %v, want every project that is not archived and the other fields as sent", got)
+	}
+
+	writes := len(fa.addonSetting)
+	forged := csrfForm(admin, "set-provider", "anthropic", "set-note", "x", "select-all", "note")
+	if rec := postAdmin(hr, path, admin, forged, nil); rec.status() != http.StatusBadRequest || len(fa.addonSetting) != writes {
+		t.Errorf("a forged select-all: status %d, %d writes", rec.status(), len(fa.addonSetting)-writes)
+	}
+	forged = csrfForm(admin, "set-note", "x", "select-all", "nope")
+	if rec := postAdmin(hr, path, admin, forged, nil); rec.status() != http.StatusBadRequest || len(fa.addonSetting) != writes {
+		t.Errorf("a select-all for no setting: status %d, %d writes", rec.status(), len(fa.addonSetting)-writes)
 	}
 }

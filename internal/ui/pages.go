@@ -341,6 +341,17 @@ type dashboardPage struct {
 	// WarningsAdmin is set when the viewer is an admin, so the warnings carry their reasons and a link
 	// to the System page.
 	WarningsAdmin bool
+	// PausedJobs is one notice for each paused add-on job (PLAN M6.8 item 2 cut c). It is set for an admin's
+	// password session only, and is empty for everyone else and when no job is paused.
+	PausedJobs []pausedJobRow
+}
+
+// pausedJobRow is one paused job as the dashboard notice shows it: the add-on, the job, when it paused
+// and how many runs failed, the stored (redacted) last error, and the link to the add-on's card on the
+// Add-ons page, where the job is resumed.
+type pausedJobRow struct {
+	Addon, Job, PausedAt, LastError, Href string
+	Failures                              int
 }
 
 // monthRow is one UTC month of the dashboard's history.
@@ -371,9 +382,31 @@ func (u *ui) dashboard(w http.ResponseWriter, r *http.Request, s signedIn) {
 		page.WarningsAdmin = u.cfg.Admin != nil && s.Kind == auth.SessionPassword && s.Role == roleAdmin
 		page.Warnings = warningsFor(u.cfg.Health.Snapshot(ctx), page.WarningsAdmin)
 	}
+	page.PausedJobs = u.pausedJobRows(ctx, s)
 	u.render(w, http.StatusOK, "dashboard", view{
 		Title: "Dashboard", Nav: u.navFor(ctx, s), Refresh: refreshOf(r), Page: page,
 	})
+}
+
+// pausedJobRows returns the notices of the paused add-on jobs for an admin's password session, and nil for
+// anyone else, so the call to core is not even made for them. A failed read draws no notice: the
+// dashboard is still useful without it, and the Add-ons page shows the same state and its own error.
+func (u *ui) pausedJobRows(ctx context.Context, s signedIn) []pausedJobRow {
+	if u.cfg.Admin == nil || s.Kind != auth.SessionPassword || s.Role != roleAdmin {
+		return nil
+	}
+	paused, err := u.cfg.Admin.AddonJobsPaused(ctx)
+	if err != nil {
+		return nil
+	}
+	rows := make([]pausedJobRow, 0, len(paused))
+	for _, p := range paused {
+		rows = append(rows, pausedJobRow{
+			Addon: p.AddonName, Job: p.Job, PausedAt: stamp(p.PausedAt), LastError: p.LastError, Failures: p.Failures,
+			Href: pathAdminAddons + "#addon-" + p.AddonKey + "-title",
+		})
+	}
+	return rows
 }
 
 // dashboardOf converts the dashboard figures to the page.

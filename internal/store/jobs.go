@@ -239,6 +239,75 @@ func FinishJob(ctx context.Context, q Querier, key string, runID int64, owner st
 	return nil
 }
 
+// ListPausedJobs returns the jobs that are paused, in key order. A key no build registers is returned too;
+// the caller decides what to do with it.
+//
+// Read function: call it on s, or on q in a transaction.
+func ListPausedJobs(ctx context.Context, q Querier) ([]JobRow, error) {
+	rows, err := q.QueryContext(ctx, `SELECT `+jobColumns+` FROM jobs WHERE paused = 1 ORDER BY key`)
+	if err != nil {
+		return nil, fmt.Errorf("store: list paused jobs: %w", err)
+	}
+	defer rows.Close()
+	var out []JobRow
+	for rows.Next() {
+		r, err := scanJob(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: list paused jobs: %w", err)
+	}
+	return out, nil
+}
+
+// ResumeJob resumes the paused job with key: it clears paused and paused_at and the failure count, and sets
+// the next run to next. It says whether it did; false means the job has no row or is not paused, and
+// nothing was written. The last run's result and error are kept, so the page still says why it paused.
+// A paused job is never locked (FinishJob releases the lock as it pauses), so the lock is left alone.
+//
+// Write function: call it through WithTx.
+func ResumeJob(ctx context.Context, q Querier, key string, next time.Time) (bool, error) {
+	res, err := q.ExecContext(ctx, `UPDATE jobs SET paused = 0, paused_at = NULL, failures = 0, next_run_at = ?
+		WHERE key = ? AND paused = 1`, formatTime(next), key)
+	if err != nil {
+		return false, fmt.Errorf("store: resume job %s: %w", key, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("store: resume job %s: %w", key, err)
+	}
+	return n > 0, nil
+}
+
+// PruneJobRuns deletes old finished run rows and returns how many it deleted, at most limit. A run is
+// deleted when it started before cutoff, or when it is not among the newest keep runs of its job (by id).
+// A run that is still 'running' is never deleted, however old: the next claim abandons it. The jobs rows
+// are not touched. keep must be above 0 and limit above 0; otherwise nothing is deleted.
+//
+// Write function: call it through WithTx.
+func PruneJobRuns(ctx context.Context, q Querier, keep int, cutoff time.Time, limit int) (int64, error) {
+	if keep <= 0 || limit <= 0 {
+		return 0, nil
+	}
+	res, err := q.ExecContext(ctx, `DELETE FROM job_runs WHERE id IN (
+			SELECT r.id FROM job_runs AS r
+			WHERE r.result <> ? AND (r.started_at < ? OR r.id NOT IN (
+				SELECT n.id FROM job_runs AS n WHERE n.job_key = r.job_key ORDER BY n.id DESC LIMIT ?))
+			ORDER BY r.id LIMIT ?)`,
+		JobRunning, formatTime(cutoff), keep, limit)
+	if err != nil {
+		return 0, fmt.Errorf("store: prune job runs: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("store: prune job runs: %w", err)
+	}
+	return n, nil
+}
+
 // scanJob reads one jobs row, in the column order of jobColumns, from a *sql.Row.
 func scanJob(sc rowScanner) (JobRow, error) {
 	var r JobRow

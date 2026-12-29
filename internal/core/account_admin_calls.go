@@ -47,6 +47,14 @@ type AdminAccounts interface {
 	AddonSet(ctx context.Context, req AddonSetRequest) error
 	// AddonSettingsSet saves the settings of an add-on. See Local.AddonSettingsSet.
 	AddonSettingsSet(ctx context.Context, req AddonSettingsRequest) error
+	// AddonKeySet stores the write-only provider key of an add-on. See Local.AddonKeySet.
+	AddonKeySet(ctx context.Context, req AddonKeySetRequest) (AddonKeyInfo, error)
+	// AddonKeyClear removes the provider key of an add-on. See Local.AddonKeyClear.
+	AddonKeyClear(ctx context.Context, req AddonKeyClearRequest) error
+	// AddonJobsPaused lists the paused add-on jobs. See Local.AddonJobsPaused.
+	AddonJobsPaused(ctx context.Context) ([]PausedJob, error)
+	// AddonJobResume resumes a paused add-on job. See Local.AddonJobResume.
+	AddonJobResume(ctx context.Context, req AddonJobResumeRequest) error
 }
 
 var _ AdminAccounts = (*Local)(nil)

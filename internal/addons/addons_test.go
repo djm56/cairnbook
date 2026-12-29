@@ -53,10 +53,11 @@ func TestRegistryRegistersAndListsInKeyOrder(t *testing.T) {
 	}
 }
 
-// TestNilAndEmptyRegistryHoldNothing: a nil registry is a build with no add-on, as the production one is.
+// TestNilAndEmptyRegistryHoldNothing: a nil registry and a new one are a build with no add-on. The production
+// registry holds the AI review and nothing else (TestBuiltinHoldsOnlyTheAIReview).
 func TestNilAndEmptyRegistryHoldNothing(t *testing.T) {
 	var nilReg *Registry
-	for name, r := range map[string]*Registry{"nil": nilReg, "empty": NewRegistry(), "builtin": Builtin()} {
+	for name, r := range map[string]*Registry{"nil": nilReg, "empty": NewRegistry()} {
 		if len(r.All()) != 0 {
 			t.Errorf("%s registry lists add-ons", name)
 		}

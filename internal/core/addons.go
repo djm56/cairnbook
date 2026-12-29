@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"time"
 
@@ -264,7 +265,9 @@ func (l *Local) AddonSet(ctx context.Context, req AddonSetRequest) error {
 // AddonSettingsSet saves the settings of an add-on, whether it is on or off (admin call, rule 13). Every
 // declared setting is checked against its schema before anything is written. When no value changed, nothing
 // is written. Otherwise one account event, addon.settings, names the add-on and the settings that changed, and
-// never a value. Errors: session_required, admin_only, invalid for a key of the wrong form, a name the schema does not
+// never a value. When the base URL of an add-on that makes network calls changes and a provider key is stored,
+// the key is deleted in the same transaction and one addon.key_clear event, as the clear call writes, records
+// it (the key is tied to the host it was entered for). Errors: session_required, admin_only, invalid for a key of the wrong form, a name the schema does not
 // declare or a value that fails its setting, refused while CAIRNBOOK_ADDONS=off holds every add-on off,
 // not_found for a key this build does not register.
 func (l *Local) AddonSettingsSet(ctx context.Context, req AddonSettingsRequest) error {
@@ -285,6 +288,9 @@ func (l *Local) AddonSettingsSet(ctx context.Context, req AddonSettingsRequest) 
 		}
 		next, err := checkAddonSettings(a, req.Values)
 		if err != nil {
+			return err
+		}
+		if err := checkAddonProjects(ctx, q, a, next); err != nil {
 			return err
 		}
 		row, err := store.GetAddon(ctx, q, a.Key)
@@ -318,8 +324,23 @@ func (l *Local) AddonSettingsSet(ctx context.Context, req AddonSettingsRequest) 
 		if err := store.SetAddon(ctx, q, row); err != nil {
 			return err
 		}
-		return actorOf(c, req.RemoteAddr).emit(ctx, q, now, addonSettingsAction, 0, 0,
-			map[string]any{"addon": a.Key, "settings": changed})
+		if err := actorOf(c, req.RemoteAddr).emit(ctx, q, now, addonSettingsAction, 0, 0,
+			map[string]any{"addon": a.Key, "settings": changed}); err != nil {
+			return err
+		}
+		// A saved key is tied to the host the admin entered it for (DESIGN §8.1): a changed base URL removes
+		// it in this transaction, with the same addon.key_clear event the clear call writes, so the key can
+		// never be sent to a host it was not entered for and the change leaves a trace.
+		if a.Network && slices.Contains(changed, addons.SettingBaseURL) {
+			had, err := store.DeleteAddonSecret(ctx, q, a.Key)
+			if err != nil {
+				return err
+			}
+			if had {
+				return actorOf(c, req.RemoteAddr).emit(ctx, q, now, addonKeyClearAction, 0, 0, map[string]any{"addon": a.Key})
+			}
+		}
+		return nil
 	})
 }
 
@@ -351,7 +372,34 @@ func checkAddonSettings(a addons.Addon, values map[string]string) (map[string]an
 		}
 		next[s.Key] = v
 	}
+	if a.CheckValues != nil {
+		if err := a.CheckValues(next); err != nil {
+			return nil, Invalid("%s", err.Error())
+		}
+	}
 	return next, nil
+}
+
+// checkAddonProjects checks that every project a SettingProjects value names exists (an archived one still
+// does), so a typo or a name made up in a forged form is refused whole and never stored. The message names no
+// project. It runs inside the transaction that saves the settings, so a project cannot vanish between the
+// check and the write. next holds the checked values, in which a projects value is already canonical.
+func checkAddonProjects(ctx context.Context, q store.Querier, a addons.Addon, next map[string]any) error {
+	for _, s := range a.Settings {
+		if s.Kind != addons.SettingProjects {
+			continue
+		}
+		text, _ := next[s.Key].(string)
+		for _, name := range addons.ProjectNames(text) {
+			if _, err := store.GetProject(ctx, q, name); err != nil {
+				if errors.Is(err, store.ErrNotFound) {
+					return Invalid("%s names a project that does not exist", s.Label)
+				}
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // addonFor returns the registered add-on for a change: invalid for a key of the wrong form, refused while

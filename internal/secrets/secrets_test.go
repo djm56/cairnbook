@@ -215,6 +215,56 @@ func TestSeveralFindingsComeInOrder(t *testing.T) {
 	}
 }
 
+// TestMaskReplacesEveryFindingAndKeepsTheRest checks Mask for each kind: the match is gone, the kind
+// is named in its place, the text around it is kept, and a scan of the result finds nothing.
+func TestMaskReplacesEveryFindingAndKeepsTheRest(t *testing.T) {
+	for _, c := range cases {
+		got := Mask("before " + c.match + " after")
+		want := "before <redacted: " + c.kind + "> after"
+		if got != want {
+			t.Errorf("%s: Mask = %q, want %q", c.kind, got, want)
+		}
+		if Contains(got) {
+			t.Errorf("%s: the masked text still holds a finding", c.kind)
+		}
+	}
+	for _, miss := range []string{"", "plain text", "the ghp_ prefix is what GitHub uses"} {
+		if got := Mask(miss); got != miss {
+			t.Errorf("Mask(%q) = %q, want it unchanged", miss, got)
+		}
+	}
+}
+
+// TestMaskCoversMoreMatchesThanOneScanReports checks the rescan: Scan stops at 100 matches of a
+// kind, and Mask goes on until none is left.
+func TestMaskCoversMoreMatchesThanOneScanReports(t *testing.T) {
+	aws := "AKI" + "A" + "ABCDEFGHIJKLMNOP"
+	got := Mask(rep(aws+" ", 250))
+	if Contains(got) || strings.Contains(got, "AKI"+"A") {
+		t.Errorf("a masked text of 250 keys still holds one: %.80q", got)
+	}
+}
+
+// TestMaskFailsClosedPastThePassLimit checks the cap: 1200 matches of one kind need more passes
+// than Mask allows, so the rest of the text is replaced by one truncation marker and no secret
+// survives.
+func TestMaskFailsClosedPastThePassLimit(t *testing.T) {
+	aws := "AKI" + "A" + "ABCDEFGHIJKLMNOP"
+	got := Mask("head " + rep(aws+" ", 1200))
+	if Contains(got) || strings.Contains(got, "AKI"+"A") {
+		t.Errorf("a masked text of 1200 keys still holds one: %.80q", got)
+	}
+	if !strings.HasSuffix(got, "<redacted: truncated>") {
+		t.Errorf("no truncation marker at the end: %.80q", got[max(0, len(got)-80):])
+	}
+	if !strings.HasPrefix(got, "head ") {
+		t.Errorf("text before the first finding was lost: %.40q", got)
+	}
+	if Contains("<redacted: truncated>") {
+		t.Error("the truncation marker matches a pattern")
+	}
+}
+
 // TestPlainTextAndEmptyTextFindNothing checks the ordinary cases: no findings, and no panic.
 func TestPlainTextAndEmptyTextFindNothing(t *testing.T) {
 	for _, text := range []string{"", "  ", "A plain learning about retry back-off, with a task id task-20261207-06."} {
