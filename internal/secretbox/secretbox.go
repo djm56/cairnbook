@@ -126,11 +126,11 @@ func (b *Box) Open(sealed, purpose []byte) ([]byte, error) {
 // cannot be read, and one that is not 64 hex characters. The error names the source, never a path, and never
 // repeats anything read from the file.
 //
-// The file is opened with O_NONBLOCK, which keeps a FIFO from blocking the open, and its kind and mode are then
-// read from the open file (fstat), not from the path. So a FIFO, however it came to be at the path, is refused
-// and not read, and the file whose mode was checked is the file that is read. There is no separate check of
-// the path before the open, since that would leave a gap in which a FIFO could be swapped in. The bytes read
-// from the file are cleared once the key is parsed.
+// A pre-check refuses a non-regular path before any open, so a device, a socket or a FIFO is never opened. The
+// open's own fstat is what counts: the file is opened with O_NONBLOCK, which keeps a FIFO swapped in after the
+// pre-check from blocking the open, and its kind and mode are read from the open file, not from the path. So the
+// file whose kind and mode were checked is the file that is read, and a FIFO that got there after the pre-check
+// is refused and not read. The bytes read from the file are cleared once the key is parsed.
 func Load(keyFile, credentialsDir string) (*Box, error) {
 	var path, source string
 	switch {
@@ -144,6 +144,9 @@ func Load(keyFile, credentialsDir string) (*Box, error) {
 	f, info, err := openKeyFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("%s: %w", source, ErrKeyFileMissing)
+	}
+	if errors.Is(err, errNotRegular) {
+		return nil, fmt.Errorf("%s is not a regular file", source)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("%s cannot be opened: %s", source, reason(err))
@@ -172,13 +175,29 @@ func Load(keyFile, credentialsDir string) (*Box, error) {
 	return New(key)
 }
 
+// errNotRegular is what openKeyFile returns for a path that holds something other than a regular file, found
+// before any open. Load turns it into the "is not a regular file" message.
+var errNotRegular = errors.New("not a regular file")
+
 // openKeyFile opens path for reading without waiting and returns the open file with its mode, read from the
-// open file and not from the path. O_NONBLOCK is what keeps a FIFO from hanging the open: opening a FIFO for
-// reading otherwise blocks until a writer appears. Doing it on the open itself, with no stat of the path first,
-// leaves no gap for a FIFO to be swapped in between a check and the open. The caller refuses any file that is
-// not regular, so a FIFO opened this way is never read. On a regular file O_NONBLOCK changes nothing. The
-// caller closes the file. The errors are those of the open and the fstat, and carry the path.
+// open file and not from the path. It first stats the path and, when something exists there that is not a
+// regular file (a device, a socket, a directory, a FIFO), returns errNotRegular before any open, so opening
+// such a file cannot have side effects. That pre-check is a fast refusal only: the fstat of the open file is
+// what counts, and it still catches a file swapped in after the pre-check. O_NONBLOCK is what keeps a FIFO
+// swapped in after the pre-check from hanging the open: opening a FIFO for reading otherwise blocks until a
+// writer appears. The caller refuses any open file that is not regular, so such a FIFO is never read. On a
+// regular file O_NONBLOCK changes nothing. A stat error, including a missing path, is left for the open to
+// report. The caller closes the file. The errors are those of the open and the fstat, and carry the path.
 func openKeyFile(path string) (*os.File, fs.FileInfo, error) {
+	if pre, err := os.Stat(path); err == nil && !pre.Mode().IsRegular() {
+		return nil, nil, errNotRegular
+	}
+	return openNonBlocking(path)
+}
+
+// openNonBlocking is the open and fstat half of openKeyFile, with no check of the path before it. It is a
+// separate function so a test can reach the case the pre-check cannot: a FIFO swapped in after it.
+func openNonBlocking(path string) (*os.File, fs.FileInfo, error) {
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, nil, err

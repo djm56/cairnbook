@@ -11,9 +11,9 @@ import (
 	"time"
 )
 
-// TestOpenKeyFileDoesNotWaitOnAFifo: openKeyFile is the only step between the path and the file Load reads, so
-// a FIFO at the path (including one swapped in just before the open) must neither block it nor look regular.
-// The test calls it directly, with a FIFO that has no writer, under a deadline.
+// TestOpenKeyFileDoesNotWaitOnAFifo: a FIFO swapped in after openKeyFile's pre-check reaches the open itself,
+// which must neither block nor return a file that looks regular. The test calls openNonBlocking, the open
+// without the pre-check, with a FIFO that has no writer, under a deadline.
 func TestOpenKeyFileDoesNotWaitOnAFifo(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "fifo-key-file")
 	if err := syscall.Mkfifo(path, 0o600); err != nil {
@@ -30,7 +30,7 @@ func TestOpenKeyFileDoesNotWaitOnAFifo(t *testing.T) {
 	}
 	done := make(chan result, 1)
 	go func() {
-		f, info, err := openKeyFile(path)
+		f, info, err := openNonBlocking(path)
 		if err != nil {
 			done <- result{err: err}
 			return
@@ -41,16 +41,16 @@ func TestOpenKeyFileDoesNotWaitOnAFifo(t *testing.T) {
 	select {
 	case r := <-done:
 		if r.err != nil || r.regular {
-			t.Fatalf("openKeyFile of a FIFO: regular=%v, err=%v; want an open file that is not regular", r.regular, r.err)
+			t.Fatalf("openNonBlocking of a FIFO: regular=%v, err=%v; want an open file that is not regular", r.regular, r.err)
 		}
 	case <-time.After(3 * time.Second):
-		t.Fatal("openKeyFile of a FIFO did not return within 3s: it is blocked in open")
+		t.Fatal("openNonBlocking of a FIFO did not return within 3s: it is blocked in open")
 	}
 }
 
-// TestLoadRefusesAFifoWithoutHanging: a FIFO named as the key file is refused as "not a regular file". Opening
-// a FIFO for reading blocks until a writer appears, so a Load that opens before it checks the kind would hang
-// the server at start. The test runs Load in a goroutine with a deadline, so a hang is a failure and not a
+// TestLoadRefusesAFifoWithoutHanging: a FIFO named as the key file is refused as "not a regular file", by the
+// pre-check before any open. Opening a FIFO for reading blocks until a writer appears, so a Load that opened
+// it blocking would hang the server at start. The test runs Load in a goroutine with a deadline, so a hang is a failure and not a
 // stuck test run.
 func TestLoadRefusesAFifoWithoutHanging(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "fifo-key-file")
