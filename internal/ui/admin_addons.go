@@ -28,6 +28,7 @@ var addonDone = map[string]string{
 	"done=settings":  "The settings were saved.",
 	"done=key-set":   "The provider key was stored. It cannot be shown again.",
 	"done=key-clear": "The provider key was removed.",
+	"done=resume":    "The job was resumed. It runs again one interval from now.",
 }
 
 // selectAllField is the name of the button that saves the settings with every project ticked. Its value is the
@@ -62,6 +63,8 @@ type projectChoice struct {
 // WhyInactive says why in a fixed sentence ("" when it is active, or off). KeyState is one of core's KeyNotSet,
 // KeySet and KeyNeedsKey, and KeyLast4 the last four characters of a stored key, "" for none; the key is in no
 // field, here or in core.
+// Paused is set when the add-on's job is paused: PausedAt is when, PausedFailures how many runs in a row
+// failed and PausedError the stored (redacted) text of the last failure, "" for none.
 type addonCard struct {
 	Key, Name, Description string
 	Network                bool
@@ -71,6 +74,9 @@ type addonCard struct {
 	Updated, UpdatedBy     string
 	KeyState, KeyLast4     string
 	Fields                 []addonField
+	Paused                 bool
+	PausedAt, PausedError  string
+	PausedFailures         int
 }
 
 // addonUnknownRow is a stored row that no add-on of this build owns.
@@ -104,6 +110,15 @@ func (u *ui) renderAdminAddons(w http.ResponseWriter, r *http.Request, s signedI
 		u.adminFail(w, r, s, err)
 		return
 	}
+	paused, err := u.cfg.Admin.AddonJobsPaused(ctx)
+	if err != nil {
+		u.adminFail(w, r, s, err)
+		return
+	}
+	pausedBy := make(map[string]core.PausedJob, len(paused))
+	for _, p := range paused {
+		pausedBy[p.AddonKey] = p
+	}
 	page := adminAddonsPage{
 		Cards: make([]addonCard, 0, len(list.Addons)), Unknown: make([]addonUnknownRow, 0, len(list.Unknown)),
 		ForcedOff: list.ForcedOff, Done: done, CSRF: csrfToken(s.token),
@@ -117,6 +132,9 @@ func (u *ui) renderAdminAddons(w http.ResponseWriter, r *http.Request, s signedI
 			Updated: stampPtr(a.UpdatedAt), UpdatedBy: a.UpdatedBy, KeyState: a.KeyState, KeyLast4: a.KeyLast4,
 		}
 		card.WhyInactive = whyInactive(a, list.ForcedOff)
+		if p, ok := pausedBy[a.Key]; ok {
+			card.Paused, card.PausedAt, card.PausedFailures, card.PausedError = true, stamp(p.PausedAt), p.Failures, p.LastError
+		}
 		for _, sv := range a.Settings {
 			f := addonField{
 				ID: "s-" + a.Key + "-" + sv.Key, Name: settingPrefix + sv.Key, Key: sv.Key, Label: sv.Label, Help: sv.Help,
@@ -301,6 +319,16 @@ func (u *ui) adminAddonKeyClear(w http.ResponseWriter, r *http.Request, s signed
 		Key: r.PathValue("key"), RemoteAddr: u.clientAddr(r),
 	})
 	u.addonAnswered(w, r, s, err, "key-clear")
+}
+
+// adminAddonResume is POST /ui/admin/addons/{key}/resume-job, after adminForm's checks. Core resumes the
+// paused job of the add-on, or refuses (it is not paused, no job, add-ons forced off). A good resume is a
+// 303 to the page with a fixed notice.
+func (u *ui) adminAddonResume(w http.ResponseWriter, r *http.Request, s signedIn) {
+	err := u.cfg.Admin.AddonJobResume(readerCtx(r, s, ""), core.AddonJobResumeRequest{
+		Key: r.PathValue("key"), RemoteAddr: u.clientAddr(r),
+	})
+	u.addonAnswered(w, r, s, err, "resume")
 }
 
 // addonAnswered answers the result of a change: a 303 on success, 400 for an invalid one and 409 for a

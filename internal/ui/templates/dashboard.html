@@ -9,7 +9,15 @@
 {{end}}{{if .WarningsAdmin}}<p class="muted"><a href="/ui/admin/system">System page</a></p>
 {{end}}</section>
 {{end}}
-
+{{if .PausedJobs}}<section aria-labelledby="paused-jobs">
+<h2 id="paused-jobs" class="visually-hidden">Paused jobs</h2>
+{{range .PausedJobs}}<div class="card blocked" role="note">
+<p><strong>The {{.Job}} job of {{.Addon}} is paused.</strong> It failed {{.Failures}} times in a row and was paused {{template "stamp" .PausedAt}}. It will not run again until it is resumed.</p>
+{{with .LastError}}<p class="muted">Last error: {{.}}</p>
+{{end}}<p class="muted"><a href="{{.Href}}">Resume it on the Add-ons page</a></p>
+</div>
+{{end}}</section>
+{{end}}
 <section class="band" aria-labelledby="waiting">
 <h2 id="waiting" class="visually-hidden">Waiting</h2>
 <ul class="figures">

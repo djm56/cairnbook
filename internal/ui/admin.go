@@ -48,6 +48,7 @@ const (
 	// The write-only provider key of an add-on that makes network calls: set (or replace) it, and clear it.
 	pathAdminAddonKeySet   = "/ui/admin/addons/{key}/key"
 	pathAdminAddonKeyClear = "/ui/admin/addons/{key}/key/clear"
+	pathAdminAddonResume   = "/ui/admin/addons/{key}/resume-job"
 
 	// pathAdminSystem is the System page (health.go). It is routed only when the UI has a Health.
 	pathAdminSystem = "/ui/admin/system"

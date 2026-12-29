@@ -51,6 +51,10 @@ type AdminAccounts interface {
 	AddonKeySet(ctx context.Context, req AddonKeySetRequest) (AddonKeyInfo, error)
 	// AddonKeyClear removes the provider key of an add-on. See Local.AddonKeyClear.
 	AddonKeyClear(ctx context.Context, req AddonKeyClearRequest) error
+	// AddonJobsPaused lists the paused add-on jobs. See Local.AddonJobsPaused.
+	AddonJobsPaused(ctx context.Context) ([]PausedJob, error)
+	// AddonJobResume resumes a paused add-on job. See Local.AddonJobResume.
+	AddonJobResume(ctx context.Context, req AddonJobResumeRequest) error
 }
 
 var _ AdminAccounts = (*Local)(nil)

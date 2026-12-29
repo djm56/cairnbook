@@ -73,8 +73,8 @@ func addonRoutes(t *testing.T) []adminRoute {
 			out = append(out, adminRoute{r.method, strings.Replace(r.pattern, "{key}", "demo-addon", 1)})
 		}
 	}
-	if len(out) != 6 {
-		t.Fatalf("the route table has %d add-on routes, want 6: the page and its on, off, settings, key and key-clear forms", len(out))
+	if len(out) != 7 {
+		t.Fatalf("the route table has %d add-on routes, want 7: the page and its on, off, settings, key, key-clear and resume-job forms", len(out))
 	}
 	return out
 }
