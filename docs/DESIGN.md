@@ -3722,7 +3722,7 @@ ever write add-ons.
     the back-off, with `d` cut to 24 hours. The fifth failure in a row (`DefaultMaxFailures`) pauses the job,
     and a success sets the count back to 0. Five gives about a quarter of an hour of tries, which
     covers a short outage, and stops a job that is broken for good. A paused job is never started.
-  - *Paused jobs (cut c, built in a draft pull request, issue #400; no migration).* An admin's dashboard shows a
+  - *Paused jobs (cut c, built in PR #403, an open pull request, issue #400; no migration).* An admin's dashboard shows a
     notice for each paused job: the add-on, the job, how many runs failed in a row, when it paused, and the
     stored error text (masked with the secret patterns again as it is read), with a link to that add-on's card
     on Admin > Add-ons. The card has a "Resume job" form, `POST /ui/admin/addons/{key}/resume-job`, behind
