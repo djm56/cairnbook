@@ -199,13 +199,15 @@ td.id:not(.when, .short) { box-sizing: content-box; min-width: 12ch; }
 label { display: block; margin: 0 0 var(--cb-space-4); font-size: var(--cb-size-14); font-weight: 500; }
 label[for] { margin-bottom: 0; }
 form:not(.inline-form) > :is(input:not([type="hidden"]), select, textarea, .hint) + :is(label, button) { margin-top: var(--cb-space-4); }
-input[type="text"], input[type="password"], input[type="search"], input[type="date"], input:not([type]), select, textarea {
+input[type="text"], input[type="password"], input[type="search"], input[type="date"], input[type="number"], input:not([type]), select, textarea {
   display: block; width: 100%; max-width: 32rem; margin-top: var(--cb-space-1);
   padding: var(--cb-space-2) var(--cb-space-3);
   border: 1px solid var(--cb-line); border-radius: var(--cb-radius);
   background: var(--cb-surface); color: var(--cb-ink);
   font: 400 var(--cb-size-16)/1.4 var(--font-head);
 }
+/* A whole number is short, so its box is narrower than a line of text; every other property is the shared rule's. */
+input[type="number"] { max-width: 12rem; }
 textarea { min-height: 6rem; resize: vertical; }
 input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--cb-carbon); outline-offset: 0; border-color: var(--cb-carbon); }
 input[type="checkbox"], input[type="radio"] { accent-color: var(--cb-carbon); width: 1rem; height: 1rem; margin: 0 var(--cb-space-2) 0 0; vertical-align: -2px; }
@@ -481,6 +483,17 @@ dl.figures { margin: 0; }
 .inline-form label { flex: 1 1 12rem; margin: 0; }
 .inline-form label.check { font-weight: 400; color: var(--cb-ink-soft); }
 
+/* Admin > Add-ons card: a lone button form (Turn on, Turn off, Resume job) is a flex row that sets its own gaps,
+   so the space after it is its own margin, and a second form straight after another gets the same space above.
+   Each part of the card (Provider key, Settings) opens with a rule and --cb-space-6 above its heading. The
+   explanatory paragraph under a button is a `.hint` (the small size, as the help under each field is), with
+   the same space below it as a paragraph has. */
+.addon-card > .inline-form, .addon-card > .blocked > .inline-form { margin: 0 0 var(--cb-space-4); }
+.addon-card > form + .inline-form { margin-top: var(--cb-space-4); }
+.addon-card p.hint { margin-bottom: var(--cb-space-4); }
+.addon-card > form .hint { margin-bottom: 0; }
+.addon-part { margin: var(--cb-space-6) 0 var(--cb-space-3); padding-top: var(--cb-space-4); border-top: 1px solid var(--cb-line); }
+
 /* Ratify: the scope as three cards, the rest one column. */
 .ratify { max-width: 48rem; }
 .ratify textarea, .ratify input[type="text"] { max-width: none; }
@@ -581,7 +594,11 @@ code { font-family: var(--font-mono); font-size: .9em; }
 .kinds { display: flex; flex-wrap: wrap; gap: var(--cb-space-2); margin: 0; padding: 0; border: 0; }
 .kinds legend { width: 100%; margin: 0 0 var(--cb-space-2); padding: 0; font-size: var(--cb-size-14); font-weight: 500; }
 .tick-group { margin: var(--cb-space-4) 0; padding: 0; border: 0; }
-.tick-group > input[type="checkbox"] + label { margin-top: var(--cb-space-4); }
+/* One project a row: the label wraps its box and its name (`<label class="check" for=...><input> name</label>`, the
+   same shape as the Confirm ticks on Admin > Users), so the box sits before the name on one line. The label
+   is a block, so each one is its own row; the base label rule's bottom margin is replaced by a top margin of
+   --cb-space-4 as TestFormSpacingIsOneSharedRule requires. */
+.tick-group > label.check { margin: 0; margin-top: var(--cb-space-4); font-weight: 400; color: var(--cb-ink-soft); }
 .tick-group legend { margin: 0 0 var(--cb-space-2); padding: 0; font-size: var(--cb-size-14); font-weight: 500; }
 .kind-box { display: inline-flex; align-items: center; margin: 0; padding: var(--cb-space-1) var(--cb-space-3); border-radius: var(--cb-radius-pill); border: 1px solid var(--cb-line); font-family: var(--font-mono); font-size: var(--cb-size-12); font-weight: 400; cursor: pointer; }
 .kind-box:has(input:checked) { border-color: var(--cb-carbon); background: var(--cb-carbon-wash); color: var(--cb-carbon-deep); }

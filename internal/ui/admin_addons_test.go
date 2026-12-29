@@ -270,19 +270,23 @@ func TestAddonsPageShowsActiveNotOnlyTheSwitch(t *testing.T) {
 // characters show only when stored, and Remove is offered only when a key is stored.
 func TestAddonsPageDrawsTheKeyFormWriteOnly(t *testing.T) {
 	for _, c := range []struct {
-		state, last4 string
-		remove       bool
-		button       string
-	}{{core.KeyNotSet, "", false, "Store key"}, {core.KeySet, "7654", true, "Replace key"}, {core.KeyNeedsKey, "7654", true, "Replace key"}} {
+		state, word, last4 string
+		remove             bool
+		button             string
+	}{{core.KeyNotSet, "not stored", "", false, "Store key"}, {core.KeySet, "stored", "7654", true, "Replace key"}, {core.KeyNeedsKey, "needs the key again", "7654", true, "Replace key"}} {
 		hr, _, admin := reviewHarness(t, reviewAddon(true, c.state != core.KeyNeedsKey, c.state, c.last4))
 		b := hr.do(http.MethodGet, pathAdminAddons, "", admin, nil).body.String()
 		for _, w := range []string{
 			`action="/ui/admin/addons/ai-review/key"`, `type="password" id="key-ai-review" name="secret" autocomplete="new-password"`,
-			`name="csrf" value="` + csrfFor(admin) + `"`, ">" + c.state + "</span>", c.button,
+			`name="csrf" value="` + csrfFor(admin) + `"`, ">" + c.word + "</span>", c.button,
 		} {
 			if !strings.Contains(b, w) {
 				t.Errorf("%s: the page lacks %q", c.state, w)
 			}
+		}
+		// The pill shows words; the raw state token is never drawn as text (it stays in the view model).
+		if strings.Contains(b, ">"+c.state+"</span>") {
+			t.Errorf("%s: the pill shows the raw token", c.state)
 		}
 		if strings.Contains(b, `name="secret" value`) || strings.Contains(b, `maxlength="512" value`) {
 			t.Errorf("%s: the key input carries a value", c.state)
@@ -360,9 +364,10 @@ func TestAddonsPageDrawsTheProjectOptIn(t *testing.T) {
 	for _, w := range []string{
 		"Privacy notice.", "learnings and close records", "never part of what is sent", "employer", "records you, the admin",
 		`<input type="hidden" name="set-projects" value="">`,
-		`id="s-ai-review-projects-alpha" name="set-projects" value="alpha" checked`,
-		`id="s-ai-review-projects-beta" name="set-projects" value="beta">`,
-		`id="s-ai-review-projects-old" name="set-projects" value="old">`, "old (archived)",
+		// Each box is inside its label and before the name, so the box and the name share one row.
+		`<label class="check" for="s-ai-review-projects-alpha"><input type="checkbox" id="s-ai-review-projects-alpha" name="set-projects" value="alpha" checked>alpha</label>`,
+		`<label class="check" for="s-ai-review-projects-beta"><input type="checkbox" id="s-ai-review-projects-beta" name="set-projects" value="beta">beta</label>`,
+		`<label class="check" for="s-ai-review-projects-old"><input type="checkbox" id="s-ai-review-projects-old" name="set-projects" value="old">old (archived)</label>`,
 		`<option value="openai-compatible" selected>`, `<option value="anthropic">`,
 		`<form method="post" action="/ui/admin/addons/ai-review/settings" id="settings-ai-review">`,
 		`form="settings-ai-review" class="quiet" name="select-all" value="projects"`,
@@ -376,8 +381,34 @@ func TestAddonsPageDrawsTheProjectOptIn(t *testing.T) {
 	if strings.Index(b, "Privacy notice.") > strings.Index(b, `value="alpha" checked`) {
 		t.Error("the privacy notice is not above the tick boxes")
 	}
-	if strings.Index(b, `name="select-all"`) < strings.Index(b, "</form>\n<p class=\"muted\">Or save the form above") {
+	if strings.Index(b, `name="select-all"`) < strings.Index(b, "</form>\n<p class=\"hint\">Or save the form above") {
 		t.Error("the select-all button is inside the settings form, so it would be its default button")
+	}
+}
+
+// TestNumberFieldsShareTheTextFieldRule: a whole-number setting (type="number") is drawn by the same top-level
+// rule as a text field, so it has the same border, padding, radius, font and height instead of the browser's
+// native box. The rule may be followed by a narrower max-width for a short number, and nothing else.
+func TestNumberFieldsShareTheTextFieldRule(t *testing.T) {
+	shared := false
+	for _, r := range readCSSRulesWithContext(t) {
+		if len(r.context) != 0 {
+			continue
+		}
+		if strings.Contains(r.selector, `input[type="text"]`) && strings.Contains(r.selector, `input[type="number"]`) {
+			shared = true
+			for _, want := range []string{"border:", "padding:", "border-radius:", "font:"} {
+				if !strings.Contains(r.body, want) {
+					t.Errorf("the shared field rule lacks %q", want)
+				}
+			}
+		}
+		if r.selector == `input[type="number"]` && strings.TrimSpace(strings.ReplaceAll(r.body, "\n", " ")) != "max-width: 12rem;" {
+			t.Errorf(`the own input[type="number"] rule may only narrow max-width, got %q`, r.body)
+		}
+	}
+	if !shared {
+		t.Error(`the text-field rule does not name input[type="number"]`)
 	}
 }
 

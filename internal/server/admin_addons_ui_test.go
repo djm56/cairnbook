@@ -337,7 +337,7 @@ func TestAIReviewSettingsOverTheRealServer(t *testing.T) {
 
 	resp, body := e.get(nil, "/ui/admin/addons")
 	if resp.StatusCode != http.StatusOK || !strings.Contains(body, "AI review") || !strings.Contains(body, `class="pill pill-off">off`) ||
-		!strings.Contains(body, ">not_set</span>") || !strings.Contains(body, "Privacy notice.") || !strings.Contains(body, "Background job</dt><dd>none") {
+		!strings.Contains(body, ">not stored</span>") || !strings.Contains(body, "Privacy notice.") || !strings.Contains(body, "Background job</dt><dd>none") {
 		t.Fatalf("the page (status %d) does not list the AI review off, with no key, no job and the privacy notice", resp.StatusCode)
 	}
 	if addonRows(t, e.st) != 0 {
@@ -354,7 +354,7 @@ func TestAIReviewSettingsOverTheRealServer(t *testing.T) {
 		t.Fatalf("set key: status %d, location %q", resp.StatusCode, resp.Header.Get("Location"))
 	}
 	resp, body = e.get(nil, "/ui/admin/addons?done=key-set")
-	if !strings.Contains(body, ">set</span>") || !strings.Contains(body, `ends in <span class="id">7654</span>`) || strings.Contains(body, "PROVIDER-middle") || strings.Contains(body, "sk-TYPED") {
+	if !strings.Contains(body, ">stored</span>") || !strings.Contains(body, `ends in <span class="id">7654</span>`) || strings.Contains(body, "PROVIDER-middle") || strings.Contains(body, "sk-TYPED") {
 		t.Error("the page after a set does not show set and the last four characters alone")
 	}
 
@@ -417,8 +417,8 @@ func TestAIReviewSettingsOverTheRealServer(t *testing.T) {
 	if resp, _ = e.post(nil, path+"key/clear", url.Values{}); resp.StatusCode != http.StatusSeeOther {
 		t.Fatalf("clear key: status %d", resp.StatusCode)
 	}
-	if _, body = e.get(nil, "/ui/admin/addons"); !strings.Contains(body, ">not_set</span>") {
-		t.Error("the page does not show the key as not set after a clear")
+	if _, body = e.get(nil, "/ui/admin/addons"); !strings.Contains(body, ">not stored</span>") {
+		t.Error("the page does not show the key as not stored after a clear")
 	}
 	resp, _ = e.post(nil, path+"key/clear", url.Values{})
 	if resp.StatusCode != http.StatusConflict {
