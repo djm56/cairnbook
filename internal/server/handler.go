@@ -12,6 +12,7 @@ import (
 	"github.com/djm56/cairnbook/internal/api"
 	"github.com/djm56/cairnbook/internal/auth"
 	"github.com/djm56/cairnbook/internal/core"
+	"github.com/djm56/cairnbook/internal/secretbox"
 	"github.com/djm56/cairnbook/internal/store"
 	"github.com/djm56/cairnbook/internal/ui"
 )
@@ -64,6 +65,9 @@ func productionHandler(st *store.Store, logger *slog.Logger, tr Transport, ready
 type AddonSetup struct {
 	Registry  *addons.Registry
 	ForcedOff bool
+	// SecretBox seals and opens the provider keys of the add-ons. Nil is a server with no encryption key
+	// loaded: no key can be stored, and a stored one is reported as needing the key (PLAN M6.8 item 3).
+	SecretBox *secretbox.Box
 }
 
 // buildHandler builds the server's handler, and with passwordSignIn set it wires the accounts: the UI gets
@@ -79,6 +83,7 @@ type AddonSetup struct {
 func buildHandler(st *store.Store, logger *slog.Logger, tr Transport, passwordSignIn bool, ready *Readiness, ad AddonSetup) (http.Handler, func()) {
 	local := core.NewLocal(st)
 	local.SetAddons(ad.Registry, ad.ForcedOff)
+	local.SetSecretBox(ad.SecretBox)
 	var accounts core.PasswordSignIn
 	var changer core.PasswordChanger
 	var keys core.OwnKeys
@@ -113,7 +118,8 @@ func buildHandler(st *store.Store, logger *slog.Logger, tr Transport, passwordSi
 // logAddonStart reports the add-on state at start: a line when CAIRNBOOK_ADDONS=off forces every add-on
 // off, and a line for each row of the addons table that no add-on of this build registers. Such a row is
 // ignored (it may belong to an add-on removed from this build, or one not yet added), so a failure to read
-// it is logged and the server starts all the same.
+// it is logged and the server starts all the same. A warning follows for each add-on whose stored provider key
+// cannot be opened (needs_key); it names the add-on and nothing of any key.
 func logAddonStart(ctx context.Context, local *core.Local, logger *slog.Logger, forcedOff bool) {
 	if forcedOff {
 		logger.Warn("every add-on is forced off by " + addons.EnvAddons + "=off: none runs, and Admin > Add-ons cannot change them")
@@ -125,6 +131,16 @@ func logAddonStart(ctx context.Context, local *core.Local, logger *slog.Logger, 
 	}
 	for _, key := range unknown {
 		logger.Warn("a row of the addons table names an add-on this build does not have: ignored", "addon", key)
+	}
+	// Whatever the configuration, a stored provider key that cannot be opened is said once at start: with no
+	// encryption key at all there is no route or page yet that would show it. The line names the add-on only.
+	held, err := local.AddonKeysNeedingKey(ctx)
+	if err != nil {
+		logger.Error("the provider keys were not checked at start", "cause", redact(err.Error()))
+		return
+	}
+	for _, key := range held {
+		logger.Warn("the stored provider key of an add-on cannot be opened, so the add-on is held off until the key is set again or the encryption key is put back", "addon", key)
 	}
 }
 

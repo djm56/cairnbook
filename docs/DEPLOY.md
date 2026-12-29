@@ -997,6 +997,86 @@ downgrade, say) is kept, listed on the page as unknown, and logged once at start
 stops the server. This description is from the code and its tests; the `systemctl edit` steps
 were **not tested on a real unit in this build**.
 
+## Provider key
+
+An add-on that calls an outside provider, such as the scheduled AI review, needs the provider's API key. Cairnbook
+stores it **encrypted**, and holds the encryption key **outside the database**, so a copy of the database (a
+backup, an off-site copy) does not carry the provider key in clear text. **This version has the storage and no
+add-on that uses it:** nothing in the build holds a provider key yet, and the page to enter one comes with the
+settings page of M6.8 item 10. What follows is what to prepare before that, and what to expect. An upgrade to
+this version applies **migration 0017** (the `addon_secrets` table, empty) when the server starts. **It is one
+way:** the previous binary refuses the database, and going back means restoring the backup taken before the
+upgrade ([Upgrade](#upgrade)).
+
+**The encryption key** is 32 random bytes written as 64 hex characters in a file. Make it once, on the server,
+readable only by the service user:
+
+```bash
+sudo install -d -m 0700 -o cairnbook -g cairnbook /etc/cairnbook
+openssl rand -hex 32 | sudo -u cairnbook tee /etc/cairnbook/secret-key > /dev/null
+sudo chmod 0600 /etc/cairnbook/secret-key
+ls -l /etc/cairnbook/secret-key
+```
+
+The last line must show `-rw-------` and the owner `cairnbook`. The folder is mode 0700 and owned by the service
+user, so the file is not open to others in the moment between the second and the third command.
+
+**Tell the server where it is,** one of two ways:
+
+1. A flag. Add `--secret-key-file /etc/cairnbook/secret-key` to the `ExecStart` line of a drop-in
+   (`systemctl edit cairnbook`; the drop-in must clear `ExecStart=` and repeat the whole line, as the
+   [unit](#the-systemd-unit) shows it).
+2. A systemd credential, with no flag. Add this drop-in, and the server finds the file named
+   `cairnbook-secret-key` in `$CREDENTIALS_DIRECTORY`, which systemd sets for the unit:
+
+   ```ini
+   [Service]
+   LoadCredential=cairnbook-secret-key:/etc/cairnbook/secret-key
+   ```
+
+   systemd reads the source file as root and gives the service a copy that only the service user can read.
+   `LoadCredentialEncrypted=` works too, with a file made by `systemd-creds encrypt`; such a file is tied to the
+   host, so on a new host it is made again from the key you kept (below).
+
+Then `systemctl restart cairnbook`. With neither, no provider key can be stored, and the server says nothing
+about that: it is the state of a server that does not use an add-on with a key. (If the database already holds a
+provider key, the server does log one warning at start for each such add-on, whatever the configuration; see
+"After a restore" below.) If both are given, the flag wins.
+
+**The server refuses to start** when the key file can be read or written by group or others (any of the mode bits
+`0077`), when it is not a regular file, or when it does not hold a key (it must be exactly 64 hex characters, with a
+newline allowed). The message names the problem and the fix and never prints the path or what the file holds.
+Fix the mode (`chmod 0600`) and start again. A file that is **named and does not exist** does not stop the
+server: it starts, logs one warning, and any add-on that holds a provider key stays off (below). The check
+reads the mode from the open file. It is skipped on Windows, which has no such bits.
+
+**Back the key file up, and keep it apart from the database copies.** The database copies (the folder `backup`
+writes to, the off-site copy) must not hold the key file, and the key file must not be in the same bucket or
+folder as them: someone who holds both can read the provider key. Keep a copy somewhere else you control, such
+as a password manager or an offline medium, and put it back with `chmod 0600` and the service user as its
+owner. **If you lose it, the stored provider key cannot be read by anyone, you included.** Nothing else is lost:
+the add-on is held off, and you set the provider key again with a new encryption key.
+
+**After a restore without the encryption key** the server starts and nothing crashes. A provider key it cannot
+open is reported as **needs the key again**, and its add-on is **not active**: its job does not start and it
+makes no call, whatever its switch says. At start the server logs one warning for each such add-on, naming the
+add-on and never a path or any key text, also when no encryption key is configured at all. The switch is kept, so putting the old key file back and restarting
+brings the add-on back as it was, and so does setting the provider key again. (Core reports this state now; the
+page that shows it is item 10.) To change the encryption key on purpose: write a new file, restart, and set the
+provider key again; the old stored value cannot be opened by the new key, and meanwhile the add-on is off.
+
+**What it protects, and what not.** It protects a copy of the database taken without the key file. It does not
+protect against a person who can read both on the running server (root, or the service user), or the memory of
+the running process. The provider key is write-only: after it is set, Cairnbook shows only that it is set and its
+last four characters (for a key of 16 characters or more; a shorter one shows none). Those four characters are
+stored in clear beside the encrypted value, so that they can be shown also when the value cannot be opened.
+Nothing logs the key, and every change is an audit row (`addon.key_set`, `addon.key_clear`) that names the add-on
+and holds no part of the key.
+
+**Not built here:** supplying the key by environment or file only, so that nothing is stored; and clearing the
+stored key when the provider's base URL is changed (M6.8 item 2, cut c). These steps are from the code and its
+tests; the file commands and the drop-ins were **not tested on a real unit in this build**.
+
 ## Restore
 
 `cairnbook restore` replaces the database. It is confirmed at a terminal, by typing the

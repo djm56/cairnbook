@@ -818,7 +818,7 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    its own. A job is only declared (`addons.Job`): the scheduler is item 2 cut (b), and the add-on's `Active` flag
    (on, and not forced off) is what it tests before it starts one. The three
    audit actions are `addon.enable`, `addon.disable` and `addon.settings`. `serve` reads
-   `CAIRNBOOK_ADDONS` (the one environment variable it reads) and, set to `off`, shows every add-on as
+   `CAIRNBOOK_ADDONS` (the one Cairnbook environment variable it reads) and, set to `off`, shows every add-on as
    forced off, refuses a switch and a settings change, and says so on the page and in the log.
 2. **Outbound client and background job.** The server makes no outbound call today
    and has no job scheduler. The only timer is the sign-in failure summary
@@ -892,6 +892,7 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    the add-on turns off and asks for the key again. The key is write-only: shown
    afterwards as set or not set, with the last four characters. Logs never hold the
    key, the prompt or the response body.
+   **Being built in a draft PR (issue #393), built on the job scheduler, which merged in #385 (migration 0017; not merged).**
 4. **Shared rubric.** The rules in `plugins/claude-code/commands/review-learnings.md`
    must not be copied into Go and left to drift. `go:embed` cannot reach a parent
    folder, and no `go:embed` site reads `plugins/` today, so the source lives in a
