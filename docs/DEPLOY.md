@@ -642,6 +642,10 @@ a copy restores: restore one to a scratch path on another host, not over the liv
 database. The [restore drill](#restore-drill) is the procedure, and [Off-site
 copy](#off-site-copy) sends the copies off the machine.
 
+Keep the encryption key file (see [Provider key](#provider-key)) apart from these copies, and out
+of the same folder or bucket. A restore drill on another host, which has no key file, logs the
+`needs_key` warning once a provider key is stored; that is expected.
+
 ### Pruning old copies
 
 Nothing but `cairnbook backup prune` deletes old copies, and nothing runs it for you. The
@@ -1393,7 +1397,10 @@ None of this was run here.
 
 A backup you have not restored is not yet a backup. Run this drill **once a month**, and after
 any change to the backup job, the off-site job or the key. It is also the M8 exit check,
-"backups verified by a restore to a scratch server". Allow half an hour.
+"backups verified by a restore to a scratch server". Allow half an hour. Do not copy the
+encryption key file ([Provider key](#provider-key)) to the scratch machine: once a provider key is
+stored, the scratch server logs the `needs_key` warning, and that is the sign the key stayed apart
+from the copy.
 
 Run it on a **scratch machine, never the live server**: your own machine, or a throwaway
 one, with the `cairnbook` binary of the same version as the server, or newer. A restore
