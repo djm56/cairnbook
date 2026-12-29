@@ -813,9 +813,9 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    recovery. The Admin > Add-ons page.
    **Built and merged (PR #375, issue #374, merge 4982998, 2026-12-24).** `internal/addons` (the registry, with the
    settings schema, the job declaration and `ForcedOff`), migration 0015, `Local.AddonList`,
-   `AddonSet` and `AddonSettingsSet`, and the page with four routes. Production registers no add-on
-   yet (`addons.Builtin()` is empty), so the page says "No add-ons are built in yet"; a test registers
-   its own. A job is only declared (`addons.Job`): the scheduler is item 2 cut (b), and the add-on's `Active` flag
+   `AddonSet` and `AddonSettingsSet`, and the page with four routes. When this item merged, production
+   registered no add-on (`addons.Builtin()` was empty), so the page said "No add-ons are built in yet"; a test
+   registers its own. Item 10 has since registered the AI review. A job is only declared (`addons.Job`): the scheduler is item 2 cut (b), and the add-on's `Active` flag
    (on, and not forced off) is what it tests before it starts one. The three
    audit actions are `addon.enable`, `addon.disable` and `addon.settings`. `serve` reads
    `CAIRNBOOK_ADDONS` (the one Cairnbook environment variable it reads) and, set to `off`, shows every add-on as
@@ -882,9 +882,10 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    a content encoding other than identity (D4, 2026-12-28). And an error never holds a body, a header value, a URL's query or a
    key. No code calls it yet. **Left for (b):** the scheduler tests the add-on's `Active` flag and
    makes no call while it is off (CONTRACT item 94, checked with a fake `Doer` that records calls),
-   and reads `Retry-After` from `Response.Header`. **Left for (c) and items 3 and 10:** clearing the
-   key when the base URL changes, the dashboard notice, where the key comes from, and the admin
-   setting that fills `AllowPrivate`.
+   and reads `Retry-After` from `Response.Header`. **Left for (c) and items 3 and 10:** the dashboard notice, where the key comes from, and the admin
+   setting that fills `AllowPrivate`. Clearing the key when the base URL changes is built with the AI review's
+   settings (item 10, first cut): `AddonSettingsSet` deletes the key in the same save and writes an
+   `addon.key_clear` event, and the base URL is checked against the allowed ranges of the same save.
 3. **Provider key storage.** Backups contain the database, so a plain-text key
    would be in every backup. Encrypt it with a key held outside the database (a
    0600 file or a systemd credential), or support supplying the key by environment

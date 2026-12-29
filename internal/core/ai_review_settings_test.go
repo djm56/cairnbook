@@ -237,6 +237,89 @@ func TestAIReviewActiveFollowsTheKey(t *testing.T) {
 	}
 }
 
+// saveAI saves a complete AI review form with the overrides applied.
+func (r *addonRig) saveAI(over map[string]string) error {
+	return r.l.AddonSettingsSet(r.ctx, AddonSettingsRequest{Key: "ai-review", RemoteAddr: "192.0.2.4", Values: aiValues(over)})
+}
+
+// TestAIReviewBaseURLChangeClearsTheKey: a stored key is tied to the base URL it was entered for (DESIGN
+// §8.1). Saving other settings, or the same URL again, keeps it. Changing the URL deletes it in the same save,
+// the list then shows it as not set, and one addon.key_clear event, the one the clear call writes, records it
+// with the add-on's name and no key text. A URL change with no key stored writes no key_clear event.
+func TestAIReviewBaseURLChangeClearsTheKey(t *testing.T) {
+	r := aiRig(t)
+	if _, err := r.l.AddonKeySet(r.ctx, AddonKeySetRequest{Key: "ai-review", Secret: fakeProviderKey}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.saveAI(map[string]string{"model": "other-model", "cost-per-day-cents": "42"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.saveAI(map[string]string{"model": "other-model", "cost-per-day-cents": "42"}); err != nil {
+		t.Fatal(err)
+	}
+	if a := r.addon("ai-review"); a.KeyState != KeySet || r.secretRows() != 1 || len(r.acctEvents("addon.key_clear")) != 0 {
+		t.Fatalf("other changes touched the key: %+v, %d rows, %d clear events", a, r.secretRows(), len(r.acctEvents("addon.key_clear")))
+	}
+
+	if err := r.saveAI(map[string]string{"base-url": "https://gateway.example.com/v1", "model": "other-model", "cost-per-day-cents": "42"}); err != nil {
+		t.Fatal(err)
+	}
+	if a := r.addon("ai-review"); a.KeyState != KeyNotSet || a.KeyLast4 != "" || r.secretRows() != 0 {
+		t.Fatalf("after a URL change the key is %+v with %d rows, want not set", a, r.secretRows())
+	}
+	ev := r.oneEvent("addon.key_clear")
+	if ev.ActorKind != "user" || ev.ActorUser.Int64 != r.admin || ev.Detail != `{"addon":"ai-review"}` {
+		t.Errorf("key_clear event = %+v, want the admin and the add-on name only", ev)
+	}
+	if hits := r.whereIs("PROVIDER"); len(hits) != 0 {
+		t.Errorf("key text is in %v", hits)
+	}
+	for _, e := range r.acctEvents("addon.settings") {
+		if strings.Contains(e.Detail, "PROVIDER") || strings.Contains(e.Detail, "7654") {
+			t.Errorf("a settings event holds key text: %s", e.Detail)
+		}
+	}
+
+	// With no key stored, a URL change writes no clear event.
+	if err := r.saveAI(map[string]string{"base-url": "https://other.example.com", "model": "other-model", "cost-per-day-cents": "42"}); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(r.acctEvents("addon.key_clear")); n != 1 {
+		t.Errorf("%d key_clear events after a change with no key, want the 1 from before", n)
+	}
+}
+
+// TestAIReviewClearTextToAPrivateAddress: http is saved for a literal private address that is inside the
+// allowed ranges of the same request, and for loopback; it is refused for a private address outside them, for a
+// public address with or without ranges, and for a private host given by name (a name is not looked up at save
+// time). The messages repeat nothing typed.
+func TestAIReviewClearTextToAPrivateAddress(t *testing.T) {
+	r := aiRig(t)
+	lan := "http://192.168.1.10:11434"
+	if err := r.saveAI(map[string]string{"base-url": lan, "allowed-ranges": "192.168.1.0/24"}); err != nil {
+		t.Fatalf("a private address inside the allowed range was refused: %v", err)
+	}
+	if err := r.saveAI(map[string]string{"base-url": "http://[::1]:11434"}); err != nil {
+		t.Fatalf("loopback was refused: %v", err)
+	}
+	bad := map[string]map[string]string{
+		"private, no ranges":        {"base-url": lan},
+		"private, other range":      {"base-url": lan, "allowed-ranges": "10.0.0.0/8"},
+		"public, with a range":      {"base-url": "http://8.8.8.8:80", "allowed-ranges": "192.168.0.0/16"},
+		"public, no range":          {"base-url": "http://8.8.8.8"},
+		"link-local, wide range":    {"base-url": "http://169.254.169.254", "allowed-ranges": "192.168.0.0/16"},
+		"private name, with range":  {"base-url": "http://TYPED.lan:11434", "allowed-ranges": "192.168.0.0/16"},
+		"private, bad ranges field": {"base-url": lan, "allowed-ranges": "8.8.8.0/24"},
+	}
+	for name, over := range bad {
+		err := r.saveAI(over)
+		wantKind(t, err, KindInvalid, name)
+		if strings.Contains(err.Error(), "TYPED") || strings.Contains(err.Error(), "192.168.1.10") || strings.Contains(err.Error(), "8.8.8.") {
+			t.Errorf("%s: the message repeats typed text: %v", name, err)
+		}
+	}
+}
+
 // TestProjectNamePatternMatchesCore holds the copy of the project-name pattern in internal/addons to core's
 // own rule, so the two cannot drift: a name addons accepts is a name core accepts, and the other way round.
 func TestProjectNamePatternMatchesCore(t *testing.T) {

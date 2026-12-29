@@ -266,7 +266,7 @@ func TestAddonsPageShowsActiveNotOnlyTheSwitch(t *testing.T) {
 }
 
 // TestAddonsPageDrawsTheKeyFormWriteOnly: the key form is for an add-on that makes network calls, its input is
-// a password field with autocomplete off and no value, each state is named with its token, the last four
+// a password field with autocomplete="new-password" (browsers ignore "off" there) and no value, each state is named with its token, the last four
 // characters show only when stored, and Remove is offered only when a key is stored.
 func TestAddonsPageDrawsTheKeyFormWriteOnly(t *testing.T) {
 	for _, c := range []struct {
@@ -277,7 +277,7 @@ func TestAddonsPageDrawsTheKeyFormWriteOnly(t *testing.T) {
 		hr, _, admin := reviewHarness(t, reviewAddon(true, c.state != core.KeyNeedsKey, c.state, c.last4))
 		b := hr.do(http.MethodGet, pathAdminAddons, "", admin, nil).body.String()
 		for _, w := range []string{
-			`action="/ui/admin/addons/ai-review/key"`, `type="password" id="key-ai-review" name="secret" autocomplete="off"`,
+			`action="/ui/admin/addons/ai-review/key"`, `type="password" id="key-ai-review" name="secret" autocomplete="new-password"`,
 			`name="csrf" value="` + csrfFor(admin) + `"`, ">" + c.state + "</span>", c.button,
 		} {
 			if !strings.Contains(b, w) {

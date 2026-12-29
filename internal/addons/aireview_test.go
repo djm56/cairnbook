@@ -77,6 +77,63 @@ func TestValidateBaseURL(t *testing.T) {
 	}
 }
 
+// TestValidateBaseURLWith: with allowed ranges, http passes for a literal private address inside one of them
+// (the outbound client's own rule) and for loopback; it fails for a private address outside them, for a
+// public address, for link-local and metadata addresses whatever the ranges, and for a private host given by
+// name. https is unaffected.
+func TestValidateBaseURLWith(t *testing.T) {
+	allow, err := ParseAllowedRanges("192.168.1.0/24, fd00::/8")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range []string{
+		"http://192.168.1.10:11434", "http://192.168.1.10/v1", "http://[fd00::5]:8080", "http://127.0.0.1:8080",
+		"http://localhost:11434", "https://api.anthropic.com", "https://192.168.9.9",
+	} {
+		if err := ValidateBaseURLWith(u, allow); err != nil {
+			t.Errorf("ValidateBaseURLWith(%q) = %v, want ok", u, err)
+		}
+	}
+	for _, u := range []string{
+		"http://192.168.2.10", "http://10.0.0.5", "http://8.8.8.8", "http://169.254.169.254", "http://[fe80::1]",
+		"http://llm.lan:11434", "http://192.168.1.10.example.com",
+	} {
+		if err := ValidateBaseURLWith(u, allow); err == nil {
+			t.Errorf("ValidateBaseURLWith(%q) accepted it", u)
+		}
+	}
+	// A public range is never in the list, so a public address over http fails even when the list is full.
+	wide, _ := ParseAllowedRanges("10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10,fc00::/7")
+	if err := ValidateBaseURLWith("http://8.8.8.8", wide); err == nil {
+		t.Error("a public address over http was accepted with every private block allowed")
+	}
+	// With no ranges the rule is the narrow one.
+	if err := ValidateBaseURLWith("http://192.168.1.10", nil); err == nil {
+		t.Error("a private address over http was accepted with no allowed range")
+	}
+}
+
+// TestAIReviewChecksBaseURLAgainstItsRanges: the AI review's cross-setting rule reads the base URL and the
+// allowed ranges of the same set of values.
+func TestAIReviewChecksBaseURLAgainstItsRanges(t *testing.T) {
+	a := AIReview()
+	if a.CheckValues == nil {
+		t.Fatal("the AI review declares no rule across settings")
+	}
+	vals := func(u, ranges string) map[string]any {
+		return map[string]any{SettingBaseURL: u, SettingAllowedRanges: ranges}
+	}
+	if err := a.CheckValues(vals("http://192.168.1.10:11434", "192.168.1.0/24")); err != nil {
+		t.Errorf("a private address inside its range: %v", err)
+	}
+	if err := a.CheckValues(vals("http://192.168.1.10:11434", "")); err == nil {
+		t.Error("a private address with no range was accepted")
+	}
+	if err := a.CheckValues(vals("http://8.8.8.8", "192.168.1.0/24")); err == nil {
+		t.Error("a public address over http was accepted")
+	}
+}
+
 // TestValidateAllowedRanges: empty is none; each entry must be an address or prefix inside the private blocks;
 // a public, link-local, whole-space or too-wide range, a word and a blank entry are refused.
 func TestValidateAllowedRanges(t *testing.T) {

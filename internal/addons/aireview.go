@@ -2,6 +2,7 @@ package addons
 
 import (
 	"errors"
+	"fmt"
 	"net/netip"
 	"net/url"
 	"strings"
@@ -46,13 +47,14 @@ func AIReview() Addon {
 		Description: "Reads proposed learnings, and the directives in force, in the projects you choose, and drafts " +
 			"suggestions for you to decide. It never decides a learning or ratifies a directive. It sends text to the " +
 			"AI provider you configure, so it is off until you turn it on, and each project is off until you opt it in.",
-		Network: true,
+		Network:     true,
+		CheckValues: checkAIReviewValues,
 		Settings: []Setting{
 			{Key: SettingProvider, Label: "Provider type", Kind: SettingChoice,
 				Options: []string{ProviderAnthropic, ProviderOpenAICompatible},
 				Help:    "anthropic is the Anthropic Messages API. openai-compatible is a Chat Completions endpoint: a gateway, or a local server such as Ollama."},
-			{Key: SettingBaseURL, Label: "Base URL", Kind: SettingText, Default: "https://api.anthropic.com", Validate: ValidateBaseURL,
-				Help: "https only, except to this machine (localhost, 127.0.0.1 or ::1). No user name, query or fragment."},
+			{Key: SettingBaseURL, Label: "Base URL", Kind: SettingText, Default: "https://api.anthropic.com",
+				Help: "https only, except to this machine (localhost, 127.0.0.1 or ::1) or to an address written as numbers that is inside the allowed ranges below. No user name, query or fragment. Changing it clears the stored key."},
 			{Key: SettingModel, Label: "Model", Kind: SettingText, MaxLen: 100,
 				Help: "The model name the provider expects. Left empty until you choose one."},
 			{Key: SettingEveryHours, Label: "Run every (hours)", Kind: SettingInt, Min: 1, Max: 720, Default: "24",
@@ -72,12 +74,35 @@ func AIReview() Addon {
 	}
 }
 
-// ValidateBaseURL checks the base URL of a provider: an absolute https URL with a host, or an http URL
-// whose host is the local machine (localhost, or a loopback address), which is the rule of the outbound
-// client for clear text. It has no user name or password, no query and no fragment. The name is not looked
-// up here: the outbound client checks the address it dials, after resolution, on every call. The errors
-// are fixed sentences that hold no typed text.
+// ValidateBaseURL checks the base URL of a provider with no allowed private range: see ValidateBaseURLWith.
 func ValidateBaseURL(raw string) error {
+	return ValidateBaseURLWith(raw, nil)
+}
+
+// checkAIReviewValues is the AI review's rule across settings (Addon.CheckValues): the base URL is checked
+// against the allowed ranges saved in the same request, so an http URL to a private address passes only when
+// its address is inside one of them. The errors are fixed sentences.
+func checkAIReviewValues(values map[string]any) error {
+	rawURL, _ := values[SettingBaseURL].(string)
+	rawRanges, _ := values[SettingAllowedRanges].(string)
+	allow, err := ParseAllowedRanges(rawRanges)
+	if err != nil {
+		return nil // the ranges setting reports its own fault
+	}
+	if err := ValidateBaseURLWith(rawURL, allow); err != nil {
+		return fmt.Errorf("Base URL: %w", err)
+	}
+	return nil
+}
+
+// ValidateBaseURLWith checks the base URL of a provider: an absolute https URL with a host, or an http URL
+// to this machine (localhost, or a loopback address) or to a literal private address that is inside one of
+// allow (the allowed ranges), which is the outbound client's own rule for clear text
+// (outbound.AllowsClearText). A private host given by name is refused over http, since a name is not looked
+// up at save time: the address it resolves to is not known until a call is made. The URL has no user name
+// or password, no query and no fragment. The outbound client checks the address it dials, after
+// resolution, on every call. The errors are fixed sentences that hold no typed text.
+func ValidateBaseURLWith(raw string, allow []netip.Prefix) error {
 	if raw == "" || raw != strings.TrimSpace(raw) {
 		return errors.New("must be a web address with no space around it")
 	}
@@ -95,21 +120,22 @@ func ValidateBaseURL(raw string) error {
 	case "https":
 		return nil
 	case "http":
-		if isLoopbackHost(u.Hostname()) {
+		if clearTextHost(u.Hostname(), allow) {
 			return nil
 		}
-		return errors.New("must be https, except to this machine")
+		return errors.New("must be https, except to this machine or to an address inside the allowed private ranges")
 	}
 	return errors.New("must start with https://")
 }
 
-// isLoopbackHost reports whether host is "localhost" or a loopback address.
-func isLoopbackHost(host string) bool {
+// clearTextHost reports whether host may be reached over http: "localhost", or a literal address the
+// outbound client would dial over clear text with allow (loopback, or private and inside allow).
+func clearTextHost(host string, allow []netip.Prefix) bool {
 	if strings.EqualFold(host, "localhost") {
 		return true
 	}
 	a, err := netip.ParseAddr(host)
-	return err == nil && a.IsLoopback()
+	return err == nil && outbound.AllowsClearText(a, allow)
 }
 
 // ValidateAllowedRanges checks the text of the allowed private ranges: "" for none, or ranges separated by

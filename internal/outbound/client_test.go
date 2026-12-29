@@ -177,6 +177,21 @@ func TestHTTPSRequiredExceptLoopbackAndAllowedPrivate(t *testing.T) {
 	}
 }
 
+// TestAllowsClearText: the exported check gives the client's own answer for clear text: loopback always; a
+// private address only inside the allowed prefixes; never a public, link-local or metadata address.
+func TestAllowsClearText(t *testing.T) {
+	allow := []netip.Prefix{netip.MustParsePrefix("192.168.1.0/24")}
+	cases := map[string]bool{
+		"127.0.0.1": true, "::1": true, "192.168.1.10": true, "192.168.2.10": false, "10.0.0.1": false,
+		"8.8.8.8": false, "169.254.169.254": false, "::ffff:192.168.1.10": true,
+	}
+	for s, want := range cases {
+		if got := AllowsClearText(netip.MustParseAddr(s), allow); got != want {
+			t.Errorf("AllowsClearText(%s) = %v, want %v", s, got, want)
+		}
+	}
+}
+
 func TestRedirectRefused(t *testing.T) {
 	var hits atomic.Int32
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

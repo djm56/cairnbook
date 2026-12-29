@@ -968,7 +968,9 @@ it cannot be undone by running the old binary: going back means restoring the ba
    until you store the key again.
 3. Under **Settings**: choose the provider type (`anthropic`, or `openai-compatible` for a gateway or a local server
    such as Ollama), the **base URL** (https; plain http is accepted only to this machine, `localhost`, `127.0.0.1`
-   or `::1`; no user name, query or fragment), and the **model**. The schedule is every N hours (default 24, 1 to
+   or `::1`, or to a private address written as numbers, such as `http://192.168.1.10:11434`, that is inside one of
+   the allowed ranges below saved in the same form; a private host given by name is not accepted over http; no user
+   name, query or fragment), and the **model**. The schedule is every N hours (default 24, 1 to
    720); a daily time with a named time zone is not offered yet. The limits default to 50 learnings, 3 new
    directive proposals and 200,000 tokens a run, and **100 cents a day and 1,000 cents a month** ($1 and $10, in
    US cents). **Allowed private address ranges** are empty by default; add one only for a provider on your own
@@ -989,8 +991,9 @@ Each change is a row in the audit trail: `addon.settings` names the settings cha
 the project list and the key are not in it), `addon.key_set` and `addon.key_clear` name the add-on only. **The
 admin who opted a project in is the one the audit row of that change names, and the time is the row's time; the
 row does not say which project changed.** A record of the accepting admin for each project is not kept in this
-version (it needs a migration). Changing the base URL does not clear the stored key yet (M6.8 item 2, cut c): store
-the key again yourself after pointing the add-on at another host.
+version (it needs a migration). **Changing the base URL removes the stored key** in the same save, and writes an
+`addon.key_clear` row: the card then shows the key as `not_set`, and you store the key again for the new host.
+Saving the same URL, or any other setting, keeps the key.
 
 **The server now runs a job scheduler, with nothing scheduled.** `cairnbook serve` starts one background
 scheduler, which wakes every 30 seconds, looks for an active add-on that has a job, and starts it when it is
@@ -1108,8 +1111,7 @@ stored in clear beside the encrypted value, so that they can be shown also when 
 Nothing logs the key, and every change is an audit row (`addon.key_set`, `addon.key_clear`) that names the add-on
 and holds no part of the key.
 
-**Not built here:** supplying the key by environment or file only, so that nothing is stored; and clearing the
-stored key when the provider's base URL is changed (M6.8 item 2, cut c). These steps are from the code and its
+**Not built here:** supplying the key by environment or file only, so that nothing is stored. These steps are from the code and its
 tests; the file commands and the drop-ins were **not tested on a real unit in this build**.
 
 ## Restore

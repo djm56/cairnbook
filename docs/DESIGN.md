@@ -3169,11 +3169,16 @@ would be the first thing that sends text off the host.
   - *Supply by environment or file only, storing nothing,* is not built. PLAN item 3 allows either; this one
     stores the key encrypted. It would be a second source for the same accessor and is left for later.
   - *Calls.* `AddonKeySet`, `AddonKeyClear` and `AddonKeyStatus`, admin password session only (a key of any scope is
-    `session_required`, any other role `admin_only`, before every other check). There is no `/v1/` route, no
-    `/ui` route and no CLI verb: the form is on the settings page of item 10. `AddonKeySet` and `AddonKeyClear`
+    `session_required`, any other role `admin_only`, before every other check). There is no `/v1/` route and no
+    CLI verb. Two `/ui/admin` routes, `POST /ui/admin/addons/{key}/key` and `POST /ui/admin/addons/{key}/key/clear`,
+    carry the form on the Admin > Add-ons card (item 10). `AddonKeySet` and `AddonKeyClear`
     are refused while `CAIRNBOOK_ADDONS=off`; the status is not. The actions `addon.key_set` and
     `addon.key_clear` name the add-on and nothing of the key (§5.6.9).
-  - *Changing the base URL clears the stored key* is item 2 cut (c); it is not built here.
+  - *Changing the base URL clears the stored key.* Built with the AI review's settings (item 10, first cut):
+    `AddonSettingsSet` deletes the stored key in the same transaction when the `base-url` of an add-on that
+    makes network calls changes, and writes the same `addon.key_clear` event the clear call writes (naming the
+    add-on, nothing of the key). The page then shows the key as `not_set`. Saving the same URL, or any other
+    setting, keeps the key.
   - *What it does not protect.* A person who can read the running server's memory, or who holds both the
     database and the key file (the service user, root), can read the key. It protects a copy of the database
     taken without the key file: a backup, an off-site copy, a copied file. DEPLOY says to keep the key file
@@ -3188,7 +3193,7 @@ would be the first thing that sends text off the host.
   refused as reserved, because the client cannot know how a network cuts that prefix (D3, 2026-12-28).
   The size limit counts decompressed bytes: the client drops a caller's `Accept-Encoding` and `Range`
   headers so net/http decompresses gzip before the limit applies, and it refuses any response that
-  still names a content encoding other than identity (D4, 2026-12-28). It has no caller yet, and the base-URL key clearing is not built.* An admin-set base URL makes the server a client, so the usual
+  still names a content encoding other than identity (D4, 2026-12-28). It has no caller yet.* An admin-set base URL makes the server a client, so the usual
   request-forgery rules apply. HTTPS is required, except for loopback or a private address the admin
   has explicitly allowed (never a public host, so the provider key and the learnings are not
   sent in clear text over the internet). Redirects are not followed (`internal/client` already refuses them,
@@ -3662,7 +3667,8 @@ ever write add-ons.
   M6.8 item 10, first cut)**: it is off by default, declares network calls and declares no job. A settings schema is a list of settings of five
   kinds, a line of text, a switch, a whole number, a choice among fixed options and a set of projects (stored as
   a sorted, comma-separated list of names), each with a label and its limits, and a text may carry a check
-  function (the AI review's base URL and allowed private ranges use it); a setting
+  function (the AI review's allowed private ranges use it), and an add-on may carry one check across its settings
+  (`CheckValues`, used for the AI review's base URL against its ranges); a setting
   holds no secret. A `Job` is a declaration (name, description and a `Run` hook) that the job scheduler
   below runs. The panel is a title and no route.
 - **`addons` table (migration 0015, the next free number after 0014).** Key, enabled, settings, updated by, updated at. An
@@ -3674,8 +3680,8 @@ ever write add-ons.
   taken before the upgrade.
 - **Off by default.** Turning one off keeps its settings and data, and stops its job from starting
   again. *Built:* a row is written the first time an admin turns an
-  add-on on or saves its settings, and turning off sets `enabled` to 0 and keeps the row. No add-on
-  and no job exist in this build. `Active` (on, and not forced off) is the flag a job must test
+  add-on on or saves its settings, and turning off sets `enabled` to 0 and keeps the row. This build
+  registers one add-on, the AI review, and it declares no job. `Active` (on, and not forced off) is the flag a job must test
   before it starts, and the scheduler below does. A run already under way is not left to finish
   (this amends the earlier wording of this section and of DEPLOY, which let a run under way continue; D49,
   "off stops the job", and CONTRACT item 94 agree with cancelling; operator to confirm, 2026-12-24): the
@@ -3859,14 +3865,17 @@ came from the AI review and which model.
 *Built in a draft pull request (M6.8 item 10, first cut, issue #402):* the add-on is registered (off, network
 calls declared, **no job and no provider call**), and its card on Admin > Add-ons holds the settings form, the
 write-only key form and the Active display. Settings (keys in the stored JSON): `provider` (`anthropic` or
-`openai-compatible`), `base-url` (https, or http to localhost or a loopback address only; no user name, query or
-fragment), `model`, `every-hours` (1 to 720, default 24), `projects` (the opted-in set; a new project is not in it),
+`openai-compatible`), `base-url` (https, or http to localhost, a loopback address, or a literal private address inside the
+`allowed-ranges` saved in the same request, which is the outbound client's own rule for clear text, §8.1; a
+private host given by name is refused over http, because a name is not looked up at save time; no user name,
+query or fragment), `model`, `every-hours` (1 to 720, default 24), `projects` (the opted-in set; a new project is not in it),
 `learnings-per-run` (default 50), `proposals-per-run` (default 3), `tokens-per-run` (default 200000),
 `cost-per-day-cents` (default 100) and `cost-per-month-cents` (default 1000), and `allowed-ranges` (empty; each
-entry inside the private blocks, read by `outbound.ParseAllowPrivate`). Core checks every value, and checks that
-each opted-in project exists. Admin > Add-ons shows D48's notice above the project tick boxes. **Not built in this
+entry inside the private blocks, read by `outbound.ParseAllowPrivate`). Core checks every value, checks the
+base URL against the ranges of the same save (`Addon.CheckValues`), and checks that each opted-in project exists.
+Changing `base-url` deletes the stored key in the same save and records an `addon.key_clear` event (§8.1). Admin > Add-ons shows D48's notice above the project tick boxes. **Not built in this
 cut:** "Test connection", "Run now", the run history page, a daily time with a named time zone (the schedule is
-every N hours only), clearing the key when the base URL changes, and a per-project record of the accepting admin
+every N hours only), and a per-project record of the accepting admin
 (the `addon.settings` event names the admin and the time of each change to `projects` but not which project; a
 record for each project needs a table or column, so a migration). The cost limits are in whole US cents because a
 setting is a whole number.

@@ -286,6 +286,11 @@ type Addon struct {
 	// Panel is the title of the add-on's own Admin panel, or "" for none. This item draws only the common
 	// card, and routes no panel.
 	Panel string
+	// CheckValues, when set, is a rule across settings, for a value whose validity depends on another one.
+	// core calls it once every setting has passed its own Setting.Check, with the checked values (a string
+	// for a text or choice, a bool, an int64), in the same request and so in one view of them. Its error
+	// text is shown as it is, so it must hold no typed text.
+	CheckValues func(values map[string]any) error
 }
 
 // validate returns the first fault in a, or nil.

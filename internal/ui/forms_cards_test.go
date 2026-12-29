@@ -355,6 +355,12 @@ func TestFormSpacingIsOneSharedRule(t *testing.T) {
 				if isField(k) {
 					fields++
 				}
+				// A fieldset is a group of tick boxes with a legend (the Admin > Add-ons project opt-in). It
+				// is a direct child, and its boxes are counted as fields: the sibling gap rule does not reach
+				// inside it, and the group's own margin (.tick-group) gives the space around it.
+				if k.name == "fieldset" {
+					fields += len(regexp.MustCompile(`<(?:select|textarea)\b|<input\b[^>]*>`).FindAllString(k.inner, -1)) - strings.Count(k.inner, `type="hidden"`)
+				}
 			}
 			if all := len(regexp.MustCompile(`<(?:select|textarea)\b|<input\b[^>]*>`).FindAllString(form.inner, -1)); all != fields+strings.Count(form.inner, `type="hidden"`) {
 				t.Errorf("%s: a form with `label for` has a field that is not a direct child of the form, so the gap rule cannot reach it", name)

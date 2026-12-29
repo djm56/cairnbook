@@ -30,7 +30,7 @@
 <form method="post" action="/ui/admin/addons/{{$a.Key}}/key">
 <input type="hidden" name="csrf" value="{{$.Page.CSRF}}">
 <label for="key-{{$a.Key}}">{{if eq $a.KeyState "not_set"}}Provider key{{else}}New provider key{{end}}</label>
-<input type="password" id="key-{{$a.Key}}" name="secret" autocomplete="off" spellcheck="false" minlength="8" maxlength="512"{{if $.Page.ForcedOff}} disabled{{end}} required>
+<input type="password" id="key-{{$a.Key}}" name="secret" autocomplete="new-password" spellcheck="false" minlength="8" maxlength="512"{{if $.Page.ForcedOff}} disabled{{end}} required>
 <button type="submit"{{if $.Page.ForcedOff}} disabled{{end}}>{{if eq $a.KeyState "not_set"}}Store key{{else}}Replace key{{end}}<span class="visually-hidden"> for {{$a.Name}}</span></button>
 </form>
 {{if ne $a.KeyState "not_set"}}<form method="post" action="/ui/admin/addons/{{$a.Key}}/key/clear" class="inline-form">
@@ -40,14 +40,15 @@
 {{end}}{{end}}{{if $a.Fields}}<h3>Settings</h3>
 <form method="post" action="/ui/admin/addons/{{$a.Key}}/settings" id="settings-{{$a.Key}}">
 <input type="hidden" name="csrf" value="{{$.Page.CSRF}}">
-{{range $a.Fields}}{{if eq .Kind "projects"}}<h4>{{.Label}}</h4>
+{{range $a.Fields}}{{if eq .Kind "projects"}}<fieldset class="tick-group"><legend>{{.Label}}</legend>
 <div class="notice" role="note"><p><strong>Privacy notice.</strong> Ticking a project lets this add-on send that project's learnings and close records over the network to the outside AI provider set above. The provider key is never part of what is sent. A learning that looks as if it holds a secret is held back, but that check misses some. A project for work needs your employer's approval first, or a local model through an openai-compatible address. Saving this form records you, the admin, and the time in the audit trail.</p></div>
 <input type="hidden" name="{{.Name}}" value="">
 {{$f := .}}{{range .Projects}}<label for="{{$f.ID}}-{{.Name}}">{{.Name}}{{if .Archived}} (archived){{end}}</label>
 <input type="checkbox" id="{{$f.ID}}-{{.Name}}" name="{{$f.Name}}" value="{{.Name}}"{{if .Checked}} checked{{end}}{{if $.Page.ForcedOff}} disabled{{end}}>
 {{else}}<p class="muted">There are no projects yet.</p>
 {{end}}{{if .Help}}<p class="hint">{{.Help}}</p>
-{{end}}{{else}}<label for="{{.ID}}">{{.Label}}</label>
+{{end}}</fieldset>
+{{else}}<label for="{{.ID}}">{{.Label}}</label>
 {{if eq .Kind "bool"}}<input type="checkbox" id="{{.ID}}" name="{{.Name}}" value="true"{{if .Checked}} checked{{end}}{{if $.Page.ForcedOff}} disabled{{end}}>
 {{else if eq .Kind "int"}}<input type="number" id="{{.ID}}" name="{{.Name}}" value="{{.Value}}" min="{{.Min}}" max="{{.Max}}"{{if $.Page.ForcedOff}} disabled{{end}} required>
 {{else if eq .Kind "choice"}}<select id="{{.ID}}" name="{{.Name}}"{{if $.Page.ForcedOff}} disabled{{end}}>
