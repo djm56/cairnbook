@@ -74,15 +74,34 @@ func newPGSpike(t *testing.T) *pgStore {
 	return s
 }
 
-// pgErrText returns the server's own message for err when the server refused a
-// statement, and a fixed text for anything else, such as a connection error that
-// could repeat the host or the password.
+// pgErrText returns fixed text for err: the SQLSTATE code when the server refused a
+// statement, and "details withheld" for anything else, such as a connection error that
+// could repeat the host or the password. The server's own message is never passed on,
+// since it can name the user, the database or an object.
 func pgErrText(err error) string {
 	var pe *pgconn.PgError
 	if errors.As(err, &pe) {
-		return pe.Code + " " + pe.Message
+		return "the server refused the statement, SQLSTATE " + pe.Code
 	}
 	return "details withheld"
+}
+
+// TestPGErrTextIsFixedText needs no server. A server error that names a user and a database gives only its
+// SQLSTATE code, and an error of any other kind gives the withheld text.
+func TestPGErrTextIsFixedText(t *testing.T) {
+	pe := &pgconn.PgError{Code: "28000", Message: `role "fakeuser" does not exist in database "fakedb"`}
+	got := pgErrText(fmt.Errorf("wrapped: %w", pe))
+	if !strings.Contains(got, "28000") {
+		t.Errorf("the SQLSTATE code is missing: %q", got)
+	}
+	for _, leak := range []string{"fakeuser", "fakedb", "does not exist"} {
+		if strings.Contains(got, leak) {
+			t.Errorf("the text holds the server's message (%q found)", leak)
+		}
+	}
+	if got := pgErrText(errors.New("dial tcp 127.0.0.1:1: password fake-password")); got != "details withheld" {
+		t.Errorf("a non-server error: %q", got)
+	}
 }
 
 // TestPGOpenWithholdsConnectionDetails needs no server. It opens a pool on a closed

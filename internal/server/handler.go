@@ -124,10 +124,11 @@ func logAddonStart(ctx context.Context, local *core.Local, logger *slog.Logger, 
 	if forcedOff {
 		logger.Warn("every add-on is forced off by " + addons.EnvAddons + "=off: none runs, and Admin > Add-ons cannot change them")
 	}
+	// The two checks are independent: a failure of the first is logged and the second still runs, because
+	// the needs_key warning is the only sign of that state when no encryption key is configured.
 	unknown, err := local.AddonUnknownKeys(ctx)
 	if err != nil {
 		logger.Error("the add-ons table was not read at start", "cause", redact(err.Error()))
-		return
 	}
 	for _, key := range unknown {
 		logger.Warn("a row of the addons table names an add-on this build does not have: ignored", "addon", key)
