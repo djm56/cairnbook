@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AI review output",
+  "description": "One entry for each learning in the input. superseded_by may be left out or null unless the verdict is supersede. Core validates every field itself and does not rely on this schema being enforced by the provider.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["entries"],
+  "properties": {
+    "entries": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/entry" }
+    }
+  },
+  "$defs": {
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["learning_id", "verdict", "reason", "cites"],
+      "properties": {
+        "learning_id": { "type": "integer", "minimum": 1 },
+        "verdict": { "type": "string", "enum": ["accept", "reject", "supersede", "defer"] },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "cites": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["directives", "learnings", "tasks"],
+          "properties": {
+            "directives": { "type": "array", "maxItems": 20, "items": { "type": "string" } },
+            "learnings": { "type": "array", "maxItems": 20, "items": { "type": "integer", "minimum": 1 } },
+            "tasks": { "type": "array", "maxItems": 20, "items": { "type": "string" } }
+          }
+        },
+        "superseded_by": { "type": ["integer", "null"], "minimum": 1 }
+      }
+    }
+  }
+}

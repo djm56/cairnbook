@@ -1,7 +1,9 @@
 package review
 
 import (
+	"encoding/json"
 	"os"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -37,17 +39,6 @@ func containsRun(lines, run []string) bool {
 	return false
 }
 
-// verdictLines returns the lines of lines that have the verdict-bullet shape, in order.
-func verdictLines(lines []string) []string {
-	var out []string
-	for _, line := range lines {
-		if verdictLine.MatchString(line) {
-			out = append(out, line)
-		}
-	}
-	return out
-}
-
 // readCommand returns the plugin command's lines, trimmed and without the empty ones.
 func readCommand(t *testing.T) []string {
 	t.Helper()
@@ -58,29 +49,132 @@ func readCommand(t *testing.T) []string {
 	return trimmedLines(string(raw))
 }
 
-// TestRubricIsInThePluginCommand checks that the plugin's /review-learnings command carries
-// every line of Rubric, in order and word for word (indentation aside), as consecutive lines.
-// It fails when a rubric line is edited in one copy only. It does not check the rest of the
-// command; TestPluginHasNoOtherVerdictLine covers a verdict bullet added to the command alone.
-func TestRubricIsInThePluginCommand(t *testing.T) {
-	rubric := trimmedLines(Rubric)
-	if len(rubric) == 0 {
-		t.Fatal("the rubric is empty")
+// ruleLine matches a rule bullet, "- Rule: ", the shape of the rubric's rules that are not verdicts
+// (what to cite, how long a reason may be).
+var ruleLine = regexp.MustCompile(`^- Rule: `)
+
+// shapedLines returns the lines of lines that match re, in order.
+func shapedLines(lines []string, re *regexp.Regexp) []string {
+	var out []string
+	for _, line := range lines {
+		if re.MatchString(line) {
+			out = append(out, line)
+		}
 	}
-	if !containsRun(readCommand(t), rubric) {
-		t.Errorf("%s does not carry the rubric of internal/review/rubric.md word for word:\n%s", commandFile, Rubric)
+	return out
+}
+
+// rubricBlocks splits Rubric into its blocks: runs of lines with no blank line between them. The
+// verdict bullets are one block and the rule bullets another.
+func rubricBlocks() [][]string {
+	var blocks [][]string
+	for _, chunk := range strings.Split(Rubric, "\n\n") {
+		if lines := trimmedLines(chunk); len(lines) > 0 {
+			blocks = append(blocks, lines)
+		}
+	}
+	return blocks
+}
+
+// TestRubricIsInThePluginCommand checks that the plugin's /review-learnings command carries
+// every block of Rubric, each in order and word for word (indentation aside), as consecutive
+// lines. A block is a run of lines with no blank line in rubric.md, so the verdict bullets and the
+// rule bullets may sit apart in the command. It fails when a rubric line is edited in one copy
+// only. It does not check the rest of the command; TestPluginHasNoOtherVerdictLine covers a
+// bullet added to the command alone.
+func TestRubricIsInThePluginCommand(t *testing.T) {
+	blocks := rubricBlocks()
+	if len(blocks) != 2 {
+		t.Fatalf("the rubric has %d blocks, want the verdict bullets and the rule bullets", len(blocks))
+	}
+	command := readCommand(t)
+	for _, block := range blocks {
+		if !containsRun(command, block) {
+			t.Errorf("%s does not carry this part of internal/review/rubric.md word for word:\n%s", commandFile, strings.Join(block, "\n"))
+		}
 	}
 }
 
 // TestPluginHasNoOtherVerdictLine checks that the verdict bullets anywhere in the plugin command
-// are exactly the rubric's lines, in order, so a verdict bullet added to the command alone (after
-// the rubric or elsewhere in the file) fails. It reads only lines of the "- **word**: " shape; a
-// rule written in another shape is not checked.
+// are exactly the rubric's, in order, and so are its "- Rule: " bullets, so a verdict or a rule
+// added to the command alone (after the rubric or elsewhere in the file) fails. It reads only
+// lines of those two shapes; a rule written in another shape is not checked.
 func TestPluginHasNoOtherVerdictLine(t *testing.T) {
-	got := verdictLines(readCommand(t))
-	want := trimmedLines(Rubric)
-	if !slices.Equal(got, want) {
-		t.Errorf("the verdict bullets in %s differ from rubric.md\ncommand:\n%s\nrubric:\n%s",
-			commandFile, strings.Join(got, "\n"), strings.Join(want, "\n"))
+	command, rubric := readCommand(t), trimmedLines(Rubric)
+	for _, shape := range []*regexp.Regexp{verdictLine, ruleLine} {
+		got, want := shapedLines(command, shape), shapedLines(rubric, shape)
+		if len(want) == 0 {
+			t.Errorf("the rubric has no line of the shape %s", shape)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("the %s lines in %s differ from rubric.md\ncommand:\n%s\nrubric:\n%s",
+				shape, commandFile, strings.Join(got, "\n"), strings.Join(want, "\n"))
+		}
+	}
+}
+
+// jsonTags returns the sorted json field names of struct type typ, read by reflection.
+func jsonTags(typ reflect.Type) []string {
+	var tags []string
+	for i := 0; i < typ.NumField(); i++ {
+		if name, _, _ := strings.Cut(typ.Field(i).Tag.Get("json"), ","); name != "" && name != "-" {
+			tags = append(tags, name)
+		}
+	}
+	slices.Sort(tags)
+	return tags
+}
+
+// TestOutputSchemaIsOneDocument checks that the output schema is JSON and that its properties
+// equal the json tags of Output, Entry and Cites, read by reflection, so a field added to a Go
+// type and not to the schema, or the reverse, fails. It also pins which fields are required:
+// all of them, except superseded_by, which may be absent or null. The verdict list and the reason
+// length are checked against core in internal/core, which this package cannot import.
+func TestOutputSchemaIsOneDocument(t *testing.T) {
+	// object is the part of a schema object this test reads. Properties stay raw so that a
+	// property can be read as an object in turn.
+	type object struct {
+		Required   []string                   `json:"required"`
+		Properties map[string]json.RawMessage `json:"properties"`
+	}
+	var top struct {
+		object
+		Defs struct {
+			Entry object `json:"entry"`
+		} `json:"$defs"`
+	}
+	if err := json.Unmarshal([]byte(OutputSchema), &top); err != nil {
+		t.Fatalf("the output schema is not JSON: %v", err)
+	}
+	var cites object
+	if err := json.Unmarshal(top.Defs.Entry.Properties["cites"], &cites); err != nil {
+		t.Fatalf("the entry's cites property is not a schema object: %v", err)
+	}
+	check := func(what string, o object, typ reflect.Type, wantRequired []string) {
+		t.Helper()
+		var got []string
+		for k := range o.Properties {
+			got = append(got, k)
+		}
+		slices.Sort(got)
+		if want := jsonTags(typ); !slices.Equal(got, want) {
+			t.Errorf("%s: schema properties %v, json tags of %s %v", what, got, typ.Name(), want)
+		}
+		slices.Sort(o.Required)
+		if !slices.Equal(o.Required, wantRequired) {
+			t.Errorf("%s: required %v, want %v", what, o.Required, wantRequired)
+		}
+	}
+	check("output", top.object, reflect.TypeOf(Output{}), []string{"entries"})
+	check("entry", top.Defs.Entry, reflect.TypeOf(Entry{}), []string{"cites", "learning_id", "reason", "verdict"})
+	check("cites", cites, reflect.TypeOf(Cites{}), []string{"directives", "learnings", "tasks"})
+}
+
+// TestNewRequestCarriesTheRubricAndSchema checks that a request holds the embedded rubric and
+// schema and the caller's input, which is what a provider is given.
+func TestNewRequestCarriesTheRubricAndSchema(t *testing.T) {
+	r := NewRequest("input")
+	if r.Rubric != Rubric || r.Schema != OutputSchema || r.Input != "input" {
+		t.Errorf("request %+v does not carry the rubric, the schema and the input", r)
 	}
 }
