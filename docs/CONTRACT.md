@@ -14,7 +14,7 @@ collector (8c); the web UI (8d) is built too, with the operator's check of its t
 price lock, and the collector's reserved agent name. Items 80–92 (M6.6 Accounts, phase A,
 D44) were **approved by the operator on 2026-12-15 (M6.6 phase A)** and are **built** in M6.6
 phases B to E (B merged as #348, C as #349, D as #350, E as #351); the tests are named in the phase-E paragraph before item 80.
-Items 93–107 were proposed on 2026-12-22. Items 100–107 were adopted on 2026-12-23 (with D50, D51 and D53), and items 100–102 are built (PR #364), item 103 is built (PR #366), and items 104–107 are built (PR #371, merged 2026-12-24). Items 93–98 were adopted on 2026-12-24 (with D47, D48 and D49); item 93 is built (PR #375) and items 94–98 are not; item 99 (the readiness URL) is superseded by item 108. Item 108 was proposed 2026-12-23 with the build of M6.7 items 4 and 5, adopted by the operator 2026-12-24 and is built (PR #372).
+Items 93–107 were proposed on 2026-12-22. Items 100–107 were adopted on 2026-12-23 (with D50, D51 and D53), and items 100–102 are built (PR #364), item 103 is built (PR #366), and items 104–107 are built (PR #371, merged 2026-12-24). Items 93–98 were adopted on 2026-12-24 (with D47, D48 and D49); item 93 is built (PR #375), the reservation of item 96 is built, and items 94, 95, 97 and 98 are not; item 99 (the readiness URL) is superseded by item 108. Item 108 was proposed 2026-12-23 with the build of M6.7 items 4 and 5, adopted by the operator 2026-12-24 and is built (PR #372).
 *Corrected 2026-12-22: the sentence on items 80–92 read "nothing in them is built"; the rest
 of this header is as of 2026-12-15.*
 `core.Local` passes every case in `internal/conformance` (117 as of
@@ -77,9 +77,12 @@ client, and a role. The adapter sets it; request types do not carry it.
   is unset (`usage_report`, §4; §9 item 79).
   *Note, 2026-12-22 (proposed; not built):* PLAN D47 proposes a
   second named exception, the reserved name `ai-review` (§9 item 96). The text above
-  stays as written. *Dated note, 2026-12-24: D47 was adopted by the operator as written.
-  This text is not rewritten yet: the amendment lands with the item that builds the reserved
-  name (M6.8 item 6, cut a).*
+  stays as written. *Dated note, 2026-12-24: D47 was adopted by the operator as written, and
+  item 96 was adopted the same day. The name is now reserved (M6.8 item 6, cut a): no key name or
+  username may equal it, and every write that names it as the agent is `invalid` on every path
+  today, `usage_report` included, since nothing writes as the AI review yet. The text above is
+  kept as written; the review's own way of writing under the name lands with the item that runs
+  it.*
 - **Role.** `agent`, `operator` or `viewer`. The MCP adapter always uses
   `agent`. The server derives the role from the API key's scope, never from the
   request: `viewer` reads and does not write (§1.2, `read_only`). Operator calls
@@ -677,7 +680,7 @@ sent with a `cursor`. `not_found` when `project` names no row.
 ### `directive_browse` — read
 
 **In:** `state` (`active` or `retired`; default `active`); `limit` (default 20);
-`cursor`.
+`cursor`; `include_cap` (default false; asks for the cap view below).
 **Out:** `directives`, and `next`. Each directive has the fields `directive_list`
 gives it, and `retired_at` when retired. An active directive that is expired (item 46)
 carries `expired: true`. That is a flag on the directive, not a
@@ -685,6 +688,16 @@ count. Ordering: `active` by `review_by` ascending, then `code`; `retired` by
 `retired_at` descending, then `code`.
 Unlike `directive_list`, nothing is capped and nothing is left out. Every
 directive of the state is listed, expired ones included.
+**Cap view.** A request with `include_cap` set, for the first page of the `active` list (no `cursor`),
+also gets `cap_omitted`: one group for each project and role that the 12-directive cap leaves
+directives out for, and for each project the listing of `directive_list` with no agent (§9 item
+110). A group has `project`, `agent` (the role, left out for a caller whose role has no
+agent-scoped directive of its own), `all_roles` (true for the listing with no agent, where every role's
+agent-scoped directives compete for the slots; `agent` is then left out) and `omitted`, the left-out
+directives in rank order, each with `code`, `title`, `scope`, and `project` or `agent` when its scope
+sets one. A project and role the cap leaves nothing out of has no group, and `cap_omitted` is left
+out when there is none. A request without `include_cap`, a later page and the `retired` list never
+carry it; the view costs a store read for each project and role, so only a caller that shows it asks.
 **Errors:** `operator_only`. `invalid` for a bad `state`, `limit` or `cursor`.
 
 ### `dashboard` — read
@@ -1419,8 +1432,9 @@ DESIGN §9 holds the operator's answers each item depends on.
     *Note, 2026-12-22 (proposed; not built):* PLAN D47 proposes a
     second named exception, `ai-review` (item 96), so "the one named exception" above would
     read two. The text of this item stays as written. *Dated note, 2026-12-24: D47 was adopted
-    by the operator as written. This item is not rewritten yet: the amendment lands with the
-    item that builds the reserved name (M6.8 item 6, cut a).*
+    by the operator as written, and item 96 was adopted the same day. The reserved name is built
+    (M6.8 item 6, cut a): `ai-review` is refused as the agent of every write, `usage_report`
+    included, in any case. The collector's exception is unchanged.*
 
 Items 80 to 92 are M6.6 Accounts (D44, issue #330), phase A. The design is DESIGN §5.6 and §8. The operator's
 answers are PLAN §3, Accounts milestone. Every item is *Approved by the operator on 2026-12-15 (M6.6 phase A).*
@@ -1460,7 +1474,7 @@ counter), while **a refused forced change is silent**
 80. **Users and roles.** *Approved by the operator on 2026-12-15 (M6.6 phase A); built (M6.6 phases B to D).* A user has a username, one role
     (`admin`, `operator` or `viewer`) and an enabled or disabled state. A username is 3 to 32 ASCII letters, digits,
     dots, hyphens or underscores, starting with a letter or digit, compared case-folded; `Ana` and `ana` collide; it
-    may not be `usage-collector` and may not equal a key name, and a key name may not equal a username. `admin` holds
+    may not be `usage-collector` or `ai-review` (item 96) and may not equal a key name, and a key name may not equal a username. `admin` holds
     every operator power (a call that requires `operator` admits `admin`). A user is disabled, never deleted. A key
     scope is still `agent`, `operator` or `viewer`; no key is `admin`. Checked by: names that collide, a name equal to a
     key name, a reserved name, an admin passing an `operator_only` call, a key of each scope never resolving to
@@ -1649,10 +1663,9 @@ Items 93 to 107 were proposed 2026-12-22. They come from PLAN D47 to D53 and the
 and DESIGN §8.1 and §10. Each is the rule a conformance case, or a core, store or CLI test, would check once it is built.
 **Items 100 to 107 were adopted 2026-12-23**, when the operator adopted PLAN D50, D51 and D53 as written; items 100 to 102
 are built (PR #364, M6.7 item 1), item 103 is built (PR #366, M6.7 item 2), and items 104 to 107 are built (PR #371, issue #370, M6.7 item 3, merged 2026-12-24). Item 108 was proposed 2026-12-23, adopted by the operator 2026-12-24 and is built (PR #372, M6.7 items 4 and 5).
-**Items 93 to 98 were adopted 2026-12-24**, when the operator adopted PLAN D47, D48 and D49 and the wording of these six items as written; item 93 is built (PR #375, M6.8 item 1) and items 94 to 98 are not built yet. They come from D47 (items 94 to 97), D48 (item 98) and D49 (items 93 and 94).
+**Items 93 to 98 were adopted 2026-12-24**, when the operator adopted PLAN D47, D48 and D49 and the wording of these six items as written; item 93 is built (PR #375, M6.8 item 1), the reservation of item 96 is built (M6.8 item 6, cut a), and items 94, 95, 97 and 98 are not built yet. They come from D47 (items 94 to 97), D48 (item 98) and D49 (items 93 and 94).
 **Item 99 is superseded by item 108** (the operator's decision of 2026-12-24): it came from PLAN D50 and M6.7 item 4, not from D47 to D49, and item 108 is the readiness rule as adopted and built.
-Items 94 to 98 are marked *Adopted 2026-12-24; not built.* The amendments they call for are not written yet and land with the items that build them: §1.1, Agent (its "one named exception", a second one, item 96), item 79 (a second named exception, item 96),
-item 80 (a second reserved name, item 96). Item 81 (its closed list of admin actions) was widened by item 93 (built, PR #375) and by item 104,
+Items 94, 95, 97 and 98 are marked *Adopted 2026-12-24; not built.* The amendments they call for are not written yet and land with the items that build them. The amendments item 96 calls for were made when its reservation was built: §1.1, Agent and item 79 carry a dated note, and item 80 names `ai-review`. Item 81 (its closed list of admin actions) was widened by item 93 (built, PR #375) and by item 104,
 which is adopted and built; and the `project_list` read (its own section, "`project_list` — read") stops returning an archived project (item 107, adopted). The amendments that items 93, 104 and 107 call for were made when they were built.
 One thing is left open on purpose, so no item states it: what PostgreSQL must pass (M9: the same suite, so no new item
 yet). Questions 12 and 13 were answered on 2026-12-23 and are in items 105 and 106. Question 14 (redact covers
@@ -1687,13 +1700,21 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     before, and no directive's status was changed by it. No code path of the review reaches `LearningDecide`
     or `DirectiveRatify`. Checked by a run with a fake provider over learnings and directives of each status, and by a
     test that fails if the review's package can call either.
-96. **The reserved name `ai-review`.** *Adopted 2026-12-24; not built. See PLAN D47.* The name
+96. **The reserved name `ai-review`.** *Adopted 2026-12-24; the reservation is built (M6.8 item 6, cut a), and what runs the review under the name is not. See PLAN D47.* The name
     `ai-review` is reserved for the AI review, a second named exception to §1.1 beside `usage-collector` (item 79).
     No key name and no username may equal it, compared case-folded, as for `usage-collector` in item 80; the refusal is
     `invalid` and does not echo the name. A write by any other caller that names `ai-review` as its agent is `invalid`,
     as item 79 says for `usage-collector`. (PLAN says only that no human key or username can take the name; the write
     refusal is the same rule as item 79, and the operator adopted it with this item on 2026-12-24.) Checked by a key add, a key made by a user, a
     user add and a write naming the agent, each with the name in lower and upper case.
+    *Built 2026-12-24 (M6.8 item 6, cut a).* Four things in the wording differ from the built rule, and the built rule is what
+    the tests pin. (1) Item 80 reserves `usage-collector` for usernames only, and a key may still be named so; `ai-review` is
+    reserved for key names as well, as this item says. (2) A key a user makes is named `<username>-<label>`, and a username has
+    at least 3 characters, so that path cannot produce `ai-review` (the shortest is `abc-x`); it needs no rule of its own, and
+    the user add and the key add are the two refusals. (3) The write refusal folds case (`AI-REVIEW` is refused), where the
+    collector's name is compared exactly. (4) The write refusal sits in the caller check that `usage_report` and every other
+    agent call share, and in the operator-name check, so `usage_report` is refused too (it is the one call that lets a reserved
+    name through, and only the collector's). The review's own way of writing under the name is not built.
 97. **AI review output is validated before anything is written.** *Adopted 2026-12-24; not built. See PLAN D47.*
     Core validates the model's output and does not trust the provider's schema enforcement alone. An entry that names an
     id that does not exist, an id outside the evidence the server supplied for that learning, or a reason over 2000
@@ -1823,3 +1844,39 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     "ready"), and by the dashboard of an admin, an operator, a viewer and a key session. A probe of the database, the
     backup folder, the disk or the file sizes is limited to 5 seconds, and a result is never served as ready once it is
     older than the cache time plus two such limits while a refresh is running.
+109. **A write that looks like it holds a secret still succeeds, and its answer carries `warnings`.** *Proposed 2026-12-24 (the operator chose "warn and hold back" for M6.8 item 5); built in PR #380 (issue #378). Not adopted: the operator adopts it, or sends it back.* See PLAN M6.8 item 5 and DESIGN §8.1.
+    Every agent write that takes free text is checked, after it commits, for text that looks like a credential: `task_start`,
+    `task_update`, `task_close`, `step_plan`, `step_add`, `step_update`, `event_log`, `learning_add`, `learning_recommend` and
+    `directive_propose`. A match changes nothing: the call succeeds, the text is stored as written, and no status, error kind or
+    HTTP code differs. The result gains one optional key, `warnings`, a list on `Task`, `Step`, `Event`, `Learning`,
+    `DirectiveProposal`, the `task_start` result and the `step_plan` result. Each warning is
+    `{"code": "possible_secret", "field": <where>, "kind": <what it looks like>, "message": <text>}`. `field` is the request's own
+    name, with a list item numbered from 1 (`body`, `goal`, `lessons[2].why`, `steps[1].title`). `kind` is one of
+    `private-key`, `aws-access-key-id`, `github-token`, `slack-token`, `anthropic-api-key`, `openai-api-key`, `google-api-key`,
+    `stripe-secret-key`, `jwt` and `cairnbook-api-key`. The key is left out when there is no warning, so an answer to a clean write
+    is as it was. There is one warning for each field and kind, and at most 20 to a call. A warning never holds the matched text,
+    a part of it or its position; it is not stored, writes no journal row and no `account_events` row, and no read returns one.
+    A learning whose title, body, target, rationale or example matches is held back from the AI review (PLAN M6.8 item 6): the
+    answer is computed from the stored text, not from a flag, so it needs no schema change. The check is a net. It misses secrets
+    with no fixed shape and it matches text that is not one; Admin > Redact (item 104) is the remedy for a real leak.
+    Checked by a true positive and a near miss for each pattern (`internal/secrets/secrets_test.go`), by every write path
+    returning the warning and still writing, with no event added and the value absent from the warning, and by a clean write
+    returning no `warnings` key (`internal/core/secret_check_test.go`), by the HTTP API, MCP and the served server with a log
+    that holds none of the value (`internal/api`, `internal/mcp` and `internal/server` `secret_warning_test.go`), by the CLI
+    printing the warning to stderr in the human form and carrying it in `--json` (`internal/cli/warnings_test.go`), and by the
+    hold-back keeping a clean learning and excluding a matching one (`internal/core/secret_check_test.go`).
+110. **`directive_browse` names the directives the cap leaves out.** *Proposed; built in a draft PR (M6.8 item 8, PR #388). Numbered 109 on the branch, and renumbered 110 when item 109 (the secret check) merged first. See PLAN D16.*
+    The 12-directive cap (D16) and its ranking do not change. The first page of the active list of `directive_browse`,
+    for a request with `include_cap`, carries `cap_omitted`, the directives the cap leaves out for each project and role
+    (§8.1), so an operator or viewer can see which rules an agent does not read. The groups are computed by the same
+    function the three capped reads use, so they are exactly what those reads leave out: the same ranking, the same
+    expired directives set aside first. The roles are the ones that have an agent-scoped directive, plus the empty role,
+    plus for each project an all-roles group (`all_roles`), the listing of `directive_list` with no agent, which pulls every
+    role's agent directives into the competition; the projects are the ones not archived. The view is opt-in
+    (`include_cap`, default false) because it costs a store read for each project and role; the Directives list page asks
+    for it and the directive's own page and a failed form's re-render do not. The
+    field is additive: a client that does not read it answers as before. It is a read of the operator route, so an agent
+    key is refused as before and a viewer reads it. No table and no migration. Checked by a project and role over the cap
+    and one within it, in rank order and against what `task_current` leaves out (`internal/core/local_directives_test.go`),
+    and by the Directives page for an operator and a viewer, with a viewer's POST refused
+    (`internal/server/ui_directive_page_test.go`).

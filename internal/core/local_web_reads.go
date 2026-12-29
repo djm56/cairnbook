@@ -233,7 +233,14 @@ func (l *Local) DirectiveBrowse(ctx context.Context, req DirectiveBrowseRequest)
 		if more && len(rows) > 0 {
 			out.Next = encodeDirectiveCursor(directiveKey(state, out.Directives[len(out.Directives)-1].Directive))
 		}
-		return nil
+		// The cap view rides on the first page of the active list, in the same
+		// read transaction, so a caller that pages through the list reads it once.
+		// It costs a store read for each project and role, so only a caller that
+		// asks for it (IncludeCap) pays for it.
+		if req.IncludeCap && state == DirectiveActive && req.Cursor == "" {
+			out.CapOmitted, err = directiveCapGroups(ctx, q, now)
+		}
+		return err
 	})
 	if err != nil {
 		return nil, err

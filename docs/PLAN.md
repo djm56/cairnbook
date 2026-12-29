@@ -142,7 +142,7 @@ is under the heading Milestone table, below Phase 2.
 **Work.** Go module `github.com/djm56/cairnbook`, Go 1.26. `cmd/cairnbook` with
 the sub-command frame and `cairnbook version`. Makefile (`build`, `test`, `vet`,
 `fmt`, `run`). CI on pull requests: `go vet`, `go test -race`, `gofmt` check.
-MIT licence (as bishop-memory). `CONTRIBUTING.md` with the rules in §6.
+MIT licence (as bishop-memory; replaced by FSL-1.1-ALv2 on 2026-12-24, see D54). `CONTRIBUTING.md` with the rules in §6.
 `.gitignore` for `bin/`, `dist/`, `*.db`.
 
 **Exit.** `make test` passes in CI on an empty suite; `bin/cairnbook version`
@@ -209,7 +209,7 @@ the only thing that moves the status line (§9).
 | M6.6 Accounts | New (#330, D44, operator-approved 2026-12-15) | **Operator-approved 2026-12-15 (D44); phase B built (#341, merged as #348), phase C built (#342, merged as #349), phase D built (#343, merged as #350) and phase E built (#351, merged 2026-12-22 as 0dce707). M6.6 is closed by operator decision on 2026-12-22; the exit check was not fully met: step 7 (the upgrade and rollback of a copy of a real database) was not run, the JavaScript-on page checks were run by an agent QA pass, not the operator, JavaScript off was a shortened set, no `200` was recorded for 3.3 (the agent key against the old server) or for 6.5 (the agent key after the rollback), and 4.12 was not run (row E has the record).** Users with passwords, an admin role, keys each owned by a person, and self-service keys, in five phases A to E, detailed under Accounts milestone below: A design and sign-off, B store and core, C UI sign-in and self-service keys, D admin pages, E migration and operator check. API-key sign-in stays for a transition and is retired at M8. Phase A may run alongside M6.5's build | Each phase's exit check passes (below): the design signed off in writing; users, roles, owned keys and the audit trail in the store; sign-in, session and self-service keys in the UI, with CSRF and origin checks on every form; admin pages; an API key of any scope refused on every admin route; the upgrade run on a copy of a real database and rolled back from the backup; and the operator's own run of the check guide, with JavaScript on and off |
 | M6.6b UI fit and finish | New (D45, D46; **operator-approved 2026-12-22; items 1 to 5 built, exit check met with operator decisions on 2026-12-23: items 1, 2, 3 and 5 merged (PR #357, e4684ca, and PR #359, 634556a, both 2026-12-23), item 4 merged in PR #361 (merge eeb305e, issue #360); the evidence and the operator's decisions are in the M6.6b section below; M6.6b closed 2026-12-23**) | Form spacing, Admin pages in cards with a section nav, the M6.6 QA follow-ups, and no horizontal scrolling on any page. Detail: M6.6b section below | At 1440, 1024, 768 and 320 px, with long real data, no page under `/ui` has a sideways scroll bar; the gap from the last field to its button is at least `--cb-space-4`; every Admin page's content is in a card; the current Admin section is visible |
 | M6.7 Database care | New (D46; **order adopted 2026-12-22; items 1 to 6 are built and merged, and the exit check is not met yet: the warnings bullet has no evidence, the redact bullet has only Go tests behind it, and the prune-and-restore bullet lacks a prune run with `--apply` and a pasted restore of the newest copy; the off-site copy and restore drill (item 6) were deferred by the operator on 2026-12-24, and the open checks run alongside M6.8, not as a gate; the record is in the M6.7 section below**; D50, D51 and D53 adopted 2026-12-23; item 1, `backup prune`, is merged (PR #364); item 2, `db status`, is merged (PR #366); item 3, redact and archive, is merged (PR #371; issue #370); items 4 and 5 are merged (PR #372; issue #369); item 6 is merged (PR #368; issue #367)) | Backup rotation, `db status`, redact and archive, a readiness check with dashboard warnings, Admin > System, and an off-site backup and restore drill. Detail: M6.7 section below | Backup prune leaves exactly the expected set in a fixture folder and a restore of the newest copy works; a redacted secret is found by no page, search, export or API call; a stopped backup job, a full disk and an unreadable database each raise a warning |
-| M6.8 Add-ons and AI review | New (D46; **order adopted 2026-12-22; D47 to D49 adopted 2026-12-24; item 1, the add-on registry, is built in draft PR #375 (issue #374) and not yet merged; items 2 to 11 are not built**) | A built-in add-on registry switched on in Admin; the scheduled per-project AI review of learnings and directives as its first add-on, suggestions only. Detail: M6.8 section below | With a fake provider in CI, a run over three projects gives every eligible learning one valid suggestion and changes no status; with the add-on off no outbound call is made; an API key of any scope is refused on every add-on route; a live run on `cairnbook-test` that the operator works through |
+| M6.8 Add-ons and AI review | New (D46; **order adopted 2026-12-22; D47 to D49 adopted 2026-12-24; item 1, the add-on registry, is merged (PR #375, issue #374, 4982998, 2026-12-24); items 2(a), 2(b), 4, 5 and 6(a) are being built in draft pull requests; the licence is moving to FSL-1.1-ALv2 in a separate PR; the rest of items 2 to 11 are not built**) | A built-in add-on registry switched on in Admin; the scheduled per-project AI review of learnings and directives as its first add-on, suggestions only. Detail: M6.8 section below | With a fake provider in CI, a run over three projects gives every eligible learning one valid suggestion and changes no status; with the add-on off no outbound call is made; an API key of any scope is refused on every add-on route; a live run on `cairnbook-test` that the operator works through |
 | M7 Pilot | New | One pilot project, two developers, one operator; daily review of findings; weekly look at the dashboard with a teammate | Two weeks of real tasks; every finding decided within 48 hours; five directives ratified; a teammate can answer 'what is running' from the dashboard alone |
 | M8 Roll-out | Cut-over (§5.3) | `.cairnbook.toml` in every active project; operator keys to the people who rule on findings, viewer keys to the people who only read; harnesses move between tasks; bishop-memory read-only, then archived, with its history left there (D42) | No harness writes to bishop-memory; backups verified by a restore to a scratch server |
 | After the pilot | New (D46, D51; *Proposed 2026-12-22, awaiting the operator; not built; its place is open question 7*) | Compaction, retention rules, global directives drawn from several projects, optional key expiry. Recommended as a small milestone after M8, not part of M8. Detail: After the pilot section below | On a copy of the live database, prune reports what it would remove and changes nothing without the apply flag; after an applied run conformance passes, task and cost totals are unchanged, search finds no deleted row and the file is smaller |
@@ -618,7 +618,8 @@ come before the pilot.
   scratch machine, restore it to `./scratch.db` and run
   `cairnbook serve --addr 127.0.0.1:18080 --db ./scratch.db` (Restore drill, steps 3 and 5),
   and open `http://127.0.0.1:18080/ui/` in a browser on that machine. Run it with
-  `--backup-dir` set to an empty folder (the backup check fails: no copy found), then with
+  `--backup-dir` set to an empty folder made in `drill` (`mkdir empty-backups`, then
+  `--backup-dir ./empty-backups`; the backup check fails: no copy found), then with
   `--disk-min-free 100TiB` (the disk check fails: free space is under the floor), and read
   `/readyz` (503 `not_ready`; the results are cached for 30 seconds) and the dashboard or
   Admin > System each time. An unreadable database cannot be produced by a method the code
@@ -636,17 +637,18 @@ come before the pilot.
   carries the live keys, and DEPLOY.md, "Keys", says how to add one to the copy alone),
   redact the string through Admin > Redact on the scratch server, stop the scratch server, and run
   DEPLOY.md's byte check ("The byte check", under Old backups and redaction) on the scratch
-  `.db` and its `-wal`, if one is there, and on a `cairnbook backup` of the scratch copy taken
-  after the redact. The byte check is a `grep` of a file for the lines of a text file, so it
+  `.db` and its `-wal`, if one is there, and on a backup of the scratch copy taken after the redact
+  (`cairnbook backup --db ./scratch.db ./after-redact.db`, in `drill`). The byte check is a `grep` of a file for the lines of a text file, so it
   works on any file, a scratch copy included.
   `0` on each closes the bullet's file check on that run; the application check (no page,
   search, export or API call returns it) is made on the same scratch server before it is
   stopped. (3) Runs `backup prune --apply` and a restore of the newest copy **to a scratch
   path on the scratch machine, never over the live database** (**copy, not move**, the newest
   `cairnbook-<stamp>.db` into `drill` with the same `ssh ... sudo -u cairnbook cat` stream,
-  naming that file in `/var/backups/cairnbook` and redirecting to `drill`; the original stays in
-  place, because the local copies are the only backups until the off-site copy runs. Then, in
-  `drill`, `cairnbook restore --db ./restore-check.db <newest copy>`, as DEPLOY.md's restore
+  naming that file in `/var/backups/cairnbook` and redirecting to `> cairnbook-<stamp>.db` inside
+  `drill`; the original stays in place, because the local copies are the only backups until the
+  off-site copy runs. Then, in `drill`,
+  `cairnbook restore --db ./restore-check.db ./cairnbook-<stamp>.db`, as DEPLOY.md's restore
   drill does, typing the path at the prompt), and pastes the output. When all three are done, the
   operator goes up one folder (`cd ..`) and removes `drill` from the scratch machine
   (`rm -r drill`, Restore drill, step 6); the `.db` files and the `-wal` and `-shm` beside them
@@ -760,7 +762,7 @@ come before the pilot.
 maintenance command and never a request handler. `db status` can come now because
 it only reads.
 
-### M6.8 Add-ons and AI review (order adopted 2026-12-22; item 1 built in draft PR #375, items 2 to 11 not built)
+### M6.8 Add-ons and AI review (order adopted 2026-12-22; item 1 merged; parts of items 2, 4, 5 and 6 in draft pull requests)
 
 **Order adopted 2026-12-22 (D46).** D47, D48 and D49 were adopted by the operator as written
 on 2026-12-24 (§8), with questions 2, 3 and 4 of §10 answered the same day. The review would deliver part of epic #30 (the operator named it on 2026-12-22 as the issue this work belongs to; not checked here). Classify
@@ -771,8 +773,10 @@ and grade stay in Later.
   force, for the operator to decide.
 - **Status (2026-12-24).** Its place in the order is adopted (D46), and so are D47, D48 and
   D49 (2026-12-24), and CONTRACT items 93 to 98, their contract wording, the same day. Item 1, the
-  add-on registry, is built in draft PR #375 (issue #374) and not yet merged: it makes CONTRACT item 93 true,
-  and no add-on is registered in the production build yet. Items 2 to 11 are not built.
+  add-on registry, is merged (PR #375, issue #374, merge 4982998, 2026-12-24): it makes CONTRACT item 93 true,
+  and no add-on is registered in the production build yet. Items 2(a), 2(b), 4, 5 and 6(a) are being
+  built in parallel draft pull requests (in draft pull requests, no numbers yet), and the licence is
+  moving to FSL-1.1-ALv2 in a separate PR. The rest of items 2 to 11 are not built.
   Open still: question 1 (the scope of M7),
   question 7 (After the pilot), question 6 and D52 (Postgres), and item 11 below (bulk
   decisions and the duplicate check).
@@ -787,8 +791,9 @@ and grade stay in Later.
     (a test).
   - In a live run on `cairnbook-test`, the operator works through one night's
     suggestions and records how many they agreed with.
-- **Next action.** Item 1, the add-on registry (draft PR #375, issue #374), is built against CONTRACT
-  item 93 and waits for review and merge. Then build items 2 and 3. The questions that blocked them are answered
+- **Next action.** Review and merge the draft pull requests for items 2(a), 2(b), 4, 5 and 6(a) (in
+  draft pull requests, no numbers yet); the licence change to FSL-1.1-ALv2 is a separate PR. Then build
+  item 2(c) and item 3, and the rest of item 6. The questions that blocked them are answered
   (outside provider: yes, opt-in per project; key location: a file outside the database,
   0600, or a systemd credential; budget: $1 a day and $10 a month to start).
 
@@ -802,11 +807,11 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    schema, whether it makes network calls, its background job if any, and its
    Admin panel. An `addons` table (migration 0015, the next free number after 0014): key, enabled, settings, updated
    by, updated at. An unknown key is ignored and reported, not fatal. Off by
-   default; turning one off stops its job and keeps its data. Only an admin
+   default; turning one off stops its job's later starts, not a run already under way, and keeps its data. Only an admin
    password session may see or change it. Every change writes an `account_events`
    row with secrets left out. `CAIRNBOOK_ADDONS=off` disables all add-ons, for
    recovery. The Admin > Add-ons page.
-   **Built in draft PR #375 (issue #374), not merged.** `internal/addons` (the registry, with the
+   **Built and merged (PR #375, issue #374, merge 4982998, 2026-12-24).** `internal/addons` (the registry, with the
    settings schema, the job declaration and `ForcedOff`), migration 0015, `Local.AddonList`,
    `AddonSet` and `AddonSettingsSet`, and the page with four routes. Production registers no add-on
    yet (`addons.Builtin()` is empty), so the page says "No add-ons are built in yet"; a test registers
@@ -833,7 +838,7 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    the HTTPS, redirect, address and size rules and tests against a local test
    server; (b) the job scheduler, with the single-run lock, the run row, restart and
    back-off behaviour; (c) the dashboard notice and the cleared key on a changed URL.*
-   **Cut (b), the job scheduler, is built in this PR (issue #379); (a) and (c) are not.**
+   **Cut (b), the job scheduler, is built in this PR (issue #379); (c) is not, and (a) is described in the paragraph after this one.**
    `Scheduler` in `internal/server/scheduler.go`, started by `cairnbook serve` (inside `buildHandler`) and stopped
    with it, and migration 0016 (`jobs`, `job_runs`; one way). It wakes every 30 seconds. A job runs only when
    its add-on is active, asked through `Local.AddonActive`, which shares one expression with `AddonList`'s
@@ -859,6 +864,27 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    `detail` JSON object for the counts, tokens and cost of item 6. Production registers no job
    (`addons.Builtin()` is empty). Left for (c): the dashboard notice for a paused job, a way to resume one, and
    pruning old run rows.
+   **Cut (a) is built in a draft PR (issue #381), not merged.**
+   `internal/outbound` has `Client.Do` and the `Doer` interface a caller takes, so a test can
+   fake it. HTTPS is required, except to loopback and to a private address in the
+   `Options.AllowPrivate` list (empty by default; each prefix must lie inside 10.0.0.0/8,
+   172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10 or fc00::/7; the admin setting comes with item 10).
+   A redirect is an error. The address is checked after resolution, in the dialer, on the
+   address that is dialled (a second check runs in the dialer's `ControlContext`), and one bad address
+   in an answer refuses the whole answer. Link-local, cloud-metadata (169.254.169.254,
+   fd00:ec2::254, 100.100.100.200, 168.63.129.16), unspecified, multicast and reserved
+   addresses are always refused, an allow list cannot reach them, and a private address is refused
+   unless allowed. A well-known NAT64 address (64:ff9b::/96) is judged by the IPv4 address it
+   carries and gets no allowance; every address in the local-use prefix 64:ff9b:1::/48 is refused
+   as reserved (D3, 2026-12-28). The response size and the whole call have limits (defaults 4 MiB
+   and 60 s, both set by the caller); the size limit counts decompressed bytes, because the client
+   drops a caller's `Accept-Encoding` and `Range` headers and refuses a response that still names
+   a content encoding other than identity (D4, 2026-12-28). And an error never holds a body, a header value, a URL's query or a
+   key. No code calls it yet. **Left for (b):** the scheduler tests the add-on's `Active` flag and
+   makes no call while it is off (CONTRACT item 94, checked with a fake `Doer` that records calls),
+   and reads `Retry-After` from `Response.Header`. **Left for (c) and items 3 and 10:** clearing the
+   key when the base URL changes, the dashboard notice, where the key comes from, and the admin
+   setting that fills `AllowPrivate`.
 3. **Provider key storage.** Backups contain the database, so a plain-text key
    would be in every backup. Encrypt it with a key held outside the database (a
    0600 file or a systemd credential), or support supplying the key by environment
@@ -871,13 +897,34 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    must not be copied into Go and left to drift. `go:embed` cannot reach a parent
    folder, and no `go:embed` site reads `plugins/` today, so the source lives in a
    Go package folder (for example `internal/review/`), with a test that reads the
-   plugin command file and checks the two agree.
+   plugin command file and checks the two agree. *Being built in a draft pull request:
+   the four verdict lines are `internal/review/rubric.md`, embedded with `go:embed`, and
+   the test fails unless the plugin command carries them word for word, and fails if the
+   command has any other verdict bullet. The four lines are the verdict rules only. The
+   command also holds rules the server review needs (what makes a learning redundant, the
+   reason length, citing only what was read, and the directive-proposal rules); they are not
+   in `rubric.md` yet, and item 6 adds them there, with a test, as each cut needs them.*
 5. **Secret pattern check, before the first live run.** The server redacts
    Cairnbook's own keys from logs (`handler.go:198-206`) but nothing checks
    learnings or close records for other secrets. Add one pattern check for common
    keys, tokens and private keys: warn when an agent writes one, and hold back any
    learning that matches from the AI review. Pattern checks miss things, and the
    docs say so.
+   **Built in draft PR #380 (issue #378), not merged.** The operator chose "warn and hold back" on
+   2026-12-24. `internal/secrets` finds ten kinds (a PEM private key header, AWS access key ids,
+   GitHub, Slack, Anthropic, OpenAI, Google and Stripe keys, JWTs and Cairnbook's own keys) and returns
+   a kind and a byte range, never the text. Core checks the free text of every agent write after it
+   commits (`task_start`, `task_update`, `task_close`, `step_plan`, `step_add`, `step_update`,
+   `event_log`, `learning_add`, `learning_recommend`, `directive_propose`). The write succeeds, and the
+   answer carries a `warnings` list that names the field and the kind and never the value, so the API,
+   MCP and the CLI (which prints it to stderr) all get it. The list is proposed as CONTRACT item 109.
+   `core.HeldBack` and `core.SplitHeldBack` hold back a learning whose title, body, target, rationale
+   or example matches; they are computed from the text, so there is no column and no migration, and
+   item 6 must build its input through one of them. The Learnings page marks a held-back proposed
+   learning. Not covered: close records of a task are not read by `HeldBack` (item 6 gathers them as
+   evidence and must check them, and any other agent-written text it gathers, with `secrets.Scan` or
+   `secrets.Contains` itself; the requirement is in item 6's evidence bullet and cut (b)), and a secret with no
+   fixed shape is missed. Admin > Redact is the remedy for a real leak.
 6. **Per-project learnings review.** The scheduler needs a caller with no key.
    `callerFor(ctx, true)` (`internal/core/local_learnings.go:114`) reads the
    project and agent from the request context, and only `usage-collector` is
@@ -893,7 +940,10 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
      reviewer;
    - the server gathers the evidence itself: active directives, similar accepted or
      applied learnings through search, and the source task's close record; the model
-     gets it as input, with no tools, and cannot browse;
+     gets it as input, with no tools, and cannot browse. Any agent-written text gathered
+     as evidence (the close record, a recommendation's `reason`, any other) is checked
+     with `secrets.Contains` or `secrets.Scan`, and text that matches is left out of
+     the input, as `HeldBack` does for a learning;
    - ask for output matching a JSON schema, one entry per learning (verdict,
      reason, cited ids, superseded-by id); core validates everything and rejects
      unknown ids, ids not in the supplied evidence and over-long reasons (cap 2000
@@ -910,11 +960,21 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    A run history page, and a label on each suggestion that shows it came from the AI
    review and which model.
    *This item is larger than one pull request. Cut: (a) the reserved `ai-review`
-   name in core, with its tests; (b) evidence gathering and the input hash; (c) the
+   name in core, with its tests; (b) evidence gathering and the input hash, which
+checks every piece of agent-written text it gathers with `secrets.Contains` or
+`secrets.Scan` and leaves matching text out of the input; (c) the
    output schema and its validation in core, with a fake provider; (d) writing
    suggestions through the core calls and the run rows; (e) directive proposals from
    repeated lessons; (f) the run history page and the label. Each cut is its own
    review.*
+   *Where the review's rules come from.* The review's rules come from `internal/review`
+   (item 4), in every cut. A rule a cut needs from
+   `review-learnings.md` (redundancy, reason length, cite only what you read, the
+   directive-proposal rules) is added to `rubric.md` and to its drift test, and is never
+   copied into Go. Cut (e) needs the directive-proposal rules of step 5 of the command, and the
+   evidence and output-schema cuts need the rules on what to cite and how long a reason may be.
+   *Cut (a) is being built in a draft pull request: `ai-review` is refused as a username, a
+   key name, and the agent of every write (CONTRACT item 96 lists what differs from its wording).*
 7. **Directive review.** A second pass in each run that flags directives that
    say the same as another or contradict one, are close to or past `review_by`, are
    contradicted by newer accepted learnings or close records, or are too vague to
@@ -930,7 +990,10 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    (`DirectiveList.Omitted`, `:163`) but not which ones. Show on the Directives page
    which active directives are left out, per project and role; give the reviewer the
    count and have it prefer merging or retiring to adding; limit new proposals per
-   run. Do not raise the cap as the fix: D16 set it on purpose.
+   run. Do not raise the cap as the fix: D16 set it on purpose. *The Directives page part
+   (which directives are left out, per project and role) is being built in a draft PR; it adds
+   `cap_omitted` to `directive_browse` (CONTRACT §9 item 110, proposed). The reviewer's share of
+   this item is not built.*
 9. **Learn from the operator's decisions.** Give the reviewer the operator's
    recent rejections and overrides for the same project, with their notes, so it does
    not repeat refused suggestions. Record agree or override for each suggestion from
@@ -949,7 +1012,9 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
     own usage is recorded. A model with no price has no cost cap: fall back to the
     token cap and say so. Anthropic's Batches API (50% of the standard price, up to
     24 hours, not eligible for zero data retention) is a later option, not part of the
-    first version.
+    first version. The settings list also holds the allowed private address ranges (empty by
+    default; each inside 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10 or fc00::/7),
+    which fill `outbound.Options.AllowPrivate` (item 2a).
 11. **Bulk decisions and a duplicate check.** Assessed under "Other improvements" in
     §10; if the operator accepts them they land here, as two more items.
 
@@ -1029,13 +1094,16 @@ cleaning, so these wait for the pilot.
 
 ### M9 PostgreSQL (order adopted 2026-12-22, not built)
 
-**Order adopted 2026-12-22 (D46).** Still proposed, awaiting the operator: D52. The
-operator asked for this to be looked into thoroughly.
+**Order adopted 2026-12-22 (D46).** D52 adopted by the operator as written, 2026-12-28
+(operator decision D10). The operator asked for this to be looked into
+thoroughly.
 
 - **Goal.** A server can run on PostgreSQL instead of SQLite, chosen at start, one
   backend per server, with SQLite still the default.
-- **Status (2026-12-22).** Its place in the order is adopted (D46); not built. D52 is
-  still proposed. It is more work than "After v1" said before today (see below).
+- **Status (2026-12-28).** Its place in the order is adopted (D46) and so is D52; the
+  spike (item 1) is done as code reading and a compiled prototype, and points to Option 1;
+  its five database tests are not run yet (see "Spike result" below). Items 2 to 7 are
+  not built. It is more work than "After v1" said before 2026-12-22 (see below).
 - **Exit check.**
   - The conformance suite passes on both backends, including over HTTP.
   - Two processes creating tasks at once never share an id.
@@ -1043,8 +1111,10 @@ operator asked for this to be looked into thoroughly.
     hashes, and a scripted flow gives the same results on both.
   - Backup and restore for Postgres are documented and rehearsed.
   - An existing SQLite user sees no change.
-- **Next action.** The operator decides D52 and the structure (open question 6 in §10).
-  The first issue is the spike (item 1).
+- **Next action.** Item 2, the dialect layer and baseline, starting with its cut (a),
+  placeholder rebinding in the `Querier`, and cut (b), `RETURNING id`. Both can land on
+  SQLite alone. Before item 2 starts, run the spike's Postgres tests once against a real
+  server (see "Spike result", "Not run").
 - **Why, honestly.** At the current size SQLite is not the bottleneck. Postgres is for
   teams that already run it, managed backups, and more than one server process later.
   Never write to both at once: that adds a second source of truth and a class of
@@ -1053,7 +1123,9 @@ operator asked for this to be looked into thoroughly.
 **Items, each about one pull request unless the item says it is cut into more.**
 
 1. **Spike.** Settle the structure on three functions: `AllocateTaskID`, `Search` and
-   `ListLearnings`. Do not adopt an ORM.
+   `ListLearnings`. Do not adopt an ORM. *Done 2026-12-28 as code reading and a compiled
+   prototype, which points to Option 1; the five database tests are written and not run
+   yet. The prototype is kept behind the `pgspike` build tag; see "Spike result" below.*
 2. **Dialect layer and baseline.** Placeholders rebound in the `Querier`, `RETURNING id`
    in place of `LastInsertId`, a Postgres baseline migration equal to the current SQLite
    schema in its own folder (later migrations exist in both with the same number, checked
@@ -1105,13 +1177,133 @@ operator asked for this to be looked into thoroughly.
 | Backup and restore | `VACUUM INTO` (`internal/store/backup.go:102`), file locks, `PRAGMA integrity_check` (`backup.go:108-113`), and raw `sql.Open("sqlite", …)` at `backup.go:51,152,183` | `pg_dump` or managed backups |
 | CLI | `key`, `user`, `backup`, `restore` and `serve` open the file named by `--db` | Accept a Postgres target or refuse clearly |
 
-**Two structures; the working position is Option 1, to be confirmed by the spike.**
+**Two structures; Option 1 chosen by the spike, 2026-12-28.**
 
-- **Option 1 (working position): one store package with a small dialect layer.** Shared
+- **Option 1 (chosen): one store package with a small dialect layer.** Shared
   queries stay single-source. Placeholders are rebound in the `Querier`, and only search,
   locking, JSON, backup and migrations have two versions.
 - **Option 2: a store interface with two full packages.** Cleaner separation, but every
   query is written, tested and fixed twice.
+
+**Spike result (2026-12-28).** Verdict: **Option 1**, as a working verdict: it rests on
+code reading, a compiled prototype and the rebind test, and the five database tests have
+not run. D12's wording is amended by D52 as written if those tests pass; the "If the
+spike picks Option 2" clause then does not apply.
+
+- **What was built.** A prototype of the Postgres side of the three functions, in
+  `internal/store/pgspike.go` and `pgspike_test.go`, behind the `pgspike` build tag. The
+  shipped binary does not link pgx, and no SQLite code or test was edited;
+  `golang.org/x/sync` does move version (see "Dependency change"). Driver:
+  `github.com/jackc/pgx/v5/stdlib` through `database/sql`; pure Go; no ORM. The tag was
+  chosen, over a separate folder or module, so that the prototype can use the package's
+  own unexported helpers and row types, which is the point of Option 1. It is a
+  throw-away: item 2 builds the real layer, and may delete or reuse the file. (The
+  default binary does not link pgx; see "Dependency change" below for the one version
+  change that does reach it.)
+- **Cost of Option 1, measured.**
+
+  | Function | Shape on Postgres (tests written, not yet run; see "Not run") | Lines for Postgres |
+  | --- | --- | --- |
+  | `AllocateTaskID` | The shared function is called unchanged through a rebinding `Querier`, on a schema with `COLLATE "C"` ids. It needs the write lock (below). | 0 |
+  | `ListLearnings` | Called unchanged, with its filters, keyset and offset paging, and the text comparison of `deferred_until`. | 0 |
+  | `Search` | Needs its own version: `tsvector`, per-word `plainto_tsquery` joined with `&&` or `\|\|`, `ts_rank`, `ts_headline` on the returned page only. | about 100 (75 in the SQLite version); about 10 of them are checks that move into one shared function |
+  | Dialect layer | `rebind` (placeholders, skipping quoted literals), a `pgQuerier` wrapper, `WithTx` with one advisory lock, `WithReadTx` at Repeatable Read, read only. | about 115 with comments |
+  | Schema for the three functions | Four tables, one `tsvector` column with a GIN index, one PL/pgSQL sync trigger (21 are needed). | about 70 |
+
+  So, on the code as written and read (no query has run on Postgres), two of the three
+  functions look as if they need no change of their own, and the third needs one new
+  function of about its own size. The prototype is 336 lines of code and schema,
+  and 387 of tests (as of the polish step).
+- **Cost of Option 2, estimated from the code.** The store holds about 150 exported
+  functions in 25 non-test files, 7,250 lines. Option 2 puts all of that behind an
+  interface, then writes, tests and fixes it a second time, and core's 454 `store.`
+  lines move to the interface first. The spike found nothing that Option 1 could not do
+  and Option 2 could.
+- **Obstacles found, and how each resolved.**
+  - **Placeholders.** `?` to `$n` is a short pure function in the `Querier` wrapper. The
+    wrapper must skip quoted literals; the store holds no `?` in an identifier, comment
+    or jsonb operator, and a Postgres-only query must not use the jsonb `?` operator.
+  - **`RETURNING id`.** None of the three functions calls `LastInsertId`; the test
+    helpers use `RETURNING id`. It remains item 2 cut (b), at the 12 sites.
+  - **Locking.** Without a lock two Read Committed transactions read the same maximum and
+    the second insert fails on the primary key. The prototype has a test written to show
+    this, and a test of 20 concurrent writers through `WithTx` (one transaction-level
+    advisory lock) that should all get distinct ids. Both are in the set not yet run.
+    Item 3's design rests on them.
+  - **Search.** FTS5 against `tsvector` is the one place a function needs two versions.
+    The word-by-word `plainto_tsquery` keeps the rule that no word is read as query
+    syntax. Rank and snippet text differ from FTS5, as item 4 already says, and so does
+    the way words are split (see "Known conformance risk" below).
+  - **Text order.** The prototype schema declares ids and ISO times as `TEXT COLLATE "C"`,
+    so that the range on task ids and the comparison on `deferred_until` need no change.
+    A baseline must do the same for every such column.
+  - **`IS ?`.** Still item 2 or 4 work: `users.go:287-288` needs `IS NOT DISTINCT FROM`
+    and has no shared form. Not part of the three functions, so not prototyped.
+- **Differs from the table above.**
+  - `ON CONFLICT (...) DO UPDATE ... excluded` is used at `addons.go:77` and
+    `projects.go:21,86`. Postgres takes the same form, so these are not obstacles.
+  - `t.rowid` is used at `redact.go:670` and `ORDER BY rank, rowid` in `search.go`. The
+    table does not list `rowid`; Postgres has none. Use the primary key (as the
+    prototype's `search_index.id` does) for the order; the redact walk needs a key.
+  - The shared functions already build `IN (...)` lists with `placeholders(n)`, which
+    should work with the rebind unchanged (read, and covered by `TestRebind`).
+  - **Other SQLite-only constructs, found by reading `redact.go:659-670`** (the redact
+    find, M6.7 item 3). Not prototyped; each needs work in item 2 or 4, and the list is
+    a checklist, not a count of every one in the store:
+
+    | SQLite | Where | Postgres | State |
+    | --- | --- | --- | --- |
+    | `rowid` | `redact.go:670`, `ORDER BY rank, rowid` in `search.go` | A primary key | Needs work: the redact walk needs a key per table |
+    | `instr(x, y) > 0` | `redact.go:659,664` | `position(y in x) > 0` (or `strpos(x, y) > 0`) | Direct, but check the case and collation rules |
+    | `json_valid(x)` | `redact.go:659` | `x IS JSON` from Postgres 16 (none before); on `jsonb` columns the check is not needed | Needs work: decide whether the JSON columns become `jsonb` |
+    | `json_tree(x)` with `j.type`, `j.atom`, `j.key` | `redact.go:660` | `jsonb_path_query(x, 'strict $.**')` or a recursive walk over `jsonb_each` | Needs work: the redact find reads text, numbers and keys inside JSON, which has no one-line match |
+    | `typeof(x) = 'text'` | `redact.go:661` | `jsonb_typeof(x) = 'string'` for JSON values; `pg_typeof` for columns | Needs work, with `json_tree` above |
+  - **Known conformance risk, search tokenising (not remedied in the prototype).**
+    Item 4 compares which rows match. The two engines split text differently:
+    - Postgres's default parser, which `to_tsvector('simple', ...)` uses, keeps a host
+      name, file name, email address or URL as one token (`store.go` is one token,
+      for example). FTS5's `unicode61` tokenizer splits on punctuation, so a
+      search for `store` finds `store.go` on SQLite and misses it on Postgres.
+    - A word made only of punctuation (`&`) gives an empty `plainto_tsquery`. In an
+      all-words search `SearchPG` joins it with `&&`, and an empty part is dropped
+      quietly, so the search matches as if the word were not typed. What FTS5 does
+      with the same word is not checked here; item 4's cases must record it.
+    - Possible remedies, to be chosen and tested in item 4 (none is in the code): a
+      custom text search configuration with a parser that splits on punctuation;
+      splitting on non-alphanumerics before `to_tsvector` (in the trigger and in
+      `pgTsQuery`, the same way both times, for example with
+      `regexp_split_to_array(text, '[^[:alnum:]]+')`); or declaring the difference and
+      writing the conformance cases to avoid it. Each remedy must change both the
+      indexed text and the query, or searches will miss rows. Conformance cases to add
+      whichever is chosen: `store` against `store.go`, a punctuation-only word, and a
+      mixed query such as `store &`.
+- **Effect on items 2 to 7.**
+  - Item 2 starts from a tested rebind and a `pgQuerier` shape; its cuts (a) and (b) stay
+    as written, and (a) can land on SQLite first with a test of the rewrite.
+  - Item 3 stands as written (one advisory lock in `WithTx`, Repeatable Read read only
+    for `WithReadTx`), pending the tests above on a real server.
+  - Item 4 has a written pattern for search, compiled but never run (`SearchPG` has
+    not run on Postgres). Add the SQLite-only constructs in the list under "Differs
+    from the table above" to its list, and keep the 21 sync triggers in cut (b). Item 4's
+    conformance cases must include the tokeniser cases under "Known conformance risk"
+    below.
+  - Items 5 to 7 are unaffected; the CLI and copy work depend on item 2 only.
+- **Dependency change.** `go.mod` gains `github.com/jackc/pgx/v5` and its modules
+  (`pgpassfile`, `pgservicefile`, `puddle/v2`, `x/text`), and `golang.org/x/sync` moves from
+  0.24.0 to 0.25.0, forced by `x/crypto` and then `x/text`. No pgx package is in the
+  default build's dependency list (`go list -deps ./cmd/...`), so the shipped binary
+  does not link pgx. The `x/sync` bump
+  is a version change in a module the default build does use (through the MCP SDK's
+  `errgroup`); item 2 will import pgx unconditionally and so will carry the larger
+  change.
+- **Not run.** No Postgres server was available to the spike, and none was installed.
+  The Postgres tests run when `CAIRNBOOK_TEST_PG_URL` names a test database and skip
+  otherwise; each test works in its own schema and drops it. The prototype compiles and
+  vets with the tag, and the rebind test (which needs no server) passes; the five
+  database tests have not been run. The verdict rests on reading the code, the compile
+  and the rebind test, so it is a working verdict until those five pass on a real server.
+  The claims about locking and search behaviour in this section are what the tests are
+  written to show, not results.
 
 ### Scope of v1
 
@@ -1794,7 +1986,9 @@ proposed, awaiting the operator, and nothing in it is adopted.* Each entry says 
   keeps every `token_usage` row in v1 and revisits at about a million rows. Why: this
   product is a memory, so automatic deletion is the risky part.*
 - **D52. PostgreSQL is an either/or backend with a dialect layer. *Proposed
-  2026-12-22, awaiting the operator.*** One server uses SQLite or PostgreSQL, chosen at
+  2026-12-22; adopted by the operator as written, 2026-12-28 (operator decision D10).
+  The spike (M9 item 1, 2026-12-28) points to Option 1, so the amendment to D12 below
+  applies once the spike's database tests pass; they have not run yet.*** One server uses SQLite or PostgreSQL, chosen at
   start, never both at once; SQLite stays the default; moving between them is a one-off
   `cairnbook db copy`. The working structure is one store package with a small dialect
   layer (Option 1 in §3, M9), confirmed or reversed by a spike. *Amends D12.* D12 reads:
@@ -1827,6 +2021,19 @@ proposed, awaiting the operator, and nothing in it is adopted.* Each entry says 
   with item 3, which is the first to use it. *Replaces nothing else: no
   code deletes or redacts a learning, event, task or project today. Why: an agent that
   records a password or key leaves it in its table, the search index and every backup.*
+
+**Adopted 2026-12-24: D54.** The entry below is not part of the proposal above ("D47 to D53");
+it was decided on its own.
+
+- **D54 (adopted, operator decision 2026-12-24). Cairnbook is licensed FSL-1.1-ALv2.**
+  The Functional Source License, Version 1.1, with Apache 2.0 as the future licence,
+  replaces MIT. The source is public, anyone may use, copy, change and self-host it, no one
+  may make it available to others in a commercial product or service that competes with it
+  (one that substitutes for it or offers the same or substantially similar functionality,
+  hosted or not; `LICENSE` has the exact terms), and each version becomes Apache 2.0
+  two years after its release. The product was not launched and had no other users, so the
+  change was made before release. Copies published before it stay under MIT. The other form,
+  FSL-1.1-MIT, was not chosen. *Amends the MIT licence of Phase 0 (§3).*
 
 ## 9. Project management
 
@@ -1943,9 +2150,12 @@ adopted the order in §2 but not this scope.
   automatically. Every other rule is opt-in, with a dry run, a backup and an audit row.
   Learnings, directives and decisions are never deleted. *Was blocking:* After the pilot,
   retention, and D51.
-- [ ] **6. What is the Postgres structure?** Working position: one store package with a
-  small dialect layer (Option 1), confirmed by the spike. *Blocks:* M9 after the spike
-  (D52, and the wording of D12).
+- [x] **6. What is the Postgres structure?** **Answered 2026-12-28:** one store package
+  with a small dialect layer (Option 1), pointed to by the M9 item 1 spike; D52 adopted the
+  same day, and D12's second sentence is amended as D52 says once the spike's Postgres
+  tests pass. They are still to be run on a real server (M9 section, "Not run"), so
+  this is a working answer until then. *Was blocking:* M9 after
+  the spike (D52, and the wording of D12).
 - [ ] **7. Where does "After the pilot" sit?** Working position: a small milestone after
   M8, not part of M8, for the reasons in its section (M8 is about the cut-over;
   deleting code should not share its risk; it needs M8's volumes). *Blocks:* the GitHub

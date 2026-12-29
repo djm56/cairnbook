@@ -1736,6 +1736,17 @@ form is named.
   and the oldest `review_by`, from the dashboard figures. A button leads to the
   ratify form.
 
+  > *Note, M6.8 item 8: on the active list, a "Left out by the cap" section follows the Proposed
+  > section. A call returns at most 12 directives (D16), so for each project and role with more, it
+  > lists the directives past the 12th in rank order, each linked to its page, in a card headed by the
+  > project and the role ("no role" for a caller whose role has no directive of its own, and
+  > "directive_list with no agent" for the listing in which every role's directives compete). It comes
+  > from `cap_omitted` on the first page of `directive_browse`, asked for with `include_cap` by this
+  > page only (CONTRACT §8.1, §9 item 110), which uses the capped reads' own ranking. A re-render of a
+  > failed form omits the section. When the cap leaves nothing out, the section says so. Operators and
+  > viewers read it alike, it holds no form, and it is plain markup, so it works without the script and
+  > wraps inside its card at 320 px. The retired list has no such section.*
+
   > *Note, 2026-12-22 (D45, built in M6.6b item 3): the table stacks by the width of its own
   > box, not only on a phone, and no page scrolls sideways at any width.*
 - **Directive** (`/ui/directives/{code}`, #322). The one directive: its code, title,
@@ -1965,7 +1976,8 @@ to them. The call rules are in CONTRACT §9 items 80 to 92. The answer numbers a
 - **Username.** 3 to 32 characters from ASCII letters, digits, dots, hyphens and underscores, starting with a letter or
   digit. Names are compared case-folded: the stored `username_fold` is the ASCII lower case of the name, so `Ana`
   and `ana` collide. ASCII only, so no Unicode folding or look-alike letters arise. `usage-collector`
-  (CONTRACT §9 item 79) is reserved. A username may not equal any key name, and a key name may not equal any
+  (CONTRACT §9 item 79) is reserved as a username. `ai-review` (item 96) is reserved as a username and as a key name,
+  in any case, and no write may name it as its agent. A username may not equal any key name, and a key name may not equal any
   username, so the name a call records (`decided_by`, `ratified_by`) always names one thing.
   **Operator decision, 2026-12-19: key names and usernames compare case-folded on every path, `key add` included.**
   Two keys, or a key and a user, whose names differ only in case clash, and a revoked key's name stays taken. The
@@ -3088,13 +3100,16 @@ status; they only recommend.
 *Dated correction, 2026-12-24: this section was written as a proposal on 2026-12-22, when
 nothing in it was built. The admin redact action and the project archive (the bullet "The admin
 redact action" below, and §10.2) were built in PR #371 (issue #370, merged 2026-12-24).
-Everything else here is adopted (D47, D48) and not built: the provider-key storage, outbound
-requests, the prompt-injection rules, the privacy notice, the log rule and the secret pattern
-check have no code (a search of `internal` and `cmd` finds no add-on, `ai-review` or provider-key
-code), and the server still makes no outbound call. The wording below is otherwise as written
-on 2026-12-22.* *Dated note, 2026-12-28: the provider-key storage, the first bullet below, is now built in a draft
-pull request (M6.8 item 3, migration 0017); the sentence above that says nothing of it has code was true when
-it was written. The other bullets are not built.* It adds the
+Everything else here is adopted (D47, D48) and not built, with later exceptions: the provider-key
+storage, the prompt-injection rules, the privacy notice and the log rule
+have no code (a search of `internal` and `cmd` finds no add-on or provider-key code;
+correction, 2026-12-24: the reserved name `ai-review` now exists in `internal/core/reserved_names.go`,
+and nothing writes as it yet). The outbound client was built afterwards (M6.8 item 2a,
+`internal/outbound`, merged in PR #384; see the "Outbound requests" bullet), but nothing calls it, so
+the server still makes no outbound call. The secret pattern check is built in draft PR #380 (see its
+bullet below). The wording below is otherwise as written on 2026-12-22.* *Dated note, 2026-12-28: the provider-key storage, the first bullet below, is now built in a draft
+pull request (M6.8 item 3, migration 0017); the sentence above that says it has no code was true when
+it was written. The other bullets are not built, apart from those named above.* It adds the
 rules that the scheduled AI review (§10.4) and the redact action (§10.2) would need.
 The server makes no outbound call today: a search of the non-test Go code on
 `main` at `60dc436` (2026-12-22) found an HTTP client only in `internal/client` and
@@ -3164,6 +3179,17 @@ would be the first thing that sends text off the host.
     taken without the key file: a backup, an off-site copy, a copied file. DEPLOY says to keep the key file
     out of the same backups.
 - **Outbound requests.** An admin-set base URL makes the server a client, so the usual
+- **Outbound requests.** *The client is built (M6.8 item 2a, issue #381, draft PR, not merged):
+  `internal/outbound`. Beyond the text below, it refuses a call whose resolved answer holds any
+  bad address, treats 100.100.100.200 (Alibaba) and 168.63.129.16 (Azure) as metadata as well as
+  169.254.169.254 and fd00:ec2::254, accepts an allow list only inside the private ranges, never
+  lets the list reach link-local or metadata, and sets default limits of 4 MiB and 60 s that the
+  caller can change. A well-known NAT64 address (64:ff9b::/96) is judged by the IPv4 address it
+  carries and gets no allowance, and every address in the local-use NAT64 prefix 64:ff9b:1::/48 is
+  refused as reserved, because the client cannot know how a network cuts that prefix (D3, 2026-12-28).
+  The size limit counts decompressed bytes: the client drops a caller's `Accept-Encoding` and `Range`
+  headers so net/http decompresses gzip before the limit applies, and it refuses any response that
+  still names a content encoding other than identity (D4, 2026-12-28). It has no caller yet, and the base-URL key clearing is not built.* An admin-set base URL makes the server a client, so the usual
   request-forgery rules apply. HTTPS is required, except for loopback or a private address the admin
   has explicitly allowed (never a public host, so the provider key and the learnings are not
   sent in clear text over the internet). Redirects are not followed (`internal/client` already refuses them,
@@ -3191,12 +3217,32 @@ would be the first thing that sends text off the host.
   existing `redact` (`internal/server/handler.go`, which removes Cairnbook's own keys and
   bearer values) does not cover a provider key, so the provider key is never passed to a
   logger at all; masking is not the control.
-- **Secret pattern check.** Nothing checks learning, event or close-record text for secrets
-  today; only Cairnbook's own keys and bearer values are removed from logs. The proposal is
-  one pattern check for common keys, tokens and private keys. It warns when an agent writes
-  one, and a learning that matches is held back from the AI review. Pattern checks miss
-  things, and the docs say so. It is a net, not the control: the control is that the AI
-  review is opt-in per project.
+- **Secret pattern check.** *Built in draft PR #380 (issue #378), not merged; the operator
+  chose "warn and hold back" on 2026-12-24.* Before it, nothing checked learning, event or
+  close-record text for secrets; only Cairnbook's own keys and bearer values are removed from
+  logs (that removal is unchanged). One pattern check, in `internal/secrets`, finds a PEM
+  private key header, AWS access key ids, GitHub, Slack, Anthropic, OpenAI, Google and Stripe
+  keys, JWTs and Cairnbook's own keys (the two prefixes `internal/auth` defines, with the 43
+  characters of a whole key). It returns a kind and a byte range and never the matched text.
+  **It warns.** Core runs it after an agent write commits, over the free text of the call: a
+  learning's five text fields, an event's text and data, a close record, a step's title and
+  summary, a task's brief and a directive proposal. The write succeeds and is stored as
+  written, and the answer carries `warnings`: for each field and kind, a code, the field
+  (`lessons[2].why`), the kind and a message that names those two and nothing else. The
+  warning is not stored and writes no journal row, so it cannot become a second copy of the
+  secret. The call is in core, so the HTTP API and MCP return the list, and the CLI prints it
+  to stderr (the human form) or leaves it in the JSON (`--json`). **It holds back.**
+  `core.HeldBack` is true for a learning whose title, body, target, rationale or example
+  matches, and `core.SplitHeldBack` separates a list into what the AI review may read and what
+  it may not. Nothing is stored: the answer is computed from the text each time, so it covers a
+  learning written before the check and follows the pattern list as it stands. The review
+  (item 6) must build its input through one of them. The check does not read a task's close
+  record for `HeldBack`; item 6 gathers close records as evidence and checks them with the
+  package itself. **What it cannot do.** A pattern check misses a secret with no fixed shape (a
+  password, a token with no vendor prefix) and matches text that is not one (a documentation
+  example, a test fixture, a long identifier). It is a net, not the control: the control is
+  that the AI review is opt-in per project. Admin > Redact (below) is the remedy for a real
+  leak, after the secret is rotated.
 - **The admin redact action.** The only way to remove a leaked secret from the data (§10.2).
   It needs a signed-in admin password session; an API key of any scope is refused (D44, rule
   13). It replaces text and leaves the row and its id, and its audit row never repeats the
@@ -3266,10 +3312,10 @@ count of lines the reader skips for size, which is not logged yet.
 
 ## 10. Work after M6.6 (adopted and proposed)
 
-*D45 and D46 were adopted by the operator on 2026-12-22, D50, D51 and D53 on 2026-12-23, and D47, D48 and D49 on 2026-12-24, as written. The design of D52 remains proposed, awaiting the operator. Of what is adopted, `backup prune` (D50, §10.1) is built (PR #364), `cairnbook db status` (§10.1) is built (PR #366), readiness and Admin > System (§10.1) are built (PR #372), and redact and project archive (D53, §10.2) are built (PR #371, issue #370, merged 2026-12-24); the add-on registry and Admin > Add-ons (D49, §10.3) are built in draft PR #375 (M6.8 item 1, not merged); nothing else is. See PLAN D45 to D53.*
+*D45 and D46 were adopted by the operator on 2026-12-22, D50, D51 and D53 on 2026-12-23, and D47, D48 and D49 on 2026-12-24, as written. The design of D52 remains proposed, awaiting the operator. Of what is adopted, `backup prune` (D50, §10.1) is built (PR #364), `cairnbook db status` (§10.1) is built (PR #366), readiness and Admin > System (§10.1) are built (PR #372), and redact and project archive (D53, §10.2) are built (PR #371, issue #370, merged 2026-12-24); the add-on registry and Admin > Add-ons (D49, §10.3) are built (PR #375, M6.8 item 1, merged 4982998, 2026-12-24); nothing else is. See PLAN D45 to D53.*
 
 D45 and D46 were adopted on 2026-12-22, and the order of work is PLAN §2. D50, D51 and D53 were
-adopted on 2026-12-23, and D47, D48 and D49 on 2026-12-24. The designs of D47 and D48 are adopted and unbuilt, that of D49 is adopted and its registry is built in draft PR #375 (§10.3; nothing is registered in it yet), and that of D52 remains proposed and unbuilt. Of the
+adopted on 2026-12-23, and D47, D48 and D49 on 2026-12-24. The designs of D47 and D48 are adopted and unbuilt, that of D49 is adopted and its registry is built (PR #375, merged 4982998, 2026-12-24; §10.3; nothing is registered in it yet), and that of D52 remains proposed and unbuilt. Of the
 rest of §10, `backup prune`, `db status`, and readiness with Admin > System are built, redact and archive are built (PR #371, issue #370), and nothing else is. Nothing in §10 changes what the rest of this
 document describes. Each subsection is an outline: the shape, the rules and the open
 choices, with the detail in the milestone sections of PLAN §3. Where a proposal would
@@ -3602,7 +3648,7 @@ trigger, the index option and the rebuild; migration 0014 the `archived_at` colu
 
 ### 10.3 Add-ons (M6.8)
 
-*Proposed 2026-12-22; adopted by the operator as written, 2026-12-24; the registry, the `addons` table and the Admin page are built in draft PR #375 (M6.8 item 1, CONTRACT item 93), and the job scheduler in draft PR #385 (M6.8 item 2 cut b, CONTRACT items 94 and 98); no add-on is registered yet. See PLAN D49.*
+*Proposed 2026-12-22; adopted by the operator as written, 2026-12-24; the registry, the `addons` table and the Admin page are built (PR #375, merged 4982998, 2026-12-24; M6.8 item 1, CONTRACT item 93), and the job scheduler in draft PR #385 (M6.8 item 2 cut b, CONTRACT items 94 and 98); no add-on is registered yet. See PLAN D49.*
 
 An add-on is a feature with a switch, compiled into the one binary and registered at start.
 It is not code uploaded at run time. Go's `plugin` package is not used (host and plugin must
@@ -3743,10 +3789,11 @@ and has no code path to `LearningDecide` or `DirectiveRatify`. A test checks thi
 7. The run row records counts, tokens, cost, duration and errors.
 
 **The reserved name.** The scheduler has no key, and `callerFor` reads the project and agent
-from the request context. Only `usage-collector` is reserved today
-(`internal/core/account_policy.go`). A second named exception, `ai-review`, needs the same
-reservation, so that no human key or username can take the name. It would be a second named
-exception to CONTRACT §1.1, which names one (D47).
+from the request context. `usage-collector` is reserved as a username
+(`internal/core/account_policy.go`). `ai-review` is also reserved (CONTRACT item 96, built in
+`internal/core/reserved_names.go`, 2026-12-24): no username or key can take it, in any case, and
+no write may name it as its agent. It is a second named exception to CONTRACT §1.1, which names
+one (D47). Nothing writes as `ai-review` yet.
 
 **The contract gap, for evidence across projects.** `LearningRecommend` and `DirectivePropose`
 are scoped to the caller's project, and another project's id is `not_found`. So a review

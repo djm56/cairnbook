@@ -201,11 +201,16 @@ func TestDirectivesListFiltersAndPager(t *testing.T) {
 type endlessDirectives struct {
 	stubService
 	reads int
+	// askedCap counts the reads that asked for the cap view (IncludeCap).
+	askedCap int
 }
 
 // DirectiveBrowse answers one directive, D-0001 for the first read, D-0002 for the second, and so on.
 func (e *endlessDirectives) DirectiveBrowse(_ context.Context, req core.DirectiveBrowseRequest) (*core.DirectiveBrowse, error) {
 	e.reads++
+	if req.IncludeCap {
+		e.askedCap++
+	}
 	n := e.reads
 	b := core.BrowsedDirective{}
 	b.Code = fmt.Sprintf("D-%04d", n)
@@ -244,6 +249,33 @@ func TestDirectiveReadSaysWhenItStopsAtItsBound(t *testing.T) {
 	}
 	if ce := coreError(err); ce != nil {
 		t.Errorf("the truncation is a core error of kind %v, so it would not be a 500", ce.Kind)
+	}
+}
+
+// TestDirectiveLookupDoesNotAskForTheCapView checks that the walk behind the directive page
+// (directiveByCode, eachDirective) never sets IncludeCap, so core skips the cap groups there, and
+// that eachDirectiveCap, the list page's walk, sets it on its first read only.
+func TestDirectiveLookupDoesNotAskForTheCapView(t *testing.T) {
+	old := directiveReads
+	directiveReads = 3
+	t.Cleanup(func() { directiveReads = old })
+
+	svc := &endlessDirectives{}
+	u := newUI(Config{Service: svc})
+	if _, err := u.directiveByCode(context.Background(), "D-0099"); !errors.Is(err, errDirectivesTruncated) {
+		t.Fatalf("directiveByCode: %v, want errDirectivesTruncated", err)
+	}
+	if svc.reads == 0 || svc.askedCap != 0 {
+		t.Errorf("directiveByCode made %d reads, %d asking for the cap view; want reads and none asking", svc.reads, svc.askedCap)
+	}
+
+	svc.reads, svc.askedCap = 0, 0
+	var groups []core.DirectiveCapGroup
+	if _, err := u.eachDirectiveCap(context.Background(), core.DirectiveActive, &groups, func(core.BrowsedDirective) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	if svc.askedCap != 1 || svc.reads < 2 {
+		t.Errorf("eachDirectiveCap made %d reads, %d asking for the cap view; want only the first asking", svc.reads, svc.askedCap)
 	}
 }
 
@@ -446,5 +478,81 @@ func TestAppScriptHasTheDirectiveDialogAndNoBackdropClose(t *testing.T) {
 	// The one other dialog, the palette, holds only a search box; it alone may close on its backdrop.
 	if got := strings.Count(src, "e.target === "); got != 1 {
 		t.Errorf("app.js has %d backdrop checks, want only the palette's", got)
+	}
+}
+
+// TestDirectivesPageCapSection checks the cap section of the directives page (M6.8 item 8) over
+// a view with no core: a card for each project and role, its left-out directives in the order given,
+// each linked to its page, a role named or "no role", and the empty sentence when the cap leaves
+// nothing out. A viewer's page holds the same section, and it has no form, so it needs no script.
+func TestDirectivesPageCapSection(t *testing.T) {
+	groups := capGroupViewsOf([]core.DirectiveCapGroup{
+		{Project: "acme-api", Omitted: []core.DirectiveRef{
+			{Code: "D-0003", Title: "Third", Scope: core.ScopeGlobal},
+			{Code: "D-0002", Title: "Second", Scope: core.ScopeProject, Project: "acme-api"},
+		}},
+		{Project: "acme-api", Agent: "reviewer", Omitted: []core.DirectiveRef{
+			{Code: "D-0001", Title: "<b>First</b>", Scope: core.ScopeAgent, Agent: "reviewer"},
+		}},
+		{Project: "acme-api", AllRoles: true, Omitted: []core.DirectiveRef{
+			{Code: "D-0004", Title: "Fourth", Scope: core.ScopeGlobal},
+		}},
+	})
+	for _, operator := range []bool{true, false} {
+		body := renderDirectivesPage(t, operator, directivesPage{Operator: operator, ShowCap: true, CapGroups: groups})
+		checkCounts(t, fmt.Sprintf("operator=%v", operator), body, []countCase{
+			{`<section class="cap-view" aria-labelledby="cap-omitted">`, 1},
+			{`<article class="card" aria-labelledby="cap-0">`, 1},
+			{`<article class="card" aria-labelledby="cap-1">`, 1},
+			{`<span class="name">acme-api</span>, no role</h3>`, 1},
+			{`<span class="name">acme-api</span>, role <span class="name">reviewer</span></h3>`, 1},
+			{`<span class="name">acme-api</span>, directive_list with no agent</h3>`, 1},
+			{`<p class="muted">2 left out, highest ranked first.</p>`, 1},
+			{`<li><a href="/ui/directives/D-0003">Third</a> <span class="id">D-0003</span>`, 1},
+			{`<li><a href="/ui/directives/D-0001">&lt;b&gt;First&lt;/b&gt;</a>`, 1},
+			{`<span class="pill pill-kind">project <span class="name">acme-api</span></span>`, 1},
+			{`The cap leaves nothing out`, 0},
+		})
+		if strings.Index(body, "D-0003") > strings.Index(body, "D-0002") {
+			t.Errorf("operator=%v: the left-out directives are not in the order given", operator)
+		}
+	}
+	if body := renderDirectivesPage(t, false, directivesPage{ShowCap: true}); !strings.Contains(body, "The cap leaves nothing out for any project and role.") {
+		t.Error("a page whose cap leaves nothing out does not say so")
+	}
+	if body := renderDirectivesPage(t, false, directivesPage{}); strings.Contains(body, "Left out by the cap") {
+		t.Error("a page without ShowCap carries the cap section")
+	}
+}
+
+// TestCapViewStyleCannotWidenTheCard checks, for the 320 px width, that the cap section's rules set no
+// fixed width, no nowrap and no scrolling, and that its markup holds no table or pre-formatted line:
+// the card's text wraps (main has overflow-wrap: anywhere) and the list sits inside the card.
+func TestCapViewStyleCannotWidenTheCard(t *testing.T) {
+	found := 0
+	for _, r := range readCSSRules(t) {
+		if !strings.Contains(r.selector, "cap-view") && !strings.Contains(r.selector, "cap-list") {
+			continue
+		}
+		found++
+		for _, bad := range []string{"width", "nowrap", "overflow", "position"} {
+			if strings.Contains(r.body, bad) {
+				t.Errorf("%s { %s } sets %s: it could widen a 320 px card", r.selector, strings.TrimSpace(r.body), bad)
+			}
+		}
+	}
+	if found < 3 {
+		t.Errorf("found %d cap rules in app.css, want the section's rules", found)
+	}
+	b, err := fs.ReadFile(templateFiles, "templates/directives.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(b)
+	section := src[strings.Index(src, `class="cap-view"`):strings.Index(src, `<form method="get"`)]
+	for _, bad := range []string{"<table", "<pre", `class="pre`, "style="} {
+		if strings.Contains(section, bad) {
+			t.Errorf("the cap section's markup holds %q", bad)
+		}
 	}
 }
