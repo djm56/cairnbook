@@ -3842,6 +3842,47 @@ and has no code path to `LearningDecide` or `DirectiveRatify`. A test checks thi
    is never held whole and one over 1 MiB still reaches core, which refuses it by size (core's
    cap is checked after the read and cannot limit it). `internal/review` imports nothing from
    core.
+   *Cut (b), evidence gathering and the input hash, is built in open pull request #401, not merged (item 6; CONTRACT item
+   111, proposed).* `core.Local.ReviewInputs(ctx, project)` reads one project in one read
+   transaction and returns the input for each learning to put to the review; it makes no provider
+   call and writes no suggestion. A learning whose own text matches a secret pattern is held back
+   (`SplitHeldBack`). For the others it gathers the active directives in force for the project (every
+   role's, not cut at the 12 an agent reads), at most five similar accepted or applied learnings of the
+   project found by the existing search on the title (accepted and applied learnings only, decided in
+   the query, so proposed and rejected ones take no slot; the best five by rank, listed by id so that
+   a change in rank order alone does not change the hash), and the close record of the source task when that
+   task is done or failed. At most 20 inputs are returned per call, newest learning first, and learnings
+   already answered do not count toward the 20; cut (d) sets the size from the learnings-per-run setting.
+   The cap bounds what is returned, not the work: an answered learning is built and hashed in full (a
+   search and up to 25 reads) before it is skipped, so one call can build every proposed learning in its
+   one read transaction. A learning whose run failed or was refused keeps no hash, takes a slot on every
+   call and can delay older ones; cut (d) has to handle that.
+   Every free-text field of the input is checked with
+   `secrets.Contains`: the learning's title, body, target, rationale and example by `SplitHeldBack`
+   (which holds the learning back), and everything else one by one, the agent names of a directive and
+   of a mistake and the learning's category included. **Text that matches is left out** (a similar
+   learning, a directive, a lesson, a mistake or a criterion whole; a summary, a decision note or the
+   category blanked), and the input counts what was left out, never which text. Not checked, because not
+   free text: ids and codes, and the kind, status, scope, outcome, result and impact values, which the
+   server checks against a fixed list when it writes them. A test walks the input type by reflection,
+   through struct, slice, array, pointer and map fields, and into embedded structs whether or not the
+   embedded type is exported. It takes as text a string kind, a byte slice (`json.RawMessage` included)
+   and any type that writes its own JSON or text (`json.Marshaler`, `encoding.TextMarshaler`, `time.Time`
+   among them), and fails when such a field is added without a case that poisons it or a line that
+   exempts it, when a case or an exemption matches no field, or when a field is an interface. It also
+   fails when the walk finds no text field, or misses a field that is known to be screened. A second test
+   runs the walk on a sample type of its own, with a map key, a map value, a named string type that is not
+   a listed enum, a byte slice, a self-writing type and an interface, and fails if the walk does not take
+   each as text or as unchecked as it should; a break in one of those branches fails that test. It checks
+   types, not values, and a break the sample does not exercise is not caught. The input is hashed (SHA-256 of its JSON in a fixed order, behind a
+   version line); the hash is stored in the new table `review_inputs` (**migration 0018, one way**: a v17
+   binary refuses a v18 database) with the id of the AI review's suggestion it belongs to, by
+   `RecordReviewInput`, which cut (d) calls after writing a suggestion. A learning is skipped while the
+   stored hash equals the hash now, so it has "no current suggestion" when the review never made one or
+   its evidence changed since. Not in the hash: the rubric's text, so a change to the rubric does not by
+   itself put every learning to the review again. Nothing here can reach `LearningDecide` or
+   `DirectiveRatify`. Cut (d) must decide whether the text that some fault messages of
+   `ValidateReviewOutput` quote from the model (see `ReviewFault`) may be stored.
 6. Valid entries are written through the existing core calls (`LearningRecommend`, then
    `DirectivePropose` for lessons repeated in the project, which cites at most 20 items and
    keeps the 800-character budget) under a reserved agent name such as `ai-review`.

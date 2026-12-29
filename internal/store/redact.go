@@ -234,6 +234,7 @@ var redactUncoveredTables = map[string]string{
 	"addon_secrets":            "an add-on's provider key, sealed with a key held outside the database, and the last four characters of it in clear; no text of an agent, and a redact could not find the key in it (M6.8 item 3)",
 	"jobs":                     "a job's schedule, lock and the outcome of its last run; the error text is the scheduler's own, with Cairnbook keys and Bearer tokens removed and cut to 500 bytes, and holds no agent text by the rule on addons.Job.Run (the scheduler cannot check it)",
 	"job_runs":                 "one row for each run of a job: times, result and the scheduler's error text, as for jobs; the detail object stays {} until the AI review (M6.8 item 6) writes counts into it, and that item decides again whether any of detail or error can hold agent text",
+	"review_inputs":            "one SHA-256 digest of the AI review's input for each learning, and ids and a time; no text of an agent, and the text cannot be read back from a digest (M6.8 item 6, cut (b))",
 	"schema_migrations":        "the schema version",
 }
 

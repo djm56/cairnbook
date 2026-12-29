@@ -38,6 +38,12 @@ type ReviewTarget struct {
 
 // ReviewFault is one reason the provider's output was refused. LearningID is the entry's
 // learning id, or 0 when the fault is in the response as a whole (malformed JSON, too large).
+//
+// Some fault messages quote text the model wrote: the decoder's error (a key of the reply), the
+// verdict, a directive code and a task id (each clipped, but not checked for secrets). Cut (d), which
+// records faults on a run row, must decide whether that text may be stored, and where, before it
+// stores a Message: it is model output, not Cairnbook's own wording, and the model was given the
+// project's learnings and close records.
 type ReviewFault struct {
 	LearningID int64
 	Message    string
@@ -72,6 +78,12 @@ func (r ReviewResult) OK() bool { return len(r.Faults) == 0 }
 // review and the evidence supplied for each, and returns what may be written. It never relies on
 // the provider having followed review.OutputSchema: every rule is checked here (CONTRACT item 97).
 // It writes nothing and makes no call.
+//
+// targets and the evidence in them must come through SplitHeldBack and the secret check of the
+// evidence (ReviewInputs does both): a learning held back is never a target, and no text of the
+// evidence that matched a secret pattern is in the input the model saw. This function checks the ids
+// a reply cites against the evidence it is given; it does not look at any text, so it cannot make a
+// target or its evidence safe.
 //
 // A reply is refused when it is not one JSON document of the schema's shape (unknown or
 // misspelled fields, trailing data and a reply over 1 MiB included), or has no entries array

@@ -1000,7 +1000,13 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
 checks every piece of agent-written text it gathers with `secrets.Contains` or
 `secrets.Scan` and leaves matching text out of the input; (c) the
    output schema and its validation in core, with a fake provider; (d) writing
-   suggestions through the core calls and the run rows; (e) directive proposals from
+   suggestions through the core calls and the run rows, and setting the batch size
+   from the learnings-per-run setting (cut (b)'s `ReviewInputs` returns at most 20
+   inputs per call, newest first, and takes no limit of its own, so (d) must pass the
+   setting in or replace the constant; a learning whose run failed or was refused keeps
+   no hash and takes a slot on every call, so (d) must handle that, for example with a
+   retry back-off or a per-learning failure record, or the newest failing learnings can
+   keep the older ones from being reached); (e) directive proposals from
    repeated lessons; (f) the run history page and the label. Each cut is its own
    review.*
    *Where the review's rules come from.* The review's rules come from `internal/review`
@@ -1011,6 +1017,12 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
    evidence and output-schema cuts need the rules on what to cite and how long a reason may be.
    *Cut (a) is built and merged (PR #383, 2026-12-28): `ai-review` is refused as a username, a
    key name, and the agent of every write (CONTRACT item 96 lists what differs from its wording).*
+   *Cut (b) is built in open pull request #401, not merged: `core.Local.ReviewInputs` lists a project's proposed,
+   non-deferred learnings, drops the held-back ones (`SplitHeldBack`), gathers each one's evidence
+   (directives in force, similar accepted or applied learnings, the source task's close record), leaves
+   out any gathered text that matches a secret pattern, and hashes the input; the hash is stored by
+   migration 0018 (`review_inputs`, one way), so an unchanged learning is skipped. No provider call, no
+   suggestion written, no UI. CONTRACT item 111 is proposed; DESIGN §10.4 describes it.*
    *Cut (c) is built and merged (PR #395, a re-land of #392, issue #391, 2026-12-29): `core.ValidateReviewOutput` refuses a reply as a whole when any entry or the JSON is bad (CONTRACT item 97), and the rules on citing and reason length are in `rubric.md`.*
 7. **Directive review.** A second pass in each run that flags directives that
    say the same as another or contradict one, are close to or past `review_by`, are
