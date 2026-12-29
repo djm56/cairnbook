@@ -57,7 +57,28 @@ const (
 	SettingBool SettingKind = "bool"
 	// SettingInt is a whole number from Setting.Min to Setting.Max, both included.
 	SettingInt SettingKind = "int"
+	// SettingChoice is one of Setting.Options, drawn as a list to pick from.
+	SettingChoice SettingKind = "choice"
+	// SettingProjects is a set of project names, stored as a sorted, comma-separated list with no repeat
+	// ("" is none). A project that does not exist is refused by core, which can read the projects; this
+	// package checks only the form of each name. A project made later is not in the set, so it starts off.
+	SettingProjects SettingKind = "projects"
 )
+
+// MaxProjects is the most projects a SettingProjects value may name.
+const MaxProjects = 1000
+
+// projectNamePattern is the form of a project name, the same as core.ValidProjectName (core has a test that
+// holds the two together): lower-case letters and digits in hyphen-separated groups, at most 64 bytes.
+var projectNamePattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+
+// ProjectNames splits the stored text of a SettingProjects value into its names, in order. "" is none.
+func ProjectNames(text string) []string {
+	if text == "" {
+		return nil
+	}
+	return strings.Split(text, ",")
+}
 
 // DefaultTextLen is the longest text setting when the schema gives no MaxLen.
 const DefaultTextLen = 200
@@ -77,6 +98,11 @@ type Setting struct {
 	// Min and Max bound an int. MaxLen bounds a text, in bytes, and is DefaultTextLen when 0.
 	Min, Max int
 	MaxLen   int
+	// Options are the values a SettingChoice takes, the first being the default when Default is empty.
+	Options []string
+	// Validate, when set, is an extra rule for a text: Check calls it with the text once the length and
+	// line rules have passed, and its error text is shown as it is, so it must hold no typed text.
+	Validate func(raw string) error
 }
 
 // DefaultText returns the value the setting has until an admin saves one, in the text form of Format:
@@ -89,6 +115,8 @@ func (s Setting) DefaultText() string {
 		return "false"
 	case s.Kind == SettingInt:
 		return strconv.Itoa(s.Min)
+	case s.Kind == SettingChoice && len(s.Options) > 0:
+		return s.Options[0]
 	}
 	return ""
 }
@@ -113,7 +141,21 @@ func (s Setting) Check(raw string) (any, error) {
 		if strings.ContainsAny(raw, "\r\n\x00") {
 			return nil, fmt.Errorf("%s must be one line", s.Label)
 		}
+		if s.Validate != nil {
+			if err := s.Validate(raw); err != nil {
+				return nil, fmt.Errorf("%s: %w", s.Label, err)
+			}
+		}
 		return raw, nil
+	case SettingChoice:
+		for _, o := range s.Options {
+			if raw == o {
+				return raw, nil
+			}
+		}
+		return nil, fmt.Errorf("%s must be one of the choices offered", s.Label)
+	case SettingProjects:
+		return s.checkProjects(raw)
 	case SettingBool:
 		switch raw {
 		case "true":
@@ -130,6 +172,31 @@ func (s Setting) Check(raw string) (any, error) {
 		return n, nil
 	}
 	return nil, fmt.Errorf("%s has an unknown kind", s.Label)
+}
+
+// checkProjects checks a SettingProjects value: comma-separated project names, each of the form of a project
+// name, at most MaxProjects of them. It returns the canonical text (sorted, no repeat), so two orders of the
+// same set are the same value and do not read as a change.
+func (s Setting) checkProjects(raw string) (any, error) {
+	if raw == "" {
+		return "", nil
+	}
+	seen := map[string]bool{}
+	var names []string
+	for _, n := range strings.Split(raw, ",") {
+		if len(n) > 64 || !projectNamePattern.MatchString(n) {
+			return nil, fmt.Errorf("%s must list project names, separated by commas", s.Label)
+		}
+		if !seen[n] {
+			seen[n] = true
+			names = append(names, n)
+		}
+	}
+	if len(names) > MaxProjects {
+		return nil, fmt.Errorf("%s names too many projects: at most %d", s.Label, MaxProjects)
+	}
+	sort.Strings(names)
+	return strings.Join(names, ","), nil
 }
 
 // Format returns v, a value as it comes back from stored JSON (a string, a bool or a float64), in the
@@ -219,6 +286,11 @@ type Addon struct {
 	// Panel is the title of the add-on's own Admin panel, or "" for none. This item draws only the common
 	// card, and routes no panel.
 	Panel string
+	// CheckValues, when set, is a rule across settings, for a value whose validity depends on another one.
+	// core calls it once every setting has passed its own Setting.Check, with the checked values (a string
+	// for a text or choice, a bool, an int64), in the same request and so in one view of them. Its error
+	// text is shown as it is, so it must hold no typed text.
+	CheckValues func(values map[string]any) error
 }
 
 // validate returns the first fault in a, or nil.
@@ -243,6 +315,8 @@ func (a Addon) validate() error {
 			return fmt.Errorf("addons: %s: setting %s needs a label", a.Key, s.Key)
 		case s.Kind == SettingInt && s.Min > s.Max:
 			return fmt.Errorf("addons: %s: setting %s has a minimum above its maximum", a.Key, s.Key)
+		case s.Kind == SettingChoice && len(s.Options) == 0:
+			return fmt.Errorf("addons: %s: setting %s is a choice with no options", a.Key, s.Key)
 		}
 		if _, err := s.Check(s.DefaultText()); err != nil {
 			return fmt.Errorf("addons: %s: the default of setting %s is not valid: %w", a.Key, s.Key, err)
@@ -304,10 +378,12 @@ func (r *Registry) All() []Addon {
 	return out
 }
 
-// Builtin returns the registry of the add-ons compiled into this build. It is empty today: the first
-// add-on, the AI review, is registered here by a later item of M6.8, and a registration that fails
-// there is a build fault, so it must panic and stop the program at start.
+// Builtin returns the registry of the add-ons compiled into this build: the AI review (aireview.go). A
+// registration that fails is a build fault, so it panics and stops the program at start.
 func Builtin() *Registry {
 	r := NewRegistry()
+	if err := r.Register(AIReview()); err != nil {
+		panic(err)
+	}
 	return r
 }

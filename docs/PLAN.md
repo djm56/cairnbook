@@ -211,7 +211,7 @@ the only thing that moves the status line (§9).
 | M6.6 Accounts | New (#330, D44, operator-approved 2026-12-15) | **Operator-approved 2026-12-15 (D44); phase B built (#341, merged as #348), phase C built (#342, merged as #349), phase D built (#343, merged as #350) and phase E built (#351, merged 2026-12-22 as 0dce707). M6.6 is closed by operator decision on 2026-12-22; the exit check was not fully met: step 7 (the upgrade and rollback of a copy of a real database) was not run, the JavaScript-on page checks were run by an agent QA pass, not the operator, JavaScript off was a shortened set, no `200` was recorded for 3.3 (the agent key against the old server) or for 6.5 (the agent key after the rollback), and 4.12 was not run (row E has the record).** Users with passwords, an admin role, keys each owned by a person, and self-service keys, in five phases A to E, detailed under Accounts milestone below: A design and sign-off, B store and core, C UI sign-in and self-service keys, D admin pages, E migration and operator check. API-key sign-in stays for a transition and is retired at M8. Phase A may run alongside M6.5's build | Each phase's exit check passes (below): the design signed off in writing; users, roles, owned keys and the audit trail in the store; sign-in, session and self-service keys in the UI, with CSRF and origin checks on every form; admin pages; an API key of any scope refused on every admin route; the upgrade run on a copy of a real database and rolled back from the backup; and the operator's own run of the check guide, with JavaScript on and off |
 | M6.6b UI fit and finish | New (D45, D46; **operator-approved 2026-12-22; items 1 to 5 built, exit check met with operator decisions on 2026-12-23: items 1, 2, 3 and 5 merged (PR #357, e4684ca, and PR #359, 634556a, both 2026-12-23), item 4 merged in PR #361 (merge eeb305e, issue #360); the evidence and the operator's decisions are in the M6.6b section below; M6.6b closed 2026-12-23**) | Form spacing, Admin pages in cards with a section nav, the M6.6 QA follow-ups, and no horizontal scrolling on any page. Detail: M6.6b section below | At 1440, 1024, 768 and 320 px, with long real data, no page under `/ui` has a sideways scroll bar; the gap from the last field to its button is at least `--cb-space-4`; every Admin page's content is in a card; the current Admin section is visible |
 | M6.7 Database care | New (D46; **order adopted 2026-12-22; items 1 to 6 are built and merged, and the exit check is not met yet: the warnings bullet has no evidence, the redact bullet has only Go tests behind it, and the prune-and-restore bullet lacks a prune run with `--apply` and a pasted restore of the newest copy; the off-site copy and restore drill (item 6) were deferred by the operator on 2026-12-24, and the open checks run alongside M6.8, not as a gate; the record is in the M6.7 section below**; D50, D51 and D53 adopted 2026-12-23; item 1, `backup prune`, is merged (PR #364); item 2, `db status`, is merged (PR #366); item 3, redact and archive, is merged (PR #371; issue #370); items 4 and 5 are merged (PR #372; issue #369); item 6 is merged (PR #368; issue #367)) | Backup rotation, `db status`, redact and archive, a readiness check with dashboard warnings, Admin > System, and an off-site backup and restore drill. Detail: M6.7 section below | Backup prune leaves exactly the expected set in a fixture folder and a restore of the newest copy works; a redacted secret is found by no page, search, export or API call; a stopped backup job, a full disk and an unreadable database each raise a warning |
-| M6.8 Add-ons and AI review | New (D46; **order adopted 2026-12-22; D47 to D49 adopted 2026-12-24; items 1, 2(a), 2(b), 3, 4, 5, 6(a), 6(c) and the Directives page part of 8 are merged (PRs #375, #384, #385, #394, #383, #380, #395 and #388; main 48e22f7, schema 17, 2026-12-29); the review clean-up is merged (PR #396, 55ea85d); the licence is MIT again (D55, PR #398, 48e22f7; D54's FSL-1.1-ALv2 of PR #377 is superseded); item 2(c) is built in PR #403, an open pull request, not merged; items 6(b) and 10 (first cut) are in open pull requests (#401 and #404), not merged and not built; the rest of items 2 to 11 are not built**) | A built-in add-on registry switched on in Admin; the scheduled per-project AI review of learnings and directives as its first add-on, suggestions only. Detail: M6.8 section below | With a fake provider in CI, a run over three projects gives every eligible learning one valid suggestion and changes no status; with the add-on off no outbound call is made; an API key of any scope is refused on every add-on route; a live run on `cairnbook-test` that the operator works through |
+| M6.8 Add-ons and AI review | New (D46; **order adopted 2026-12-22; D47 to D49 adopted 2026-12-24; items 1, 2(a), 2(b), 2(c), 3, 4, 5, 6(a), 6(c) and the Directives page part of 8 are merged (PRs #375, #384, #385, #403, #394, #383, #380, #395 and #388; main a74f5cd, schema 17, 2026-12-29); the review clean-up is merged (PR #396, 55ea85d); the licence is MIT again (D55, PR #398, 48e22f7; D54's FSL-1.1-ALv2 of PR #377 is superseded); item 6(b) is in open pull request #401, not merged and not built; item 10's first cut is built in open pull request #404, not merged; the rest of items 2 to 11 are not built**) | A built-in add-on registry switched on in Admin; the scheduled per-project AI review of learnings and directives as its first add-on, suggestions only. Detail: M6.8 section below | With a fake provider in CI, a run over three projects gives every eligible learning one valid suggestion and changes no status; with the add-on off no outbound call is made; an API key of any scope is refused on every add-on route; a live run on `cairnbook-test` that the operator works through |
 | M7 Pilot | New | One pilot project, two developers, one operator; daily review of findings; weekly look at the dashboard with a teammate | Two weeks of real tasks; every finding decided within 48 hours; five directives ratified; a teammate can answer 'what is running' from the dashboard alone |
 | M8 Roll-out | Cut-over (§5.3) | `.cairnbook.toml` in every active project; operator keys to the people who rule on findings, viewer keys to the people who only read; harnesses move between tasks; bishop-memory read-only, then archived, with its history left there (D42) | No harness writes to bishop-memory; backups verified by a restore to a scratch server |
 | After the pilot | New (D46, D51; *Proposed 2026-12-22, awaiting the operator; not built; its place is open question 7*) | Compaction, retention rules, global directives drawn from several projects, optional key expiry. Recommended as a small milestone after M8, not part of M8. Detail: After the pilot section below | On a copy of the live database, prune reports what it would remove and changes nothing without the apply flag; after an applied run conformance passes, task and cost totals are unchanged, search finds no deleted row and the file is smaller |
@@ -776,14 +776,16 @@ and grade stay in Later.
 - **Status (2026-12-29).** Its place in the order is adopted (D46), and so are D47, D48 and
   D49 (2026-12-24), and CONTRACT items 93 to 98, their contract wording, the same day. Item 1, the
   add-on registry, is merged (PR #375, issue #374, merge 4982998, 2026-12-24): it makes CONTRACT item 93 true,
-  and no add-on is registered in the production build yet. Merged by 2026-12-29 (main 48e22f7, schema 17),
+  and no add-on was registered in the production build then. Merged by 2026-12-29 (main 48e22f7, schema 17),
   each by merge commit: item 2(a), the outbound client (PR #384, issue #381); item 2(b), the job scheduler
   (PR #385, issue #379, migration 0016); item 3, provider key storage (PR #394, issue #393, migration 0017);
   item 4, the shared rubric, and item 6(a), the reserved `ai-review` name (PR #383); item 5, the secret check
   (PR #380, issue #378, CONTRACT item 109, proposed); item 6(c), the review output schema (PR #395, a re-land of
   #392, issue #391, CONTRACT item 97); and the Directives page part of item 8 (PR #388, issue #387,
-  CONTRACT item 110, proposed). The review clean-up is merged (PR #396, 55ea85d). The licence is MIT again (D55, PR #398, 48e22f7; D54's FSL-1.1-ALv2 of PR #377 is superseded). Item 2(c) is built in PR #403, an open pull request, not merged. Item 6(b) (PR #401) and the first cut of
-  item 10 (PR #404) are in open pull requests, not merged and not built. The rest of
+  CONTRACT item 110, proposed). The review clean-up is merged (PR #396, 55ea85d). The licence is MIT again (D55, PR #398, 48e22f7; D54's FSL-1.1-ALv2 of PR #377 is superseded). Item 2(c) is merged (PR #403, a74f5cd). Item 6(b) (PR #401) is in an open pull request, not merged and not built. Item 10's
+  first cut, which registers the AI review and holds the clearing of the key on a changed URL (the part of item 2,
+  cut (c), that #403 left to the item that adds a base-URL setting), is built in open pull request #404, not
+  merged. The rest of
   items 6 to 11 are not built. The operator accepted item 11 (bulk decisions and the duplicate check) on
   2026-12-28, to be built at the end of M6.8.
   Open still: question 1 (the scope of M7) and question 7 (After the pilot). D52 (Postgres) is adopted
@@ -799,7 +801,7 @@ and grade stay in Later.
     (a test).
   - In a live run on `cairnbook-test`, the operator works through one night's
     suggestions and records how many they agreed with.
-- **Next action.** Land the open pull requests (items 2(c) in #403, 6(b) in #401 and 10 first cut in #404). Then build the rest of item 6 (cuts (d) to (f)), items 7 and 9, the rest of item 10,
+- **Next action.** Land the open pull requests (6(b) in #401 and 10 first cut in #404; 2(c), #403, is merged). Then build the rest of item 6 (cuts (d) to (f)), items 7 and 9, the rest of item 10,
   and last item 11. The questions that blocked them are answered
   (outside provider: yes, opt-in per project; key location: a file outside the database,
   0600, or a systemd credential; budget: $1 a day and $10 a month to start).
@@ -820,9 +822,9 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    recovery. The Admin > Add-ons page.
    **Built and merged (PR #375, issue #374, merge 4982998, 2026-12-24).** `internal/addons` (the registry, with the
    settings schema, the job declaration and `ForcedOff`), migration 0015, `Local.AddonList`,
-   `AddonSet` and `AddonSettingsSet`, and the page with four routes. Production registers no add-on
-   yet (`addons.Builtin()` is empty), so the page says "No add-ons are built in yet"; a test registers
-   its own. A job is only declared (`addons.Job`): the scheduler is item 2 cut (b), and the add-on's `Active` flag
+   `AddonSet` and `AddonSettingsSet`, and the page with four routes. When this item merged, production
+   registered no add-on (`addons.Builtin()` was empty), so the page said "No add-ons are built in yet"; a test
+   registers its own. Item 10 has since registered the AI review. A job is only declared (`addons.Job`): the scheduler is item 2 cut (b), and the add-on's `Active` flag
    (on, and not forced off) is what it tests before it starts one. The three
    audit actions are `addon.enable`, `addon.disable` and `addon.settings`. `serve` reads
    `CAIRNBOOK_ADDONS` (the one Cairnbook environment variable it reads) and, set to `off`, shows every add-on as
@@ -845,7 +847,7 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    the HTTPS, redirect, address and size rules and tests against a local test
    server; (b) the job scheduler, with the single-run lock, the run row, restart and
    back-off behaviour; (c) the dashboard notice and the cleared key on a changed URL.*
-   **Cut (b), the job scheduler, is built and merged (PR #385, issue #379, 2026-12-29); (c) is built in PR #403, an open pull request (issue #400, described below), not merged, and (a), merged in PR #384, is described in the paragraph after this one.**
+   **Cut (b), the job scheduler, is built and merged (PR #385, issue #379, 2026-12-29); (c) is built and merged (PR #403, issue #400, described below), except that the cleared key on a changed URL is built in open pull request #404 (with item 10's first cut, below), not merged, and (a), merged in PR #384, is described in the paragraph after this one.**
    `Scheduler` in `internal/server/scheduler.go`, started by `cairnbook serve` (inside `buildHandler`) and stopped
    with it, and migration 0016 (`jobs`, `job_runs`; one way). It wakes every 30 seconds. A job runs only when
    its add-on is active when the run starts, asked through `Local.AddonActive`, which shares one expression with `AddonList`'s
@@ -869,10 +871,11 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    is stored with Cairnbook keys and `Bearer` tokens removed (in cut (c), also anything the `internal/secrets`
    patterns find), so a job must never put a prompt, a response
    body or a provider key in it (the `addons.Job.Run` comment says so). Each run writes a `job_runs` row, which has a
-   `detail` JSON object for the counts, tokens and cost of item 6. Production registers no job
-   (`addons.Builtin()` is empty). The scheduler's header cited CONTRACT item 98, which it does not implement; the
+   `detail` JSON object for the counts, tokens and cost of item 6. On main, production registers no job
+   (`addons.Builtin()` is empty); with open pull request #404 it registers one add-on, the AI review (item 10,
+   first cut), which declares no job, so no job runs yet. The scheduler's header cited CONTRACT item 98, which it does not implement; the
    citation is now item 94 only.
-   **Cut (c), the paused-job notice, the resume and the pruning, is built in PR #403, an open pull request (issue #400), not merged.
+   **Cut (c), the paused-job notice, the resume and the pruning, is built and merged (PR #403, a74f5cd, issue #400).
    No migration.** An admin's dashboard shows a notice for each paused job (add-on, job, failures in a
    row, when it paused, and the stored error text, which is masked with the `internal/secrets` patterns again on
    the way out), linking to that add-on's card on Admin > Add-ons. The card has a "Resume job" button:
@@ -887,7 +890,7 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    (`DefaultKeepRuns`); a run still `running` is never pruned, and the `jobs` rows are kept. The failed run's stored
    text now also has anything the secret patterns find replaced by `<redacted: kind>`, before the 500-byte cut.
    This cut does not do the cleared key on a changed base URL: no add-on has a base-URL setting yet, so that
-   stays with the item that adds one.
+   stays with the item that adds one (item 10's first cut, open pull request #404, is that item).
    **Cut (a) is built and merged (PR #384, issue #381, 2026-12-28).**
    `internal/outbound` has `Client.Do` and the `Doer` interface a caller takes, so a test can
    fake it. HTTPS is required, except to loopback and to a private address in the
@@ -912,9 +915,12 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    while off" is therefore tested on the job with a fake `Doer` that records calls. The client cannot
    do it: it knows nothing about add-ons and refuses that role (`internal/outbound/client.go:28-30`).
    A job that gets a `Retry-After` header reads it from `Response.Header` and returns it as
-   `addons.RetryAfter`. **Left for (c) and item 10:** clearing a stored key when the base URL changes,
-   the dashboard notice, a way to resume a paused job, and the admin setting that fills `AllowPrivate`.
-   Where the key comes from is item 3 (merged, below).
+   `addons.RetryAfter`. **Left for (c) and item 10:** the dashboard notice and a way to resume a paused job.
+   Where the key comes from is item 3 (merged, below). The admin setting that fills `AllowPrivate` is the AI
+   review's `allowed-ranges` setting (item 10, first cut, open pull request #404). Clearing the key when the base
+   URL changes is built with the AI review's settings (item 10, first cut, open pull request #404):
+   `AddonSettingsSet` deletes the key in the same save and writes an `addon.key_clear` event, and the base URL
+   is checked against the allowed ranges of the same save.
 3. **Provider key storage.** Backups contain the database, so a plain-text key
    would be in every backup. Encrypt it with a key held outside the database (a
    0600 file or a systemd credential), or support supplying the key by environment
@@ -1046,6 +1052,17 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
     first version. The settings list also holds the allowed private address ranges (empty by
     default; each inside 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10 or fc00::/7),
     which fill `outbound.Options.AllowPrivate` (item 2a).
+    *This item is larger than one pull request. First cut: built in open pull request #404 (issue #402), not
+    merged.* It registers the add-on (off by default, network calls declared, **no job and no provider call**, so
+    Admin > Add-ons now lists it in production), its settings schema with every value checked in core (provider
+    type, base URL, model, run every N hours, the opted-in projects, the three per-run limits, cost per day and
+    per month in US cents with defaults $1 and $10, and the allowed private ranges, read by
+    `outbound.ParseAllowPrivate`), the per-project opt-in (a project is off until ticked, "select all", D48's
+    notice shown), the write-only provider key form, and the Active display. **Deferred:** "Test connection",
+    "Run now" and the run history page (they need a call, cut (d) of item 6); the daily-at-a-time schedule with a
+    named time zone (this cut offers every N hours only);
+    and a per-project record of the admin who accepted the notice (CONTRACT item 98), which needs a migration: the
+    audit row of a change to the project list names the admin and the time, not the project.
 11. **Bulk decisions and a duplicate check.** Assessed under "Other improvements" in
     §10; the operator accepted them on 2026-12-28, to be built at the end of M6.8, as two more items.
     Not built.

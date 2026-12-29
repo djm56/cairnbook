@@ -180,6 +180,14 @@ type policy struct {
 	plaintext bool
 }
 
+// AllowsClearText reports whether the client would dial ip over clear text (http) when its allowed private
+// prefixes are allow: only loopback, or a private address inside allow. It is the client's own rule, so a
+// check made before any call (such as the one on a saved base URL) cannot drift from the one made at the
+// dial.
+func AllowsClearText(ip netip.Addr, allow []netip.Prefix) bool {
+	return policy{allow: allow, plaintext: true}.check(ip) == nil
+}
+
 // check returns nil when ip may be dialled under the policy, an error wrapping
 // ErrBlockedAddress when the address is refused, and one wrapping ErrInsecureScheme
 // when a public address was asked for over clear text.

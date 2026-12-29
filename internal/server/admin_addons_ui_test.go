@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/djm56/cairnbook/internal/addons"
+	"github.com/djm56/cairnbook/internal/secretbox"
 	"github.com/djm56/cairnbook/internal/store"
 )
 
@@ -71,8 +73,8 @@ func addonRoutes(t *testing.T) []adminRoute {
 			out = append(out, adminRoute{r.method, strings.Replace(r.pattern, "{key}", "demo-addon", 1)})
 		}
 	}
-	if len(out) != 5 {
-		t.Fatalf("the route table has %d add-on routes, want 5: the page and its on, off, settings and resume-job forms", len(out))
+	if len(out) != 7 {
+		t.Fatalf("the route table has %d add-on routes, want 7: the page and its on, off, settings, key, key-clear and resume-job forms", len(out))
 	}
 	return out
 }
@@ -282,7 +284,7 @@ func TestAddonUnknownRowIsLoggedAtStartAndShown(t *testing.T) {
 
 // TestAddonSetupReadsCairnbookAddons: the value of CAIRNBOOK_ADDONS that serve passes on forces the add-ons
 // off only when it is "off"; any other non-empty value is logged and changes nothing; the registry is the
-// build's own, which holds no add-on yet.
+// build's own, which holds the AI review and no other add-on.
 func TestAddonSetupReadsCairnbookAddons(t *testing.T) {
 	for env, want := range map[string]bool{"off": true, "OFF": true, " off ": true, "": false, "on": false, "of": false, "0": false} {
 		logs := &syncBuffer{}
@@ -290,8 +292,8 @@ func TestAddonSetupReadsCairnbookAddons(t *testing.T) {
 		if got.ForcedOff != want {
 			t.Errorf("CAIRNBOOK_ADDONS=%q: ForcedOff = %v, want %v", env, got.ForcedOff, want)
 		}
-		if got.Registry == nil || len(got.Registry.All()) != 0 {
-			t.Errorf("CAIRNBOOK_ADDONS=%q: the registry is %v, want the build's empty one", env, got.Registry)
+		if got.Registry == nil || len(got.Registry.All()) != 1 || got.Registry.All()[0].Key != addons.AIReviewKey {
+			t.Errorf("CAIRNBOOK_ADDONS=%q: the registry is %v, want the build's own, the AI review alone", env, got.Registry)
 		}
 		warned := strings.Contains(logs.String(), "other than off")
 		if warned != (env != "" && !want) {
@@ -300,11 +302,150 @@ func TestAddonSetupReadsCairnbookAddons(t *testing.T) {
 	}
 }
 
-// TestAddonsPageWithNoAddonsOverTheRealServer: the production build registers none, so the page says so.
+// TestAddonsPageWithNoAddonsOverTheRealServer: a build with an empty registry shows a page that says so.
 func TestAddonsPageWithNoAddonsOverTheRealServer(t *testing.T) {
-	e := newAdminEnvWith(t, AddonSetup{Registry: addons.Builtin()})
+	e := newAdminEnvWith(t, AddonSetup{Registry: addons.NewRegistry()})
 	resp, body := e.get(nil, "/ui/admin/addons")
 	if resp.StatusCode != http.StatusOK || !strings.Contains(body, "No add-ons are built in yet") {
 		t.Fatalf("status %d; the page does not say that no add-on is built in", resp.StatusCode)
+	}
+}
+
+// providerKeyText is the provider key the AI review test types into the key form. Its middle must be found
+// nowhere but in the request that sets it (not in a page, an event, a log line or a column), and its last four
+// characters, "7654", are the only part that may be shown.
+const providerKeyText = "sk-TYPED-PROVIDER-middle-7654"
+
+// TestAIReviewSettingsOverTheRealServer: the production registry's AI review, over a real listener with the real
+// core, store and an encryption key. It is listed off with no key and no job; an admin stores the key through
+// the write-only form (the page shows only its state and last four characters); turns it on and sees it active;
+// saves the settings with a bad value (400, nothing written) and a good one (an event that names the settings and
+// no value); ticks a project and uses "select all"; and removes the key.
+func TestAIReviewSettingsOverTheRealServer(t *testing.T) {
+	box, err := secretbox.New(bytes.Repeat([]byte{7}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := newAdminEnvWith(t, AddonSetup{Registry: addons.Builtin(), SecretBox: box})
+	now := time.Now().UTC()
+	for _, p := range []string{"alpha", "beta"} {
+		if err := store.EnsureProject(context.Background(), e.st, store.ProjectRow{Name: p, CreatedAt: now, LastSeenAt: now, Settings: `{"parallel_tasks":false}`}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path := "/ui/admin/addons/ai-review/"
+
+	resp, body := e.get(nil, "/ui/admin/addons")
+	if resp.StatusCode != http.StatusOK || !strings.Contains(body, "AI review") || !strings.Contains(body, `class="pill pill-off">off`) ||
+		!strings.Contains(body, ">not_set</span>") || !strings.Contains(body, "Privacy notice.") || !strings.Contains(body, "Background job</dt><dd>none") {
+		t.Fatalf("the page (status %d) does not list the AI review off, with no key, no job and the privacy notice", resp.StatusCode)
+	}
+	if addonRows(t, e.st) != 0 {
+		t.Fatal("reading the page wrote a row")
+	}
+
+	// The write-only key form.
+	resp, body = e.post(nil, path+"key", url.Values{"secret": {"short"}})
+	if resp.StatusCode != http.StatusBadRequest || strings.Contains(body, "short</") || !strings.Contains(body, "a provider key is") {
+		t.Errorf("a short key: status %d", resp.StatusCode)
+	}
+	resp, _ = e.post(nil, path+"key", url.Values{"secret": {providerKeyText}})
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/ui/admin/addons?done=key-set" {
+		t.Fatalf("set key: status %d, location %q", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	resp, body = e.get(nil, "/ui/admin/addons?done=key-set")
+	if !strings.Contains(body, ">set</span>") || !strings.Contains(body, `ends in <span class="id">7654</span>`) || strings.Contains(body, "PROVIDER-middle") || strings.Contains(body, "sk-TYPED") {
+		t.Error("the page after a set does not show set and the last four characters alone")
+	}
+
+	// On, and active.
+	if resp, _ = e.post(nil, path+"enable", url.Values{}); resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("enable: status %d", resp.StatusCode)
+	}
+	if _, body = e.get(nil, "/ui/admin/addons"); !strings.Contains(body, `pill-on">on, active`) {
+		t.Error("the add-on that is on, with a key that opens, is not shown as active")
+	}
+
+	// Settings: a bad base URL is 400 and writes nothing; a good form saves, with the project ticked.
+	form := func(kv ...string) url.Values {
+		v := url.Values{
+			"set-provider": {"anthropic"}, "set-base-url": {"https://api.anthropic.com"}, "set-model": {"model-TYPED-1"},
+			"set-every-hours": {"24"}, "set-projects": {""}, "set-learnings-per-run": {"50"}, "set-proposals-per-run": {"3"},
+			"set-tokens-per-run": {"200000"}, "set-cost-per-day-cents": {"100"}, "set-cost-per-month-cents": {"1000"}, "set-allowed-ranges": {""},
+		}
+		for i := 0; i+1 < len(kv); i += 2 {
+			v.Set(kv[i], kv[i+1])
+		}
+		return v
+	}
+	before := eventRows(t, e.st, "addon.settings")
+	resp, body = e.post(nil, path+"settings", form("set-base-url", "http://TYPED-public.example.com"))
+	if resp.StatusCode != http.StatusBadRequest || !strings.Contains(body, "Base URL: must be https, except to this machine") || strings.Contains(body, "TYPED-public") {
+		t.Errorf("a plain-http public base URL: status %d", resp.StatusCode)
+	}
+	resp, body = e.post(nil, path+"settings", form("set-allowed-ranges", "8.8.8.0/24"))
+	if resp.StatusCode != http.StatusBadRequest || strings.Contains(body, "8.8.8.0") {
+		t.Errorf("a public range: status %d", resp.StatusCode)
+	}
+	resp, _ = e.post(nil, path+"settings", form("set-projects", "no-such-project"))
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("a project that does not exist: status %d, want 400", resp.StatusCode)
+	}
+	if eventRows(t, e.st, "addon.settings") != before {
+		t.Error("a refused form wrote an event")
+	}
+
+	ticked := form("set-allowed-ranges", "10.5.0.0/16")
+	ticked["set-projects"] = []string{"", "alpha"}
+	if resp, _ = e.post(nil, path+"settings", ticked); resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/ui/admin/addons?done=settings" {
+		t.Fatalf("a good form: status %d", resp.StatusCode)
+	}
+	_, body = e.get(nil, "/ui/admin/addons")
+	if !strings.Contains(body, `value="alpha" checked`) || strings.Contains(body, `value="beta" checked`) || !strings.Contains(body, `value="10.5.0.0/16"`) {
+		t.Error("the page does not show alpha opted in, beta not, and the saved range")
+	}
+	sel := form("set-model", "model-TYPED-1", "select-all", "projects")
+	if resp, _ = e.post(nil, path+"settings", sel); resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("select all: status %d", resp.StatusCode)
+	}
+	if _, body = e.get(nil, "/ui/admin/addons"); !strings.Contains(body, `value="alpha" checked`) || !strings.Contains(body, `value="beta" checked`) {
+		t.Error("select all did not tick both projects")
+	}
+
+	// Removing the key. (The refusal of a key session and of another role on every add-on route, the key routes
+	// included, is walked by TestAddonRoutesRefuseEveryKeyAndOtherRole.)
+	if resp, _ = e.post(nil, path+"key/clear", url.Values{}); resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("clear key: status %d", resp.StatusCode)
+	}
+	if _, body = e.get(nil, "/ui/admin/addons"); !strings.Contains(body, ">not_set</span>") {
+		t.Error("the page does not show the key as not set after a clear")
+	}
+	resp, _ = e.post(nil, path+"key/clear", url.Values{})
+	if resp.StatusCode != http.StatusConflict {
+		t.Errorf("clearing a key that is not stored: status %d, want 409", resp.StatusCode)
+	}
+
+	// The audit trail names the settings and the keys' add-on, and holds no value and no part of the key.
+	var detail string
+	if err := e.st.QueryRowContext(context.Background(),
+		`SELECT detail FROM account_events WHERE action = 'addon.settings' ORDER BY id LIMIT 1`).Scan(&detail); err != nil ||
+		detail != `{"addon":"ai-review","settings":["allowed-ranges","model","projects"]}` {
+		t.Errorf("first settings event = %q, %v", detail, err)
+	}
+	var all string
+	if err := e.st.QueryRowContext(context.Background(), `SELECT group_concat(detail, ' ') FROM account_events`).Scan(&all); err != nil {
+		t.Fatal(err)
+	}
+	for _, leak := range []string{"PROVIDER-middle", "sk-TYPED", "model-TYPED", "10.5.0.0", "alpha"} {
+		if strings.Contains(all, leak) || strings.Contains(e.logs.String(), leak) {
+			t.Errorf("%q reached an event or the log", leak)
+		}
+	}
+	if eventRows(t, e.st, "addon.key_set") != 1 || eventRows(t, e.st, "addon.key_clear") != 1 || eventRows(t, e.st, "addon.enable") != 1 {
+		t.Error("the key set, key clear and enable events are not one each")
+	}
+	var jobs int
+	if err := e.st.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM jobs`).Scan(&jobs); err != nil || jobs != 0 {
+		t.Errorf("%d job rows, %v: the AI review declares no job in this cut", jobs, err)
 	}
 }
