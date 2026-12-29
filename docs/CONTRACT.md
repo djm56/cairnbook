@@ -1688,7 +1688,7 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     are add-on calls in this sense and are in the same table of item 81; their audit actions are `addon.key_set` and
     `addon.key_clear`, which name the add-on and never the key. Whether the key's write-only rule needs an item of its
     own is proposed in the pull request of item 3, not decided here.
-    *Amended 2026-12-29 in PR #404 (draft):* two more `/ui/admin` routes carry the provider-key form, `POST
+    *Amended 2026-12-29 in open pull request #404 (not merged):* two more `/ui/admin` routes carry the provider-key form, `POST
     /ui/admin/addons/{key}/key` (`AddonKeySet`) and `POST /ui/admin/addons/{key}/key/clear` (`AddonKeyClear`), so
     there are six `/ui/admin` routes in all; both sit behind the same admin password-session check as the other four.
 94. **An add-on that is off makes no outbound call.** *Adopted 2026-12-24; the scheduler half is built (PR #385: the scheduler starts a job only while its add-on is active and cancels a run at its next tick after the turn-off); the check before each outbound call, which belongs to the job of M6.8 item 6, and the test with a fake outbound client are not built. See PLAN D47 and D49.*

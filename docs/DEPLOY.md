@@ -964,13 +964,7 @@ it cannot be undone by running the old binary: going back means restoring the ba
 
 1. **Make the encryption key file first** ([Provider key](#provider-key)). Without it the page cannot store a
    provider key and says so.
-2. Open **Admin > Add-ons** as an admin signed in with a password. On the AI review card, under **Provider key**,
-   type the key into the password field and press **Store key**. The page then shows `set` and the last four
-   characters (for a key of 16 characters or more), and never the key. **Replace key** stores a new one;
-   **Remove key** deletes it. The state `needs_key` means a key is stored that this server cannot open (the
-   encryption key is missing or not the one it was sealed under): the add-on shows "on, not active: needs key"
-   until you store the key again.
-3. Under **Settings**: choose the provider type (`anthropic`, or `openai-compatible` for a gateway or a local server
+2. Open **Admin > Add-ons** as an admin signed in with a password. Under **Settings** on the AI review card: choose the provider type (`anthropic`, or `openai-compatible` for a gateway or a local server
    such as Ollama), the **base URL** (https; plain http is accepted only to this machine, `localhost`, `127.0.0.1`
    or `::1`, or to a private address written as numbers, such as `http://192.168.1.10:11434`, that is inside one of
    the allowed ranges below saved in the same form; a private host given by name is not accepted over http; no user
@@ -980,14 +974,22 @@ it cannot be undone by running the old binary: going back means restoring the ba
    US cents). **Allowed private address ranges** are empty by default; add one only for a provider on your own
    network, each inside 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10 or fc00::/7, separated by commas
    (link-local and cloud-metadata addresses are never reachable, whatever is listed). Every value is checked by the
-   server when you save; a refused form saves nothing.
-4. **Choose the projects.** Each project is off until you tick it, and a project made later starts off.
+   server when you save; a refused form saves nothing. **Save the base URL (and the allowed ranges it depends
+   on) before you store the key:** changing the base URL later removes the stored key (see below), so the key
+   would have to be entered again.
+3. **Choose the projects.** Each project is off until you tick it, and a project made later starts off.
    **Select all projects and save** ticks every project that is not archived and saves the form. Read the notice on
    the page first. When a project is opted in, the review would send that project's **learnings** (title, body,
    target, rationale and example) and the **close records** of its tasks, with the directives in force and similar
    learnings it finds, to the provider you set. It never sends the provider key. A learning that looks as if it
    holds a secret is held back (M6.8 item 5), but that check misses secrets with no fixed shape. A project for work
    needs your employer's approval first, or a local model through an `openai-compatible` address.
+4. **Store the provider key, last.** On the AI review card, under **Provider key**, type the key into the
+   password field and press **Store key**. The page then shows `set` and the last four characters (for a key of
+   16 characters or more), and never the key. **Replace key** stores a new one; **Remove key** deletes it. If you
+   change the base URL afterwards, the stored key is removed and you must enter it again. The state `needs_key`
+   means a key is stored that this server cannot open (the encryption key is missing or not the one it was
+   sealed under): the add-on shows "on, not active: needs key" until you store the key again.
 5. Turn the add-on on with **Turn on**. The card shows **on, active** when it may run. It shows **on, not active:
    needs key** when the stored key cannot be opened. Nothing runs in this version either way.
 

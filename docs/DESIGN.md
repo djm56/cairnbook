@@ -3663,8 +3663,8 @@ ever write add-ons.
 - **Registry.** Each add-on declares a key, a name, a description, a settings schema, whether
   it makes network calls, its background job if any, and its Admin panel. *Built:* the package
   `internal/addons` holds the declarations (`Addon`, `Setting`, `Job`) and `Registry`. `addons.Builtin()`
-  is the registry of this build and holds the AI review (`aireview.go`), **built in a draft PR (issue #402;
-  M6.8 item 10, first cut)**: it is off by default, declares network calls and declares no job. A settings schema is a list of settings of five
+  is the registry of this build and holds the AI review (`aireview.go`), **built in open pull request #404 (issue #402;
+  M6.8 item 10, first cut), not merged**: it is off by default, declares network calls and declares no job. A settings schema is a list of settings of five
   kinds, a line of text, a switch, a whole number, a choice among fixed options and a set of projects (stored as
   a sorted, comma-separated list of names), each with a label and its limits, and a text may carry a check
   function (the AI review's allowed private ranges use it), and an add-on may carry one check across its settings
@@ -3745,7 +3745,7 @@ ever write add-ons.
   `ciphertext`, `last4`, `updated_by`, `updated_at`). The key is sealed, and its storage and the three states
   it can be in are in §8.1. Three core calls, `AddonKeySet`, `AddonKeyClear` and `AddonKeyStatus`, are admin
   password session calls like the others. They have no `/v1/` route; the AI review's card on Admin > Add-ons
-(item 10, in a draft PR) adds the form, `POST /ui/admin/addons/{key}/key` and `/key/clear`.
+(item 10, in open pull request #404) adds the form, `POST /ui/admin/addons/{key}/key` and `/key/clear`.
   `AddonList` carries each add-on's key state and last four, and an add-on whose stored key cannot be opened
   is not `Active`. The table is not covered by a redact (§8.1) and `db status` shows it without an oldest row.
   The migration is one way: a v16 binary refuses a v17 database.
@@ -3866,7 +3866,7 @@ run, tokens per run, cost per day and per month); and "Run now", which starts a 
 and returns to the run page. A run history page, and a label on each suggestion that shows it
 came from the AI review and which model.
 
-*Built in a draft pull request (M6.8 item 10, first cut, issue #402):* the add-on is registered (off, network
+*Built in open pull request #404, not merged (M6.8 item 10, first cut, issue #402):* the add-on is registered (off, network
 calls declared, **no job and no provider call**), and its card on Admin > Add-ons holds the settings form, the
 write-only key form and the Active display. Settings (keys in the stored JSON): `provider` (`anthropic` or
 `openai-compatible`), `base-url` (https, or http to localhost, a loopback address, or a literal private address inside the
