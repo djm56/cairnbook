@@ -211,7 +211,7 @@ the only thing that moves the status line (§9).
 | M6.6 Accounts | New (#330, D44, operator-approved 2026-12-15) | **Operator-approved 2026-12-15 (D44); phase B built (#341, merged as #348), phase C built (#342, merged as #349), phase D built (#343, merged as #350) and phase E built (#351, merged 2026-12-22 as 0dce707). M6.6 is closed by operator decision on 2026-12-22; the exit check was not fully met: step 7 (the upgrade and rollback of a copy of a real database) was not run, the JavaScript-on page checks were run by an agent QA pass, not the operator, JavaScript off was a shortened set, no `200` was recorded for 3.3 (the agent key against the old server) or for 6.5 (the agent key after the rollback), and 4.12 was not run (row E has the record).** Users with passwords, an admin role, keys each owned by a person, and self-service keys, in five phases A to E, detailed under Accounts milestone below: A design and sign-off, B store and core, C UI sign-in and self-service keys, D admin pages, E migration and operator check. API-key sign-in stays for a transition and is retired at M8. Phase A may run alongside M6.5's build | Each phase's exit check passes (below): the design signed off in writing; users, roles, owned keys and the audit trail in the store; sign-in, session and self-service keys in the UI, with CSRF and origin checks on every form; admin pages; an API key of any scope refused on every admin route; the upgrade run on a copy of a real database and rolled back from the backup; and the operator's own run of the check guide, with JavaScript on and off |
 | M6.6b UI fit and finish | New (D45, D46; **operator-approved 2026-12-22; items 1 to 5 built, exit check met with operator decisions on 2026-12-23: items 1, 2, 3 and 5 merged (PR #357, e4684ca, and PR #359, 634556a, both 2026-12-23), item 4 merged in PR #361 (merge eeb305e, issue #360); the evidence and the operator's decisions are in the M6.6b section below; M6.6b closed 2026-12-23**) | Form spacing, Admin pages in cards with a section nav, the M6.6 QA follow-ups, and no horizontal scrolling on any page. Detail: M6.6b section below | At 1440, 1024, 768 and 320 px, with long real data, no page under `/ui` has a sideways scroll bar; the gap from the last field to its button is at least `--cb-space-4`; every Admin page's content is in a card; the current Admin section is visible |
 | M6.7 Database care | New (D46; **order adopted 2026-12-22; items 1 to 6 are built and merged, and the exit check is not met yet: the warnings bullet has no evidence, the redact bullet has only Go tests behind it, and the prune-and-restore bullet lacks a prune run with `--apply` and a pasted restore of the newest copy; the off-site copy and restore drill (item 6) were deferred by the operator on 2026-12-24, and the open checks run alongside M6.8, not as a gate; the record is in the M6.7 section below**; D50, D51 and D53 adopted 2026-12-23; item 1, `backup prune`, is merged (PR #364); item 2, `db status`, is merged (PR #366); item 3, redact and archive, is merged (PR #371; issue #370); items 4 and 5 are merged (PR #372; issue #369); item 6 is merged (PR #368; issue #367)) | Backup rotation, `db status`, redact and archive, a readiness check with dashboard warnings, Admin > System, and an off-site backup and restore drill. Detail: M6.7 section below | Backup prune leaves exactly the expected set in a fixture folder and a restore of the newest copy works; a redacted secret is found by no page, search, export or API call; a stopped backup job, a full disk and an unreadable database each raise a warning |
-| M6.8 Add-ons and AI review | New (D46; **order adopted 2026-12-22; D47 to D49 adopted 2026-12-24; items 1, 2(a), 2(b), 3, 4, 5, 6(a), 6(c) and the Directives page part of 8 are merged (PRs #375, #384, #385, #394, #383, #380, #395 and #388; main 48e22f7, schema 17, 2026-12-29); the review clean-up is merged (PR #396, 55ea85d); the licence is MIT again (D55, PR #398, 48e22f7; D54's FSL-1.1-ALv2 of PR #377 is superseded); items 2(c), 6(b) and 10 (first cut) are in open pull requests (#403, #401 and #404), not merged and not built; the rest of items 2 to 11 are not built**) | A built-in add-on registry switched on in Admin; the scheduled per-project AI review of learnings and directives as its first add-on, suggestions only. Detail: M6.8 section below | With a fake provider in CI, a run over three projects gives every eligible learning one valid suggestion and changes no status; with the add-on off no outbound call is made; an API key of any scope is refused on every add-on route; a live run on `cairnbook-test` that the operator works through |
+| M6.8 Add-ons and AI review | New (D46; **order adopted 2026-12-22; D47 to D49 adopted 2026-12-24; items 1, 2(a), 2(b), 3, 4, 5, 6(a), 6(c) and the Directives page part of 8 are merged (PRs #375, #384, #385, #394, #383, #380, #395 and #388; main 48e22f7, schema 17, 2026-12-29); the review clean-up is merged (PR #396, 55ea85d); the licence is MIT again (D55, PR #398, 48e22f7; D54's FSL-1.1-ALv2 of PR #377 is superseded); item 2(c) is built in PR #403, an open pull request, not merged; items 6(b) and 10 (first cut) are in open pull requests (#401 and #404), not merged and not built; the rest of items 2 to 11 are not built**) | A built-in add-on registry switched on in Admin; the scheduled per-project AI review of learnings and directives as its first add-on, suggestions only. Detail: M6.8 section below | With a fake provider in CI, a run over three projects gives every eligible learning one valid suggestion and changes no status; with the add-on off no outbound call is made; an API key of any scope is refused on every add-on route; a live run on `cairnbook-test` that the operator works through |
 | M7 Pilot | New | One pilot project, two developers, one operator; daily review of findings; weekly look at the dashboard with a teammate | Two weeks of real tasks; every finding decided within 48 hours; five directives ratified; a teammate can answer 'what is running' from the dashboard alone |
 | M8 Roll-out | Cut-over (§5.3) | `.cairnbook.toml` in every active project; operator keys to the people who rule on findings, viewer keys to the people who only read; harnesses move between tasks; bishop-memory read-only, then archived, with its history left there (D42) | No harness writes to bishop-memory; backups verified by a restore to a scratch server |
 | After the pilot | New (D46, D51; *Proposed 2026-12-22, awaiting the operator; not built; its place is open question 7*) | Compaction, retention rules, global directives drawn from several projects, optional key expiry. Recommended as a small milestone after M8, not part of M8. Detail: After the pilot section below | On a copy of the live database, prune reports what it would remove and changes nothing without the apply flag; after an applied run conformance passes, task and cost totals are unchanged, search finds no deleted row and the file is smaller |
@@ -782,7 +782,7 @@ and grade stay in Later.
   item 4, the shared rubric, and item 6(a), the reserved `ai-review` name (PR #383); item 5, the secret check
   (PR #380, issue #378, CONTRACT item 109, proposed); item 6(c), the review output schema (PR #395, a re-land of
   #392, issue #391, CONTRACT item 97); and the Directives page part of item 8 (PR #388, issue #387,
-  CONTRACT item 110, proposed). The review clean-up is merged (PR #396, 55ea85d). The licence is MIT again (D55, PR #398, 48e22f7; D54's FSL-1.1-ALv2 of PR #377 is superseded). Item 2(c) (PR #403), item 6(b) (PR #401) and the first cut of
+  CONTRACT item 110, proposed). The review clean-up is merged (PR #396, 55ea85d). The licence is MIT again (D55, PR #398, 48e22f7; D54's FSL-1.1-ALv2 of PR #377 is superseded). Item 2(c) is built in PR #403, an open pull request, not merged. Item 6(b) (PR #401) and the first cut of
   item 10 (PR #404) are in open pull requests, not merged and not built. The rest of
   items 6 to 11 are not built. The operator accepted item 11 (bulk decisions and the duplicate check) on
   2026-12-28, to be built at the end of M6.8.
@@ -845,7 +845,7 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    the HTTPS, redirect, address and size rules and tests against a local test
    server; (b) the job scheduler, with the single-run lock, the run row, restart and
    back-off behaviour; (c) the dashboard notice and the cleared key on a changed URL.*
-   **Cut (b), the job scheduler, is built and merged (PR #385, issue #379, 2026-12-29); (c) is in an open pull request (#403), not merged and not built, and (a), merged in PR #384, is described in the paragraph after this one.**
+   **Cut (b), the job scheduler, is built and merged (PR #385, issue #379, 2026-12-29); (c) is built in PR #403, an open pull request (issue #400, described below), not merged, and (a), merged in PR #384, is described in the paragraph after this one.**
    `Scheduler` in `internal/server/scheduler.go`, started by `cairnbook serve` (inside `buildHandler`) and stopped
    with it, and migration 0016 (`jobs`, `job_runs`; one way). It wakes every 30 seconds. A job runs only when
    its add-on is active when the run starts, asked through `Local.AddonActive`, which shares one expression with `AddonList`'s
@@ -858,19 +858,36 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    for the first time is due one interval later (`addons.Job.Every`, 24 hours when 0); after downtime it runs
    once and is due one interval after that run. A failure backs off 1, 2, 4, 8 minutes (cap one hour),
    waits at least the job's `addons.RetryAfter` (cap 24 hours), and the fifth failure in a row pauses the job:
-   `jobs.paused` is set, and nothing resumes it yet. A run still under way when its add-on is turned off is
+   `jobs.paused` is set, and (in cut (b)) nothing resumed it; cut (c) below adds that. A run still under way when its add-on is turned off is
    cancelled at the next tick and recorded `canceled` (not a failure), and one under way at shutdown is cancelled
    and recorded the same way; a shutdown cancel keeps the due time, a turn-off cancel sets it to one interval after
    the run ended, and a due job whose add-on is off has its due time moved to one interval from now at each tick, so
    turning it back on waits one interval. If the add-on goes off and on between two ticks, with no run under way,
    no tick sees it off and a due job may start at once. The cancel comes at the next
    tick, so a run can make calls for up to 30 seconds after the turn-off: **a job that makes outbound calls
-   (cut (a)'s client, and item 6) must check `AddonActive` before each call.** The text of a failed run's error is
-   stored with only Cairnbook keys and `Bearer` tokens removed, so a job must never put a prompt, a response
+   (cut (a)'s client, and item 6) must check `AddonActive` before each call.** The text of a failed run's error
+   is stored with Cairnbook keys and `Bearer` tokens removed (in cut (c), also anything the `internal/secrets`
+   patterns find), so a job must never put a prompt, a response
    body or a provider key in it (the `addons.Job.Run` comment says so). Each run writes a `job_runs` row, which has a
    `detail` JSON object for the counts, tokens and cost of item 6. Production registers no job
-   (`addons.Builtin()` is empty). Left for (c): the dashboard notice for a paused job, a way to resume one, and
-   pruning old run rows.
+   (`addons.Builtin()` is empty). The scheduler's header cited CONTRACT item 98, which it does not implement; the
+   citation is now item 94 only.
+   **Cut (c), the paused-job notice, the resume and the pruning, is built in PR #403, an open pull request (issue #400), not merged.
+   No migration.** An admin's dashboard shows a notice for each paused job (add-on, job, failures in a
+   row, when it paused, and the stored error text, which is masked with the `internal/secrets` patterns again on
+   the way out), linking to that add-on's card on Admin > Add-ons. The card has a "Resume job" button:
+   `POST /ui/admin/addons/{key}/resume-job`, behind `adminForm` (admin password session, origin and CSRF checks), calling
+   `Local.AddonJobResume`, which clears `paused`, `paused_at` and `failures`, sets the next run to one interval from
+   now (the wait a newly switched-on job gets, so the admin can fix the cause first), keeps the last error text
+   and writes one `addon.job_resume` account event holding the add-on key and the job name only. It is refused (409) while
+   `CAIRNBOOK_ADDONS=off`, for an add-on with no job and for a job that is not paused; `Local.AddonJobsPaused` lists
+   the paused jobs. Both calls are admin calls under rule 13: an API key of any scope is `session_required`.
+   Old `job_runs` rows are pruned from the scheduler tick, at most once an hour, 1000 rows at a time: a finished
+   run goes when it started more than 90 days ago (`DefaultKeepFor`) or is not among the newest 100 of its job
+   (`DefaultKeepRuns`); a run still `running` is never pruned, and the `jobs` rows are kept. The failed run's stored
+   text now also has anything the secret patterns find replaced by `<redacted: kind>`, before the 500-byte cut.
+   This cut does not do the cleared key on a changed base URL: no add-on has a base-URL setting yet, so that
+   stays with the item that adds one.
    **Cut (a) is built and merged (PR #384, issue #381, 2026-12-28).**
    `internal/outbound` has `Client.Do` and the `Doer` interface a caller takes, so a test can
    fake it. HTTPS is required, except to loopback and to a private address in the

@@ -221,6 +221,7 @@ func (u *ui) routes() []route {
 			route{http.MethodPost, pathAdminAddonEnable, u.adminForm(u.adminAddonEnable)},
 			route{http.MethodPost, pathAdminAddonDisable, u.adminForm(u.adminAddonDisable)},
 			route{http.MethodPost, pathAdminAddonSettings, u.adminForm(u.adminAddonSettings)},
+			route{http.MethodPost, pathAdminAddonResume, u.adminForm(u.adminAddonResume)},
 		)
 		// The System page needs the server's readiness checks, so it is routed with them. It is written
 		// out here, like the other admin routes, so the route walks of the tests (item 81) reach it.

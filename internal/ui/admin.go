@@ -45,6 +45,7 @@ const (
 	pathAdminAddonEnable   = "/ui/admin/addons/{key}/enable"
 	pathAdminAddonDisable  = "/ui/admin/addons/{key}/disable"
 	pathAdminAddonSettings = "/ui/admin/addons/{key}/settings"
+	pathAdminAddonResume   = "/ui/admin/addons/{key}/resume-job"
 
 	// pathAdminSystem is the System page (health.go). It is routed only when the UI has a Health.
 	pathAdminSystem = "/ui/admin/system"
