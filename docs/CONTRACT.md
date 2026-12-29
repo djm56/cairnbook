@@ -1688,6 +1688,10 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     are add-on calls in this sense and are in the same table of item 81; their audit actions are `addon.key_set` and
     `addon.key_clear`, which name the add-on and never the key. Whether the key's write-only rule needs an item of its
     own is proposed in the pull request of item 3, not decided here.
+    *Amended 2026-12-29 in PR #403 (draft):* the paused-job calls of PLAN M6.8 item 2, `AddonJobsPaused` and
+    `AddonJobResume` (DESIGN D-0009), are add-on calls in this sense and are in the same table of item 81. They are built
+    with one more `/ui/admin` route, `POST /ui/admin/addons/{key}/resume-job`; the resume writes an `account_events` row,
+    `addon.job_resume`, which names the add-on and the job and nothing else.
 94. **An add-on that is off makes no outbound call.** *Adopted 2026-12-24; not built. See PLAN D47 and D49.*
     An add-on is off until an admin turns it on. While it is off, the server makes no outbound network call for it, its
     job does not run, and its data is kept. The AI review is one such add-on. Checked with a fake outbound client that

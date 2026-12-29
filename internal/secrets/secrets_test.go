@@ -245,6 +245,26 @@ func TestMaskCoversMoreMatchesThanOneScanReports(t *testing.T) {
 	}
 }
 
+// TestMaskFailsClosedPastThePassLimit checks the cap: 1200 matches of one kind need more passes
+// than Mask allows, so the rest of the text is replaced by one truncation marker and no secret
+// survives.
+func TestMaskFailsClosedPastThePassLimit(t *testing.T) {
+	aws := "AKI" + "A" + "ABCDEFGHIJKLMNOP"
+	got := Mask("head " + rep(aws+" ", 1200))
+	if Contains(got) || strings.Contains(got, "AKI"+"A") {
+		t.Errorf("a masked text of 1200 keys still holds one: %.80q", got)
+	}
+	if !strings.HasSuffix(got, "<redacted: truncated>") {
+		t.Errorf("no truncation marker at the end: %.80q", got[max(0, len(got)-80):])
+	}
+	if !strings.HasPrefix(got, "head ") {
+		t.Errorf("text before the first finding was lost: %.40q", got)
+	}
+	if Contains("<redacted: truncated>") {
+		t.Error("the truncation marker matches a pattern")
+	}
+}
+
 // TestPlainTextAndEmptyTextFindNothing checks the ordinary cases: no findings, and no panic.
 func TestPlainTextAndEmptyTextFindNothing(t *testing.T) {
 	for _, text := range []string{"", "  ", "A plain learning about retry back-off, with a task id task-20261207-06."} {
