@@ -28,6 +28,10 @@
 # The script sends its key only in an Authorization header, read from CAIRNBOOK_API_KEY, never
 # a flag, so the key stays out of the shell history and the process list.
 #
+# The --server URL goes into curl's argument list, which any local user can read through ps. So
+# the URL may not carry credentials: a value with userinfo (https://user:pass@host) is refused as
+# a usage error, exit 2, and the message does not echo any part of the value.
+#
 # Usage:
 #   CAIRNBOOK_API_KEY=cairnbook_... scripts/smoke-check.sh [--bin PATH] [--server URL]
 #
@@ -136,6 +140,17 @@ if [ -n "$SERVER" ]; then
   case "$SERVER" in
     http://*|https://*) ;;
     *) usage_error "--server needs an http:// or https:// URL" ;;
+  esac
+  # Userinfo is refused, not passed on a -K - config: the URL is in curl's argument list, which
+  # ps shows to any local user, and a smoke check has no need for URL credentials. The authority
+  # is what lies between :// and the next /, ? or #. Any @ in it makes what precedes it userinfo,
+  # and so does an encoded one (%40), which is refused too in case a parser decodes it. An @ in
+  # the path or query is not userinfo and stays accepted. A backslash does not end the authority,
+  # so a value some parsers read as userinfo is refused rather than guessed at.
+  server_rest="${SERVER#*://}"
+  server_authority="${server_rest%%[/?#]*}"
+  case "$server_authority" in
+    *@*|*%40*) usage_error "--server must not carry credentials (userinfo): they would show in the process list" ;;
   esac
   # cairnbook reads the server from CAIRNBOOK_SERVER, so doctor and mcp check the same one.
   export CAIRNBOOK_SERVER="$SERVER"
