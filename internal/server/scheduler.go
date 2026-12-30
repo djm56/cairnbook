@@ -37,6 +37,9 @@ import (
 //     from now at each tick (deferIdle), so turning the add-on back on waits an interval;
 //   - each run writes a job_runs row, completed when it ends.
 //
+// "One interval from" a moment is addons.Job.Next of it: the moment plus the interval, or, for a job with a
+// daily schedule (Job.Daily), the next time of day in its zone. A back-off after a failure is a plain wait.
+//
 // A failed run is backed off from, doubling from BackoffBase up to BackoffMax; a job that asks for a wait
 // (addons.RetryAfter) waits at least that long, at most MaxRetryAfter; and after MaxFailures failures in a
 // row the job is paused, which the table records and which only an admin resumes (core AddonJobResume, from
@@ -279,7 +282,7 @@ func (s *Scheduler) tick(ctx context.Context) {
 func (s *Scheduler) deferIdle(ctx context.Context, a addons.Addon) {
 	now := s.cfg.Clock()
 	err := s.st.WithTx(ctx, func(q store.Querier) error {
-		_, err := store.DeferIdleJob(ctx, q, a.Key, now, now.Add(a.Job.Interval()))
+		_, err := store.DeferIdleJob(ctx, q, a.Key, now, a.Job.Next(now))
 		return err
 	})
 	if err != nil && ctx.Err() == nil {
@@ -342,7 +345,9 @@ func (s *Scheduler) cancelInactive(ctx context.Context) {
 }
 
 // start claims the job of a if it is due and runs it in a goroutine. A job seen for the first time is made
-// due one interval from now, so turning an add-on on does not start its job before its settings are saved.
+// due at Job.Next(now): one interval from now for an every-N-hours job, which leaves time to save settings
+// after turning an add-on on. For a daily job it is the next time of day, which can be minutes away, so a daily
+// job has no minimum wait before its first run.
 func (s *Scheduler) start(ctx context.Context, a addons.Addon) {
 	s.mu.Lock()
 	_, busy := s.running[a.Key]
@@ -355,7 +360,7 @@ func (s *Scheduler) start(ctx context.Context, a addons.Addon) {
 	var claimed bool
 	err := s.st.WithTx(ctx, func(q store.Querier) error {
 		var err error
-		claim, claimed, err = store.ClaimJob(ctx, q, a.Key, s.cfg.Owner, now.Add(a.Job.Interval()), now, now.Add(s.cfg.MaxRun+lockSlack))
+		claim, claimed, err = store.ClaimJob(ctx, q, a.Key, s.cfg.Owner, a.Job.Next(now), now, now.Add(s.cfg.MaxRun+lockSlack))
 		return err
 	})
 	if err != nil {
@@ -436,13 +441,13 @@ func (s *Scheduler) runJob(parent, runCtx context.Context, a addons.Addon, claim
 func (s *Scheduler) outcome(a addons.Addon, claim store.JobClaim, runCtx, timed context.Context, err error, end time.Time) store.JobOutcome {
 	switch {
 	case err == nil:
-		return store.JobOutcome{Result: store.JobOK, NextRunAt: end.Add(a.Job.Interval())}
+		return store.JobOutcome{Result: store.JobOK, NextRunAt: a.Job.Next(end)}
 	case runCtx.Err() != nil:
 		if errors.Is(context.Cause(runCtx), errAddonOff) {
 			// Due an interval after the run's end, so turning the add-on back on before the next tick
 			// waits one interval too: with the old due time the job would start at once.
 			return store.JobOutcome{Result: store.JobCanceled, Error: "the add-on was turned off during the run",
-				NextRunAt: end.Add(a.Job.Interval()), Failures: claim.Failures}
+				NextRunAt: a.Job.Next(end), Failures: claim.Failures}
 		}
 		return store.JobOutcome{Result: store.JobCanceled, Error: "the server was stopping", NextRunAt: claim.NextRunAt, Failures: claim.Failures}
 	}

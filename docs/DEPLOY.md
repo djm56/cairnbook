@@ -968,8 +968,13 @@ it cannot be undone by running the old binary: going back means restoring the ba
    such as Ollama), the **base URL** (https; plain http is accepted only to this machine, `localhost`, `127.0.0.1`
    or `::1`, or to a private address written as numbers, such as `http://192.168.1.10:11434`, that is inside one of
    the allowed ranges below saved in the same form; a private host given by name is not accepted over http; no user
-   name, query or fragment), and the **model**. The schedule is every N hours (default 24, 1 to
-   720); a daily time with a named time zone is not offered yet. The limits default to 50 learnings, 3 new
+   name, query or fragment), and the **model**. The **schedule** is either `every-hours` (the
+   default: every N hours after the last run ended, N from 1 to 720, default 24) or `daily` (once a day at a
+   **daily time** written `HH:MM`, 00:00 to 23:59, in a named **time zone**, default `03:00` and `UTC`). Only the
+   fields of the chosen schedule are used, but every field is checked when you save. The zone is a name from the time zone
+   database, written Area/Location, or `UTC`; the server carries its own copy, so it needs no zoneinfo files on
+   the host. A daily time that a clock change skips runs once, when the clock jumps, and one that the clock shows twice
+   runs once. This build's AI review has no job yet, so the saved schedule is not used until it does. The limits default to 50 learnings, 3 new
    directive proposals and 200,000 tokens a run, and **100 cents a day and 1,000 cents a month** ($1 and $10, in
    US cents). **Allowed private address ranges** are empty by default; add one only for a provider on your own
    network, each inside 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10 or fc00::/7, separated by commas
