@@ -1076,7 +1076,7 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
     24 hours) or `daily` at `HH:MM` in a named time zone (default `UTC`); core checks the time of day and loads
     the zone with `time.LoadLocation`, and refuses a bad value. The job model gains `Job.Daily` and `Job.Next`,
     which the scheduler now uses for every due time; a time a clock change skips runs once at the jump, and a
-    time shown twice runs once (DESIGN §10.3). The zone database is compiled in (`time/tzdata`, about 450 KB), so a
+    time shown twice runs once (DESIGN §10.3). The zone database is compiled in (`time/tzdata`, about 400 KB, measured on 2026-12-30 for linux/amd64), so a
     zone name loads on a host with no zoneinfo. The AI review declares no job yet, so nothing reads the saved
     schedule until item 6 (d). No CONTRACT item changes.
 11. **Bulk decisions and a duplicate check.** Assessed under "Other improvements" in

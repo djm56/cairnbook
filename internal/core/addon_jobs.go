@@ -74,9 +74,11 @@ func (l *Local) AddonJobsPaused(ctx context.Context) ([]PausedJob, error) {
 }
 
 // AddonJobResume resumes the paused job of an add-on (admin call, rule 13). It clears the pause and the
-// failure count and sets the next run to one interval from now, the same wait a job gets when its add-on is
-// first turned on, so the admin has time to fix what failed (a provider key, a setting) before the job
-// calls out again. One account event, addon.job_resume, names the add-on and the job and nothing else.
+// failure count and sets the next run to Job.Next(now), the same due time a job gets when its add-on is first
+// turned on. For an every-N-hours job that is one interval from now, which gives the admin time to fix what
+// failed (a provider key, a setting) before the job calls out again. For a daily job it is the next time of
+// day, which can be minutes away (resumed at 02:59 for 03:00, it runs a minute later): there is no minimum
+// wait, so the admin fixes the cause before resuming. One account event, addon.job_resume, names the add-on and the job and nothing else.
 // Errors: session_required, admin_only, invalid for a key of the wrong form, refused while CAIRNBOOK_ADDONS=off
 // holds every add-on off and when the add-on has no job or its job is not paused, not_found for a key this
 // build does not register.

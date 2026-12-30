@@ -3,11 +3,12 @@ package addons
 import (
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
 	"time"
 	// The zone database is compiled into the binary, so a zone name loads on a host that has no zoneinfo files
-	// (a minimal container, a static binary on a bare host). It adds about 450 KB to the binary. DESIGN §10.3
-	// holds the decision.
+	// (a minimal container, a static binary on a bare host). It adds about 400 KB to the binary (measured
+	// 2026-12-30, linux/amd64: 413696 bytes). DESIGN §10.3 holds the decision.
 	_ "time/tzdata"
 )
 
@@ -36,8 +37,12 @@ const maxDaysAhead = 8
 // Next returns the first run time strictly after after. It reads the time of day in d.Zone:
 //   - a time of day that the zone skips (the clock jumps over it on a day its clock goes forward) runs once, at
 //     the instant the clock jumps, which is the first moment the local clock is at or past that time of day;
+//   - a clock that jumps over the end of a local date, so that no instant on that date reaches the time of day
+//     (23:00 becomes 00:00 of the next date, the time of day 23:30), runs that date's run at the jump, on the
+//     next date;
 //   - a time of day that the clock shows twice (the clock goes back) runs once, at its first showing;
-//   - so a clock change neither loses a day's run nor doubles it.
+//   - so a clock change neither loses a day's run nor doubles it. The one exception is a date that the zone drops
+//     from its calendar outright (every instant of it skipped): it has no run.
 //
 // The result is a whole minute. A zone with no usable day in the next maxDaysAhead days (never in the zone
 // database) falls back to 24 hours after.
@@ -53,24 +58,39 @@ func (d DailyAt) Next(after time.Time) time.Time {
 	return after.Add(DefaultEvery)
 }
 
-// onDate returns the first instant on the civil date y-m-day, in d.Zone, whose local clock is at or past the
-// time of day, and whether there is one. It walks minute by minute from three hours before local midnight
-// (enough to start before the date whatever the offset change) over 30 hours, because time.Date cannot be
-// trusted for a time that is skipped or shown twice: its choice between the two offsets is not defined. A walk
-// of at most 1800 steps, once per run, is cheap.
+// onDate returns the run time for the civil date y-m-day, in d.Zone, and whether there is one: the first instant
+// on that date whose local clock is at or past the time of day. When the date has instants but none is at or
+// past the time, because the clock jumps over the end of the date (23:00 becomes 00:00 of the next date, with
+// a time of day of 23:30), the run for the date is the first instant after the jump, which is on a later date.
+// When the whole date is dropped from the calendar (no instant at all) there is no run for it.
+//
+// It walks minute by minute from three hours before local midnight (enough to start before the date whatever
+// the offset change) over 30 hours, because time.Date cannot be trusted for a time that is skipped or shown
+// twice: its choice between the two offsets is not defined. A walk of at most 1800 steps, once per run, is cheap.
 func (d DailyAt) onDate(y int, m time.Month, day int) (time.Time, bool) {
 	start := time.Date(y, m, day, 0, 0, 0, 0, d.Zone).Add(-3 * time.Hour)
+	var last time.Time // the last instant seen on the date
 	for k := 0; k < 30*60; k++ {
 		c := start.Add(time.Duration(k) * time.Minute)
 		l := c.In(d.Zone)
 		if ly, lm, ld := l.Date(); ly != y || lm != m || ld != day {
 			continue
 		}
+		last = c
 		if l.Hour()*60+l.Minute() >= d.Minute {
 			return c, true
 		}
 	}
-	return time.Time{}, false
+	if last.IsZero() {
+		return time.Time{}, false
+	}
+	// No instant on the date reaches the time of day, so the clock jumped over the date's end. The minute after
+	// the last instant on the date is the first one after the jump.
+	jump := last.Add(time.Minute)
+	if jy, jm, jd := jump.In(d.Zone).Date(); jy == y && jm == m && jd == day {
+		return time.Time{}, false // not a jump out of the date: the walk ended inside it
+	}
+	return jump, true
 }
 
 // ParseTimeOfDay reads a time of day written HH:MM on the 24-hour clock, 00:00 to 23:59, with two digits each,
@@ -126,16 +146,32 @@ func validateZone(raw string) error {
 	return err
 }
 
-// ScheduleFromValues reads the schedule out of the checked values of an add-on's settings (the map core passes
-// to Addon.CheckValues and stores): it returns the interval for Job.Every and the daily schedule for
-// Job.Daily, of which exactly one is meaningful. With the schedule setting "daily" it returns a DailyAt and a
-// zero interval; otherwise it returns the number of hours and a nil DailyAt. A setting that is missing or of
-// the wrong type is an error.
+// ScheduleFromValues reads the schedule out of the values of an add-on's settings. It reads both the checked
+// map core passes to Addon.CheckValues (numbers are int64) and the stored settings core gives back
+// (core.decodeAddonSettings: numbers are float64, and a row saved before the schedule settings existed, or no
+// row at all, has none of the keys). A key that is missing takes its default: every-hours, 24 hours, 03:00 and
+// UTC. It returns the interval for Job.Every and the daily schedule for Job.Daily, of which exactly one is
+// meaningful. With the schedule setting "daily" it returns a DailyAt and a zero interval; otherwise it returns
+// the number of hours and a nil DailyAt. A value that is present but of the wrong type, not a whole number of
+// hours of 1 or more, or not a valid time or zone, is an error.
 func ScheduleFromValues(values map[string]any) (every time.Duration, daily *DailyAt, err error) {
-	switch mode, _ := values[SettingSchedule].(string); mode {
+	mode := ScheduleEveryHours
+	if v, present := values[SettingSchedule]; present {
+		s, ok := v.(string)
+		if !ok {
+			return 0, nil, errors.New("schedule is not text")
+		}
+		mode = s
+	}
+	switch mode {
 	case ScheduleDaily:
-		at, _ := values[SettingDailyTime].(string)
-		zone, _ := values[SettingTimeZone].(string)
+		at, zone := "03:00", "UTC"
+		if v, present := values[SettingDailyTime]; present {
+			at, _ = v.(string) // a non-string gives "", which ParseTimeOfDay refuses
+		}
+		if v, present := values[SettingTimeZone]; present {
+			zone, _ = v.(string) // a non-string gives "", which LoadZone refuses
+		}
 		minute, err := ParseTimeOfDay(at)
 		if err != nil {
 			return 0, nil, fmt.Errorf("daily time: %w", err)
@@ -146,11 +182,24 @@ func ScheduleFromValues(values map[string]any) (every time.Duration, daily *Dail
 		}
 		return 0, &DailyAt{Minute: minute, Zone: loc}, nil
 	case ScheduleEveryHours:
-		hours, ok := values[SettingEveryHours].(int64)
-		if !ok || hours < 1 {
-			return 0, nil, errors.New("run every (hours) is missing")
+		hours := int64(DefaultEvery / time.Hour)
+		if v, present := values[SettingEveryHours]; present {
+			switch n := v.(type) {
+			case int64:
+				hours = n
+			case float64:
+				if n != math.Trunc(n) || n < 1 || n > math.MaxInt32 {
+					return 0, nil, errors.New("run every (hours) must be a whole number of hours")
+				}
+				hours = int64(n)
+			default:
+				return 0, nil, errors.New("run every (hours) must be a whole number of hours")
+			}
+		}
+		if hours < 1 {
+			return 0, nil, errors.New("run every (hours) must be 1 or more")
 		}
 		return time.Duration(hours) * time.Hour, nil, nil
 	}
-	return 0, nil, errors.New("schedule is missing")
+	return 0, nil, errors.New("schedule must be every-hours or daily")
 }

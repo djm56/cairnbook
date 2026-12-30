@@ -55,6 +55,44 @@ func dstZone(t *testing.T) *time.Location {
 	return loc
 }
 
+// midnightZone builds a location from an inline TZif (version 1) file whose only clock change goes forward over
+// the end of a local day: it is at UTC+0 until 23:00 UTC on 1 June 2030, when the clock jumps one hour, from
+// 23:00 on 1 June to 00:00 on 2 June (UTC+1 after). So 23:00 to 23:59 on 1 June never shows, and no instant on
+// 1 June is at or past 23:30. Outside the jump it has no transition, so only that week of 2030 is a valid test.
+func midnightZone(t *testing.T) *time.Location {
+	t.Helper()
+	jump := time.Date(2030, time.June, 1, 23, 0, 0, 0, time.UTC).Unix()
+	var b bytes.Buffer
+	w := func(v any) {
+		if err := binary.Write(&b, binary.BigEndian, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	abbrev := []byte("TMS\x00TMD\x00")
+	b.WriteString("TZif")
+	b.WriteByte(0)
+	b.Write(make([]byte, 15))
+	for _, n := range []uint32{0, 0, 0, 1, 2, uint32(len(abbrev))} { // isut, isstd, leap, times, types, chars
+		w(n)
+	}
+	w(int32(jump))
+	b.Write([]byte{1}) // after the jump: type 1
+	w(int32(0))
+	b.Write([]byte{0, 0}) // type 0: UTC+0, abbreviation at 0
+	w(int32(3600))
+	b.Write([]byte{0, 4}) // type 1: UTC+1, abbreviation at 4
+	b.Write(abbrev)
+	loc, err := time.LoadLocationFromTZData("TestMidnight", b.Bytes())
+	if err != nil {
+		t.Fatalf("the test zone does not load: %v", err)
+	}
+	// Self-check: the jump goes from 23:00 on 1 June to 00:00 on 2 June.
+	if got := time.Date(2030, time.June, 1, 23, 0, 0, 0, time.UTC).In(loc); got.Day() != 2 || got.Hour() != 0 {
+		t.Fatalf("the jump is not over midnight: %s", got)
+	}
+	return loc
+}
+
 // utc builds a UTC time.
 func utc(y int, m time.Month, d, h, min int) time.Time {
 	return time.Date(y, m, d, h, min, 0, 0, time.UTC)
@@ -137,6 +175,37 @@ func TestDailyNextThroughAClockGoingBack(t *testing.T) {
 	after := DailyAt{Minute: 2*60 + 30, Zone: zone}
 	if got, want := after.Next(utc(2030, 11, 2, 6, 30)), utc(2030, 11, 3, 7, 30); !got.Equal(want) {
 		t.Errorf("Next = %s, want %s", got, want)
+	}
+}
+
+// TestDailyNextThroughAJumpOverMidnight: when the clock jumps over the end of a local date, so that no instant
+// on the date is at or past the time of day, the run for that date is the first instant after the jump (on the
+// next date), and the dates around it keep their own runs.
+func TestDailyNextThroughAJumpOverMidnight(t *testing.T) {
+	zone := midnightZone(t)
+	d := DailyAt{Minute: 23*60 + 30, Zone: zone} // 23:30, skipped on 1 June
+	jump := utc(2030, 6, 1, 23, 0)
+	want := []time.Time{
+		utc(2030, 5, 31, 23, 30), // 31 May: 23:30 at UTC+0
+		jump,                     // 1 June: 23:30 does not show, so the jump
+		utc(2030, 6, 2, 22, 30),  // 2 June: 23:30 at UTC+1
+		utc(2030, 6, 3, 22, 30),
+	}
+	cur := utc(2030, 5, 31, 12, 0)
+	for i, w := range want {
+		got := d.Next(cur)
+		if !got.Equal(w) {
+			t.Fatalf("run %d: Next(%s) = %s, want %s", i, cur, got, w)
+		}
+		cur = got
+	}
+	// From just before the jump, the run is the jump itself; a time of day that is shown stays where it is.
+	if got := d.Next(utc(2030, 6, 1, 22, 59)); !got.Equal(jump) {
+		t.Errorf("Next just before the jump = %s, want %s", got, jump)
+	}
+	shown := DailyAt{Minute: 22*60 + 30, Zone: zone} // 22:30, shown on 1 June at UTC+0
+	if got, want := shown.Next(utc(2030, 6, 1, 12, 0)), utc(2030, 6, 1, 22, 30); !got.Equal(want) {
+		t.Errorf("a time before the jump: Next = %s, want %s", got, want)
 	}
 }
 
@@ -242,7 +311,8 @@ func TestLoadZone(t *testing.T) {
 }
 
 // TestScheduleFromValues: the default is every 24 hours; the daily choice builds a DailyAt; a daily choice with a
-// bad time or zone, and a missing schedule, are errors.
+// bad time or zone, an unknown mode and a value of the wrong type are errors. Missing keys are defaults and are
+// tested in TestScheduleFromValuesReadsStoredSettings.
 func TestScheduleFromValues(t *testing.T) {
 	every, daily, err := ScheduleFromValues(map[string]any{SettingSchedule: ScheduleEveryHours, SettingEveryHours: int64(24)})
 	if err != nil || daily != nil || every != 24*time.Hour {
@@ -255,15 +325,58 @@ func TestScheduleFromValues(t *testing.T) {
 		t.Errorf("daily = %v, %+v, %v", every, daily, err)
 	}
 	for name, v := range map[string]map[string]any{
-		"no schedule":     {SettingEveryHours: int64(24)},
-		"an unknown mode": {SettingSchedule: "weekly"},
-		"no hours":        {SettingSchedule: ScheduleEveryHours},
-		"a bad time":      {SettingSchedule: ScheduleDaily, SettingDailyTime: "25:00", SettingTimeZone: "UTC"},
-		"a bad zone":      {SettingSchedule: ScheduleDaily, SettingDailyTime: "03:00", SettingTimeZone: "Not/AZone"},
-		"no zone":         {SettingSchedule: ScheduleDaily, SettingDailyTime: "03:00"},
+		"an unknown mode":      {SettingSchedule: "weekly"},
+		"a schedule not text":  {SettingSchedule: 5.0},
+		"zero hours":           {SettingSchedule: ScheduleEveryHours, SettingEveryHours: int64(0)},
+		"fractional hours":     {SettingSchedule: ScheduleEveryHours, SettingEveryHours: 1.5},
+		"zero stored hours":    {SettingSchedule: ScheduleEveryHours, SettingEveryHours: 0.0},
+		"hours not a number":   {SettingSchedule: ScheduleEveryHours, SettingEveryHours: "24"},
+		"a bad time":           {SettingSchedule: ScheduleDaily, SettingDailyTime: "25:00", SettingTimeZone: "UTC"},
+		"a bad zone":           {SettingSchedule: ScheduleDaily, SettingDailyTime: "03:00", SettingTimeZone: "Not/AZone"},
+		"a time not text":      {SettingSchedule: ScheduleDaily, SettingDailyTime: 300.0},
+		"an empty stored zone": {SettingSchedule: ScheduleDaily, SettingDailyTime: "03:00", SettingTimeZone: ""},
 	} {
 		if _, _, err := ScheduleFromValues(v); err == nil {
 			t.Errorf("%s was accepted", name)
 		}
+	}
+}
+
+// TestScheduleFromValuesReadsStoredSettings: the map core gives back for a saved row (numbers are float64, as
+// JSON decoding makes them) and the map of an add-on with no row, or a row saved before the schedule settings
+// existed, give the schedule the add-on really has, with the defaults for the keys that are missing.
+func TestScheduleFromValuesReadsStoredSettings(t *testing.T) {
+	// A stored every-hours row: the hours are a float64.
+	every, daily, err := ScheduleFromValues(map[string]any{SettingSchedule: ScheduleEveryHours, SettingEveryHours: float64(6)})
+	if err != nil || daily != nil || every != 6*time.Hour {
+		t.Errorf("stored every 6 hours = %v, %v, %v", every, daily, err)
+	}
+	// A stored daily row.
+	every, daily, err = ScheduleFromValues(map[string]any{
+		SettingSchedule: ScheduleDaily, SettingEveryHours: float64(24), SettingDailyTime: "04:15", SettingTimeZone: "Etc/GMT+3",
+	})
+	if err != nil || every != 0 || daily == nil || daily.Minute != 255 || daily.Zone.String() != "Etc/GMT+3" {
+		t.Errorf("stored daily = %v, %+v, %v", every, daily, err)
+	}
+	// A row saved before the schedule settings existed, an empty row and no row at all: every 24 hours.
+	for name, v := range map[string]map[string]any{
+		"an old row":    {SettingBaseURL: "http://example.test"},
+		"an empty row":  {},
+		"no row at all": nil,
+	} {
+		every, daily, err := ScheduleFromValues(v)
+		if err != nil || daily != nil || every != DefaultEvery {
+			t.Errorf("%s = %v, %v, %v, want every 24 hours", name, every, daily, err)
+		}
+	}
+	// Daily chosen with the time and zone missing: 03:00 in UTC.
+	_, daily, err = ScheduleFromValues(map[string]any{SettingSchedule: ScheduleDaily})
+	if err != nil || daily == nil || daily.Minute != 3*60 || daily.Zone.String() != "UTC" {
+		t.Errorf("daily with no time or zone = %+v, %v, want 03:00 UTC", daily, err)
+	}
+	// Every-hours chosen with no hours: the default of 24.
+	every, _, err = ScheduleFromValues(map[string]any{SettingSchedule: ScheduleEveryHours})
+	if err != nil || every != DefaultEvery {
+		t.Errorf("every-hours with no hours = %v, %v", every, err)
 	}
 }

@@ -345,7 +345,9 @@ func (s *Scheduler) cancelInactive(ctx context.Context) {
 }
 
 // start claims the job of a if it is due and runs it in a goroutine. A job seen for the first time is made
-// due one interval from now, so turning an add-on on does not start its job before its settings are saved.
+// due at Job.Next(now): one interval from now for an every-N-hours job, which leaves time to save settings
+// after turning an add-on on. For a daily job it is the next time of day, which can be minutes away, so a daily
+// job has no minimum wait before its first run.
 func (s *Scheduler) start(ctx context.Context, a addons.Addon) {
 	s.mu.Lock()
 	_, busy := s.running[a.Key]

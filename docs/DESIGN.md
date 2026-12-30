@@ -3736,8 +3736,10 @@ ever write add-ons.
     stored error text (masked with the secret patterns again as it is read), with a link to that add-on's card
     on Admin > Add-ons. The card has a "Resume job" form, `POST /ui/admin/addons/{key}/resume-job`, behind
     `adminForm`. `Local.AddonJobResume` (admin password session only, rule 13: a key of any scope is
-    `session_required`) clears `paused`, `paused_at` and `failures`, sets `next_run_at` one interval from now
-    (the wait of a job seen for the first time, so the cause can be fixed first), keeps the last error text
+    `session_required`) clears `paused`, `paused_at` and `failures`, sets `next_run_at` to `Job.Next(now)`
+    (the due time of a job seen for the first time: one interval from now for an every-N-hours job, so the
+    cause can be fixed first; for a daily job the next time of day, which can be minutes away, so a daily
+    job has no minimum wait and its cause is fixed before the resume), keeps the last error text
     and writes one `addon.job_resume` event whose detail is the add-on key and the job name. It is refused
     for an add-on with no job, for a job that is not paused, and while `CAIRNBOOK_ADDONS=off`.
     `Local.AddonJobsPaused` lists the paused jobs of the registered add-ons; a row no build registers is not shown.
@@ -3752,8 +3754,11 @@ ever write add-ons.
     which is the same sum for an interval and `DailyAt.Next` for a daily job: the first run time strictly after
     the moment. A time of day that a clock change **skips** runs once, at the instant the clock jumps (the first
     moment the local clock is at or past it); a time of day the clock **shows twice** runs once, at its first
-    showing, and a run that ends between the two showings is next due the following day. So a clock change
-    neither loses a day's run nor doubles it. `Next` walks the local day by the minute instead of calling
+    showing, and a run that ends between the two showings is next due the following day. A clock that jumps
+    over the end of a local date (23:00 becomes 00:00 of the next date, with a time of day of 23:30), so that no
+    instant on the date reaches the time of day, runs that date's run at the jump, on the next date. So a clock
+    change neither loses a day's run nor doubles it; the one exception is a date the zone drops from its
+    calendar outright (every instant of it skipped), which has no run. `Next` walks the local day by the minute instead of calling
     `time.Date` for the time, because `time.Date` does not say which offset it picks for a skipped or repeated
     time. The AI review's settings are `schedule` (`every-hours`, the default, or `daily`), `every-hours` (1 to
     720, default 24), `daily-time` (`HH:MM`, 00:00 to 23:59, default 03:00) and `time-zone` (a name that
@@ -3761,10 +3766,19 @@ ever write add-ons.
     depends on the host). Core checks all four on every save, whichever schedule is chosen, and the check
     across settings (`ScheduleFromValues`) refuses a daily schedule that cannot be built; a refused form saves
     nothing. The AI review still declares no job, so nothing reads the saved schedule yet: item 6 (d) builds the
-    job from `ScheduleFromValues`. **The zone database is compiled into the binary** (`import _ "time/tzdata"`
+    job from `ScheduleFromValues`. `ScheduleFromValues` reads both the checked map and the stored settings
+    (numbers as `int64` or as `float64`, whole numbers only; a missing `schedule`, `every-hours`, `daily-time` or
+    `time-zone` key is its default: every-hours, 24, 03:00, UTC), so a row saved before the schedule settings
+    existed, and an add-on with no row, give an every-24-hours schedule. **What 6 (d) must do** (not built
+    here): `Job.Every` and `Job.Daily` are fixed fields of the registered `Addon`, so the job must read the
+    schedule from the stored settings through `ScheduleFromValues` at each scheduling decision (first sight, a
+    run's end, an idle add-on, a resume), not once at registration; and when the schedule setting changes
+    (`schedule`, `every-hours`, `daily-time` or `time-zone`), it must recompute `next_run_at` for the job from
+    the new schedule, because a changed schedule does not move a stored `next_run_at` by itself.
+    **The zone database is compiled into the binary** (`import _ "time/tzdata"`
     in `internal/addons`): the server is a static binary that may run on a minimal host with no zoneinfo files,
     where a zone name would otherwise fail to load and a saved daily schedule would stop working after an
-    upgrade of the host. The cost is about 450 KB of binary size; the alternative, relying on the host's
+    upgrade of the host. The cost is about 400 KB of binary size (measured on 2026-12-30 for linux/amd64, built with `-trimpath -ldflags "-s -w"`: 20103330 bytes with the import and 19689634 without, 413696 bytes more); the alternative, relying on the host's
     zoneinfo, costs nothing in size but makes the add-on depend on a package of the host. The embedded copy is
     as old as the Go release that built the binary, so a zone rule that changes after the release reaches the
     server with the next build; the host's own zoneinfo, when it exists, is read first.
