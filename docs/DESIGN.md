@@ -3722,26 +3722,31 @@ ever write add-ons.
     not active, each tick also moves the due time of its job, when the job is due and not locked, to
     `NextAt(now)`. So turning the add-on back on waits for that and does not start the job within
     30 seconds: after a cancelled run, from the end of that run; for a job that was idle, from the tick
-    that saw the add-on off. *A changed schedule.* The schedule is read at every tick, not once at
+    that saw the add-on off (two exceptions are below). *A changed schedule.* The schedule is read at every tick, not once at
     registration (`Job.Schedule`), and for an active add-on a stored due time later than `NextAt(now)` is pulled
     in to it (`store.PullInJob`) unless the job is paused, locked or failing (a back-off must stand), or the
-    schedule could not be read at that tick (`Job.NextAtStored` says the declaration stood in: a pull-in is a
-    lasting write, so a failed read must not move a long schedule earlier; the next tick tries again). The same
-    care is taken at the other places a due time is written, for a job whose `Schedule` is set and fails
-    (`Cadence.Unread`). At the end of a run the due time comes from the schedule read at the run's start, when the
-    read at the end failed; the due time claimed cannot guard it, since a claim needs it to be in the past. When
-    both reads of one run fail, the declaration is used, so the job is not left due and run again at once: that
-    one case can shorten a long schedule, once, and the daily cost limit still caps the call it adds. For an
-    add-on that is off, `deferIdle` writes nothing on a failed read and the next good tick defers the job. Two
-    writes keep the declaration, because no stored due time stands to be shortened: the row made when a job is
-    first seen, and the admin's resume of a paused job (the admin's own act). So a
+    schedule could not be read at that tick. The scheduler reads the schedule once per tick, through
+    `Job.CadenceNow`, and a job whose `Schedule` is set and fails or gives no value (`Cadence.Unread`) is not
+    started at that tick: no pull-in, no claim and no first-sight row, because the declaration that would stand
+    in says nothing about what the admin saved and each of those writes is lasting. The next tick with a good
+    read decides, and a job whose settings stay unreadable never starts, which loses nothing, since its run
+    would fail on the same read. For an add-on that is off, `deferIdle` writes nothing on a failed read and the
+    next good tick defers the job. At the end of a run the due time comes from the schedule read at the end, else
+    from the schedule read at the run's start (always a good read, since a failed one is not claimed); the due
+    time claimed cannot guard it, since a claim needs it to be in the past. The due time can differ from the
+    saved schedule in two cases only. The admin's resume of a paused job (the admin's own act, `Job.NextAt`)
+    uses the declaration when the read fails, which can be shorter than the saved schedule. And when the admin
+    changes the schedule during a run (24 hours to 720, say) and the read at the end fails, the due time follows
+    the schedule as it was at the start, so it can be sooner or later than the one now saved. So a
     change from every 720 hours to daily 03:00, or to a shorter interval, moves the next run within a tick and
     does not wait for the old due time. The reverse, a change that makes the next run later (every 24 hours to
     every 720), does not move the stored time: the job runs once at the old due time, and that run's end sets the
     next from the new schedule. Nothing records which schedule set a due time, so this one-sided rule is what can
-    be told apart without a migration. One case is not covered: if the add-on goes off and on again between two
+    be told apart without a migration. Two cases are not covered. If the add-on goes off and on again between two
     ticks, so that no tick sees it off and no run is cancelled by it, nothing moves the due time, and a
-    job that is due starts at once on the next tick. A run is at least once, not exactly
+    job that is due starts at once on the next tick. And if every tick that saw the add-on off failed to read the
+    schedule, `deferIdle` moved nothing and the row is still due when the add-on is turned on: the job starts at
+    the first tick that reads the schedule, at once if the row is still due then. A run is at least once, not exactly
     once: the end of a run is written with up to three tries, but a crash, or a write that keeps failing,
     leaves the run `running`, and after the lock lapses (about 31 minutes) the next claim marks it
     `abandoned` and runs the job again.
@@ -3769,8 +3774,9 @@ ever write add-ons.
   - *Daily schedule (M6.8 item 10, in PR #411; no migration).* A job is due either an interval after a moment
     (`addons.Job.Every`, the default) or at a time of day in a named time zone (`addons.Job.Daily`, a
     `DailyAt` of minutes after midnight and a `*time.Location`). Wherever the scheduler set a due time as "now
-    plus the interval" (first sight, a run's end, an idle add-on, a resume) it now calls `Job.NextAt(ctx, moment)`,
-    which reads the schedule (`Job.Schedule`, else the job's declaration) and is the same sum for an interval and
+    plus the interval" (first sight, a run's end, an idle add-on, a resume) it now reads the schedule
+    (`Job.CadenceNow`, which tries `Job.Schedule` and else takes the job's declaration; `Job.NextAt` is that and
+    `Cadence.Next` in one call, which the resume uses) and takes `Cadence.Next(moment)`, the same sum for an interval and
     `DailyAt.Next` for a daily job: the first run time strictly after
     the moment. A time of day that a clock change **skips** runs once, at the instant the clock jumps (the first
     moment the local clock is at or past it); a time of day the clock **shows twice** runs once, at its first
@@ -3795,8 +3801,9 @@ ever write add-ons.
     `Job.Every` and `Job.Daily` are fixed fields of the registered `Addon`, so a job with a `Job.Schedule`
     (`ScheduleFunc`, which is `ScheduleFromValues` over the stored settings) has the schedule read from the
     stored settings at each scheduling decision (first sight, a run's end, an idle add-on, a resume), through
-    `Job.NextAt`, and falls back to the declaration when the settings cannot be read or the value is refused.
-    The five places are in `internal/server/scheduler.go` (`deferIdle`, `start`, the two branches of
+    `Job.CadenceNow` (the resume, through `Job.NextAt`), and take the declaration when the settings cannot be read
+    or the value is refused, as the resume does. The scheduler refuses to start or claim a job on such a read
+    (above). The five places are in `internal/server/scheduler.go` (`deferIdle`, `start`, the two branches of
     `outcome`) and `core.AddonJobResume`.
     **The zone database is compiled into the binary** (`import _ "time/tzdata"`
     in `internal/addons`): the server is a static binary that may run on a minimal host with no zoneinfo files,

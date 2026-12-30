@@ -1026,13 +1026,18 @@ daily time), and a run cancelled by the turn-off is due at the next scheduled ti
 it back on starts the job then, not at once. The schedule is read at each check: when a saved change makes the
 next run sooner (every 720 hours to daily 03:00, or to a shorter interval), the next run moves to match within
 a check and does not wait for the old due time; a change that makes it later takes effect after the one run
-due at the old time. A job that is failing, paused or running is not moved, and neither is one at a check where its
-saved schedule could not be read (the next check tries again). When the schedule cannot be read as a run ends,
-the next run is set from the schedule read as the run began; only if both reads fail is it set from the built-in
-24 hours (one extra call, still capped by the daily cost limit). While an add-on is off, a check that cannot read
-the schedule moves nothing. The first time a job is seen, and an admin's resume of a paused job, use the built-in
-24 hours when the schedule cannot be read, since no saved due time is lost. The exception is an add-on turned off and on again between two checks (30 seconds apart) with no run
-under way: no check sees it off, so a job that is due may start at once. A failed run is retried after 1, 2, 4 and 8 minutes (or the wait the job asks
+due at the old time. A job that is failing, paused or running is not moved. A job whose saved schedule cannot be
+read at a check (a database read error) is not started, claimed or moved at that check, and a job first seen at
+such a check gets no row yet: the next check that can read it decides, and a job whose settings stay unreadable
+never starts. While an add-on is off, a check that cannot read the schedule moves nothing. When the schedule cannot
+be read as a run ends, the next run is set from the schedule read as the run began. If the schedule was changed
+during that run (24 hours to 720, say), that is the old schedule, so the next run can be sooner or later than the
+saved one. An admin's resume of a paused job uses the built-in 24 hours when the schedule cannot be read, which can
+be shorter than the saved schedule (one extra call, still capped by the daily cost limit). There are two
+exceptions to "turning it back on waits". One is an add-on turned off and on again between two checks (30 seconds
+apart) with no run under way: no check sees it off, so a job that is due may start at once. The other is an
+add-on whose every check while it was off failed to read the schedule: nothing was moved, so the job starts at the
+first check after it is on that can read the schedule, at once if it is still due. A failed run is retried after 1, 2, 4 and 8 minutes (or the wait the job asks
 for, up to 24 hours), and the fifth failure in a row pauses the job; a paused job is recorded in the `jobs`
 table and is not started again. A stop or restart of the server cancels a run under way and waits up to 10
 seconds for it to be recorded.

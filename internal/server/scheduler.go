@@ -34,20 +34,26 @@ import (
 //     ends after MaxRun, so a job that obeys it ends before its lock can lapse. The processes' clocks must
 //     agree to within that minute (lockSlack);
 //   - while an add-on is not active, a due job that is not locked has its next_run_at moved to its next due
-//     time from now at each tick (deferIdle), so turning the add-on back on waits for it;
+//     time from now at each tick (deferIdle), so turning the add-on back on waits for it, unless the schedule
+//     could not be read at the ticks that saw the add-on off (see the next two bullets);
 //   - the schedule is read at every tick (Job.CadenceNow), and a due time later than the schedule now in force
 //     could set is pulled in (start, store.PullInJob), so a change to a sooner schedule applies within a tick;
-//   - a read of the schedule that fails never writes a due time that could be sooner than the stored schedule:
-//     the pull-in and deferIdle skip it, and the end of a run uses the schedule read at its start (runJob). Two
-//     writes keep the declaration as the fallback, because no stored due time stands to be shortened: the first
-//     sight of a job (store.ClaimJob inserts the row) and the admin's resume of a paused job (core
-//     AddonJobResume, the admin's own act). Only a run whose two reads both fail ends on the declaration;
+//   - a job whose schedule cannot be read at a tick (Cadence.Unread: it has a Schedule that failed or gave no
+//     value) is not started or claimed at that tick, and deferIdle writes nothing for it: the next tick with a
+//     good read decides. A row left due by a failed read is claimed at the first good tick after the add-on is on,
+//     at once if it is still due. A job whose settings stay unreadable never starts;
+//   - a due time can differ from the schedule the admin has saved in two cases only. The admin's resume of a
+//     paused job (core AddonJobResume, the admin's own act) falls back on the declaration when the read fails,
+//     which can be shorter than the saved schedule. And a run whose settings were changed during it, when the
+//     read at its end fails: runJob uses the reading from its start, the old schedule, so the due time can be
+//     sooner or later than what is saved now. A run whose reads at the start and the end both fail does not
+//     occur, since a job is not claimed on a failed read;
 //   - each run writes a job_runs row, completed when it ends.
 //
-// "One interval from" a moment is addons.Job.NextAt of it: the moment plus the interval, or, for a job with a
-// daily schedule, the next time of day in its zone. The schedule is read through Job.Schedule from the
-// add-on's stored settings, else from the job's declaration (Every, Daily). A back-off after a failure is a
-// plain wait.
+// "One interval from" a moment is a Cadence.Next of it, from Job.CadenceNow: the moment plus the interval, or, for a
+// job with a daily schedule, the next time of day in its zone. The schedule is read through Job.Schedule from the
+// add-on's stored settings, else from the job's declaration (Every, Daily). (Job.NextAt is CadenceNow and Next
+// in one call, which the admin's resume uses.) A back-off after a failure is a plain wait.
 //
 // A failed run is backed off from, doubling from BackoffBase up to BackoffMax; a job that asks for a wait
 // (addons.RetryAfter) waits at least that long, at most MaxRetryAfter; and after MaxFailures failures in a
@@ -283,7 +289,7 @@ func (s *Scheduler) tick(ctx context.Context) {
 }
 
 // deferIdle is what a tick does for an add-on that is not active: if its job row exists, is due and is not
-// locked, the next run is moved to Job.NextAt(now): one interval from now, or the next time of day for a daily
+// locked, the next run is moved to Cadence.Next(now) of Job.CadenceNow: one interval from now, or the next time of day for a daily
 // job. Without it the due time of a job that was turned off would go stale, and turning the add-on back on would
 // start the job on the next tick (within 30 seconds), when the first sighting waits for its due time. A run
 // cancelled by the turn-off is already due at the schedule's next time after its end, so this matters for a job
@@ -292,7 +298,9 @@ func (s *Scheduler) tick(ctx context.Context) {
 // When the job has a Schedule and it could not be read at this tick (Cadence.Unread), nothing is written: the
 // declaration that would stand in says nothing about what the admin set, and a due time written from it, 24 hours
 // on for the AI review, could be sooner than a long schedule and would not be corrected later. The row stays due
-// and the next tick with a good read defers it. The add-on is off, so nothing runs in the meantime.
+// and the next tick with a good read defers it. The add-on is off, so nothing runs in the meantime. If the
+// add-on is turned on before such a tick, the row is still due: start does nothing until a read succeeds, and
+// then claims the row at once, as for an add-on turned off and on between two ticks.
 func (s *Scheduler) deferIdle(ctx context.Context, a addons.Addon) {
 	now := s.cfg.Clock()
 	// Read before the transaction: the schedule is read from the add-on's settings, and a read does not belong
@@ -366,7 +374,7 @@ func (s *Scheduler) cancelInactive(ctx context.Context) {
 }
 
 // start claims the job of a if it is due and runs it in a goroutine. A job seen for the first time is made
-// due at Job.NextAt(now): one interval from now for an every-N-hours job, which leaves time to save settings
+// due at Cadence.Next(now) of a good read: one interval from now for an every-N-hours job, which leaves time to save settings
 // after turning an add-on on. For a daily job it is the next time of day, which can be minutes away, so a daily
 // job has no minimum wait before its first run.
 //
@@ -375,11 +383,14 @@ func (s *Scheduler) cancelInactive(ctx context.Context) {
 // time stored (every 720 hours to daily 03:00, or to every 1 hour), the next run moves to match within a tick,
 // and does not wait for the old due time. The reverse, a schedule whose next run is later than the one stored,
 // is not moved: the job runs once at the old due time, and the run's end sets the next due time from the new
-// schedule. A job that is failing (a back-off holds its due time) is not pulled in. Nor is a job whose schedule
-// could not be read at this tick (Job.NextAtStored says it fell back on the declaration): the fallback says
-// nothing about what the admin set, and a pull-in is a lasting write, so it is skipped and the next tick tries
-// again. The claim and the first due time are computed as usual: the first due time is written only when the
-// row is new (an insert, which shortens nothing), so it may come from the declaration when the read failed.
+// schedule. A job that is failing (a back-off holds its due time) is not pulled in.
+//
+// A job whose schedule cannot be read at this tick (Cadence.Unread: it has a Schedule that failed or gave no value)
+// is not started at all: no pull-in, no claim and no first-sight row. The declaration that would stand in says
+// nothing about what the admin set, and each of those writes is lasting, so the next tick with a good read decides.
+// A row left due by an earlier tick (deferIdle writes nothing on a failed read) is therefore claimed only after a
+// good read, which is the first good tick: at once, if the row is still due then. A job whose settings stay
+// unreadable never starts, which costs nothing: its run would fail on the same read.
 func (s *Scheduler) start(ctx context.Context, a addons.Addon) {
 	s.mu.Lock()
 	_, busy := s.running[a.Key]
@@ -390,6 +401,10 @@ func (s *Scheduler) start(ctx context.Context, a addons.Addon) {
 	now := s.cfg.Clock()
 	// Read before the transaction, as in deferIdle.
 	cadence := a.Job.CadenceNow(ctx)
+	if cadence.Unread {
+		s.log.Debug("the scheduler did not start a job: its schedule could not be read", "addon", a.Key)
+		return
+	}
 	firstRun, stored := cadence.Next(now), cadence.Stored
 	var claim store.JobClaim
 	var claimed bool
@@ -437,10 +452,11 @@ func (s *Scheduler) start(ctx context.Context, a addons.Addon) {
 // The due time that follows a success (or a turn-off) is worked out from the schedule read at the end of the run.
 // The claimed due time cannot guard it: a claim needs it to be at or before the start, so it is always in the
 // past. When the end read fails (Cadence.Unread) and the start read was good, the start reading is used: it is
-// the schedule the admin had set a moment ago, and it keeps a long schedule from being cut to the declaration
-// (24 hours for the AI review). Only when both reads of one run fail does the declaration stand in, so the job is
-// not left due in the past and run again at once; that is the one case that can shorten a schedule, once, and
-// the daily cost limit still caps the call it adds.
+// the schedule the admin had set when the run began, and it keeps a long schedule from being cut to the declaration
+// (24 hours for the AI review). That reading can be out of date: if the admin changed the schedule during the run
+// (24 hours to 720, say) and the end read fails, the due time follows the old schedule, shorter or longer than
+// the one now saved. The start reading is always a good one: start does not claim a job whose schedule it could not
+// read (Cadence.Unread), so a run whose two reads both fail does not occur.
 func (s *Scheduler) runJob(parent, runCtx context.Context, a addons.Addon, claim store.JobClaim, started time.Time, atStart addons.Cadence) {
 	timed, stop := context.WithTimeout(runCtx, s.cfg.MaxRun)
 	defer stop()
@@ -452,7 +468,8 @@ func (s *Scheduler) runJob(parent, runCtx context.Context, a addons.Addon, claim
 	fctx, cancel := context.WithTimeout(context.WithoutCancel(parent), finishTimeout)
 	defer cancel()
 	cadence := a.Job.CadenceNow(fctx)
-	if cadence.Unread && atStart.Stored {
+	if cadence.Unread {
+		// atStart is a good reading: start returns before the claim when its read fails.
 		cadence = atStart
 	}
 	out := s.outcome(a, claim, runCtx, timed, err, end, cadence.Next(end))

@@ -41,11 +41,11 @@ func TestNextAtReadsTheScheduleFirst(t *testing.T) {
 	}
 }
 
-// TestNextAtStoredSaysWhereTheScheduleCameFrom: the stored flag is true only when Schedule gave a value (an
+// TestCadenceNowSaysWhereTheScheduleCameFrom: the stored flag is true only when Schedule gave a value (an
 // interval above 0 or a daily time); a nil Schedule, an error and (0, nil, nil) give the declaration with stored
 // false. Unread is true only for a job that has a Schedule that gave no usable value: a job with no Schedule is
-// declared, not unread. Next of the cadence is the due time NextAtStored returns.
-func TestNextAtStoredSaysWhereTheScheduleCameFrom(t *testing.T) {
+// declared, not unread. Next of the cadence is the due time NextAt returns.
+func TestCadenceNowSaysWhereTheScheduleCameFrom(t *testing.T) {
 	ctx := context.Background()
 	from := time.Date(2026, 12, 30, 10, 0, 0, 0, time.UTC)
 	daily := &DailyAt{Minute: 3 * 60, Zone: time.UTC}
@@ -65,9 +65,8 @@ func TestNextAtStoredSaysWhereTheScheduleCameFrom(t *testing.T) {
 		{"an interval", Job{Every: 2 * time.Hour, Schedule: at(720*time.Hour, nil, nil)}, from.Add(720 * time.Hour), true, false},
 		{"a daily time", Job{Every: 2 * time.Hour, Schedule: at(0, daily, nil)}, time.Date(2026, 12, 31, 3, 0, 0, 0, time.UTC), true, false},
 	} {
-		got, stored := c.job.NextAtStored(ctx, from)
-		if !got.Equal(c.want) || stored != c.stored {
-			t.Errorf("%s: NextAtStored = %v, %v; want %v, %v", c.name, got, stored, c.want, c.stored)
+		if got := c.job.NextAt(ctx, from); !got.Equal(c.want) {
+			t.Errorf("%s: NextAt = %v, want %v", c.name, got, c.want)
 		}
 		cad := c.job.CadenceNow(ctx)
 		if cad.Stored != c.stored || cad.Unread != c.unread || !cad.Next(from).Equal(c.want) {

@@ -404,9 +404,9 @@ func TestSchedulerDoesNotPullInOnAFailedScheduleRead(t *testing.T) {
 
 // TestSchedulerKeepsTheStartScheduleWhenTheReadFailsAtTheEndOfARun: a job on a stored 720 hour schedule whose
 // settings read fails as the run ends is due 720 hours after its end (the schedule read when it started), not one
-// declared hour after it. When the read fails at the start as well as the end, the declaration stands in (the one
-// case that can shorten), and the job is not left due in the past. With good reads, the due time is the schedule
-// after the end, as before.
+// declared hour after it. When the read fails at the start, the job is not claimed at all, so a run whose two reads
+// both fail does not occur, and the row keeps its due time. With good reads, the due time is the schedule after
+// the end, as before.
 func TestSchedulerKeepsTheStartScheduleWhenTheReadFailsAtTheEndOfARun(t *testing.T) {
 	r := newSchedRig(t)
 	sched := &liveSchedule{every: 720 * time.Hour}
@@ -436,14 +436,83 @@ func TestSchedulerKeepsTheStartScheduleWhenTheReadFailsAtTheEndOfARun(t *testing
 		t.Fatalf("after a run whose end read failed: due %v, want %v (the schedule read at its start)", row.NextRunAt, end.Add(720*time.Hour))
 	}
 
-	// The read fails at the start and at the end: the declaration (one hour) stands in, and is after the end.
+	// The read is still failing (the run above left it so) when the next run is due: nothing starts, and the due
+	// time is left as it was.
 	r.job.run = nil
+	before := r.jobRow().NextRunAt
 	r.clock.Advance(720 * time.Hour)
-	end = r.clock.Now()
 	runDue(s)
-	r.wantCalls(3, "the third due run")
-	if row := r.jobRow(); !row.NextRunAt.Equal(end.Add(time.Hour)) {
-		t.Fatalf("after a run with no good read: due %v, want the declared hour after its end", row.NextRunAt)
+	r.wantCalls(2, "a due job whose read fails at the start")
+	if row := r.jobRow(); !row.NextRunAt.Equal(before) || row.LockedBy != "" {
+		t.Fatalf("after a tick whose read failed: %+v, want due %v and unlocked", row, before)
+	}
+}
+
+// TestSchedulerStartsNothingOnAFailedReadWhileAnAddonIsOffThenOn: the add-on is off while the schedule read fails,
+// so deferIdle leaves the row due in the past; when it is turned on during the failing reads, nothing starts. At
+// the first tick with a good read the job is claimed at once, since the row is still due (the documented exception
+// to "turning it back on waits"), and its next run is set from the saved schedule. A row that was deferred by a
+// good read before the turn-on waits for its due time instead.
+func TestSchedulerStartsNothingOnAFailedReadWhileAnAddonIsOffThenOn(t *testing.T) {
+	r := newSchedRig(t)
+	sched := &liveSchedule{every: 720 * time.Hour}
+	r.useSchedule(sched)
+	s := r.scheduler("a", nil)
+	r.setAddon(true)
+	runDue(s)
+	due := r.jobRow().NextRunAt
+	r.setAddon(false)
+	r.clock.Advance(721 * time.Hour) // past the due time, while it is off
+
+	sched.setFailing(true)
+	runDue(s) // deferIdle writes nothing on a failed read
+	r.setAddon(true)
+	runDue(s)
+	runDue(s)
+	r.wantCalls(0, "the turn-on during failing reads")
+	if row := r.jobRow(); !row.NextRunAt.Equal(due) || row.LockedBy != "" {
+		t.Fatalf("after failing ticks: %+v, want due %v left and unlocked", row, due)
+	}
+
+	sched.setFailing(false)
+	runDue(s)
+	r.wantCalls(1, "the first tick with a good read")
+	if row, want := r.jobRow(), r.clock.Now().Add(720*time.Hour); !row.NextRunAt.Equal(want) {
+		t.Fatalf("after the run: due %v, want %v from the saved schedule", row.NextRunAt, want)
+	}
+
+	// With a good read while it is off, the row is deferred, and a turn-on after that waits.
+	r.setAddon(false)
+	r.clock.Advance(721 * time.Hour)
+	runDue(s) // good read: deferIdle moves the due time on
+	r.setAddon(true)
+	runDue(s)
+	r.wantCalls(1, "a turn-on after a good read deferred the row")
+}
+
+// TestSchedulerMakesNoRowForAJobFirstSeenOnAFailedRead: a job with no row, whose schedule cannot be read at the
+// tick that first sees it, gets no row (no insert from the declaration); the first tick with a good read makes
+// the row from the saved schedule.
+func TestSchedulerMakesNoRowForAJobFirstSeenOnAFailedRead(t *testing.T) {
+	r := newSchedRig(t)
+	sched := &liveSchedule{every: 720 * time.Hour}
+	sched.setFailing(true)
+	r.useSchedule(sched)
+	s := r.scheduler("a", nil)
+	r.setAddon(true)
+	runDue(s)
+	r.clock.Advance(48 * time.Hour)
+	runDue(s)
+	r.wantCalls(0, "first sight during a failed read")
+	if _, err := store.GetJob(context.Background(), r.st, "fake"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("a job row was made on a failed read: %v", err)
+	}
+
+	sched.setFailing(false)
+	runDue(s)
+	r.wantCalls(0, "first sight on a good read")
+	if row, want := r.jobRow(), r.clock.Now().Add(720*time.Hour); !row.NextRunAt.Equal(want) {
+		t.Fatalf("first sight: due %v, want %v from the saved schedule", row.NextRunAt, want)
 	}
 }
 

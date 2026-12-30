@@ -217,11 +217,12 @@ func DeferIdleJob(ctx context.Context, q Querier, key string, now, next time.Tim
 // UPDATE.
 //
 // The write is lasting: later ticks never push the due time back. So the scheduler calls it only when latest came
-// from the schedule stored in the add-on's settings, and skips it when that read failed and the declared schedule
-// stood in (Job.NextAtStored); a declaration is not what the admin set, and could pull a long schedule earlier.
-// This guards the pull-in only. Every other write of a due time guards itself: the end of a run and DeferIdleJob
-// are given a due time from a good read (the run's start reading, or none written), and the first-sight insert
-// of ClaimJob and the admin's resume (ResumeJob) take the declaration, since no stored due time stands to be cut.
+// from the schedule stored in the add-on's settings (Cadence.Stored of Job.CadenceNow), and never when that read
+// failed and the declared schedule stood in; a declaration is not what the admin set, and could pull a long
+// schedule earlier. The scheduler starts nothing at a tick whose read failed, so neither this nor ClaimJob is
+// called then. The other writes of a due time are given theirs by the scheduler: DeferIdleJob a due time from a
+// good read (none is written on a failed one), and the end of a run the reading at its end, else the one at its
+// start. The admin's resume (ResumeJob) takes the declaration when the read fails, since it is the admin's own act.
 //
 // Write function: call it through WithTx.
 func PullInJob(ctx context.Context, q Querier, key string, now, latest time.Time) (bool, error) {
