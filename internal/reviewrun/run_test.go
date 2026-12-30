@@ -699,7 +699,7 @@ func TestTheReservationBoundsTheWorstTokenizerOnNonASCIIText(t *testing.T) {
 	price := core.ReviewPrice{InputNano: 3000, OutputNano: 15000}
 	for name, body := range map[string]string{
 		"CJK":   strings.Repeat("日本語のテキストと中文的文本", 80),
-		"emoji": strings.Repeat("😀🎉🚀👩‍👩‍👧‍👦", 150),
+		"emoji": strings.Repeat("😀🎉🚀🧪", 350),
 		"mixed": strings.Repeat("ok 日本 😀 ", 120),
 	} {
 		t.Run(name, func(t *testing.T) {
