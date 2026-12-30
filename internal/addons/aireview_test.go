@@ -26,7 +26,8 @@ func TestBuiltinHoldsOnlyTheAIReview(t *testing.T) {
 	}
 	want := map[string]string{
 		SettingProvider: "anthropic", SettingBaseURL: "https://api.anthropic.com", SettingModel: "",
-		SettingEveryHours: "24", SettingProjectsOptedIn: "", SettingLearningsPerRun: "50", SettingProposalsPerRun: "3",
+		SettingSchedule: "every-hours", SettingEveryHours: "24", SettingDailyTime: "03:00", SettingTimeZone: "UTC",
+		SettingProjectsOptedIn: "", SettingLearningsPerRun: "50", SettingProposalsPerRun: "3",
 		SettingTokensPerRun: "200000", SettingCostDayCents: "100", SettingCostMonthCents: "1000", SettingAllowedRanges: "",
 	}
 	if len(a.Settings) != len(want) {
@@ -121,7 +122,7 @@ func TestAIReviewChecksBaseURLAgainstItsRanges(t *testing.T) {
 		t.Fatal("the AI review declares no rule across settings")
 	}
 	vals := func(u, ranges string) map[string]any {
-		return map[string]any{SettingBaseURL: u, SettingAllowedRanges: ranges}
+		return map[string]any{SettingBaseURL: u, SettingAllowedRanges: ranges, SettingSchedule: ScheduleEveryHours, SettingEveryHours: int64(24)}
 	}
 	if err := a.CheckValues(vals("http://192.168.1.10:11434", "192.168.1.0/24")); err != nil {
 		t.Errorf("a private address inside its range: %v", err)

@@ -19,7 +19,10 @@ const (
 	SettingProvider        = "provider"
 	SettingBaseURL         = "base-url"
 	SettingModel           = "model"
+	SettingSchedule        = "schedule"
 	SettingEveryHours      = "every-hours"
+	SettingDailyTime       = "daily-time"
+	SettingTimeZone        = "time-zone"
 	SettingProjectsOptedIn = "projects"
 	SettingLearningsPerRun = "learnings-per-run"
 	SettingProposalsPerRun = "proposals-per-run"
@@ -57,8 +60,15 @@ func AIReview() Addon {
 				Help: "https only, except to this machine (localhost, 127.0.0.1 or ::1) or to an address written as numbers that is inside the allowed ranges below. No user name, query or fragment. Changing it clears the stored key."},
 			{Key: SettingModel, Label: "Model", Kind: SettingText, MaxLen: 100,
 				Help: "The model name the provider expects. Left empty until you choose one."},
+			{Key: SettingSchedule, Label: "Schedule", Kind: SettingChoice,
+				Options: []string{ScheduleEveryHours, ScheduleDaily},
+				Help:    "every-hours runs the review the number of hours below after the last run ended. daily runs it once a day at the time and in the time zone below."},
 			{Key: SettingEveryHours, Label: "Run every (hours)", Kind: SettingInt, Min: 1, Max: 720, Default: "24",
-				Help: "The time between runs. A daily time with a named time zone is not offered yet."},
+				Help: "Used when the schedule is every-hours. The time between runs."},
+			{Key: SettingDailyTime, Label: "Daily time (HH:MM)", Kind: SettingText, MaxLen: 5, Default: "03:00", Validate: validateTimeOfDay,
+				Help: "Used when the schedule is daily. 24-hour clock, 00:00 to 23:59, in the time zone below. When a clock change skips this time the run is made when the clock jumps, and when it shows the time twice the run is made once."},
+			{Key: SettingTimeZone, Label: "Time zone", Kind: SettingText, MaxLen: 64, Default: "UTC", Validate: validateZone,
+				Help: "Used when the schedule is daily. A time zone name from the time zone database, written Area/Location, or UTC. It is not read from the host's own settings."},
 			{Key: SettingProjectsOptedIn, Label: "Projects the review may read and send", Kind: SettingProjects,
 				Help: "A project is off until you tick it, and a project made later starts off."},
 			{Key: SettingLearningsPerRun, Label: "Learnings per run", Kind: SettingInt, Min: 1, Max: 500, Default: "50"},
@@ -79,10 +89,16 @@ func ValidateBaseURL(raw string) error {
 	return ValidateBaseURLWith(raw, nil)
 }
 
-// checkAIReviewValues is the AI review's rule across settings (Addon.CheckValues): the base URL is checked
+// checkAIReviewValues is the AI review's rule across settings (Addon.CheckValues): the schedule must build
+// (ScheduleFromValues), and the base URL is checked
 // against the allowed ranges saved in the same request, so an http URL to a private address passes only when
 // its address is inside one of them. The errors are fixed sentences.
 func checkAIReviewValues(values map[string]any) error {
+	// The schedule is read the way the job will read it, so a daily schedule that cannot be built is refused
+	// here and never stored. Each field has passed its own check already; this is the rule across them.
+	if _, _, err := ScheduleFromValues(values); err != nil {
+		return fmt.Errorf("Schedule: %w", err)
+	}
 	rawURL, _ := values[SettingBaseURL].(string)
 	rawRanges, _ := values[SettingAllowedRanges].(string)
 	allow, err := ParseAllowedRanges(rawRanges)
