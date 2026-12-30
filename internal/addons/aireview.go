@@ -68,7 +68,7 @@ func AIReview() Addon {
 				Help: "The model name the provider expects. Left empty until you choose one."},
 			{Key: SettingSchedule, Label: "Schedule", Kind: SettingChoice,
 				Options: []string{ScheduleEveryHours, ScheduleDaily},
-				Help:    "every-hours runs the review the number of hours below after the last run ended. daily runs it once a day at the time and in the time zone below."},
+				Help:    "every-hours runs the review the number of hours below after the last run ended. daily runs it once a day at the time and in the time zone below. A change that makes the next run sooner applies within a minute; one that makes it later applies after the run already due."},
 			{Key: SettingEveryHours, Label: "Run every (hours)", Kind: SettingInt, Min: 1, Max: 720, Default: "24",
 				Help: "Used when the schedule is every-hours. The time between runs."},
 			{Key: SettingDailyTime, Label: "Daily time (HH:MM)", Kind: SettingText, MaxLen: 5, Default: "03:00", Validate: validateTimeOfDay,

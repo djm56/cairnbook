@@ -3724,7 +3724,9 @@ ever write add-ons.
     30 seconds: after a cancelled run, from the end of that run; for a job that was idle, from the tick
     that saw the add-on off. *A changed schedule.* The schedule is read at every tick, not once at
     registration (`Job.Schedule`), and for an active add-on a stored due time later than `NextAt(now)` is pulled
-    in to it (`store.PullInJob`) unless the job is paused, locked or failing (a back-off must stand). So a
+    in to it (`store.PullInJob`) unless the job is paused, locked or failing (a back-off must stand), or the
+    schedule could not be read at that tick (`Job.NextAtStored` says the declaration stood in: a pull-in is a
+    lasting write, so a failed read must not move a long schedule earlier; the next tick tries again). So a
     change from every 720 hours to daily 03:00, or to a shorter interval, moves the next run within a tick and
     does not wait for the old due time. The reverse, a change that makes the next run later (every 24 hours to
     every 720), does not move the stored time: the job runs once at the old due time, and that run's end sets the

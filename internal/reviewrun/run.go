@@ -346,7 +346,8 @@ const framingTokens = 256
 // no text, CJK or emoji included, has more tokens than it has bytes. It is far above the true count of English
 // (about four bytes a token), and that is the point: it is used to keep a call inside the token limit, and to
 // reserve its worst-case cost in the spend, before the provider has counted it, so a call can never cost more
-// than was reserved for it (apart from framingTokens, which the call's estimate adds once).
+// than was reserved for it (apart from framing beyond the framingTokens allowance, which the call's estimate
+// adds once and which is a stated margin, not a bound).
 func estimateTokens(s string) int64 { return estimateTokensOfLen(len(s)) }
 
 // estimateTokensOfLen is estimateTokens for a text of size bytes.

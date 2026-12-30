@@ -276,12 +276,19 @@ func (j Job) Next(from time.Time) time.Time {
 // not a failure of the job: its error is dropped and the declaration is used, so an unreadable setting cannot
 // stop the scheduler. Exactly one of the two results is meaningful: daily when it is not nil, else every.
 func (j Job) ScheduleAt(ctx context.Context) (every time.Duration, daily *DailyAt) {
+	every, daily, _ = j.scheduleAt(ctx)
+	return every, daily
+}
+
+// scheduleAt is ScheduleAt that also says whether the schedule came from Schedule (stored true) or fell back on
+// the declaration, because Schedule is nil, failed, or gave no value.
+func (j Job) scheduleAt(ctx context.Context) (every time.Duration, daily *DailyAt, stored bool) {
 	if j.Schedule != nil {
 		if e, d, err := j.Schedule(ctx); err == nil && (d != nil || e > 0) {
-			return e, d
+			return e, d, true
 		}
 	}
-	return j.Interval(), j.Daily
+	return j.Interval(), j.Daily, false
 }
 
 // NextAt returns when the job is due after from, under the schedule it has now (ScheduleAt): the next time of
@@ -289,11 +296,20 @@ func (j Job) ScheduleAt(ctx context.Context) (every time.Duration, daily *DailyA
 // and of the admin's resume of a paused job, so the two models of the schedule (every-hours and daily) are read
 // through one door.
 func (j Job) NextAt(ctx context.Context, from time.Time) time.Time {
-	every, daily := j.ScheduleAt(ctx)
+	next, _ := j.NextAtStored(ctx, from)
+	return next
+}
+
+// NextAtStored is NextAt that also says whether the schedule it used was read from the add-on's settings
+// (stored true) or was the declaration, because Schedule is nil, failed or gave no value. The scheduler pulls a
+// stored due time in only for a stored schedule: a declaration used because a read failed says nothing about
+// what the admin set, and must not move a due time (store.PullInJob).
+func (j Job) NextAtStored(ctx context.Context, from time.Time) (next time.Time, stored bool) {
+	every, daily, stored := j.scheduleAt(ctx)
 	if daily != nil {
-		return daily.Next(from)
+		return daily.Next(from), stored
 	}
-	return from.Add(every)
+	return from.Add(every), stored
 }
 
 // RetryAfterError is an error from a job's Run that asks the scheduler not to start the job again

@@ -216,6 +216,10 @@ func DeferIdleJob(ctx context.Context, q Querier, key string, now, next time.Tim
 // key with no row, a paused or locked job and a job with failures. It writes no run row: it is one conditional
 // UPDATE.
 //
+// The write is lasting: later ticks never push the due time back. So the scheduler calls it only when latest came
+// from the schedule stored in the add-on's settings, and skips it when that read failed and the declared schedule
+// stood in (Job.NextAtStored); a declaration is not what the admin set, and could pull a long schedule earlier.
+//
 // Write function: call it through WithTx.
 func PullInJob(ctx context.Context, q Querier, key string, now, latest time.Time) (bool, error) {
 	res, err := q.ExecContext(ctx, `UPDATE jobs SET next_run_at = ?

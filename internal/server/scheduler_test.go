@@ -247,6 +247,14 @@ type liveSchedule struct {
 	mu    sync.Mutex
 	every time.Duration
 	daily *addons.DailyAt
+	fail  bool // when true, read returns an error, as an unreadable settings store would
+}
+
+// setFailing makes the next reads fail (or succeed again).
+func (l *liveSchedule) setFailing(fail bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.fail = fail
 }
 
 // set changes the schedule the job reports from the next read.
@@ -260,6 +268,9 @@ func (l *liveSchedule) set(every time.Duration, daily *addons.DailyAt) {
 func (l *liveSchedule) read(context.Context) (time.Duration, *addons.DailyAt, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if l.fail {
+		return 0, nil, errors.New("settings unreadable")
+	}
 	return l.every, l.daily, nil
 }
 
@@ -357,6 +368,37 @@ func TestSchedulerMovesTheDueTimeWhenTheScheduleChangesToASoonerOne(t *testing.T
 	runDue(s)
 	if row := r.jobRow(); !row.NextRunAt.Equal(failing.NextRunAt) {
 		t.Fatalf("a failing job's due time was moved to %v, want the back-off %v kept", row.NextRunAt, failing.NextRunAt)
+	}
+}
+
+// TestSchedulerDoesNotPullInOnAFailedScheduleRead: a job stored as due 720 hours on keeps that due time at a tick
+// where the Schedule read fails (the declared hour stands in, and must not move a long schedule earlier), and a
+// later tick whose read succeeds, and gives a sooner schedule, still pulls it in.
+func TestSchedulerDoesNotPullInOnAFailedScheduleRead(t *testing.T) {
+	r := newSchedRig(t)
+	sched := &liveSchedule{every: 720 * time.Hour}
+	r.useSchedule(sched)
+	s := r.scheduler("a", nil)
+	r.setAddon(true)
+
+	runDue(s)
+	long := schedT0.Add(720 * time.Hour)
+	if row := r.jobRow(); !row.NextRunAt.Equal(long) {
+		t.Fatalf("first sight: due %v, want 720 hours on", row.NextRunAt)
+	}
+
+	sched.setFailing(true)
+	runDue(s)
+	r.wantCalls(0, "the tick whose schedule read failed")
+	if row := r.jobRow(); !row.NextRunAt.Equal(long) {
+		t.Fatalf("after a failed read: due %v, want it left at %v", row.NextRunAt, long)
+	}
+
+	sched.setFailing(false)
+	sched.set(6*time.Hour, nil)
+	runDue(s)
+	if row, want := r.jobRow(), schedT0.Add(6*time.Hour); !row.NextRunAt.Equal(want) {
+		t.Fatalf("after a good read of a sooner schedule: due %v, want %v", row.NextRunAt, want)
 	}
 }
 

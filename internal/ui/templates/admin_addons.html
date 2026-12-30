@@ -22,7 +22,7 @@
 <input type="hidden" name="csrf" value="{{$.Page.CSRF}}">
 <button type="submit"{{if $.Page.ForcedOff}} disabled{{end}}>Resume job<span class="visually-hidden"> {{$a.Name}}</span></button>
 </form>
-<p class="hint">Resuming clears the failure count and runs the job again one interval from now. Fix the cause first, or it will fail again.</p>
+<p class="hint">Resuming clears the failure count and runs the job again at its next scheduled time: one interval from now, or the next daily time, which can be minutes away. Fix the cause first, or it will fail again.</p>
 </div>
 {{end}}{{if $a.Enabled}}<form method="post" action="/ui/admin/addons/{{$a.Key}}/disable" class="inline-form">
 <input type="hidden" name="csrf" value="{{$.Page.CSRF}}">

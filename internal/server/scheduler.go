@@ -361,7 +361,10 @@ func (s *Scheduler) cancelInactive(ctx context.Context) {
 // time stored (every 720 hours to daily 03:00, or to every 1 hour), the next run moves to match within a tick,
 // and does not wait for the old due time. The reverse, a schedule whose next run is later than the one stored,
 // is not moved: the job runs once at the old due time, and the run's end sets the next due time from the new
-// schedule. A job that is failing (a back-off holds its due time) is not pulled in.
+// schedule. A job that is failing (a back-off holds its due time) is not pulled in. Nor is a job whose schedule
+// could not be read at this tick (Job.NextAtStored says it fell back on the declaration): the fallback says
+// nothing about what the admin set, and a pull-in is a lasting write, so it is skipped and the next tick tries
+// again. The claim and the first due time are computed as usual.
 func (s *Scheduler) start(ctx context.Context, a addons.Addon) {
 	s.mu.Lock()
 	_, busy := s.running[a.Key]
@@ -371,12 +374,14 @@ func (s *Scheduler) start(ctx context.Context, a addons.Addon) {
 	}
 	now := s.cfg.Clock()
 	// Read before the transaction, as in deferIdle.
-	firstRun := a.Job.NextAt(ctx, now)
+	firstRun, stored := a.Job.NextAtStored(ctx, now)
 	var claim store.JobClaim
 	var claimed bool
 	err := s.st.WithTx(ctx, func(q store.Querier) error {
-		if _, err := store.PullInJob(ctx, q, a.Key, now, firstRun); err != nil {
-			return err
+		if stored {
+			if _, err := store.PullInJob(ctx, q, a.Key, now, firstRun); err != nil {
+				return err
+			}
 		}
 		var err error
 		claim, claimed, err = store.ClaimJob(ctx, q, a.Key, s.cfg.Owner, firstRun, now, now.Add(s.cfg.MaxRun+lockSlack))

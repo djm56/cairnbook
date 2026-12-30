@@ -1026,7 +1026,8 @@ daily time), and a run cancelled by the turn-off is due at the next scheduled ti
 it back on starts the job then, not at once. The schedule is read at each check: when a saved change makes the
 next run sooner (every 720 hours to daily 03:00, or to a shorter interval), the next run moves to match within
 a check and does not wait for the old due time; a change that makes it later takes effect after the one run
-due at the old time. A job that is failing, paused or running is not moved. The exception is an add-on turned off and on again between two checks (30 seconds apart) with no run
+due at the old time. A job that is failing, paused or running is not moved, and neither is one at a check where its
+saved schedule could not be read (the next check tries again). The exception is an add-on turned off and on again between two checks (30 seconds apart) with no run
 under way: no check sees it off, so a job that is due may start at once. A failed run is retried after 1, 2, 4 and 8 minutes (or the wait the job asks
 for, up to 24 hours), and the fifth failure in a row pauses the job; a paused job is recorded in the `jobs`
 table and is not started again. A stop or restart of the server cancels a run under way and waits up to 10
