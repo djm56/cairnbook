@@ -920,7 +920,8 @@ func TestUsageReadsSubagentFiles(t *testing.T) {
 	// (usageRun.file). With the real one second, a loaded machine can spend 500 ms before the sweep reaches the
 	// subagent files, so SessionEnd read fewer messages than the three files hold (#386). The test is about what is
 	// read, not how fast, so it gives the run a deadline it cannot reach; the cut-off itself is covered by
-	// TestUsageSlowReadStopsAtTheDeadlineAndMakesProgress.
+	// TestUsageSlowReadStopsAtTheDeadlineAndMakesProgress (a line at a time within one file) and
+	// TestUsageSlowReadSkipsLaterFilesAndTakesThemNextRun (the later files skipped, and taken on the next run).
 	setUsageDeadline(t, 30*time.Second)
 
 	t.Run("SubagentStop", func(t *testing.T) {
@@ -1031,6 +1032,49 @@ func TestUsageSlowReadStopsAtTheDeadlineAndMakesProgress(t *testing.T) {
 	}
 	if prev != int64(len(lines(ls...))) {
 		t.Errorf("the offset ends at %d, want the end of the file", prev)
+	}
+}
+
+// TestUsageSlowReadSkipsLaterFilesAndTakesThemNextRun checks the branch of usageRun.file that skips a file once the
+// reading time has passed and an earlier file has begun. A SessionEnd names three files (the session's and two
+// subagents'); with a zero reading time each run starts one file and skips the rest, so the files are taken one run
+// at a time, in order, and each message is sent once.
+func TestUsageSlowReadSkipsLaterFilesAndTakesThemNextRun(t *testing.T) {
+	us, _, url := newUsageServer(t)
+	usageEnv(t, url)
+	setUsageReadShare(t, 1<<40)
+	dir := t.TempDir()
+	sessionFile := writeFile(t, dir, "sess-1.jsonl", lines(tline{id: "main1"}))
+	subDir := filepath.Join(dir, "sess-1", "subagents")
+	if err := os.MkdirAll(subDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	a1 := writeFile(t, subDir, "agent-a1.jsonl", lines(tline{id: "sub-a1", agent: "a1"}))
+	b2 := writeFile(t, subDir, "agent-b2.jsonl", lines(tline{id: "sub-b2", agent: "b2"}))
+	event := usageEventJSON(t, "SessionEnd", sessionFile, nil)
+
+	sent := func() []string {
+		var ids []string
+		for i := range us.count() {
+			ids = append(ids, us.call(t, i).ids(t)...)
+		}
+		return ids
+	}
+	for run, want := range [][]string{{"main1"}, {"main1", "sub-a1"}, {"main1", "sub-a1", "sub-b2"}} {
+		quiet(t, runUsageOut(t, event))
+		if got := sent(); !slices.Equal(got, want) {
+			t.Fatalf("run %d: sent %v in all, want %v: one file a run, the later ones skipped and taken next", run+1, got, want)
+		}
+	}
+	// The later files were skipped, not read and lost: each has its offset saved now, and a fourth run sends nothing.
+	for _, p := range []string{sessionFile, a1, b2} {
+		if st := savedState(t, p); st.Offset == 0 || st.Offset != st.Size {
+			t.Errorf("%s: offset %d of %d, want the whole file read", filepath.Base(p), st.Offset, st.Size)
+		}
+	}
+	quiet(t, runUsageOut(t, event))
+	if got := sent(); len(got) != 3 {
+		t.Errorf("a fourth run left %v sent, want no new message", got)
 	}
 }
 

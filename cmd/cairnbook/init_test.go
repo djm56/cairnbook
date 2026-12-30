@@ -286,6 +286,190 @@ func TestInitRefusalQuotesThePathsInTheRenameCommand(t *testing.T) {
 	}
 }
 
+// TestInitMessagesFoldAFolderNameWithControlCharacters checks #248 item 1 for every init message that prints a path: a
+// folder name that holds an escape sequence and a line break reaches the terminal as one printable line. The old-name
+// refusal prints no rename command for such a folder, since single quotes pass control bytes through unchanged. The
+// folder is "a" ESC "[31m" LF "b", which folds to "a b".
+func TestInitMessagesFoldAFolderNameWithControlCharacters(t *testing.T) {
+	const evil = "a\x1b[31m\nb"
+	const folded = "a b"
+	const legacyBody = "project = \"old-api\"\nserver = \"https://old.example:8788\"\n"
+	// mkEvil makes the folder under a fresh temporary directory, or skips where the system refuses such a name.
+	mkEvil := func(t *testing.T, parent string) string {
+		t.Helper()
+		dir := filepath.Join(parent, evil)
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			t.Skipf("this system refuses a folder name with control characters: %v", err)
+		}
+		return dir
+	}
+	cases := map[string]struct {
+		// setup returns the directory init runs in, after it has made the files the case needs.
+		setup func(t *testing.T) string
+		code  int
+		// lines is how many lines the output of both streams may hold: each message is one.
+		lines int
+		// want is text the output must hold.
+		want []string
+		// not is text the output must not hold.
+		not []string
+	}{
+		"old name": {
+			setup: func(t *testing.T) string {
+				dir := mkEvil(t, t.TempDir())
+				writeFile(t, dir, ".cairn.toml", legacyBody)
+				return dir
+			},
+			code: 1, lines: 1,
+			want: []string{folded + "/.cairn.toml is the project file under its old name", "rename it by hand to", "no command is shown"},
+			not:  []string{"git mv", "mv "},
+		},
+		"old name is a directory": {
+			setup: func(t *testing.T) string {
+				dir := mkEvil(t, t.TempDir())
+				if err := os.Mkdir(filepath.Join(dir, ".cairn.toml"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				return dir
+			},
+			code: 1, lines: 1,
+			want: []string{folded + "/.cairn.toml is a directory"},
+		},
+		"new name is a directory": {
+			setup: func(t *testing.T) string {
+				dir := mkEvil(t, t.TempDir())
+				if err := os.Mkdir(filepath.Join(dir, ".cairnbook.toml"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				return dir
+			},
+			code: 1, lines: 1,
+			want: []string{folded + "/.cairnbook.toml is a directory"},
+		},
+		"dangling symlink": {
+			setup: func(t *testing.T) string {
+				dir := mkEvil(t, t.TempDir())
+				if err := os.Symlink(filepath.Join(dir, "missing"), filepath.Join(dir, ".cairnbook.toml")); err != nil {
+					t.Skipf("this system cannot make a symbolic link: %v", err)
+				}
+				return dir
+			},
+			code: 1, lines: 1,
+			want: []string{folded + "/.cairnbook.toml is a symbolic link"},
+		},
+		"existing file with other values": {
+			setup: func(t *testing.T) string {
+				dir := mkEvil(t, t.TempDir())
+				writeFile(t, dir, ".cairnbook.toml", legacyBody)
+				return dir
+			},
+			code: 1, lines: 1,
+			want: []string{folded + "/.cairnbook.toml already sets project"},
+		},
+		"existing file with the same values": {
+			setup: func(t *testing.T) string {
+				dir := mkEvil(t, t.TempDir())
+				writeFile(t, dir, ".cairnbook.toml", "project = \""+initProject+"\"\nserver = \""+initServer+"\"\n")
+				return dir
+			},
+			code: 0, lines: 1,
+			want: []string{folded + "/.cairnbook.toml already has project"},
+		},
+		"existing file that is not TOML": {
+			setup: func(t *testing.T) string {
+				dir := mkEvil(t, t.TempDir())
+				writeFile(t, dir, ".cairnbook.toml", "= = =\n")
+				return dir
+			},
+			code: 1, lines: 1,
+			want: []string{folded + "/.cairnbook.toml is not valid TOML"},
+		},
+		"file above with other values": {
+			setup: func(t *testing.T) string {
+				above := mkEvil(t, t.TempDir())
+				writeFile(t, above, ".cairnbook.toml", legacyBody)
+				sub := filepath.Join(above, "sub")
+				if err := os.Mkdir(sub, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				return sub
+			},
+			code: 1, lines: 1,
+			want: []string{folded + "/.cairnbook.toml already names the project"},
+		},
+		"file above with the same values": {
+			setup: func(t *testing.T) string {
+				above := mkEvil(t, t.TempDir())
+				writeFile(t, above, ".cairnbook.toml", "project = \""+initProject+"\"\nserver = \""+initServer+"\"\n")
+				sub := filepath.Join(above, "sub")
+				if err := os.Mkdir(sub, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				return sub
+			},
+			code: 0, lines: 1,
+			want: []string{folded + "/.cairnbook.toml already sets project"},
+		},
+		"written": {
+			setup: func(t *testing.T) string { return mkEvil(t, t.TempDir()) },
+			code:  0, lines: 2,
+			want: []string{"/" + folded + "/.cairnbook.toml with project"},
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir := tc.setup(t)
+			useDir(t, dir)
+			code, stdout, stderr := runCmd(t, initArgs(initProject, initServer)...)
+			out := stdout + stderr
+			if code != tc.code {
+				t.Fatalf("exit %d, want %d (output %q)", code, tc.code, out)
+			}
+			// The only control byte allowed is the line feed that ends each message.
+			for i := 0; i < len(out); i++ {
+				if c := out[i]; (c < 0x20 && c != '\n') || c == 0x7f {
+					t.Fatalf("the output holds the control byte %#x at %d: %q", c, i, out)
+				}
+			}
+			if n := strings.Count(out, "\n"); n != tc.lines {
+				t.Errorf("the output holds %d lines, want %d: %q", n, tc.lines, out)
+			}
+			for _, w := range tc.want {
+				if !strings.Contains(out, w) {
+					t.Errorf("the output %q does not hold %q", out, w)
+				}
+			}
+			for _, n := range tc.not {
+				if strings.Contains(out, n) {
+					t.Errorf("the output %q holds %q", out, n)
+				}
+			}
+		})
+	}
+}
+
+// TestInitShowsALongPathWhole checks that a path over 200 runes is shown in full, not cut with an ellipsis as
+// cli.Plain would cut it.
+func TestInitShowsALongPathWhole(t *testing.T) {
+	dir := t.TempDir()
+	// Folder names are limited to 255 bytes, so a few nested ones give a path over 200 runes whatever the temporary root.
+	for range 3 {
+		dir = filepath.Join(dir, strings.Repeat("d", 100))
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Skipf("this system cannot make a path this deep: %v", err)
+	}
+	useDir(t, dir)
+	writeFile(t, dir, ".cairn.toml", "project = \"old-api\"\nserver = \"https://old.example:8788\"\n")
+	code, _, stderr := runCmd(t, initArgs(initProject, initServer)...)
+	if code != 1 || !strings.Contains(stderr, dir+"/.cairn.toml is the project file under its old name") {
+		t.Errorf("exit %d, stderr %q: want the whole path %s", code, stderr, dir)
+	}
+	if strings.Contains(stderr, "…") {
+		t.Errorf("stderr %q holds an ellipsis: the path was cut", stderr)
+	}
+}
+
 // TestShellQuote checks shellquote.Quote, the rule init uses for the rename command, against literal
 // inputs: the string in single quotes. Each single quote becomes a close quote, an escaped quote, and a
 // reopened quote. The expected values are worked out by hand, not produced by Quote.
