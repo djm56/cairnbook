@@ -12,6 +12,7 @@ import (
 	"github.com/djm56/cairnbook/internal/api"
 	"github.com/djm56/cairnbook/internal/auth"
 	"github.com/djm56/cairnbook/internal/core"
+	"github.com/djm56/cairnbook/internal/reviewrun"
 	"github.com/djm56/cairnbook/internal/secretbox"
 	"github.com/djm56/cairnbook/internal/store"
 	"github.com/djm56/cairnbook/internal/ui"
@@ -103,8 +104,17 @@ func buildHandler(st *store.Store, logger *slog.Logger, tr Transport, passwordSi
 		} else {
 			stop = s
 		}
-		// The job scheduler runs for the life of the server and starts no job until an add-on that declares
-		// one is active (none is registered in this build). Its stop runs with the sign-in timer's.
+		// The AI review's job is bound before the scheduler starts: the declaration in internal/addons holds no
+		// Run, since the run needs core, which that package cannot import (reviewrun.Runner.Bind). A registry
+		// that does not hold the add-on, as a test's may not, has nothing to bind.
+		if _, ok := ad.Registry.Get(addons.AIReviewKey); ok {
+			if err := (&reviewrun.Runner{Core: local, Log: logger}).Bind(ad.Registry); err != nil {
+				logger.Error("the AI review's job was not bound: it will not run", "cause", redact(err.Error()))
+			}
+		}
+		// The job scheduler runs for the life of the server and starts the job of an add-on that declares one
+		// only while the add-on is active (the AI review is the one add-on with a job). Its stop runs with the
+		// sign-in timer's.
 		stopSched := NewScheduler(st, local, ad.Registry, logger, SchedulerConfig{}).Start(context.Background())
 		stopSignIn := stop
 		stop = func() {

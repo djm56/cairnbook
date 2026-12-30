@@ -1028,8 +1028,21 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
    `internal/review/provider.go`, sending only through `outbound.Doer`, with the key in the provider's auth header
    alone and in no error, and a 429 or 503 with `Retry-After` mapped to `addons.RetryAfter`; DESIGN §10.4 says
    what is sent and how the base URL joins the path. Tested against a fake server. No job, no suggestion
-   written, no migration. Part 2, the run (batch size from `learnings-per-run`, validation, the writes, the run
-   rows, the back-off for a failing learning and the reviewer's share of item 8), is not built.*
+   written, no migration.*
+   *Cut (d) part 2, the run, is built, in the same draft PR #408 (issue #407, 2026-12-30): `internal/reviewrun`
+   adapts the client to `review.Provider`, runs from the scheduler every N hours (the interval is read in one
+   place, `Job.IntervalAt`), makes no call with the add-on off and checks `AddonActive` before each call, reads
+   and sends only the ticked projects, takes its batch size from `learnings-per-run`, validates every reply
+   through `core.ValidateReviewOutput` (a refused reply writes nothing), and writes one suggestion for each
+   learning as `ai-review` through `core.Local.ReviewRecommend`, changing no status. A run does not start without
+   a stored key unless the base URL is a local server. A learning whose reply failed is backed off (migration
+   0019 `review_run`, **one way**: `review_failures`, and `review_spend` for the add-on's spend by UTC day, which
+   is where its usage is recorded and not in `token_usage`). Tokens per run and, for a priced model, cost per day
+   and per month stop the run; a model with no price has the token limit alone, and the run row says so. The
+   run row holds counts only. **Not built, and not buildable here:** the limit on new directive proposals per run
+   is carried to the run row but cannot be enforced, since the output schema has no proposal until cut (e);
+   this is a gap between item 8's wording and the schema, not a conflict with the code, and cut (e) closes it.
+   DESIGN §10.4, "The run", describes it all.*
 7. **Directive review.** A second pass in each run that flags directives that
    say the same as another or contradict one, are close to or past `review_by`, are
    contradicted by newer accepted learnings or close records, or are too vague to
@@ -1048,7 +1061,11 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
    run. Do not raise the cap as the fix: D16 set it on purpose. *The Directives page part
    (which directives are left out, per project and role) is built and merged (PR #388, issue #387, 2026-12-29); it adds
    `cap_omitted` to `directive_browse` (CONTRACT §9 item 110, proposed). The reviewer's share of
-   this item is not built.*
+   this item is built in draft PR #408 (2026-12-30), except the limit on new proposals: the input carries
+   `directives_left_out_by_cap` (`ReviewInputs.DirectiveCapOmitted`, the count over every role), and `rubric.md`
+   and the plugin command (0.7.2) have a rule to prefer merging or retiring to adding when it is above 0. The
+   per-run proposal limit is read and shown on the run row, and is enforced when cut (e) of item 6 adds
+   proposals to the output.*
 9. **Learn from the operator's decisions.** Give the reviewer the operator's
    recent rejections and overrides for the same project, with their notes, so it does
    not repeat refused suggestions. Record agree or override for each suggestion from
@@ -1076,7 +1093,8 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
     per month in US cents with defaults $1 and $10, and the allowed private ranges, read by
     `outbound.ParseAllowPrivate`), the per-project opt-in (a project is off until ticked, "select all", D48's
     notice shown), the write-only provider key form, and the Active display. **Deferred:** "Test connection",
-    "Run now" and the run history page (they need a call, cut (d) of item 6); the daily-at-a-time schedule with a
+    "Run now" and the run history page (cut (d) of item 6 is built in PR #408, but it builds the scheduled run
+    only; these three are still not built, and "Run now" needs a route and the page); the daily-at-a-time schedule with a
     named time zone (this cut offers every N hours only);
     and a per-project record of the admin who accepted the notice (CONTRACT item 98), which needs a migration: the
     audit row of a change to the project list names the admin and the time, not the project.

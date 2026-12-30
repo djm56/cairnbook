@@ -954,13 +954,16 @@ stops later starts, and a run already under way is cancelled within about 30 sec
 and the run is recorded as `canceled`, not as a failure).
 
 **One add-on is built in: the AI review.** The page lists it, off. In this version it is the switch, its
-settings and its provider key, and **nothing more: it has no job and no code calls an AI provider, so turning it
-on starts nothing and makes no outbound call.** The review itself, "Test connection" and "Run now" come in later
+settings and its provider key, and **a background job, "Review run", that calls the AI provider once for each
+opted-in project every N hours while the add-on is on and active** (see the paragraph on the AI review's run
+below). It only suggests; it changes no learning's status. "Test connection" and "Run now" come in later
 versions of M6.8. Migration 0015 (the `addons` table) came with the registry, and like the migrations after it,
 it cannot be undone by running the old binary: going back means restoring the backup taken before the upgrade
 ([Upgrade](#upgrade)). A build with no add-on shows "No add-ons are built in yet".
 
-**Set up the AI review.** Do these in order; nothing is sent anywhere at any step in this version.
+**Set up the AI review.** Do these in order. **Nothing is sent until the add-on is on, a project is ticked, a
+model is named and, for a provider that is not on this machine or an allowed range, a key is stored.** Switch the
+add-on on last.
 
 1. **Make the encryption key file first** ([Provider key](#provider-key)). Without it the page cannot store a
    provider key and says so.
@@ -1003,7 +1006,7 @@ Saving the same URL, or any other setting, keeps the key.
 
 **The server now runs a job scheduler, with nothing scheduled.** `cairnbook serve` starts one background
 scheduler, which wakes every 30 seconds, looks for an active add-on that has a job, and starts it when it is
-due. No add-on in this build has a job, so it starts nothing and makes no outbound call. An upgrade to this
+due. When this was added no add-on had a job; since the AI review's "Review run" job (migration 0019, below), the AI review has one, and it runs only while that add-on is on. An upgrade to this
 version also applies **migration 0016** (the `jobs` and `job_runs` tables, empty). **It is one way:** the
 previous binary refuses the database, and going back means restoring the backup taken before the upgrade,
 which loses what the scheduler recorded after it. When a job exists, the schedule and the lock are in the
@@ -1046,6 +1049,20 @@ that backup ([Upgrade](#upgrade)), which loses what was written to the table aft
 **digests only**: a SHA-256 hash for each learning, the id of the suggestion it belongs to and a time, and no learning,
 directive or task text. This build has no provider call and writes no suggestion, so the table stays empty until
 the review's later cuts land.
+
+**The AI review can now run, and its first runs are yours to start by switching it on.** An upgrade to this
+version applies **migration 0019** (the `review_failures` and `review_spend` tables, empty) when the server
+starts. **It is one way:** a v18 binary refuses a v19 database, so back up before you upgrade, and going back
+means restoring that backup ([Upgrade](#upgrade)), which loses what was written to those tables after it. The
+tables hold counts, times and token and cost totals only, no text. The add-on stays **off** until an admin
+switches it on, and it reads and sends only the projects an admin has ticked. With it on, the server makes
+one outbound call for each ticked project each time the job runs (every N hours, from its setting), to the
+provider and base URL on its card. A run **does not start, and makes no call, when no key is stored**, unless
+the base URL is `localhost`, a loopback address or a literal address inside the card's allowed ranges. It
+stops before it would pass the tokens-per-run setting, and, for a model with a price on the Prices page, before
+it would pass the cost per day or per month; **a model with no price has no cost cap**, only the token limit.
+The run writes suggestions only. It never accepts, rejects or retires a learning. "Run now" and "Test
+connection" are not built yet.
 
 **`CAIRNBOOK_ADDONS=off` turns every add-on off, for recovery.** Use it when an add-on stops the server from
 working and you cannot reach the page to turn it off. Set it in the environment of `cairnbook serve`, for a

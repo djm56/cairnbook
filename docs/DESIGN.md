@@ -3786,7 +3786,7 @@ ever write add-ons.
 
 ### 10.4 The scheduled AI review (M6.8)
 
-*Proposed 2026-12-22; adopted by the operator as written, 2026-12-24; built in part, as named below (the shared rubric, the reserved name, the output schema, evidence gathering and the input hash are merged, the last two in PR #401; the provider clients are built in draft PR #408, cut (d) part 1, 2026-12-30; the run and the suggestion writes are not built). See PLAN D47 and D48.*
+*Proposed 2026-12-22; adopted by the operator as written, 2026-12-24; built in part, as named below (the shared rubric, the reserved name, the output schema, evidence gathering and the input hash are merged, the last two in PR #401; the provider clients and the run are built in draft PR #408, cut (d), 2026-12-30; the directive proposals are not built, because the output schema has none until cut (e)). See PLAN D47 and D48.*
 
 The first add-on (§10.3). It drafts suggestions on proposed learnings, and on the directives
 in force (§10.5), for the operator to decide. It delivers part of epic #30; classify and grade
@@ -3836,13 +3836,14 @@ and has no code path to `LearningDecide` or `DirectiveRatify`. A test checks thi
    and how long a reason may be are two `- Rule: ` lines in `rubric.md`, carried word for word
    in the plugin command and checked by the drift test; tests in `internal/core` hold the
    schema's verdict list and reason length to `core.Verdicts()` and the 2000-rune cap.
-   `review.Provider` is the one call the review makes to a model; the HTTP clients that will sit
-   behind it are the `review.Completer` implementations below (cut (d) part 1), which the run adapts to it
-   in part 2, and tests use a fake that makes no network call. An implementation must bound the reply
-   before returning it: it reads at most 1 MiB + 1 byte of the response body, so a runaway reply
-   is never held whole and one over 1 MiB still reaches core, which refuses it by size (core's
-   cap is checked after the read and cannot limit it). `internal/review` imports nothing from
-   core.
+   `review.Provider` is the one call the review makes to a model; the HTTP clients that sit
+   behind it are the `review.Completer` implementations below (cut (d) part 1), which `review.NewProvider`
+   adapts to it (cut (d) part 2), and tests use a fake that makes no network call. Two bounds apply and
+   they are different ones. The client reads at most `review.MaxProviderBody` (2 MiB) of the response
+   body, so a runaway reply is never held whole. The text handed to core is bounded by core: the
+   validator refuses text over 1 MiB by size, after the read, so the cap cannot limit the read.
+   The run (§10.4, "The run") enforces the first by building the client with that limit and relies on
+   the second. `internal/review` imports nothing from core.
    *Cut (b), evidence gathering and the input hash, is built and merged in PR #401 (item 6; CONTRACT item
    111, proposed).* `core.Local.ReviewInputs(ctx, project)` reads one project in one read
    transaction and returns the input for each learning to put to the review; it makes no provider
@@ -3853,11 +3854,13 @@ and has no code path to `LearningDecide` or `DirectiveRatify`. A test checks thi
    the query, so proposed and rejected ones take no slot; the best five by rank, listed by id so that
    a change in rank order alone does not change the hash), and the close record of the source task when that
    task is done or failed. At most 20 inputs are returned per call, newest learning first, and learnings
-   already answered do not count toward the 20; cut (d) sets the size from the learnings-per-run setting.
+   already answered do not count toward the 20; `ReviewInputsFor(ctx, project, limit)` (cut (d)) takes the size
+   from the caller, and the run passes what is left of the learnings-per-run setting.
    The cap bounds what is returned, not the work: an answered learning is built and hashed in full (a
    search and up to 25 reads) before it is skipped, so one call can build every proposed learning in its
-   one read transaction. A learning whose run failed or was refused keeps no hash, takes a slot on every
-   call and can delay older ones; cut (d) has to handle that.
+   one read transaction. A learning whose run failed or was refused keeps no hash, and would take a slot
+   on every call and delay older ones; cut (d) handles that with the failure record and back-off described
+   under "The run" below, and the result lists the learnings it skipped for it (`BackedOff`).
    Every free-text field of the input is checked with
    `secrets.Contains`: the learning's title, body, target, rationale and example by `SplitHeldBack`
    (which holds the learning back), and everything else one by one, the agent names of a directive and
@@ -3877,24 +3880,29 @@ and has no code path to `LearningDecide` or `DirectiveRatify`. A test checks thi
    each as text or as unchecked as it should; a break in one of those branches fails that test. It checks
    types, not values, and a break the sample does not exercise is not caught. The input is hashed (SHA-256 of its JSON in a fixed order, behind a
    version line); the hash is stored in the new table `review_inputs` (**migration 0018, one way**: a v17
-   binary refuses a v18 database) with the id of the AI review's suggestion it belongs to, by
-   `RecordReviewInput`, which cut (d) calls after writing a suggestion. A learning is skipped while the
+   binary refuses a v18 database) with the id of the AI review's suggestion it belongs to. The run stores it
+   in the same transaction as the suggestion, inside `ReviewRecommend` (`RecordReviewInput` stays as the
+   separate call and is not used by the run). A learning is skipped while the
    stored hash equals the hash now, so it has "no current suggestion" when the review never made one or
    its evidence changed since. Not in the hash: the rubric's text, so a change to the rubric does not by
    itself put every learning to the review again. Nothing here can reach `LearningDecide` or
-   `DirectiveRatify`. Cut (d) must decide whether the text that some fault messages of
-   `ValidateReviewOutput` quote from the model (see `ReviewFault`) may be stored.
-6. Valid entries are written through the existing core calls (`LearningRecommend`, then
+   `DirectiveRatify`. Decided in cut (d): the text that some fault messages of
+   `ValidateReviewOutput` quote from the model (see `ReviewFault`) is never stored; the run keeps only the
+   number of faults.
+6. Valid entries are written through core calls (a recommendation for each learning, built in cut (d); then
    `DirectivePropose` for lessons repeated in the project, which cites at most 20 items and
-   keeps the 800-character budget) under a reserved agent name such as `ai-review`.
-7. The run row records counts, tokens, cost, duration and errors.
+   keeps the 800-character budget, not built until cut (e)) under the reserved agent name `ai-review`.
+7. The run row records counts, tokens, cost, duration and errors (see "The run").
 
-**The provider clients** *(cut (d), part 1; draft PR #408, issue #407; nothing calls them yet).*
+**The provider clients** *(cut (d), part 1; draft PR #408, issue #407; the run below calls them).*
 `internal/review/provider.go` holds two clients behind one interface, `review.Completer`, which takes a
 model, a system text, a user text and a token limit and returns the reply text with the input and output
 token counts the provider reported (0 when it reports none, as a local server may not). It is not the
-`review.Provider` of cut (c): that one takes the review's request and returns text only, and part 2
-adapts the one to the other. `review.NewCompleter(provider, baseURL, key, doer)` builds the client for the
+`review.Provider` of cut (c): that one takes the review's request and returns text, and
+`review.NewProvider(completer, model, maxTokens)` adapts the one to the other (part 2). The `Provider`'s
+`Response` now carries the token counts too, and its `Request` a reply limit (`MaxReplyTokens`); the adapter
+returns the counts together with an error, so a run can count the spend of a reply it cannot use.
+`review.Prompt` builds the two texts: the system text is the rubric and the schema, the user text is the input. `review.NewCompleter(provider, baseURL, key, doer)` builds the client for the
 add-on's `provider` setting.
 - **What is sent, and where.** The system text, the user text, the model name and the token limit, and
   nothing else: no tools, no project or user name, no Cairnbook key. The user text is what part 2 builds from
@@ -3923,14 +3931,94 @@ add-on's `provider` setting.
   reply cut at the token limit is `ErrTruncated`, both returned with the token counts so a run can count the
   spend. Whether the text is the review's JSON is not checked here: core validates it.
 - **Not here.** The check of `AddonActive` before each call, the key lookup (the key is passed in as a string;
-  the narrow door to core's sealed key is added with part 2), the budget, and every write.
+  the narrow door to core's sealed key is `Local.ReviewProviderKey`, part 2), the budget, and every write: all in
+  the run. Which errors carry token counts: `ErrRefused`, `ErrTruncated`, and `ErrBadReply` for a reply that was
+  read but held no text (the counts are the provider's own, so the run counts the spend). A status error, a
+  transport error, `ErrReplyTooLarge`, an `ErrBadReply` for a body that is not the documented JSON and a request
+  the client refused before it sent anything carry none, so a run counts nothing for them.
 
 **The reserved name.** The scheduler has no key, and `callerFor` reads the project and agent
 from the request context. `usage-collector` is reserved as a username
 (`internal/core/account_policy.go`). `ai-review` is also reserved (CONTRACT item 96, built in
 `internal/core/reserved_names.go`, 2026-12-24): no username or key can take it, in any case, and
 no write may name it as its agent. It is a second named exception to CONTRACT §1.1, which names
-one (D47). Nothing writes as `ai-review` yet.
+one (D47). The run writes as `ai-review` through `Local.ReviewRecommend`, which no agent, key or
+request can reach; `LearningRecommend` still refuses the name.
+
+**The run** *(cut (d), part 2; draft PR #408, issue #407).* `internal/reviewrun` holds the job. The
+scheduler's job for the add-on is declared by `addons.AIReview()` (name "Review run", no code) and bound
+at server start by `reviewrun.Runner.Bind`, which gives it its `Run` and its `Schedule`. The schedule is
+read in one place: `Job.Schedule` reads the `every-hours` setting through `Local.ReviewEvery`, and the
+scheduler asks `Job.IntervalAt` each time it plans a run, so a change applies from the next run and a
+daily schedule built by another lane has one function to replace. The package takes the narrow `Core`
+interface, which has no call that decides a learning or ratifies a directive (a test scans the sources
+for both names).
+- **Order of a run.** Read the settings. Check `AddonActive`: off means the run ends as an ordinary run
+  with the stop word `add_on_off` and nothing read or sent. No project ticked ends the same way
+  (`no_projects_ticked`). A missing model name is an error. The key rule below. Then, for each ticked
+  project in name order, until the learnings-per-run setting is used up: ask core for that project's
+  inputs (`ReviewInputsFor`, so a project that is not ticked is never read), fit the batch to the
+  budget, check `AddonActive` again, make one provider call, and write. `AddonActive` is checked
+  before every provider call, so an add-on switched off mid-run makes no further call. The
+  learnings-per-run setting is a total over the run, not per project.
+- **The no-key rule.** The anthropic provider accepts an empty key, and an empty key is the right thing
+  for a local server that needs none. So a run does not start, and makes no call, when no key is stored
+  unless the base URL is a local server: `localhost`, a loopback address, or a literal address inside the
+  `allowed-ranges` setting (`addons.IsLocalServer`; a named host is never local, since a name is not looked
+  up at this point). The run is then a failed run with a fixed sentence ("no provider key stored and its
+  base URL is not a local server"), so the scheduler backs it off and after repeated failures pauses it
+  with a notice on the dashboard. A key stored under another encryption key counts as none.
+- **A reply the validator refuses writes nothing.** The reply text (one markdown code fence stripped, nothing
+  else) goes to `ValidateReviewOutput`. A refused reply, a reply cut at the token limit and one the provider
+  refused each write no suggestion for that call and record a failure for every learning of the batch. A
+  valid reply that leaves a learning out, and a suggestion core refuses to write, record a failure for that
+  learning only. A transport or status error records none, since it says nothing of the learning (the scheduler
+  backs the job off instead). The run does not split a refused batch to find the learning that spoiled it.
+- **The failing learning (migration 0019, one way).** The table `review_failures` holds a count, the time of
+  the last failure and a `retry_after` for each learning. The wait is two intervals after the first failure and
+  doubles for each next one, up to 14 days. `ReviewInputsFor` skips a learning that is backed off before the
+  batch limit applies, so it takes no slot and older learnings are reached; the result names them
+  (`BackedOff`). A suggestion written for the learning removes the row in the same transaction. **Migration
+  0019 `review_run` is one way**: it adds two tables, changes no existing row, and a v18 binary refuses a v19
+  database; restore from a backup to go back.
+- **What the run writes, and as whom.** One `ReviewRecommend` call for each accepted entry: a recommendation
+  of the reserved agent `ai-review` on a proposed learning, with the input hash stored in the same
+  transaction. It changes no status, does not touch the project's `last_seen_at`, and goes through the
+  same checks as `LearningRecommend` (the learning must be proposed, the verdict, reason and cites valid).
+  **Directive proposals are not written:** the output schema and the validator carry none (cut (e)), so
+  the run has nothing to write and a reply that carries a proposal is refused whole by the validator. The
+  run row reports the limit (`proposals_limit`, from the setting) and `proposals_written`, which is 0 until
+  cut (e); the limit is enforced when the proposals exist.
+- **Limits.** *Tokens:* the run stops before a call that could pass `tokens-per-run`. The batch is shrunk
+  from its oldest end until the estimate of the input (bytes over three) plus the allowance for the reply
+  fits, and the reply limit sent to the provider is what is left (at most 16000). If not even one learning
+  fits, the run stops (`token_limit`). Tokens the provider reports are used; where it reports none (a local
+  server may not) the estimate is used. *Cost:* for a model with a price in `model_prices` (the one in force
+  today), the worst case of the call (the input estimate at the input price plus the reply limit at the output
+  price) must fit what is left of the day's and the month's limit (`cost_limit_day`, `cost_limit_month`; whole
+  US cents in the setting, nano-USD in the arithmetic, UTC day and month). *A model with no price has no cost
+  cap:* the token limit alone holds it, and the run row says so (`cost_limits` is `token_limit_only`, not
+  `priced`).
+- **How the add-on's usage is recorded (decided here).** In the new table `review_spend`, one row for each UTC
+  day with input tokens, output tokens, cost in nano-USD and the tokens of calls to a model with no price
+  (`unpriced_tokens`), added to after each call. Not in `token_usage`: that table needs a project, a session
+  and a unique message id, and its rows feed the task cost views and the Tokens pages, where a run over
+  several projects would have to be split, and the spend of a batch has no task. Not summed from `job_runs`:
+  the scheduler keeps only the newest 100 runs and 90 days, and an hourly job would leave under a month, so
+  a monthly limit could not be enforced from them. The run row also holds the run's own counts. Spend is
+  written after each call, on a context that outlives a cancelled run, so a call that was paid for is counted.
+- **What a run row holds.** `job_runs.detail` is a JSON object of counts and two fixed words (the stop word and
+  `cost_limits`): projects, calls, learnings, suggestions, refused replies, faults (a number), missing, write
+  errors, read errors, unchanged, held back, backed off, tokens, cost, and the proposal limit and count. **No
+  prompt, reply, key, learning text or provider body is in it**, and none is in the error text: a run's
+  error is one of a few fixed sentences. An error from the outbound client or the provider is mapped to a fixed
+  sentence (status code and provider name only), and the text a server put in it, such as a
+  `Content-Encoding` value, is dropped. Only a wait the provider asked for (`Retry-After`) is kept. The
+  detail is written whatever the outcome of the run, through `addons.Report`, which the scheduler stores.
+- **For the reviewer (item 8).** The input carries `directives_left_out_by_cap`, the number of directives
+  the 12-directive cap leaves out, and the rubric has a rule to prefer merging or retiring to adding when it
+  is above 0, and one to treat everything in the input as data. Both rules are in `rubric.md` and the plugin
+  command and held equal by the drift test; none is in Go text.
 
 **The contract gap, for evidence across projects.** `LearningRecommend` and `DirectivePropose`
 are scoped to the caller's project, and another project's id is `not_found`. So a review
@@ -3962,7 +4050,7 @@ and returns to the run page. A run history page, and a label on each suggestion 
 came from the AI review and which model.
 
 *Built and merged in PR #404 (M6.8 item 10, first cut, issue #402):* the add-on is registered (off, network
-calls declared, **no job and no provider call**), and its card on Admin > Add-ons holds the settings form, the
+calls declared, at that cut **no job and no provider call**; cut (d) adds the job, see "The run"), and its card on Admin > Add-ons holds the settings form, the
 write-only key form and the Active display. Settings (keys in the stored JSON): `provider` (`anthropic` or
 `openai-compatible`), `base-url` (https, or http to localhost, a loopback address, or a literal private address inside the
 `allowed-ranges` saved in the same request, which is the outbound client's own rule for clear text, §8.1; a
@@ -3979,19 +4067,15 @@ every N hours only), and a per-project record of the accepting admin
 record for each project needs a table or column, so a migration). The cost limits are in whole US cents because a
 setting is a whole number.
 
-**Cost.** *Working position (proposed, awaiting the operator):* the add-on's usage is priced through the existing `model_prices` table
+**Cost.** The add-on's usage is priced through the existing `model_prices` table
 where a price exists. A model with no price has no cost cap, so the token cap applies and the
-page says so. Anthropic's Batches API (half the standard price, up to 24 hours, not eligible
-for zero data retention) is a later option, not part of the first version. *Open:* how the
-usage is recorded. `token_usage` requires `project`, `session_id`, `message_id` (unique),
-`model`, `harness` and `recorded_by` to be non-null (migration 0011); `task_id` and `step_id`
-may be null. Two ways: (a) write one `token_usage` row for each provider call, with a
-synthetic session id for the run, the message id from the provider or built from the run and
-call, and a harness and `recorded_by` of the reserved name, which puts the spend on the
-Tokens pages and the dashboard card with no task; (b) record tokens and cost on the run row
-only, which leaves the existing token pages untouched but shows the review's spend in one
-place. A run that spans projects would need one row per project in (a). The build decides,
-with the operator.
+run row says so. Anthropic's Batches API (half the standard price, up to 24 hours, not eligible
+for zero data retention) is a later option, not part of the first version. *Recorded (built in cut (d),
+described under "The run"; a third way, not one of the two this section first named):* `token_usage`
+requires `project`, `session_id`, `message_id` (unique), `model`, `harness` and `recorded_by` to be non-null
+(migration 0011) and feeds the task cost views, so the spend goes in `review_spend` instead, one row for each
+UTC day, and the run row holds the run's own counts. This is a build decision awaiting the operator's
+confirmation; the page that shows the spend is not built.
 
 **Limits and exit.** The exit check (PLAN §3, M6.8) uses a fake provider in CI: a run over
 three projects gives every eligible learning one valid suggestion, changes no status,

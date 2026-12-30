@@ -88,11 +88,14 @@ type CompletionRequest struct {
 
 // Completion is a model's reply.
 type Completion struct {
-	// Text is the reply text. It is raw and unchecked. Empty when Complete returned ErrRefused or ErrTruncated.
+	// Text is the reply text. It is raw and unchecked. Empty when Complete returned an error.
 	Text string
 	// InputTokens and OutputTokens are the counts the provider reported, 0 when it reported none (a local
-	// server may not). They are filled when Complete returns ErrRefused or ErrTruncated too, so a run can
-	// count the spend of a call whose reply it cannot use.
+	// server may not). They are filled when Complete returns ErrRefused, ErrTruncated or ErrBadReply for a
+	// reply that was read but held no text (the anthropic empty-text path and the openai no-content path), so a run
+	// can count the spend of a call whose reply it cannot use. They are 0 with every other error: a transport
+	// error, a non-2xx status, ErrReplyTooLarge, an ErrBadReply for a body that is not the documented JSON, and
+	// a request the client refused before it sent anything.
 	InputTokens, OutputTokens int
 }
 
@@ -101,11 +104,41 @@ type Completion struct {
 // An error is a failed call. A 429 or a 503 that carries a Retry-After is wrapped with addons.RetryAfter, so a
 // job that returns it is backed off for at least that long; errors.As finds the *StatusError inside. A reply
 // that arrives but is wrong is an error here only in the cases ErrBadReply, ErrRefused and ErrTruncated name;
-// whether the text is the review's JSON is core's to judge. This is not the review.Provider interface of
-// output.go: that one takes the review's Request and returns text only, and the run that uses these clients
-// adapts one to the other.
+// whether the text is the review's JSON is core's to judge. This is not the Provider interface of output.go:
+// that one takes the review's Request, and NewProvider adapts a Completer to it.
 type Completer interface {
 	Complete(ctx context.Context, req CompletionRequest) (Completion, error)
+}
+
+// completerProvider is a Completer seen as a Provider.
+type completerProvider struct {
+	c         Completer
+	model     string
+	maxTokens int
+}
+
+// NewProvider adapts c to the Provider interface for model. A Request is turned into a system text and a user
+// text by Prompt; its MaxReplyTokens is the reply limit, or maxTokens when it is 0. The Response carries the
+// token counts c reported, with the error too (see Provider), so the run counts the spend of a call it
+// cannot use. The error is c's, unchanged: errors.Is finds ErrRefused, ErrTruncated and ErrBadReply, and
+// errors.As finds *StatusError and an addons.RetryAfterError. It returns an error for a nil c, a blank model
+// or a maxTokens below 1.
+func NewProvider(c Completer, model string, maxTokens int) (Provider, error) {
+	if c == nil || strings.TrimSpace(model) == "" || maxTokens < 1 {
+		return nil, errors.New("review: a provider needs a client, a model name and a reply limit above 0")
+	}
+	return completerProvider{c: c, model: model, maxTokens: maxTokens}, nil
+}
+
+// Review sends req through the Completer and returns its text and token counts.
+func (p completerProvider) Review(ctx context.Context, req Request) (Response, error) {
+	system, user := Prompt(req)
+	limit := req.MaxReplyTokens
+	if limit < 1 {
+		limit = p.maxTokens
+	}
+	got, err := p.c.Complete(ctx, CompletionRequest{Model: p.model, System: system, User: user, MaxTokens: limit})
+	return Response{Text: got.Text, InputTokens: got.InputTokens, OutputTokens: got.OutputTokens}, err
 }
 
 // secret holds a provider key. It prints as hidden under every fmt verb and marshals as null, so a client or a

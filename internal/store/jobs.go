@@ -71,7 +71,9 @@ type JobClaim struct {
 
 // JobOutcome is how a run ended, as FinishJob records it. Result is JobOK, JobError or JobCanceled. Error
 // is the failure's text ("" for none). NextRunAt, Failures and Paused are the schedule the job has from now
-// on; Paused true pauses the job. Duration is how long the run took.
+// on; Paused true pauses the job. Duration is how long the run took. Detail is the JSON object the job reported
+// about its run (counts, tokens, cost); "" stores {}. It must be a JSON object, which the table checks, so the
+// caller (the scheduler) validates it first: a value the table refuses fails the end-of-run write.
 type JobOutcome struct {
 	Result    string
 	Error     string
@@ -79,6 +81,7 @@ type JobOutcome struct {
 	Failures  int
 	Paused    bool
 	Duration  time.Duration
+	Detail    string
 }
 
 // jobColumns is the column list every jobs read selects, in the order scanJob reads it.
@@ -231,9 +234,13 @@ func FinishJob(ctx context.Context, q Querier, key string, runID int64, owner st
 	} else if n == 0 {
 		return fmt.Errorf("store: finish job %s: %w", key, ErrJobLockLost)
 	}
-	if _, err := q.ExecContext(ctx, `UPDATE job_runs SET finished_at = ?, result = ?, error = ?, duration_ms = ?
+	detail := o.Detail
+	if detail == "" {
+		detail = "{}"
+	}
+	if _, err := q.ExecContext(ctx, `UPDATE job_runs SET finished_at = ?, result = ?, error = ?, duration_ms = ?, detail = ?
 		WHERE id = ? AND result = ?`,
-		formatTime(now), o.Result, o.Error, o.Duration.Milliseconds(), runID, JobRunning); err != nil {
+		formatTime(now), o.Result, o.Error, o.Duration.Milliseconds(), detail, runID, JobRunning); err != nil {
 		return fmt.Errorf("store: finish run %d of job %s: %w", runID, key, err)
 	}
 	return nil

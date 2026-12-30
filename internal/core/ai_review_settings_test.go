@@ -49,13 +49,13 @@ func seedAIProject(t *testing.T, st *store.Store, name string) {
 }
 
 // TestAIReviewIsRegisteredOffWithDefaults: in the production registry the add-on is listed, off, not active,
-// makes network calls, declares no job, has no project opted in and the budget of $1 a day and $10 a month.
-// Reading the list writes nothing.
+// makes network calls, declares its review job, has no project opted in and the budget of $1 a day and $10 a
+// month. Reading the list writes nothing.
 func TestAIReviewIsRegisteredOffWithDefaults(t *testing.T) {
 	r := aiRig(t)
 	a := r.addon("ai-review")
-	if a.Enabled || a.Active || !a.Network || a.Job != "" || a.KeyState != KeyNotSet {
-		t.Fatalf("ai-review = %+v, want off, inactive, with network calls, no job and no key", a)
+	if a.Enabled || a.Active || !a.Network || a.Job != "Review run" || a.KeyState != KeyNotSet {
+		t.Fatalf("ai-review = %+v, want off, inactive, with network calls, its review job and no key", a)
 	}
 	got := map[string]string{}
 	for _, s := range a.Settings {

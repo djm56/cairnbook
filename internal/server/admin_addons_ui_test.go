@@ -337,8 +337,8 @@ func TestAIReviewSettingsOverTheRealServer(t *testing.T) {
 
 	resp, body := e.get(nil, "/ui/admin/addons")
 	if resp.StatusCode != http.StatusOK || !strings.Contains(body, "AI review") || !strings.Contains(body, `class="pill pill-off">off`) ||
-		!strings.Contains(body, ">not stored</span>") || !strings.Contains(body, "Privacy notice.") || !strings.Contains(body, "Background job</dt><dd>none") {
-		t.Fatalf("the page (status %d) does not list the AI review off, with no key, no job and the privacy notice", resp.StatusCode)
+		!strings.Contains(body, ">not stored</span>") || !strings.Contains(body, "Privacy notice.") || !strings.Contains(body, "Background job</dt><dd>Review run") {
+		t.Fatalf("the page (status %d) does not list the AI review off, with no key, its review job and the privacy notice", resp.StatusCode)
 	}
 	if addonRows(t, e.st) != 0 {
 		t.Fatal("reading the page wrote a row")

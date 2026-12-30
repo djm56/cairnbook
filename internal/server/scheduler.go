@@ -278,8 +278,9 @@ func (s *Scheduler) tick(ctx context.Context) {
 // logged and the next tick tries again.
 func (s *Scheduler) deferIdle(ctx context.Context, a addons.Addon) {
 	now := s.cfg.Clock()
+	next := now.Add(s.interval(ctx, a))
 	err := s.st.WithTx(ctx, func(q store.Querier) error {
-		_, err := store.DeferIdleJob(ctx, q, a.Key, now, now.Add(a.Job.Interval()))
+		_, err := store.DeferIdleJob(ctx, q, a.Key, now, next)
 		return err
 	})
 	if err != nil && ctx.Err() == nil {
@@ -351,11 +352,12 @@ func (s *Scheduler) start(ctx context.Context, a addons.Addon) {
 		return
 	}
 	now := s.cfg.Clock()
+	firstRun := now.Add(s.interval(ctx, a))
 	var claim store.JobClaim
 	var claimed bool
 	err := s.st.WithTx(ctx, func(q store.Querier) error {
 		var err error
-		claim, claimed, err = store.ClaimJob(ctx, q, a.Key, s.cfg.Owner, now.Add(a.Job.Interval()), now, now.Add(s.cfg.MaxRun+lockSlack))
+		claim, claimed, err = store.ClaimJob(ctx, q, a.Key, s.cfg.Owner, firstRun, now, now.Add(s.cfg.MaxRun+lockSlack))
 		return err
 	})
 	if err != nil {
@@ -390,13 +392,17 @@ func (s *Scheduler) start(ctx context.Context, a addons.Addon) {
 func (s *Scheduler) runJob(parent, runCtx context.Context, a addons.Addon, claim store.JobClaim, started time.Time) {
 	timed, stop := context.WithTimeout(runCtx, s.cfg.MaxRun)
 	defer stop()
-	err := callJob(timed, a.Job.Run)
+	jobCtx, reporter := addons.WithReporter(timed)
+	err := callJob(jobCtx, a.Job.Run)
 	end := s.cfg.Clock()
-	out := s.outcome(a, claim, runCtx, timed, err, end)
-	out.Duration = max(end.Sub(started), 0)
-
+	// The next due time is read on a context that outlives the run, so a run canceled at shutdown still has
+	// its due time worked out from the setting; it is bounded by the same limit as the write that follows.
 	fctx, cancel := context.WithTimeout(context.WithoutCancel(parent), finishTimeout)
 	defer cancel()
+	out := s.outcome(a, claim, runCtx, timed, err, end, s.interval(fctx, a))
+	out.Duration = max(end.Sub(started), 0)
+	out.Detail = reporter.Detail()
+
 	// The write is tried up to finishTries times: a lost end-of-run write makes the run repeat once its lock
 	// lapses. A lost lock is final and is not retried.
 	var ferr error
@@ -433,16 +439,16 @@ func (s *Scheduler) runJob(parent, runCtx context.Context, a addons.Addon, claim
 //     an interval after end, so turning it back on, even before the next tick, waits one interval;
 //   - any other error: a failure. The next run is after the back-off, or after the job's Retry-After when
 //     that is longer, and the job is paused when this makes MaxFailures failures in a row.
-func (s *Scheduler) outcome(a addons.Addon, claim store.JobClaim, runCtx, timed context.Context, err error, end time.Time) store.JobOutcome {
+func (s *Scheduler) outcome(a addons.Addon, claim store.JobClaim, runCtx, timed context.Context, err error, end time.Time, interval time.Duration) store.JobOutcome {
 	switch {
 	case err == nil:
-		return store.JobOutcome{Result: store.JobOK, NextRunAt: end.Add(a.Job.Interval())}
+		return store.JobOutcome{Result: store.JobOK, NextRunAt: end.Add(interval)}
 	case runCtx.Err() != nil:
 		if errors.Is(context.Cause(runCtx), errAddonOff) {
 			// Due an interval after the run's end, so turning the add-on back on before the next tick
 			// waits one interval too: with the old due time the job would start at once.
 			return store.JobOutcome{Result: store.JobCanceled, Error: "the add-on was turned off during the run",
-				NextRunAt: end.Add(a.Job.Interval()), Failures: claim.Failures}
+				NextRunAt: end.Add(interval), Failures: claim.Failures}
 		}
 		return store.JobOutcome{Result: store.JobCanceled, Error: "the server was stopping", NextRunAt: claim.NextRunAt, Failures: claim.Failures}
 	}
@@ -460,6 +466,12 @@ func (s *Scheduler) outcome(a addons.Addon, claim store.JobClaim, runCtx, timed 
 		Result: store.JobError, Error: text, NextRunAt: end.Add(wait),
 		Failures: failures, Paused: failures >= s.cfg.MaxFailures,
 	}
+}
+
+// interval is the time between runs of the job of a now. It is the only place the scheduler reads the schedule:
+// Job.IntervalAt, which reads the add-on's setting when the job declares one and the declared Every otherwise.
+func (s *Scheduler) interval(ctx context.Context, a addons.Addon) time.Duration {
+	return a.Job.IntervalAt(ctx)
 }
 
 // backoff returns the wait after the failures-th failure in a row: BackoffBase for the first, doubled for

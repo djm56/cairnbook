@@ -1,0 +1,574 @@
+// Package reviewrun is the AI review's run: the job the scheduler starts every N hours while the add-on is on
+// (PLAN M6.8 item 6 cut (d), items 8 and 10; DESIGN §10.4). A run reads the proposed learnings of the projects an
+// admin ticked, sends them in batches to the configured provider, checks the reply with core.ValidateReviewOutput
+// and writes what passed as suggestions of the reserved agent ai-review. It only suggests: the one write it
+// makes to a learning is a recommendation, and it has no path to a decision or a ratification (CONTRACT item 95).
+// It depends on core through the narrow Core interface below, which names no call that decides a learning or
+// ratifies a directive, and a test holds the sources to that.
+//
+// What a run holds to:
+//   - it checks that the add-on is active before each provider call, so an add-on that is off, or switched off
+//     while the run is under way, makes no further outbound call (CONTRACT item 94);
+//   - it reads and sends only the projects an admin ticked (D48), and no other project is read;
+//   - with no provider key stored it makes no call, unless the base URL is a local server (DESIGN §10.4);
+//   - it stops before a call that could take it past the tokens-per-run limit or, for a model with a price, past
+//     the cost per day or per month, and records why;
+//   - a reply that core refuses writes nothing, and the learnings it covered are held back for a while;
+//   - the run row it leaves holds counts and fixed words only: no prompt, no reply, no key and no text from the
+//     provider or from an error.
+package reviewrun
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/netip"
+	"strings"
+	"time"
+
+	"github.com/djm56/cairnbook/internal/addons"
+	"github.com/djm56/cairnbook/internal/core"
+	"github.com/djm56/cairnbook/internal/outbound"
+	"github.com/djm56/cairnbook/internal/review"
+)
+
+// The bounds of one provider call.
+const (
+	// replyTokenCap is the most tokens a reply may be asked for. A batch of learnings asks for less (see
+	// replyNeed); the cap keeps one call's reply, and so its time and cost, bounded.
+	replyTokenCap = 16000
+	// replyBaseTokens and replyPerLearning are the room a reply is given: the JSON around the entries, and
+	// each entry (a verdict, a reason of up to three sentences, the cites).
+	replyBaseTokens  = 500
+	replyPerLearning = 300
+	// callTimeout bounds one provider call. A long reply from a slow model takes minutes; the run as a whole is
+	// held to the scheduler's own limit.
+	callTimeout = 5 * time.Minute
+	// nanoPerCent is how many nano-US dollars (the unit of model_prices) make one US cent.
+	nanoPerCent int64 = 10_000_000
+)
+
+// The fixed words of Detail.Stopped: why a run ended before it had gone through every project, or did nothing.
+const (
+	stopOff        = "add_on_off"
+	stopNoProjects = "no_projects_ticked"
+	stopTokens     = "token_limit"
+	stopDayCost    = "cost_limit_day"
+	stopMonthCost  = "cost_limit_month"
+)
+
+// Errors a run returns. Each text is fixed: a run's error is stored in the database and shown on the dashboard,
+// so none holds anything from a provider, a request, a reply or a setting.
+var (
+	errNoModel    = errors.New("the AI review has no model name set, so no call was made")
+	errNoKey      = errors.New("the AI review has no provider key stored and its base URL is not a local server, so no call was made")
+	errSettings   = errors.New("the AI review's settings could not be read, so no call was made")
+	errActiveRead = errors.New("the AI review could not tell whether it is switched on, so no call was made")
+	errProvider   = errors.New("the AI review's provider client could not be set up, so no call was made")
+	errSpend      = errors.New("the AI review could not record what a call cost, so the run stopped")
+)
+
+// Core is what a run asks of core. *core.Local is one. It holds the reads and writes the run needs and no call
+// that decides a learning or ratifies a directive; Local has more methods, and this interface is why a run
+// cannot reach them.
+type Core interface {
+	AddonActive(ctx context.Context, key string) (bool, error)
+	ReviewSettings(ctx context.Context) (core.ReviewSettings, error)
+	ReviewEvery(ctx context.Context) (time.Duration, error)
+	ReviewProviderKey(ctx context.Context) (string, bool, error)
+	ReviewInputsFor(ctx context.Context, project string, limit int) (*core.ReviewInputs, error)
+	ReviewRecommend(ctx context.Context, project string, entry core.ReviewEntry, inputHash string) error
+	ReviewRecordFailures(ctx context.Context, ids []int64) error
+	ReviewSpendTotals(ctx context.Context) (day, month core.ReviewSpend, err error)
+	ReviewSpendAdd(ctx context.Context, s core.ReviewSpend) error
+	ReviewModelPrice(ctx context.Context, model string) (core.ReviewPrice, bool, error)
+}
+
+// Runner is the AI review's job. Make one with a Core and bind it with Bind; the zero values of the other fields
+// are the production behaviour, and a test sets them to fake the network.
+type Runner struct {
+	// Core is what the run reads and writes through.
+	Core Core
+	// Log receives one line at the end of a run, with counts. Nil logs nothing.
+	Log *slog.Logger
+	// NewDoer builds the outbound client from the allowed private ranges of the settings. Nil builds
+	// outbound.New with the response limit of the provider clients and a call timeout.
+	NewDoer func(allow []netip.Prefix) (outbound.Doer, error)
+	// NewProvider builds the review.Provider for the settings, the key and the client. Nil builds the client
+	// of the configured provider type and adapts it (review.NewCompleter, review.NewProvider). A test passes a
+	// fake that makes no network call.
+	NewProvider func(s core.ReviewSettings, key string, doer outbound.Doer) (review.Provider, error)
+}
+
+// Bind gives the registered AI review add-on its job: this Runner's Run, and the schedule read from the
+// add-on's Run every setting (addons.Job.Schedule, the one place the schedule is read).
+func (r *Runner) Bind(reg *addons.Registry) error {
+	return reg.BindJob(addons.AIReviewKey, r.Run, r.Core.ReviewEvery)
+}
+
+// Detail is what a run reports to its run row (addons.Report). It holds counts and fixed words, never text:
+// the scheduler stores it as it is, with no redaction.
+type Detail struct {
+	// Stopped says why the run ended early or did nothing: one of the stop words above, or "" for a run that
+	// went through the projects it was given.
+	Stopped string `json:"stopped,omitempty"`
+	// Projects is how many ticked projects were read, Calls the provider calls made.
+	Projects int `json:"projects"`
+	Calls    int `json:"calls"`
+	// Learnings is how many learnings were sent, Suggestions how many suggestions were written.
+	Learnings   int `json:"learnings"`
+	Suggestions int `json:"suggestions"`
+	// RefusedReplies counts replies that wrote nothing (refused by the provider, cut off, unreadable, or
+	// refused by core); Faults is the number of faults core found in them, and says nothing about what they were.
+	RefusedReplies int `json:"refused_replies"`
+	Faults         int `json:"faults"`
+	// Missing counts learnings a valid reply left out, WriteErrors suggestions core refused to write.
+	Missing     int `json:"missing"`
+	WriteErrors int `json:"write_errors"`
+	// ReadErrors counts projects whose learnings could not be read.
+	ReadErrors int `json:"read_errors"`
+	// Unchanged, HeldBack and BackedOff count learnings left out of the input: nothing changed since the last
+	// suggestion, the text matched a secret pattern, or an earlier failure is still being waited out.
+	Unchanged int `json:"unchanged"`
+	HeldBack  int `json:"held_back"`
+	BackedOff int `json:"backed_off"`
+	// InputTokens and OutputTokens are what the run used: the provider's counts, or an estimate of a call
+	// that reported none. CostNano is the cost in nano-US dollars of the calls that had a price.
+	InputTokens  int64 `json:"input_tokens"`
+	OutputTokens int64 `json:"output_tokens"`
+	CostNano     int64 `json:"cost_nano_usd"`
+	// CostLimits says what held the cost: "priced" when the model has a price and the limits per day and per
+	// month were enforced, "token_limit_only" when it has none, and the run was held to the token limit alone.
+	CostLimits string `json:"cost_limits,omitempty"`
+	// ProposalsLimit is the setting for new directive proposals per run, and ProposalsWritten how many this
+	// run wrote: 0, since the reply format carries none yet (PLAN M6.8 item 6, cut (e)).
+	ProposalsLimit   int `json:"proposals_limit"`
+	ProposalsWritten int `json:"proposals_written"`
+}
+
+// state is a run's working figures.
+type state struct {
+	d          Detail
+	tokensLeft int64
+	costNano   int64 // the cost of this run so far, priced calls only
+	day, month core.ReviewSpend
+}
+
+// Run does one run of the AI review. It is the job the scheduler calls (addons.Job.Run). It returns nil when
+// the run went through (even when it stopped early at a limit, or a reply was refused: those are in the run
+// row), and an error for a setup fault that needs an admin (no model, no key), a provider that is failing (an
+// error wrapped with addons.RetryAfter when the provider asked for a wait), or a context that ended. Every error
+// text is fixed. The detail of the run is reported whatever way it ends.
+func (r *Runner) Run(ctx context.Context) error {
+	var st state
+	defer func() {
+		report(ctx, st.d)
+		r.logEnd(st.d)
+	}()
+	return r.run(ctx, &st)
+}
+
+// run is Run's body.
+func (r *Runner) run(ctx context.Context, st *state) error {
+	if !r.active(ctx, st) {
+		if st.d.Stopped == "" {
+			return errActiveRead
+		}
+		return nil
+	}
+	s, err := r.Core.ReviewSettings(ctx)
+	if err != nil {
+		return errSettings
+	}
+	st.d.ProposalsLimit = s.ProposalsPerRun
+	// Nothing ticked means nothing to read: a fresh add-on is not a failure.
+	if len(s.Projects) == 0 {
+		st.d.Stopped = stopNoProjects
+		return nil
+	}
+	if strings.TrimSpace(s.Model) == "" {
+		return errNoModel
+	}
+	allow, err := addons.ParseAllowedRanges(s.AllowedRanges)
+	if err != nil {
+		return errSettings
+	}
+	key, stored, err := r.Core.ReviewProviderKey(ctx)
+	if err != nil {
+		return errSettings
+	}
+	// No key is sent as no auth header, which a provider on the internet answers with a 401 and every
+	// interval would repeat; only a local server is run without one (DESIGN §10.4).
+	if !stored && !addons.IsLocalServer(s.BaseURL, allow) {
+		return errNoKey
+	}
+	if st.day, st.month, err = r.Core.ReviewSpendTotals(ctx); err != nil {
+		return errSettings
+	}
+	price, priced, err := r.Core.ReviewModelPrice(ctx, s.Model)
+	if err != nil {
+		return errSettings
+	}
+	st.d.CostLimits = "token_limit_only"
+	if priced {
+		st.d.CostLimits = "priced"
+	}
+	st.tokensLeft = int64(s.TokensPerRun)
+
+	doer, err := r.newDoer(allow)
+	if err != nil {
+		return errProvider
+	}
+	prov, err := r.newProvider(s, key, doer)
+	if err != nil {
+		return errProvider
+	}
+
+	learningsLeft := s.LearningsPerRun
+	for _, project := range s.Projects {
+		if learningsLeft <= 0 || st.d.Stopped != "" {
+			break
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		in, err := r.Core.ReviewInputsFor(ctx, project, learningsLeft)
+		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			st.d.ReadErrors++
+			continue
+		}
+		st.d.Projects++
+		st.d.Unchanged += len(in.Unchanged)
+		st.d.HeldBack += len(in.HeldBack)
+		st.d.BackedOff += len(in.BackedOff)
+		if len(in.Inputs) == 0 {
+			continue
+		}
+		sent, err := r.batch(ctx, st, s, prov, price, priced, project, in)
+		learningsLeft -= sent
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// active reports whether the add-on is on now, and records the stop when it is not. A read that fails is
+// neither: it returns false with no stop word, and the caller fails the run.
+func (r *Runner) active(ctx context.Context, st *state) bool {
+	on, err := r.Core.AddonActive(ctx, addons.AIReviewKey)
+	if err != nil {
+		return false
+	}
+	if !on {
+		st.d.Stopped = stopOff
+		return false
+	}
+	return true
+}
+
+// promptLearning is one learning of the user text: the learning and what the server gathered for it. The
+// directives in force are the same for every learning of a call, so they are sent once in promptDoc.
+type promptLearning struct {
+	Learning core.ReviewLearning     `json:"learning"`
+	Similar  []core.ReviewSimilar    `json:"similar"`
+	Close    *core.ReviewCloseRecord `json:"close,omitempty"`
+	Omitted  int                     `json:"omitted"`
+}
+
+// promptDoc is the user text of a call.
+type promptDoc struct {
+	// DirectivesLeftOutByCap is how many directives in force the 12-directive cap leaves out of an agent's
+	// list (PLAN M6.8 item 8); the rubric tells the reviewer what to do with it.
+	DirectivesLeftOutByCap int                    `json:"directives_left_out_by_cap"`
+	Directives             []core.ReviewDirective `json:"directives"`
+	Learnings              []promptLearning       `json:"learnings"`
+}
+
+// buildInput encodes the first n inputs of in as the user text. The directives are taken from the first input:
+// ReviewInputs reads them once for the call, so they are the same in every input.
+func buildInput(in *core.ReviewInputs, n int) (string, error) {
+	doc := promptDoc{DirectivesLeftOutByCap: in.DirectiveCapOmitted, Directives: in.Inputs[0].Directives}
+	for _, i := range in.Inputs[:n] {
+		doc.Learnings = append(doc.Learnings, promptLearning{Learning: i.Learning, Similar: i.Similar, Close: i.Close, Omitted: i.Omitted})
+	}
+	b, err := json.Marshal(doc)
+	return string(b), err
+}
+
+// estimateTokens is a deliberate over-estimate of the tokens in s (a token is about four characters of
+// English and fewer of JSON), used to keep a call inside the token limit before the provider has counted it.
+func estimateTokens(s string) int64 { return int64(len(s)+2) / 3 }
+
+// replyNeed is the room a reply to n learnings is given.
+func replyNeed(n int) int64 { return min(replyTokenCap, replyBaseTokens+int64(n)*replyPerLearning) }
+
+// plan is a call that fits the run's limits.
+type plan struct {
+	n         int    // how many of the inputs it sends
+	input     string // the user text
+	maxReply  int64
+	estimate  int64 // the estimated input tokens
+	worstNano int64 // the cost if the reply were as long as allowed
+}
+
+// fit finds the largest n, up to len(in.Inputs), whose call stays inside the token limit of the run and, for a
+// priced model, inside what is left of the cost per day and per month. The learnings dropped from the end are
+// the oldest, and are left for the next run. When not even one learning fits it returns the stop word of the
+// limit that refused it.
+func (r *Runner) fit(st *state, s core.ReviewSettings, price core.ReviewPrice, priced bool, in *core.ReviewInputs) (plan, string) {
+	var refusedBy string
+	for n := len(in.Inputs); n >= 1; n-- {
+		text, err := buildInput(in, n)
+		if err != nil {
+			return plan{}, stopTokens
+		}
+		sys, _ := review.Prompt(review.NewRequest(text))
+		est := estimateTokens(sys) + estimateTokens(text)
+		need := replyNeed(n)
+		if est+need > st.tokensLeft {
+			refusedBy = stopTokens
+			continue
+		}
+		maxReply := min(replyTokenCap, st.tokensLeft-est)
+		worst := int64(0)
+		if priced {
+			worst = est*price.InputNano + maxReply*price.OutputNano
+			if dayLeft := int64(s.CostDayCents)*nanoPerCent - st.day.CostNano - st.costNano; worst > dayLeft {
+				refusedBy = stopDayCost
+				continue
+			}
+			if monthLeft := int64(s.CostMonthCents)*nanoPerCent - st.month.CostNano - st.costNano; worst > monthLeft {
+				refusedBy = stopMonthCost
+				continue
+			}
+		}
+		return plan{n: n, input: text, maxReply: maxReply, estimate: est, worstNano: worst}, ""
+	}
+	return plan{}, refusedBy
+}
+
+// batch sends one project's inputs, as many as the limits allow, and writes what core accepts. It returns how
+// many learnings it sent, and an error only for a failing provider or a context that ended; a refused reply is
+// recorded in the detail and is not an error.
+func (r *Runner) batch(ctx context.Context, st *state, s core.ReviewSettings, prov review.Provider, price core.ReviewPrice, priced bool, project string, in *core.ReviewInputs) (int, error) {
+	p, stop := r.fit(st, s, price, priced, in)
+	if stop != "" {
+		st.d.Stopped = stop
+		return 0, nil
+	}
+	// The add-on is asked again right before the call: it may have been switched off since the run began, and
+	// the scheduler cancels a run only at its next tick (CONTRACT item 94).
+	if !r.active(ctx, st) {
+		if st.d.Stopped == "" {
+			return 0, errActiveRead
+		}
+		return 0, nil
+	}
+	sent := in.Inputs[:p.n]
+	st.d.Calls++
+	st.d.Learnings += p.n
+	resp, err := prov.Review(ctx, review.Request{Rubric: review.Rubric, Schema: review.OutputSchema, Input: p.input, MaxReplyTokens: int(p.maxReply)})
+
+	reached := err == nil || errors.Is(err, review.ErrRefused) || errors.Is(err, review.ErrTruncated) || errors.Is(err, review.ErrBadReply)
+	if err := r.count(ctx, st, price, priced, p, resp, reached); err != nil {
+		return p.n, err
+	}
+	if err != nil {
+		if ctx.Err() != nil {
+			return p.n, ctx.Err()
+		}
+		if reached {
+			// The provider answered, and the answer is no use: held against the learnings it covered.
+			st.d.RefusedReplies++
+			return p.n, r.fail(ctx, sent)
+		}
+		return p.n, jobError(err)
+	}
+
+	res := core.ValidateReviewOutput(inputTargets(sent), []byte(unfence(resp.Text)))
+	if !res.OK() {
+		// Only how many faults, never what they say: a fault can quote what the model wrote.
+		st.d.RefusedReplies++
+		st.d.Faults += len(res.Faults)
+		return p.n, r.fail(ctx, sent)
+	}
+	hashes := make(map[int64]string, len(sent))
+	for _, i := range sent {
+		hashes[i.Learning.ID] = i.Hash
+	}
+	var failed []int64
+	for _, e := range res.Entries {
+		if err := r.Core.ReviewRecommend(ctx, project, e, hashes[e.LearningID]); err != nil {
+			if ctx.Err() != nil {
+				return p.n, ctx.Err()
+			}
+			st.d.WriteErrors++
+			failed = append(failed, e.LearningID)
+			continue
+		}
+		st.d.Suggestions++
+	}
+	st.d.Missing += len(res.Missing)
+	failed = append(failed, res.Missing...)
+	if len(failed) > 0 {
+		return p.n, r.recordFailures(ctx, failed)
+	}
+	return p.n, nil
+}
+
+// fail records a failure for every learning of sent, the ones a refused reply covered.
+func (r *Runner) fail(ctx context.Context, sent []core.ReviewInput) error {
+	ids := make([]int64, len(sent))
+	for i, in := range sent {
+		ids[i] = in.Learning.ID
+	}
+	return r.recordFailures(ctx, ids)
+}
+
+// recordFailures holds ids back from the next runs. A write that fails is a database fault and fails the run
+// with a fixed text.
+func (r *Runner) recordFailures(ctx context.Context, ids []int64) error {
+	if err := r.Core.ReviewRecordFailures(ctx, ids); err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return errSettings
+	}
+	return nil
+}
+
+// count adds what a call used to the run's figures, and what it cost to the spend of the day. The tokens are the
+// provider's counts. When the call reached the provider and it reported none (a local server may not), the run
+// counts an estimate against its own token limit, and records nothing in the spend. A call that did not reach
+// the provider is counted at its estimated input alone, against the limit only.
+func (r *Runner) count(ctx context.Context, st *state, price core.ReviewPrice, priced bool, p plan, resp review.Response, reached bool) error {
+	in, out := int64(resp.InputTokens), int64(resp.OutputTokens)
+	reported := in > 0 || out > 0
+	usedIn, usedOut := in, out
+	if !reported {
+		usedIn = p.estimate
+		if reached {
+			usedOut = estimateTokens(resp.Text)
+		}
+	}
+	st.d.InputTokens += usedIn
+	st.d.OutputTokens += usedOut
+	st.tokensLeft -= usedIn + usedOut
+	if !reported {
+		return nil
+	}
+	spend := core.ReviewSpend{InputTokens: in, OutputTokens: out}
+	if priced {
+		spend.CostNano = in*price.InputNano + out*price.OutputNano
+		st.costNano += spend.CostNano
+		st.d.CostNano += spend.CostNano
+	} else {
+		spend.UnpricedTokens = in + out
+	}
+	// The write is made on a context that outlives the run's, so the money of a call whose run was just
+	// canceled is still counted.
+	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	if err := r.Core.ReviewSpendAdd(wctx, spend); err != nil {
+		return errSpend
+	}
+	return nil
+}
+
+// inputTargets turns the inputs sent into the targets ValidateReviewOutput checks the reply against.
+func inputTargets(sent []core.ReviewInput) []core.ReviewTarget {
+	out := make([]core.ReviewTarget, 0, len(sent))
+	for _, i := range sent {
+		out = append(out, core.ReviewTarget{LearningID: i.Learning.ID, Evidence: i.Evidence})
+	}
+	return out
+}
+
+// unfence removes one Markdown code fence from around a reply, which models add to JSON they were told to
+// send bare. The text that is left is validated as strictly as any other: this only makes a reply that is
+// otherwise right readable, and takes nothing out of what core checks.
+func unfence(text string) string {
+	t := strings.TrimSpace(text)
+	if !strings.HasPrefix(t, "```") || !strings.HasSuffix(t, "```") || len(t) < 6 {
+		return t
+	}
+	t = strings.TrimSuffix(strings.TrimPrefix(t, "```"), "```")
+	// The language tag after the opening fence ("json") is on the first line.
+	if i := strings.IndexByte(t, '\n'); i >= 0 && !strings.ContainsAny(t[:i], "{[\"") {
+		t = t[i+1:]
+	}
+	return strings.TrimSpace(t)
+}
+
+// jobError turns an error of a provider call into the error the run returns, with a fixed text and no
+// word of what the provider, the network or the client said (an error from outside can quote a header of the
+// server's reply). The one thing kept is a wait the provider asked for, as addons.RetryAfter.
+func jobError(err error) error {
+	msg := "the call to the AI provider failed"
+	var status *review.StatusError
+	switch {
+	case errors.As(err, &status):
+		msg = fmt.Sprintf("the AI provider answered HTTP %d", status.Status)
+	case errors.Is(err, outbound.ErrTimeout), errors.Is(err, context.DeadlineExceeded):
+		msg = "the call to the AI provider took too long"
+	case errors.Is(err, outbound.ErrRedirect):
+		msg = "the AI provider answered with a redirect, which is not followed"
+	case errors.Is(err, outbound.ErrContentEncoding):
+		msg = "the AI provider answered in an encoding that cannot be read"
+	case errors.Is(err, review.ErrReplyTooLarge):
+		msg = "the AI provider's reply was larger than the size limit"
+	}
+	var wait *addons.RetryAfterError
+	if errors.As(err, &wait) {
+		return addons.RetryAfter(wait.After, errors.New(msg))
+	}
+	return errors.New(msg)
+}
+
+// newDoer builds the outbound client for allow.
+func (r *Runner) newDoer(allow []netip.Prefix) (outbound.Doer, error) {
+	if r.NewDoer != nil {
+		return r.NewDoer(allow)
+	}
+	return outbound.New(outbound.Options{AllowPrivate: allow, MaxResponseBytes: review.MaxProviderBody, Timeout: callTimeout})
+}
+
+// newProvider builds the provider for the settings and the key.
+func (r *Runner) newProvider(s core.ReviewSettings, key string, doer outbound.Doer) (review.Provider, error) {
+	if r.NewProvider != nil {
+		return r.NewProvider(s, key, doer)
+	}
+	c, err := review.NewCompleter(s.Provider, s.BaseURL, key, doer)
+	if err != nil {
+		return nil, err
+	}
+	return review.NewProvider(c, s.Model, replyTokenCap)
+}
+
+// report sends d to the run row.
+func report(ctx context.Context, d Detail) {
+	b, err := json.Marshal(d)
+	if err != nil {
+		return
+	}
+	var m map[string]any
+	if json.Unmarshal(b, &m) != nil {
+		return
+	}
+	addons.Report(ctx, m)
+}
+
+// logEnd writes the one line a run leaves in the log: counts and a stop word, nothing else.
+func (r *Runner) logEnd(d Detail) {
+	if r.Log == nil {
+		return
+	}
+	r.Log.Info("AI review run ended", "stopped", d.Stopped, "projects", d.Projects, "calls", d.Calls, "learnings", d.Learnings,
+		"suggestions", d.Suggestions, "refused_replies", d.RefusedReplies, "input_tokens", d.InputTokens, "output_tokens", d.OutputTokens)
+}

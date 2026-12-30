@@ -36,14 +36,20 @@ const (
 	ProviderOpenAICompatible = "openai-compatible"
 )
 
-// AIReview returns the declaration of the AI review add-on (PLAN M6.8 item 10). In this cut it is the
-// switch, the settings schema and the provider key only: it declares no Job, so the scheduler has nothing to
-// start, and nothing in this build calls a provider, so an add-on that is on still makes no outbound call.
-// It declares Network, so Admin > Add-ons says it will, and so it may hold a provider key.
+// AIReview returns the declaration of the AI review add-on (PLAN M6.8 items 6 and 10): the switch, the
+// settings schema, the provider key and one job, the review run. The job is declared here with no Run: the
+// run needs the store and the provider key, which this package cannot import, so the server binds it at start
+// (Registry.BindJob, internal/reviewrun). Until it is bound the scheduler has nothing to start. It declares
+// Network, so Admin > Add-ons says it makes outbound calls, and so it may hold a provider key.
 func AIReview() Addon {
 	return Addon{
 		Key:  AIReviewKey,
 		Name: "AI review",
+		Job: &Job{
+			Name: "Review run",
+			Description: "Every N hours (the Run every setting), reads the proposed learnings of the projects you ticked and " +
+				"drafts a suggestion for each, within the limits below. It changes no status.",
+		},
 		Description: "Reads proposed learnings, and the directives in force, in the projects you choose, and drafts " +
 			"suggestions for you to decide. It never decides a learning or ratifies a directive. It sends text to the " +
 			"AI provider you configure, so it is off until you turn it on, and each project is off until you opt it in.",
@@ -136,6 +142,19 @@ func clearTextHost(host string, allow []netip.Prefix) bool {
 	}
 	a, err := netip.ParseAddr(host)
 	return err == nil && outbound.AllowsClearText(a, allow)
+}
+
+// IsLocalServer reports whether the host of baseURL is a local server: "localhost", a loopback address, or a
+// literal address inside one of allow (the allowed private ranges). It is the case in which a provider needs
+// no key (Ollama on this machine, a gateway on the private network). A host given by name, other than
+// localhost, is not one: a name is not looked up here, so it is never taken for a local server. An
+// unreadable URL is not one.
+func IsLocalServer(baseURL string, allow []netip.Prefix) bool {
+	u, err := url.Parse(baseURL)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	return clearTextHost(u.Hostname(), allow)
 }
 
 // ValidateAllowedRanges checks the text of the allowed private ranges: "" for none, or ranges separated by

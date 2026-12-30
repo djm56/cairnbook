@@ -1,0 +1,868 @@
+package reviewrun
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/netip"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/djm56/cairnbook/internal/addons"
+	"github.com/djm56/cairnbook/internal/core"
+	"github.com/djm56/cairnbook/internal/outbound"
+	"github.com/djm56/cairnbook/internal/review"
+)
+
+// The run is tested against a fake Core, which makes no database call, and a fake Provider, which makes no
+// network call. A run over the real core and store, through the real scheduler, is in internal/server.
+
+// recorded is one suggestion the fake Core was asked to write.
+type recorded struct {
+	project string
+	entry   core.ReviewEntry
+	hash    string
+}
+
+// fakeCore is a Core held in memory. The fields are what the test sets; the slices are what the run did.
+type fakeCore struct {
+	mu sync.Mutex
+
+	// activeFn, when set, answers AddonActive given how many times it has been asked (1 for the first).
+	activeFn func(n int) bool
+	asked    int
+
+	settings  core.ReviewSettings
+	key       string
+	keyStored bool
+	// inputs holds each project's inputs; a project not in it has none.
+	inputs map[string][]core.ReviewInput
+	// capOmitted is the directive-cap count every project reports.
+	capOmitted int
+	day, month core.ReviewSpend
+	price      core.ReviewPrice
+	priced     bool
+	failWrite  map[int64]bool
+
+	read     []string           // the projects ReviewInputsFor was asked for
+	limits   []int              // the limit of each ReviewInputsFor
+	recs     []recorded         // suggestions written
+	failures [][]int64          // each ReviewRecordFailures call
+	spent    []core.ReviewSpend // each ReviewSpendAdd
+}
+
+// AddonActive answers from activeFn, or true.
+func (f *fakeCore) AddonActive(context.Context, string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.asked++
+	if f.activeFn != nil {
+		return f.activeFn(f.asked), nil
+	}
+	return true, nil
+}
+
+// ReviewSettings returns the test's settings.
+func (f *fakeCore) ReviewSettings(context.Context) (core.ReviewSettings, error) {
+	return f.settings, nil
+}
+
+// ReviewEvery returns the test's interval.
+func (f *fakeCore) ReviewEvery(context.Context) (time.Duration, error) {
+	return time.Duration(f.settings.EveryHours) * time.Hour, nil
+}
+
+// ReviewProviderKey returns the test's key.
+func (f *fakeCore) ReviewProviderKey(context.Context) (string, bool, error) {
+	return f.key, f.keyStored, nil
+}
+
+// ReviewInputsFor returns the project's inputs cut to limit, and records the call.
+func (f *fakeCore) ReviewInputsFor(_ context.Context, project string, limit int) (*core.ReviewInputs, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.read = append(f.read, project)
+	f.limits = append(f.limits, limit)
+	all := f.inputs[project]
+	if len(all) > limit {
+		all = all[:limit]
+	}
+	return &core.ReviewInputs{Inputs: append([]core.ReviewInput(nil), all...), DirectiveCapOmitted: f.capOmitted}, nil
+}
+
+// ReviewRecommend records the suggestion, or refuses it when the test says so.
+func (f *fakeCore) ReviewRecommend(_ context.Context, project string, e core.ReviewEntry, hash string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.failWrite[e.LearningID] {
+		return core.Refused("the test refuses learning %d", e.LearningID)
+	}
+	f.recs = append(f.recs, recorded{project, e, hash})
+	return nil
+}
+
+// ReviewRecordFailures records the call.
+func (f *fakeCore) ReviewRecordFailures(_ context.Context, ids []int64) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.failures = append(f.failures, append([]int64(nil), ids...))
+	return nil
+}
+
+// ReviewSpendTotals returns the test's totals.
+func (f *fakeCore) ReviewSpendTotals(context.Context) (core.ReviewSpend, core.ReviewSpend, error) {
+	return f.day, f.month, nil
+}
+
+// ReviewSpendAdd records the spend.
+func (f *fakeCore) ReviewSpendAdd(_ context.Context, s core.ReviewSpend) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.spent = append(f.spent, s)
+	return nil
+}
+
+// ReviewModelPrice returns the test's price.
+func (f *fakeCore) ReviewModelPrice(context.Context, string) (core.ReviewPrice, bool, error) {
+	return f.price, f.priced, nil
+}
+
+// fakeProvider is a review.Provider that makes no network call. reply says what each call returns, given the
+// number of the call (1 for the first) and the request.
+type fakeProvider struct {
+	mu    sync.Mutex
+	calls int
+	reqs  []review.Request
+	reply func(n int, req review.Request) (review.Response, error)
+}
+
+// Review records the request and answers as reply says.
+func (p *fakeProvider) Review(_ context.Context, req review.Request) (review.Response, error) {
+	p.mu.Lock()
+	p.calls++
+	n := p.calls
+	p.reqs = append(p.reqs, req)
+	p.mu.Unlock()
+	return p.reply(n, req)
+}
+
+// nopDoer is an outbound.Doer that is never used: the fake provider makes the calls.
+type nopDoer struct{}
+
+// Do fails the test that reaches it by returning an error.
+func (nopDoer) Do(context.Context, outbound.Request) (*outbound.Response, error) {
+	return nil, errors.New("nopDoer was called")
+}
+
+// hashOf gives learning id a stored-hash-shaped input hash.
+func hashOf(id int64) string { return fmt.Sprintf("%064x", id) }
+
+// inputsFor makes one ReviewInput for each id.
+func inputsFor(ids ...int64) []core.ReviewInput {
+	var out []core.ReviewInput
+	for _, id := range ids {
+		out = append(out, core.ReviewInput{
+			Learning:   core.ReviewLearning{ID: id, Kind: core.LearningFinding, Title: fmt.Sprintf("learning %d", id), Body: "body"},
+			Directives: []core.ReviewDirective{{Code: "D-0001", Scope: core.ScopeGlobal, Title: "t", Rule: "r"}},
+			Similar:    []core.ReviewSimilar{},
+			Hash:       hashOf(id),
+			Evidence:   core.ReviewEvidence{Directives: []string{"D-0001"}},
+		})
+	}
+	return out
+}
+
+// goodSettings are settings that let a run go ahead against an anthropic-style provider with a key: three
+// projects ticked, a model named, roomy limits.
+func goodSettings(projects ...string) core.ReviewSettings {
+	return core.ReviewSettings{
+		Provider: addons.ProviderAnthropic, BaseURL: "https://api.anthropic.com", Model: "a-model", EveryHours: 24,
+		Projects: projects, LearningsPerRun: 50, ProposalsPerRun: 3, TokensPerRun: 200000, CostDayCents: 100, CostMonthCents: 1000,
+	}
+}
+
+// acceptAll is a reply that gives every learning of the request an accept entry.
+func acceptAll(_ int, req review.Request) (review.Response, error) {
+	var doc promptDoc
+	if err := json.Unmarshal([]byte(req.Input), &doc); err != nil {
+		return review.Response{}, err
+	}
+	var entries []map[string]any
+	for _, l := range doc.Learnings {
+		entries = append(entries, map[string]any{
+			"learning_id": l.Learning.ID, "verdict": "accept", "reason": "one fact, still true",
+			"cites": map[string]any{"directives": []string{}, "learnings": []int64{}, "tasks": []string{}},
+		})
+	}
+	b, _ := json.Marshal(map[string]any{"entries": entries})
+	return review.Response{Text: string(b), InputTokens: 1000, OutputTokens: 100}, nil
+}
+
+// rig is a Runner over a fake Core and a fake Provider.
+type rig struct {
+	t    *testing.T
+	fc   *fakeCore
+	prov *fakeProvider
+	run  *Runner
+	// provKey is the key the provider was built with.
+	provKey string
+	built   int
+}
+
+// newRig makes a rig whose provider answers with reply (acceptAll when nil), with the key stored.
+func newRig(t *testing.T, s core.ReviewSettings, inputs map[string][]core.ReviewInput, reply func(int, review.Request) (review.Response, error)) *rig {
+	t.Helper()
+	if reply == nil {
+		reply = acceptAll
+	}
+	r := &rig{t: t, fc: &fakeCore{settings: s, inputs: inputs, key: "the-provider-key-1234", keyStored: true}, prov: &fakeProvider{reply: reply}}
+	r.run = &Runner{
+		Core:    r.fc,
+		NewDoer: func([]netip.Prefix) (outbound.Doer, error) { return nopDoer{}, nil },
+		NewProvider: func(_ core.ReviewSettings, key string, _ outbound.Doer) (review.Provider, error) {
+			r.built++
+			r.provKey = key
+			return r.prov, nil
+		},
+	}
+	return r
+}
+
+// do runs the job with a Reporter in its context and returns its error and the detail it reported.
+func (r *rig) do() (error, Detail) {
+	r.t.Helper()
+	ctx, rep := addons.WithReporter(context.Background())
+	err := r.run.Run(ctx)
+	var d Detail
+	if jerr := json.Unmarshal([]byte(rep.Detail()), &d); jerr != nil {
+		r.t.Fatalf("the reported detail is not a Detail: %v: %s", jerr, rep.Detail())
+	}
+	return err, d
+}
+
+// TestRunGivesEveryLearningOfEveryTickedProjectOneSuggestion: three ticked projects, two learnings each, a fake
+// provider that answers well: one call for each project, six suggestions written as the review with the hash
+// of the input each was made from, and the run row says so. This is the exit check's run over three projects;
+// the Core a run holds has no call that changes a status.
+func TestRunGivesEveryLearningOfEveryTickedProjectOneSuggestion(t *testing.T) {
+	r := newRig(t, goodSettings("alpha", "beta", "gamma"), map[string][]core.ReviewInput{
+		"alpha": inputsFor(1, 2), "beta": inputsFor(3, 4), "gamma": inputsFor(5, 6),
+	}, nil)
+	err, d := r.do()
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if r.prov.calls != 3 || len(r.fc.recs) != 6 {
+		t.Fatalf("%d calls and %d suggestions, want 3 and 6", r.prov.calls, len(r.fc.recs))
+	}
+	for _, rec := range r.fc.recs {
+		wantProject := map[int64]string{1: "alpha", 2: "alpha", 3: "beta", 4: "beta", 5: "gamma", 6: "gamma"}[rec.entry.LearningID]
+		if rec.project != wantProject || rec.hash != hashOf(rec.entry.LearningID) || rec.entry.Verdict != core.SuggestAccept {
+			t.Errorf("suggestion %+v: want project %s, the learning's own hash and an accept", rec, wantProject)
+		}
+	}
+	if d.Projects != 3 || d.Calls != 3 || d.Learnings != 6 || d.Suggestions != 6 || d.RefusedReplies != 0 || d.Stopped != "" ||
+		d.InputTokens != 3000 || d.OutputTokens != 300 || d.CostLimits != "token_limit_only" {
+		t.Errorf("detail = %+v", d)
+	}
+	if r.provKey != "the-provider-key-1234" {
+		t.Error("the provider was not built with the stored key")
+	}
+	if len(r.fc.failures) != 0 {
+		t.Errorf("failures recorded for a good run: %v", r.fc.failures)
+	}
+}
+
+// TestRunReadsOnlyTheProjectsTicked: a project that is not in the settings is never asked for, so its
+// learnings are never read, and none is sent.
+func TestRunReadsOnlyTheProjectsTicked(t *testing.T) {
+	r := newRig(t, goodSettings("alpha"), map[string][]core.ReviewInput{"alpha": inputsFor(1), "beta": inputsFor(2), "gamma": inputsFor(3)}, nil)
+	if err, _ := r.do(); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.fc.read) != 1 || r.fc.read[0] != "alpha" {
+		t.Errorf("projects read = %v, want only alpha", r.fc.read)
+	}
+	for _, req := range r.prov.reqs {
+		if strings.Contains(req.Input, "learning 2") || strings.Contains(req.Input, "learning 3") {
+			t.Error("a learning of a project that is not ticked was sent")
+		}
+	}
+}
+
+// TestRunWithTheAddonOffMakesNoCall: with the add-on off, the run reads nothing, builds no client and sends
+// nothing, and says why in its row; it is not a failure.
+func TestRunWithTheAddonOffMakesNoCall(t *testing.T) {
+	r := newRig(t, goodSettings("alpha"), map[string][]core.ReviewInput{"alpha": inputsFor(1)}, nil)
+	r.fc.activeFn = func(int) bool { return false }
+	err, d := r.do()
+	if err != nil {
+		t.Fatalf("an add-on that is off is not a failed run: %v", err)
+	}
+	if r.prov.calls != 0 || r.built != 0 || len(r.fc.read) != 0 || d.Stopped != stopOff || d.Calls != 0 {
+		t.Errorf("calls %d, clients built %d, projects read %v, detail %+v; want none and the stop %q", r.prov.calls, r.built, r.fc.read, d, stopOff)
+	}
+}
+
+// TestRunSwitchedOffMidRunMakesNoFurtherCall: the add-on is on at the start and for the first call, and off
+// after it: the second project is read but not sent, and the run ends without an error.
+func TestRunSwitchedOffMidRunMakesNoFurtherCall(t *testing.T) {
+	r := newRig(t, goodSettings("alpha", "beta", "gamma"), map[string][]core.ReviewInput{
+		"alpha": inputsFor(1), "beta": inputsFor(2), "gamma": inputsFor(3),
+	}, nil)
+	// The run asks once at its start and once before each call: on for the first two, then off.
+	r.fc.activeFn = func(n int) bool { return n <= 2 }
+	err, d := r.do()
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if r.prov.calls != 1 || d.Calls != 1 || d.Suggestions != 1 || d.Stopped != stopOff {
+		t.Errorf("calls %d, detail %+v; want one call, one suggestion and the stop %q", r.prov.calls, d, stopOff)
+	}
+}
+
+// TestRunRefusedReplyWritesNothingAndHoldsTheLearningsBack: a reply that is not JSON, one that cites or names
+// what was not given, one the provider refused and one cut off each write nothing, record a failure for every
+// learning they covered, and are counted; the spend of the ones the provider answered is counted too.
+func TestRunRefusedReplyWritesNothingAndHoldsTheLearningsBack(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		resp      review.Response
+		err       error
+		wantSpend bool
+	}{
+		{"not JSON", review.Response{Text: "I cannot do that.", InputTokens: 100, OutputTokens: 5}, nil, true},
+		{"an unknown learning", review.Response{Text: `{"entries":[{"learning_id":77,"verdict":"accept","reason":"r","cites":{"directives":[],"learnings":[],"tasks":[]}}]}`, InputTokens: 100, OutputTokens: 5}, nil, true},
+		{"a cite that was not given", review.Response{Text: `{"entries":[{"learning_id":1,"verdict":"accept","reason":"r","cites":{"directives":["D-0999"],"learnings":[],"tasks":[]}},{"learning_id":2,"verdict":"accept","reason":"r","cites":{"directives":[],"learnings":[],"tasks":[]}}]}`, InputTokens: 100, OutputTokens: 5}, nil, true},
+		{"an extra field, as a proposal would be", review.Response{Text: `{"entries":[],"proposals":[{"title":"t"}]}`, InputTokens: 100, OutputTokens: 5}, nil, true},
+		{"refused by the provider", review.Response{InputTokens: 100, OutputTokens: 5}, review.ErrRefused, true},
+		{"cut off", review.Response{InputTokens: 100, OutputTokens: 5}, review.ErrTruncated, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := newRig(t, goodSettings("alpha"), map[string][]core.ReviewInput{"alpha": inputsFor(1, 2)},
+				func(int, review.Request) (review.Response, error) { return c.resp, c.err })
+			err, d := r.do()
+			if err != nil {
+				t.Fatalf("a refused reply is not a failed run: %v", err)
+			}
+			if len(r.fc.recs) != 0 || d.Suggestions != 0 || d.RefusedReplies != 1 {
+				t.Errorf("suggestions written %d, detail %+v; want none and one refused reply", len(r.fc.recs), d)
+			}
+			if len(r.fc.failures) != 1 || len(r.fc.failures[0]) != 2 {
+				t.Errorf("failures = %v, want one call holding both learnings back", r.fc.failures)
+			}
+			if c.wantSpend && (len(r.fc.spent) != 1 || r.fc.spent[0].InputTokens != 100) {
+				t.Errorf("spend = %+v, want the 100 input tokens of the call counted", r.fc.spent)
+			}
+		})
+	}
+}
+
+// TestRunLeavesOutLearningsAValidReplyDidNotAnswer: a valid reply that covers one of two learnings writes
+// that one and holds the other back, and says how many it left out.
+func TestRunLeavesOutLearningsAValidReplyDidNotAnswer(t *testing.T) {
+	r := newRig(t, goodSettings("alpha"), map[string][]core.ReviewInput{"alpha": inputsFor(1, 2)},
+		func(n int, req review.Request) (review.Response, error) {
+			text := `{"entries":[{"learning_id":2,"verdict":"defer","reason":"later","cites":{"directives":[],"learnings":[],"tasks":[]}}]}`
+			return review.Response{Text: text, InputTokens: 10, OutputTokens: 5}, nil
+		})
+	err, d := r.do()
+	if err != nil || len(r.fc.recs) != 1 || r.fc.recs[0].entry.LearningID != 2 || d.Missing != 1 || d.Suggestions != 1 {
+		t.Fatalf("err %v, suggestions %+v, detail %+v; want learning 2 written and one missing", err, r.fc.recs, d)
+	}
+	if len(r.fc.failures) != 1 || len(r.fc.failures[0]) != 1 || r.fc.failures[0][0] != 1 {
+		t.Errorf("failures = %v, want learning 1 held back", r.fc.failures)
+	}
+}
+
+// TestRunCountsASuggestionCoreRefusedAsAFailure: when core refuses to write one suggestion, the run counts it,
+// holds that learning back and writes the others.
+func TestRunCountsASuggestionCoreRefusedAsAFailure(t *testing.T) {
+	r := newRig(t, goodSettings("alpha"), map[string][]core.ReviewInput{"alpha": inputsFor(1, 2)}, nil)
+	r.fc.failWrite = map[int64]bool{1: true}
+	err, d := r.do()
+	if err != nil || len(r.fc.recs) != 1 || r.fc.recs[0].entry.LearningID != 2 || d.WriteErrors != 1 || d.Suggestions != 1 {
+		t.Fatalf("err %v, suggestions %+v, detail %+v", err, r.fc.recs, d)
+	}
+	if len(r.fc.failures) != 1 || r.fc.failures[0][0] != 1 {
+		t.Errorf("failures = %v, want learning 1", r.fc.failures)
+	}
+}
+
+// TestRunBatchSizeFollowsTheSetting: the learnings-per-run setting is what each project is asked for, less what
+// earlier projects used, and the run stops asking when it is used up.
+func TestRunBatchSizeFollowsTheSetting(t *testing.T) {
+	s := goodSettings("alpha", "beta", "gamma")
+	s.LearningsPerRun = 5
+	r := newRig(t, s, map[string][]core.ReviewInput{
+		"alpha": inputsFor(1, 2, 3), "beta": inputsFor(4, 5, 6, 7), "gamma": inputsFor(8),
+	}, nil)
+	err, d := r.do()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt := r.fc.limits; len(fmt) != 2 || fmt[0] != 5 || fmt[1] != 2 {
+		t.Errorf("limits asked for = %v, want [5 2]: gamma is never read once the 5 are used", fmt)
+	}
+	if d.Learnings != 5 || d.Suggestions != 5 || d.Projects != 2 {
+		t.Errorf("detail = %+v, want 5 learnings over 2 projects", d)
+	}
+}
+
+// TestRunStopsBeforeTheTokenLimit: a limit that cannot hold even one learning stops the run before any call; a
+// limit that holds the first call but not the second sends the first and stops, with its suggestions kept.
+func TestRunStopsBeforeTheTokenLimit(t *testing.T) {
+	t.Run("not even one call", func(t *testing.T) {
+		s := goodSettings("alpha")
+		s.TokensPerRun = 1000 // the smallest the setting allows
+		big := inputsFor(1)
+		big[0].Learning.Body = strings.Repeat("a long body ", 400)
+		r := newRig(t, s, map[string][]core.ReviewInput{"alpha": big}, nil)
+		err, d := r.do()
+		if err != nil || r.prov.calls != 0 || d.Stopped != stopTokens {
+			t.Errorf("err %v, calls %d, detail %+v; want no call and the stop %q", err, r.prov.calls, d, stopTokens)
+		}
+	})
+	t.Run("the second call does not fit", func(t *testing.T) {
+		s := goodSettings("alpha", "beta")
+		s.TokensPerRun = 4000
+		r := newRig(t, s, map[string][]core.ReviewInput{"alpha": inputsFor(1), "beta": inputsFor(2)},
+			func(n int, req review.Request) (review.Response, error) {
+				resp, err := acceptAll(n, req)
+				resp.InputTokens, resp.OutputTokens = 3000, 200 // the first call uses most of the run's tokens
+				return resp, err
+			})
+		err, d := r.do()
+		if err != nil || r.prov.calls != 1 || len(r.fc.recs) != 1 || d.Stopped != stopTokens || d.InputTokens != 3000 {
+			t.Errorf("err %v, calls %d, suggestions %d, detail %+v; want one call kept and the stop %q", err, r.prov.calls, len(r.fc.recs), d, stopTokens)
+		}
+	})
+	t.Run("the reply is given only what is left", func(t *testing.T) {
+		s := goodSettings("alpha")
+		s.TokensPerRun = 5000
+		r := newRig(t, s, map[string][]core.ReviewInput{"alpha": inputsFor(1)}, nil)
+		if err, _ := r.do(); err != nil {
+			t.Fatal(err)
+		}
+		if got := r.prov.reqs[0].MaxReplyTokens; got <= 0 || got > 5000 {
+			t.Errorf("MaxReplyTokens = %d, want above 0 and no more than the 5000 of the run", got)
+		}
+	})
+	t.Run("a batch is cut to fit", func(t *testing.T) {
+		s := goodSettings("alpha")
+		s.TokensPerRun = 3000
+		in := inputsFor(1, 2, 3, 4, 5, 6)
+		for i := range in {
+			in[i].Learning.Body = strings.Repeat("some text ", 100)
+		}
+		r := newRig(t, s, map[string][]core.ReviewInput{"alpha": in}, nil)
+		err, d := r.do()
+		if err != nil || d.Calls != 1 || d.Learnings < 1 || d.Learnings >= 6 {
+			t.Errorf("err %v, detail %+v; want one call with fewer than the 6 learnings", err, d)
+		}
+	})
+}
+
+// TestRunCostLimitsForAPricedModel: a model with a price is held to the cost per day and per month: a call whose
+// worst case would pass the day's limit, or the month's, is not made, the cost of a call that is made is counted
+// at the price, and the day and the month already spent count against the limit.
+func TestRunCostLimitsForAPricedModel(t *testing.T) {
+	price := core.ReviewPrice{InputNano: 3000, OutputNano: 15000} // $3 and $15 per million tokens
+	one := map[string][]core.ReviewInput{"alpha": inputsFor(1)}
+
+	t.Run("a call within the limits is made and priced", func(t *testing.T) {
+		r := newRig(t, goodSettings("alpha"), one, nil)
+		r.fc.price, r.fc.priced = price, true
+		err, d := r.do()
+		wantCost := int64(1000*3000 + 100*15000)
+		if err != nil || d.Calls != 1 || d.CostNano != wantCost || d.CostLimits != "priced" {
+			t.Fatalf("err %v, detail %+v; want a priced call costing %d", err, d, wantCost)
+		}
+		if len(r.fc.spent) != 1 || r.fc.spent[0].CostNano != wantCost || r.fc.spent[0].UnpricedTokens != 0 {
+			t.Errorf("spend = %+v, want the cost counted and no unpriced tokens", r.fc.spent)
+		}
+	})
+	t.Run("the day's limit", func(t *testing.T) {
+		s := goodSettings("alpha")
+		s.CostDayCents = 1 // one cent: 10,000,000 nano
+		r := newRig(t, s, one, nil)
+		r.fc.price, r.fc.priced = price, true
+		err, d := r.do()
+		if err != nil || r.prov.calls != 0 || d.Stopped != stopDayCost {
+			t.Errorf("err %v, calls %d, detail %+v; want no call and the stop %q", err, r.prov.calls, d, stopDayCost)
+		}
+	})
+	t.Run("what the day has already spent counts", func(t *testing.T) {
+		s := goodSettings("alpha") // 100 cents a day: 1,000,000,000 nano
+		r := newRig(t, s, one, nil)
+		r.fc.price, r.fc.priced = price, true
+		r.fc.day = core.ReviewSpend{CostNano: 999_000_000}
+		err, d := r.do()
+		if err != nil || r.prov.calls != 0 || d.Stopped != stopDayCost {
+			t.Errorf("err %v, calls %d, detail %+v; want no call and the stop %q", err, r.prov.calls, d, stopDayCost)
+		}
+	})
+	t.Run("the month's limit", func(t *testing.T) {
+		s := goodSettings("alpha") // 1000 cents a month: 10,000,000,000 nano
+		r := newRig(t, s, one, nil)
+		r.fc.price, r.fc.priced = price, true
+		r.fc.month = core.ReviewSpend{CostNano: 9_999_000_000}
+		err, d := r.do()
+		if err != nil || r.prov.calls != 0 || d.Stopped != stopMonthCost {
+			t.Errorf("err %v, calls %d, detail %+v; want no call and the stop %q", err, r.prov.calls, d, stopMonthCost)
+		}
+	})
+	t.Run("the first call's cost counts toward the second", func(t *testing.T) {
+		s := goodSettings("alpha", "beta")
+		s.CostDayCents = 100
+		r := newRig(t, s, map[string][]core.ReviewInput{"alpha": inputsFor(1), "beta": inputsFor(2)},
+			func(n int, req review.Request) (review.Response, error) {
+				resp, err := acceptAll(n, req)
+				// At $8 per million input tokens and $15 per million output tokens this call costs
+				// $0.815 of the day's dollar, and the next one's worst case is above what is left.
+				resp.InputTokens, resp.OutputTokens = 100000, 1000
+				return resp, err
+			})
+		r.fc.price, r.fc.priced = core.ReviewPrice{InputNano: 8000, OutputNano: 15000}, true
+		err, d := r.do()
+		if err != nil || d.Calls != 1 || d.Stopped != stopDayCost {
+			t.Errorf("err %v, detail %+v; want the second call stopped by the day's limit", err, d)
+		}
+	})
+}
+
+// TestRunHoldsAModelWithNoPriceToTheTokenLimitAlone: with no price there is no cost to cap, so the day's and
+// month's limits do not stop the run however much is shown as spent; the run row says only the token limit
+// held it, and the tokens are recorded as unpriced.
+func TestRunHoldsAModelWithNoPriceToTheTokenLimitAlone(t *testing.T) {
+	r := newRig(t, goodSettings("alpha"), map[string][]core.ReviewInput{"alpha": inputsFor(1)}, nil)
+	r.fc.day = core.ReviewSpend{CostNano: 1 << 50}
+	r.fc.month = core.ReviewSpend{CostNano: 1 << 50}
+	err, d := r.do()
+	if err != nil || d.Calls != 1 || d.CostLimits != "token_limit_only" || d.CostNano != 0 {
+		t.Fatalf("err %v, detail %+v; want the call made, unpriced", err, d)
+	}
+	if len(r.fc.spent) != 1 || r.fc.spent[0].UnpricedTokens != 1100 || r.fc.spent[0].CostNano != 0 {
+		t.Errorf("spend = %+v, want 1100 unpriced tokens and no cost", r.fc.spent)
+	}
+}
+
+// TestRunCountsAnEstimateWhenTheProviderReportsNoTokens: a local server that reports no counts is still held to
+// the token limit by an estimate, and nothing is recorded in the spend, which holds only what a provider reported.
+func TestRunCountsAnEstimateWhenTheProviderReportsNoTokens(t *testing.T) {
+	r := newRig(t, goodSettings("alpha"), map[string][]core.ReviewInput{"alpha": inputsFor(1)},
+		func(n int, req review.Request) (review.Response, error) {
+			resp, err := acceptAll(n, req)
+			resp.InputTokens, resp.OutputTokens = 0, 0
+			return resp, err
+		})
+	err, d := r.do()
+	if err != nil || d.InputTokens == 0 || d.OutputTokens == 0 || len(r.fc.spent) != 0 {
+		t.Errorf("err %v, detail %+v, spend %+v; want estimated counts in the run and none in the spend", err, d, r.fc.spent)
+	}
+}
+
+// TestRunWithNoKeyMakesNoCallUnlessTheServerIsLocal: with no key stored, a run of the default provider URL, a
+// named host and a private address outside the allowed ranges ends in a fixed error with no call and no client
+// built; a loopback address, localhost and a private address inside an allowed range go ahead without a key.
+// With a key stored the key is given to the provider and the run goes ahead anywhere.
+func TestRunWithNoKeyMakesNoCallUnlessTheServerIsLocal(t *testing.T) {
+	for _, c := range []struct {
+		name, url, ranges string
+		stored            bool
+		wantRun           bool
+	}{
+		{"the default anthropic URL, no key", "https://api.anthropic.com", "", false, false},
+		{"a named host, no key", "https://ollama.lan/v1", "", false, false},
+		{"a private address outside the ranges, no key", "http://10.1.2.3:8080", "", false, false},
+		{"a private address in another range, no key", "http://192.168.1.5:8080", "10.0.0.0/8", false, false},
+		{"loopback, no key", "http://127.0.0.1:11434/v1", "", false, true},
+		{"localhost, no key", "http://localhost:11434", "", false, true},
+		{"an address inside an allowed range, no key", "http://10.1.2.3:8080", "10.0.0.0/8", false, true},
+		{"the default anthropic URL, a key", "https://api.anthropic.com", "", true, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := goodSettings("alpha")
+			s.BaseURL, s.AllowedRanges = c.url, c.ranges
+			r := newRig(t, s, map[string][]core.ReviewInput{"alpha": inputsFor(1)}, nil)
+			r.fc.keyStored = c.stored
+			if !c.stored {
+				r.fc.key = ""
+			}
+			err, d := r.do()
+			if c.wantRun {
+				if err != nil || r.prov.calls != 1 || d.Suggestions != 1 {
+					t.Errorf("err %v, calls %d, detail %+v; want the run to go ahead", err, r.prov.calls, d)
+				}
+				if c.stored && r.provKey != "the-provider-key-1234" || !c.stored && r.provKey != "" {
+					t.Errorf("the provider was built with key %q", r.provKey)
+				}
+				return
+			}
+			if !errors.Is(err, errNoKey) || r.prov.calls != 0 || r.built != 0 || len(r.fc.read) != 0 {
+				t.Errorf("err %v, calls %d, clients built %d, projects read %v; want errNoKey and nothing sent or read", err, r.prov.calls, r.built, r.fc.read)
+			}
+		})
+	}
+}
+
+// TestRunSetupFaultsAreFixedErrorsWithNoCall: no model named is an error, no project ticked is not (and needs
+// no model or key), and neither makes a call.
+func TestRunSetupFaultsAreFixedErrorsWithNoCall(t *testing.T) {
+	s := goodSettings("alpha")
+	s.Model = " "
+	r := newRig(t, s, map[string][]core.ReviewInput{"alpha": inputsFor(1)}, nil)
+	if err, _ := r.do(); !errors.Is(err, errNoModel) || r.prov.calls != 0 {
+		t.Errorf("no model: error %v, calls %d; want errNoModel and no call", err, r.prov.calls)
+	}
+
+	s = goodSettings()
+	s.Model = ""
+	r = newRig(t, s, nil, nil)
+	r.fc.keyStored, r.fc.key = false, ""
+	err, d := r.do()
+	if err != nil || d.Stopped != stopNoProjects || r.prov.calls != 0 || d.ProposalsLimit != 3 {
+		t.Errorf("no project ticked: error %v, detail %+v; want a run that did nothing and says why", err, d)
+	}
+}
+
+// TestRunReportsTheProposalLimitAndWritesNoProposal: the limit on new directive proposals is carried to the row,
+// no proposal is written (the reply format has none: PLAN M6.8 item 6 cut (e)), and a reply that carries a
+// proposal is refused whole, so a model cannot exceed a limit by sending more.
+func TestRunReportsTheProposalLimitAndWritesNoProposal(t *testing.T) {
+	s := goodSettings("alpha")
+	s.ProposalsPerRun = 7
+	r := newRig(t, s, map[string][]core.ReviewInput{"alpha": inputsFor(1)}, nil)
+	err, d := r.do()
+	if err != nil || d.ProposalsLimit != 7 || d.ProposalsWritten != 0 {
+		t.Errorf("err %v, detail %+v; want a limit of 7 and none written", err, d)
+	}
+}
+
+// TestRunGivesTheReviewerTheCapCountAndTheDirectivesOnce: the user text holds the number of directives the
+// cap leaves out, the directives of the project once, and every learning with its evidence; the system text holds
+// the rubric with its rule on the cap.
+func TestRunGivesTheReviewerTheCapCountAndTheDirectivesOnce(t *testing.T) {
+	r := newRig(t, goodSettings("alpha"), map[string][]core.ReviewInput{"alpha": inputsFor(1, 2)}, nil)
+	r.fc.capOmitted = 4
+	if err, _ := r.do(); err != nil {
+		t.Fatal(err)
+	}
+	var doc promptDoc
+	if err := json.Unmarshal([]byte(r.prov.reqs[0].Input), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc.DirectivesLeftOutByCap != 4 || len(doc.Directives) != 1 || len(doc.Learnings) != 2 {
+		t.Errorf("user text = %+v, want a cap count of 4, one directive and two learnings", doc)
+	}
+	if n := strings.Count(r.prov.reqs[0].Input, `"D-0001"`); n != 1 {
+		t.Errorf("the directive is in the user text %d times, want once", n)
+	}
+	if !strings.Contains(r.prov.reqs[0].Rubric, "the 12-directive cap leaves out") || r.prov.reqs[0].Schema != review.OutputSchema {
+		t.Error("the request does not carry the rubric with its rule on the cap, and the schema")
+	}
+}
+
+// TestRunRowAndErrorsHoldNoPromptReplyKeyOrProviderText: with a key, learnings and a reply that hold marker
+// strings, and errors that quote the provider, nothing the run reports, returns or logs holds any marker; an
+// error is one of the fixed sentences, and a wait the provider asked for survives.
+func TestRunRowAndErrorsHoldNoPromptReplyKeyOrProviderText(t *testing.T) {
+	const keyMarker, bodyMarker, replyMarker, titleMarker = "KEYMARKER-1234", "PROVIDERBODYMARKER", "REPLYMARKER", "TITLEMARKER"
+	markers := []string{keyMarker, bodyMarker, replyMarker, titleMarker, "Content-Encoding"}
+	in := inputsFor(1, 2)
+	in[0].Learning.Title = titleMarker
+
+	providerErrors := map[string]error{
+		"a transport error": fmt.Errorf("review: provider anthropic call failed: boom %s Content-Encoding: x", bodyMarker),
+		"a status error":    &review.StatusError{Provider: "anthropic", Status: 500},
+		"a wait":            addons.RetryAfter(90*time.Second, &review.StatusError{Provider: "anthropic", Status: 429}),
+		"a timeout":         fmt.Errorf("%w: %s", outbound.ErrTimeout, bodyMarker),
+		"an encoding":       fmt.Errorf("%w %q", outbound.ErrContentEncoding, bodyMarker),
+	}
+	for name, perr := range providerErrors {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t, goodSettings("alpha"), map[string][]core.ReviewInput{"alpha": in},
+				func(int, review.Request) (review.Response, error) { return review.Response{}, perr })
+			r.fc.key = keyMarker
+			var logs strings.Builder
+			r.run.Log = newTextLogger(&logs)
+			err, d := r.do()
+			if err == nil {
+				t.Fatal("a failing provider did not fail the run")
+			}
+			b, _ := json.Marshal(d)
+			for _, text := range []string{err.Error(), string(b), logs.String()} {
+				for _, m := range markers {
+					if strings.Contains(text, m) {
+						t.Errorf("%q holds the marker %q", text, m)
+					}
+				}
+			}
+			if len(r.fc.failures) != 0 {
+				t.Errorf("a transport failure recorded failures %v for the learnings", r.fc.failures)
+			}
+			var ra *addons.RetryAfterError
+			if name == "a wait" && (!errors.As(err, &ra) || ra.After != 90*time.Second || !strings.Contains(err.Error(), "HTTP 429")) {
+				t.Errorf("error = %v, want the 90 second wait and a fixed sentence", err)
+			}
+		})
+	}
+
+	// A refused reply that quotes the learning's own words back, and a good one.
+	r := newRig(t, goodSettings("alpha"), map[string][]core.ReviewInput{"alpha": in},
+		func(int, review.Request) (review.Response, error) {
+			return review.Response{Text: replyMarker + titleMarker, InputTokens: 10, OutputTokens: 5}, nil
+		})
+	r.fc.key = keyMarker
+	var logs strings.Builder
+	r.run.Log = newTextLogger(&logs)
+	err, d := r.do()
+	b, _ := json.Marshal(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range markers {
+		if strings.Contains(string(b), m) || strings.Contains(logs.String(), m) {
+			t.Errorf("the row or the log of a refused reply holds the marker %q: %s %s", m, b, logs.String())
+		}
+	}
+}
+
+// TestDetailHoldsOnlyCountsAndFixedWords: every field of Detail is a number, a flag or one of the fixed words,
+// so the row cannot hold text from outside by its type.
+func TestDetailHoldsOnlyCountsAndFixedWords(t *testing.T) {
+	b, err := json.Marshal(Detail{Stopped: stopTokens, CostLimits: "priced"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range m {
+		switch v.(type) {
+		case float64:
+		case string:
+			if k != "stopped" && k != "cost_limits" {
+				t.Errorf("field %s is a string: only the stop word and the cost-limits word may be", k)
+			}
+		default:
+			t.Errorf("field %s is a %T: only numbers and the two fixed words may be", k, v)
+		}
+	}
+}
+
+// TestUnfenceTakesOffOneCodeFenceOnly: a fence with or without a language tag is removed, bare JSON and text
+// that only mentions a fence are left, so core validates what the model wrote.
+func TestUnfenceTakesOffOneCodeFenceOnly(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{"{\"entries\":[]}", "{\"entries\":[]}"},
+		{"  {\"entries\":[]}\n", "{\"entries\":[]}"},
+		{"```json\n{\"entries\":[]}\n```", "{\"entries\":[]}"},
+		{"```\n{\"entries\":[]}\n```\n", "{\"entries\":[]}"},
+		{"```{\"entries\":[]}```", "{\"entries\":[]}"},
+		{"Here you go:\n```json\n{}\n```", "Here you go:\n```json\n{}\n```"},
+		{"``` ```", ""},
+		{"```", "```"},
+	} {
+		if got := unfence(c.in); got != c.want {
+			t.Errorf("unfence(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+// TestBindGivesTheAddonItsJobAndTheSchedule: after Bind the registry's AI review has a Run and a Schedule that
+// reads the interval from core, and a registry without the add-on is refused.
+func TestBindGivesTheAddonItsJobAndTheSchedule(t *testing.T) {
+	fc := &fakeCore{settings: goodSettings("alpha")}
+	fc.settings.EveryHours = 6
+	r := &Runner{Core: fc}
+	reg := addons.Builtin()
+	if err := r.Bind(reg); err != nil {
+		t.Fatal(err)
+	}
+	a, _ := reg.Get(addons.AIReviewKey)
+	if a.Job == nil || a.Job.Run == nil || a.Job.IntervalAt(context.Background()) != 6*time.Hour {
+		t.Errorf("job after Bind = %+v, want a Run and an interval of 6h", a.Job)
+	}
+	if err := r.Bind(addons.NewRegistry()); err == nil {
+		t.Error("Bind accepted a registry with no AI review")
+	}
+}
+
+// recordingDoer is an outbound.Doer that records every call and answers with a fixed Messages API reply.
+type recordingDoer struct {
+	mu    sync.Mutex
+	calls []outbound.Request
+}
+
+// Do records req and answers a good reply for the first learning of its body.
+func (d *recordingDoer) Do(_ context.Context, req outbound.Request) (*outbound.Response, error) {
+	d.mu.Lock()
+	d.calls = append(d.calls, req)
+	d.mu.Unlock()
+	var body struct {
+		Messages []struct {
+			Content string `json:"content"`
+		} `json:"messages"`
+	}
+	if err := json.Unmarshal(req.Body, &body); err != nil || len(body.Messages) == 0 {
+		return &outbound.Response{StatusCode: http.StatusBadRequest}, nil
+	}
+	reply, _ := acceptAll(1, review.Request{Input: body.Messages[0].Content})
+	out, _ := json.Marshal(map[string]any{
+		"content":     []map[string]any{{"type": "text", "text": reply.Text}},
+		"stop_reason": "end_turn",
+		"usage":       map[string]any{"input_tokens": 500, "output_tokens": 50},
+	})
+	return &outbound.Response{StatusCode: http.StatusOK, Body: out}, nil
+}
+
+// TestRunThroughTheRealClientSendsNothingWhileOffAndTheKeyOnlyInItsHeader: with the real provider client over a
+// recording Doer, an add-on that is off causes no outbound request at all; with it on, the request goes to the
+// Messages API path with the key in x-api-key and nowhere in the body or the URL, and the suggestions are
+// written from the reply.
+func TestRunThroughTheRealClientSendsNothingWhileOffAndTheKeyOnlyInItsHeader(t *testing.T) {
+	doer := &recordingDoer{}
+	fc := &fakeCore{settings: goodSettings("alpha"), inputs: map[string][]core.ReviewInput{"alpha": inputsFor(1, 2)}, key: "the-provider-key-1234", keyStored: true}
+	r := &Runner{Core: fc, NewDoer: func([]netip.Prefix) (outbound.Doer, error) { return doer, nil }}
+
+	fc.activeFn = func(int) bool { return false }
+	if err := r.Run(context.Background()); err != nil || len(doer.calls) != 0 {
+		t.Fatalf("with the add-on off: error %v, %d outbound requests; want none", err, len(doer.calls))
+	}
+
+	fc.activeFn = nil
+	ctx, rep := addons.WithReporter(context.Background())
+	if err := r.Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(doer.calls) != 1 || len(fc.recs) != 2 {
+		t.Fatalf("%d outbound requests and %d suggestions, want 1 and 2", len(doer.calls), len(fc.recs))
+	}
+	req := doer.calls[0]
+	if req.URL != "https://api.anthropic.com/v1/messages" || req.Header.Get("x-api-key") != "the-provider-key-1234" {
+		t.Errorf("request to %s with x-api-key %q", req.URL, req.Header.Get("x-api-key"))
+	}
+	if strings.Contains(string(req.Body), "the-provider-key-1234") || strings.Contains(req.URL, "the-provider-key") || strings.Contains(rep.Detail(), "the-provider-key") {
+		t.Error("the key is in the body, the URL or the run row")
+	}
+}
+
+// TestRunsSourceHasNoPathToADecision: no source file of this package (tests aside) names a call that decides a
+// learning or ratifies a directive, or imports a package that serves a request, so the run can only suggest
+// (CONTRACT item 95). The Core interface is the compile-time half: it has no such method.
+func TestRunsSourceHasNoPathToADecision(t *testing.T) {
+	forbidden := []string{"LearningDecide", "DirectiveRatify", "DirectiveProposalDecline", "LearningRetire", "internal/api", "internal/ui", "internal/server"}
+	for _, text := range sourcesOfThisPackage(t) {
+		for _, f := range forbidden {
+			if strings.Contains(text.body, f) {
+				t.Errorf("%s mentions %s", text.name, f)
+			}
+		}
+	}
+}

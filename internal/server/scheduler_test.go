@@ -754,12 +754,20 @@ func TestSchedulerStoresARedactedShortErrorText(t *testing.T) {
 	}
 }
 
-// TestBuiltinRegistersNoJob: production registers no add-on with a job yet, so cairnbook serve runs a scheduler
-// with nothing scheduled.
-func TestBuiltinRegistersNoJob(t *testing.T) {
+// TestBuiltinJobsAreDeclaredButNotBound: the production registry holds one job, the AI review's, and it has no
+// Run until the server binds it, so a scheduler over the bare registry starts nothing.
+func TestBuiltinJobsAreDeclaredButNotBound(t *testing.T) {
+	jobs := 0
 	for _, a := range addons.Builtin().All() {
-		if a.Job != nil {
-			t.Errorf("the production registry holds a job: %s", a.Key)
+		if a.Job == nil {
+			continue
 		}
+		jobs++
+		if a.Key != addons.AIReviewKey || a.Job.Run != nil {
+			t.Errorf("the production registry holds a job that is not the AI review's, or is already bound: %s", a.Key)
+		}
+	}
+	if jobs != 1 {
+		t.Errorf("the production registry declares %d jobs, want 1", jobs)
 	}
 }

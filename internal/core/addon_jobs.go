@@ -85,6 +85,13 @@ func (l *Local) AddonJobResume(ctx context.Context, req AddonJobResumeRequest) e
 	if err != nil {
 		return err
 	}
+	// The interval is read before the transaction: a job's Schedule reads the add-on's settings, and a read
+	// does not belong inside the write transaction. A key that is not valid or not registered is left for
+	// addonFor to refuse, after the caller is checked.
+	var every time.Duration
+	if a, ok := l.addons.Get(req.Key); ok && a.Job != nil {
+		every = a.Job.IntervalAt(ctx)
+	}
 	return l.st.WithTx(ctx, func(q store.Querier) error {
 		now := l.now()
 		if _, err := requireActor(ctx, q, c, true); err != nil {
@@ -98,7 +105,7 @@ func (l *Local) AddonJobResume(ctx context.Context, req AddonJobResumeRequest) e
 		if a.Job == nil {
 			return Refused("add-on %s has no job", a.Key)
 		}
-		resumed, err := store.ResumeJob(ctx, q, a.Key, now.Add(a.Job.Interval()))
+		resumed, err := store.ResumeJob(ctx, q, a.Key, now.Add(every))
 		if err != nil {
 			return err
 		}

@@ -232,16 +232,36 @@ type Job struct {
 	// to say how long to wait at least. The text of the error is stored in the database and shown to an
 	// admin, and the scheduler removes only Cairnbook keys, Bearer tokens and what the secret patterns of
 	// internal/secrets find in it: it must never contain a prompt, a model response body, a provider key or any other agent text. A job that makes outbound calls
-	// must check that its add-on is still active before each call. It may be nil until the item that builds the job.
+	// must check that its add-on is still active before each call. It may be nil until the item that builds the job,
+	// or until the server binds it (Registry.BindJob). What the run did goes to the run row through Report, which
+	// the scheduler stores as given: counts and fixed words only, none of the text above.
 	Run func(ctx context.Context) error
+	// Schedule, when set, gives the time between runs from the add-on's settings, read each time the scheduler
+	// sets a due time, so a changed setting applies from the next run. It returns 0 or less, or an error, for
+	// "no value": the interval is then Every. It is the one place the schedule of a job is read: the scheduler
+	// asks IntervalAt and nothing else.
+	Schedule func(ctx context.Context) (time.Duration, error)
 }
 
-// Interval returns the time between runs of the job: Every, or DefaultEvery when Every is not above 0.
+// Interval returns the time between runs of the job from its declaration alone: Every, or DefaultEvery when
+// Every is not above 0. The scheduler uses IntervalAt, which reads Schedule first.
 func (j Job) Interval() time.Duration {
 	if j.Every > 0 {
 		return j.Every
 	}
 	return DefaultEvery
+}
+
+// IntervalAt returns the time between runs of the job now: what Schedule reports when it is set and gives a
+// value above 0, else Interval. A Schedule that fails is not a failure of the job: its error is dropped and the
+// declared interval is used, so an unreadable setting cannot stop the scheduler.
+func (j Job) IntervalAt(ctx context.Context) time.Duration {
+	if j.Schedule != nil {
+		if d, err := j.Schedule(ctx); err == nil && d > 0 {
+			return d
+		}
+	}
+	return j.Interval()
 }
 
 // RetryAfterError is an error from a job's Run that asks the scheduler not to start the job again
@@ -376,6 +396,33 @@ func (r *Registry) All() []Addon {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
 	return out
+}
+
+// BindJob gives the job that add-on key declares its Run and its Schedule. A declaration cannot hold them for
+// an add-on whose job needs the server's services (the store, the provider key), which this package cannot
+// import, so the server binds them once at start, before the scheduler runs and before it serves. It returns
+// an error for a key that is not registered, an add-on that declares no job, or a nil run. Binding again
+// replaces the earlier binding.
+func (r *Registry) BindJob(key string, run func(ctx context.Context) error, schedule func(ctx context.Context) (time.Duration, error)) error {
+	if r == nil {
+		return fmt.Errorf("addons: no registry to bind the job of %s in", key)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	a, ok := r.items[key]
+	switch {
+	case !ok:
+		return fmt.Errorf("addons: %s is not registered", key)
+	case a.Job == nil:
+		return fmt.Errorf("addons: %s declares no job to bind", key)
+	case run == nil:
+		return fmt.Errorf("addons: the job of %s needs a run", key)
+	}
+	job := *a.Job // a copy: a caller of All or Get that holds the old Job is not changed under it
+	job.Run, job.Schedule = run, schedule
+	a.Job = &job
+	r.items[key] = a
+	return nil
 }
 
 // Builtin returns the registry of the add-ons compiled into this build: the AI review (aireview.go). A

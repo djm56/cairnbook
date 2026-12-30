@@ -10,8 +10,9 @@ import (
 // core, which adds the project check and the audit event, is in internal/core.
 
 // TestBuiltinHoldsOnlyTheAIReview: the production registry holds the AI review and nothing else, and the
-// declaration is what this cut promises: it makes network calls, declares no job (so the scheduler has nothing
-// to start), has every setting the brief names, and each setting's default is valid by its own rule.
+// declaration is what it promises: it makes network calls, declares its review job with no Run (the server binds
+// it at start, so until then the scheduler has nothing to start), has every setting the brief names, and each
+// setting's default is valid by its own rule.
 func TestBuiltinHoldsOnlyTheAIReview(t *testing.T) {
 	all := Builtin().All()
 	if len(all) != 1 || all[0].Key != "ai-review" {
@@ -21,8 +22,8 @@ func TestBuiltinHoldsOnlyTheAIReview(t *testing.T) {
 	if !a.Network {
 		t.Error("the AI review does not declare that it makes network calls")
 	}
-	if a.Job != nil {
-		t.Error("the AI review declares a job: this cut has none, so the scheduler must have nothing to start")
+	if a.Job == nil || a.Job.Run != nil || a.Job.Schedule != nil {
+		t.Errorf("the AI review's job = %+v, want declared with no Run and no Schedule: the server binds them", a.Job)
 	}
 	want := map[string]string{
 		SettingProvider: "anthropic", SettingBaseURL: "https://api.anthropic.com", SettingModel: "",
