@@ -317,6 +317,107 @@ func TestReviewRunWithTheAddonOffMakesNoCall(t *testing.T) {
 	}
 }
 
+// switchOffDoer is an outbound.Doer that records every request and answers it as the Messages API would. When
+// it is given a switch, the first request it answers also switches the add-on off, which is what an admin who
+// turns it off while a run is under way does.
+type switchOffDoer struct {
+	mu         sync.Mutex
+	reqs       []outbound.Request
+	afterFirst func()
+}
+
+// Do records req, answers an accept for every learning in its text, and runs the switch after the first.
+func (d *switchOffDoer) Do(_ context.Context, req outbound.Request) (*outbound.Response, error) {
+	d.mu.Lock()
+	d.reqs = append(d.reqs, req)
+	first := len(d.reqs) == 1
+	d.mu.Unlock()
+	var body struct {
+		Messages []struct {
+			Content string `json:"content"`
+		} `json:"messages"`
+	}
+	if err := json.Unmarshal(req.Body, &body); err != nil || len(body.Messages) == 0 {
+		return &outbound.Response{StatusCode: 400}, nil
+	}
+	reply, err := acceptAllLearnings(1, body.Messages[0].Content)
+	if err != nil {
+		return nil, err
+	}
+	out, _ := json.Marshal(map[string]any{
+		"content":     []map[string]any{{"type": "text", "text": reply.Text}},
+		"stop_reason": "end_turn",
+		"usage":       map[string]any{"input_tokens": 500, "output_tokens": 50},
+	})
+	if first && d.afterFirst != nil {
+		d.afterFirst()
+	}
+	return &outbound.Response{StatusCode: 200, Body: out}, nil
+}
+
+// requests returns a copy of what the Doer has been asked.
+func (d *switchOffDoer) requests() []outbound.Request {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return append([]outbound.Request(nil), d.reqs...)
+}
+
+// TestReviewRunSwitchedOffMidRunSendsNoFurtherRequest is the check of CONTRACT item 94 over the real core,
+// store and scheduler, with the real provider client over a recording outbound Doer: with two projects ticked,
+// the add-on is switched off while the first project's request is under way, and no second request reaches the
+// Doer, then or at any later tick. The first project's reply is still written, the run row says why it ended
+// early, and the spend of the one call is recorded at its reported counts.
+func TestReviewRunSwitchedOffMidRunSendsNoFurtherRequest(t *testing.T) {
+	r := newReviewRig(t, map[string]any{"provider": "anthropic", "base-url": "http://127.0.0.1:11434"}, "alpha", "beta")
+	first, second := r.learn("alpha", "first of alpha"), r.learn("beta", "first of beta")
+
+	doer := &switchOffDoer{}
+	doer.afterFirst = func() {
+		ctx := context.Background()
+		if err := r.st.WithTx(ctx, func(q store.Querier) error {
+			return store.SetAddon(ctx, q, store.AddonRow{Key: addons.AIReviewKey, Enabled: false, Settings: "{}", UpdatedAt: r.clock.Now()})
+		}); err != nil {
+			t.Error(err)
+		}
+	}
+	// The real provider client, over the recording Doer: no fake Provider.
+	runner := &reviewrun.Runner{Core: r.local, NewDoer: func([]netip.Prefix) (outbound.Doer, error) { return doer, nil }}
+	if err := runner.Bind(r.reg); err != nil {
+		t.Fatal(err)
+	}
+	s := r.scheduler()
+	runDue(s) // first sight: due one interval on
+	r.dueAndRun(s)
+
+	reqs := doer.requests()
+	if len(reqs) != 1 {
+		t.Fatalf("%d outbound requests, want exactly the one that was under way when the add-on was switched off", len(reqs))
+	}
+	if !strings.HasSuffix(reqs[0].URL, "/v1/messages") || strings.Contains(string(reqs[0].Body), "first of beta") {
+		t.Errorf("the request went to %s and held the second project's learning, or not the first's", reqs[0].URL)
+	}
+	got := r.recommendations(core.ReviewAgent)
+	if got[first] != 1 || got[second] != 0 {
+		t.Errorf("suggestions = %v, want one for the first project's learning and none for the second's", got)
+	}
+	run := r.lastRun()
+	var d reviewrun.Detail
+	if err := json.Unmarshal([]byte(run.Detail), &d); err != nil || run.Result != store.JobOK || d.Stopped != "add_on_off" || d.Calls != 1 || d.Projects != 2 {
+		t.Errorf("run = %+v, detail %s, %v; want ok, one call and the stop add_on_off", run, run.Detail, err)
+	}
+	if day, _, err := r.local.ReviewSpendTotals(context.Background()); err != nil || day.InputTokens != 500 || day.OutputTokens != 50 {
+		t.Errorf("spend = %+v, %v; want the one call at its reported 500 and 50 tokens", day, err)
+	}
+
+	// Later ticks, with the add-on still off, start no run and send nothing.
+	for i := 0; i < 3; i++ {
+		r.dueAndRun(s)
+	}
+	if n := len(doer.requests()); n != 1 {
+		t.Errorf("%d outbound requests after later ticks, want still 1", n)
+	}
+}
+
 // TestAFailingLearningDoesNotStarveTheOlderOnes: with room for two learnings a run, four learnings and a
 // provider that spoils the first call, the two newest are held back after the failure, and the next run reaches
 // the two older ones instead of the same two again.

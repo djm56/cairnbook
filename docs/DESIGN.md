@@ -3993,20 +3993,31 @@ for both names).
   from its oldest end until the estimate of the input (bytes over three) plus the allowance for the reply
   fits, and the reply limit sent to the provider is what is left (at most 16000). If not even one learning
   fits, the run stops (`token_limit`). Tokens the provider reports are used; where it reports none (a local
-  server may not) the estimate is used. *Cost:* for a model with a price in `model_prices` (the one in force
+  server may not) the estimate is used, and the call's worst case stays in the spend (see "How the add-on's
+  usage is recorded"). *Cost:* for a model with a price in `model_prices` (the one in force
   today), the worst case of the call (the input estimate at the input price plus the reply limit at the output
   price) must fit what is left of the day's and the month's limit (`cost_limit_day`, `cost_limit_month`; whole
-  US cents in the setting, nano-USD in the arithmetic, UTC day and month). *A model with no price has no cost
+  US cents in the setting, nano-USD in the arithmetic, UTC day and month), and what is left counts every earlier
+  call at its real cost or, where no count came back, at its worst case. *A model with no price has no cost
   cap:* the token limit alone holds it, and the run row says so (`cost_limits` is `token_limit_only`, not
   `priced`).
 - **How the add-on's usage is recorded (decided here).** In the new table `review_spend`, one row for each UTC
   day with input tokens, output tokens, cost in nano-USD and the tokens of calls to a model with no price
-  (`unpriced_tokens`), added to after each call. Not in `token_usage`: that table needs a project, a session
+  (`unpriced_tokens`), reserved before each call and settled after it. Not in `token_usage`: that table needs a project, a session
   and a unique message id, and its rows feed the task cost views and the Tokens pages, where a run over
   several projects would have to be split, and the spend of a batch has no task. Not summed from `job_runs`:
   the scheduler keeps only the newest 100 runs and 90 days, and an hourly job would leave under a month, so
-  a monthly limit could not be enforced from them. The run row also holds the run's own counts. Spend is
-  written after each call, on a context that outlives a cancelled run, so a call that was paid for is counted.
+  a monthly limit could not be enforced from them. The run row also holds the run's own counts. *Reserve,
+  then settle:* before the request is sent, the call's worst case (the input estimate plus the whole reply
+  limit, priced for a model with a price, or the same tokens as `unpriced_tokens` for one without) is added to
+  the spend of the UTC day, and a reservation that cannot be written means no call is made. After the call,
+  when the provider reported counts, the reservation is replaced by them (the difference is added to the same
+  day's row, even if midnight has passed). When none came back (a timeout, a cancelled run, a reply over the
+  size limit, an unreadable envelope, a server that reports no usage) the reservation stays as the spend of
+  the call, and so it does after a crash under the call. The settle is made on a context that outlives a
+  cancelled run. So a call that may have been paid for is counted, at its real figures when they are known and
+  at its worst case when they are not, and the day and month limits of the next call, and of the next run, see
+  it. The tokens columns of a day hold the provider's counts and the estimates of reservations kept.
 - **What a run row holds.** `job_runs.detail` is a JSON object of counts and two fixed words (the stop word and
   `cost_limits`): projects, calls, learnings, suggestions, refused replies, faults (a number), missing, write
   errors, read errors, unchanged, held back, backed off, tokens, cost, and the proposal limit and count. **No

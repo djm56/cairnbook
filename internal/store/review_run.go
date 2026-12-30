@@ -121,6 +121,29 @@ func AddReviewSpend(ctx context.Context, q Querier, day string, s ReviewSpend) e
 	return nil
 }
 
+// AdjustReviewSpend adds delta, whose fields may be negative, to the row of the UTC day (YYYY-MM-DD). It is how a
+// reservation made with AddReviewSpend is replaced by the real figures: the delta is real minus reserved. It
+// never makes a row: a day with none is an error, and so is a sum below zero (the column CHECKs refuse it). An
+// UPDATE is used because an INSERT ... ON CONFLICT checks the new row alone, before the sum, and would refuse
+// a negative field.
+//
+// Write function: call it through WithTx.
+func AdjustReviewSpend(ctx context.Context, q Querier, day string, delta ReviewSpend) error {
+	if _, err := time.Parse(dayLayout, day); err != nil || len(day) != len(dayLayout) {
+		return fmt.Errorf("store: adjust review spend: %q is not a day, YYYY-MM-DD", day)
+	}
+	res, err := q.ExecContext(ctx, `UPDATE review_spend SET input_tokens = input_tokens + ?, output_tokens = output_tokens + ?,
+		cost_nano = cost_nano + ?, unpriced_tokens = unpriced_tokens + ? WHERE day = ?`,
+		delta.InputTokens, delta.OutputTokens, delta.CostNano, delta.UnpricedTokens, day)
+	if err != nil {
+		return fmt.Errorf("store: adjust review spend: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		return fmt.Errorf("store: adjust review spend: no spend row for %s", day)
+	}
+	return nil
+}
+
 // ReviewSpendBetween returns the spend summed over the UTC days from through to, both included, as
 // YYYY-MM-DD. A range with no row is zero.
 //

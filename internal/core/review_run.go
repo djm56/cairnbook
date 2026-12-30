@@ -18,7 +18,7 @@ import (
 //   - ReviewProviderKey is the one door to the clear provider key, for the one add-on that holds it;
 //   - ReviewRecommend writes a suggestion as the reserved agent ReviewAgent, through the checks of
 //     LearningRecommend, and changes no status;
-//   - ReviewRecordFailures, ReviewSpendTotals, ReviewSpendAdd and ReviewModelPrice read and write the run's own
+//   - ReviewRecordFailures, ReviewSpendTotals, ReviewSpendReserve, ReviewSpendSettle and ReviewModelPrice read and write the run's own
 //     state (migration 0019) and the price list. A failure record is removed by ReviewRecommend, in the
 //     transaction that writes the suggestion.
 // There is no call here that decides a learning or ratifies a directive (CONTRACT item 95).
@@ -209,16 +209,51 @@ const (
 	reviewMonthLayout = "2006-01"
 )
 
-// ReviewSpendAdd adds s to the AI review's spend of the current UTC day. The run calls it after each
-// provider call, whatever came back, so the money a call cost is counted even when its reply is refused.
+// ReviewSpendAdd adds s to the AI review's spend of the current UTC day.
 //
 // Write function: it opens its own transaction.
 func (l *Local) ReviewSpendAdd(ctx context.Context, s ReviewSpend) error {
+	_, err := l.ReviewSpendReserve(ctx, s)
+	return err
+}
+
+// ReviewSpendReserve adds s, the worst case of a provider call about to be made, to the AI review's spend of the
+// current UTC day, and returns that day (YYYY-MM-DD) so the call can be settled against the same row even if
+// midnight passes under it. The run calls it before it sends a request, so what a call may have cost is
+// counted whether or not a count ever comes back, and survives a crash of the process under the call.
+//
+// Write function: it opens its own transaction.
+func (l *Local) ReviewSpendReserve(ctx context.Context, s ReviewSpend) (string, error) {
 	if s.InputTokens < 0 || s.OutputTokens < 0 || s.CostNano < 0 || s.UnpricedTokens < 0 {
-		return Invalid("a spend is never negative")
+		return "", Invalid("a spend is never negative")
 	}
 	day := l.now().Format(reviewDayLayout)
-	return l.st.WithTx(ctx, func(q store.Querier) error { return store.AddReviewSpend(ctx, q, day, store.ReviewSpend(s)) })
+	err := l.st.WithTx(ctx, func(q store.Querier) error { return store.AddReviewSpend(ctx, q, day, store.ReviewSpend(s)) })
+	if err != nil {
+		return "", err
+	}
+	return day, nil
+}
+
+// ReviewSpendSettle replaces a reservation made with ReviewSpendReserve by what the call really used: it adds
+// actual minus reserved to the spend of day, the day the reservation returned. The run calls it only for a call
+// whose provider reported its counts; any other call keeps its reservation. Both figures must be non-negative.
+// The difference may be negative; the row never goes below zero, because the reservation is in it.
+//
+// Write function: it opens its own transaction.
+func (l *Local) ReviewSpendSettle(ctx context.Context, day string, reserved, actual ReviewSpend) error {
+	for _, s := range []ReviewSpend{reserved, actual} {
+		if s.InputTokens < 0 || s.OutputTokens < 0 || s.CostNano < 0 || s.UnpricedTokens < 0 {
+			return Invalid("a spend is never negative")
+		}
+	}
+	delta := ReviewSpend{
+		InputTokens:    actual.InputTokens - reserved.InputTokens,
+		OutputTokens:   actual.OutputTokens - reserved.OutputTokens,
+		CostNano:       actual.CostNano - reserved.CostNano,
+		UnpricedTokens: actual.UnpricedTokens - reserved.UnpricedTokens,
+	}
+	return l.st.WithTx(ctx, func(q store.Querier) error { return store.AdjustReviewSpend(ctx, q, day, store.ReviewSpend(delta)) })
 }
 
 // ReviewPrice is the price of a model in nano-US dollars for one input token and one output token.

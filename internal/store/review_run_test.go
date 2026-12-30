@@ -171,6 +171,44 @@ func TestReviewSpendAddsPerDayAndSumsARange(t *testing.T) {
 	}
 }
 
+// TestAdjustReviewSpend: a negative delta takes back part of an earlier add, a positive one adds, a day with no
+// row, a sum that would go below zero and a bad day are errors that change nothing.
+func TestAdjustReviewSpend(t *testing.T) {
+	s := openTemp(t)
+	ctx := context.Background()
+	adjust := func(day string, d ReviewSpend) error {
+		return s.WithTx(ctx, func(q Querier) error { return AdjustReviewSpend(ctx, q, day, d) })
+	}
+	if err := s.WithTx(ctx, func(q Querier) error {
+		return AddReviewSpend(ctx, q, "2026-12-01", ReviewSpend{InputTokens: 1000, OutputTokens: 500, CostNano: 90, UnpricedTokens: 3})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := adjust("2026-12-01", ReviewSpend{InputTokens: -400, OutputTokens: -450, CostNano: -50, UnpricedTokens: 4}); err != nil {
+		t.Fatal(err)
+	}
+	want := ReviewSpend{InputTokens: 600, OutputTokens: 50, CostNano: 40, UnpricedTokens: 7}
+	if got, err := ReviewSpendBetween(ctx, s, "2026-12-01", "2026-12-01"); err != nil || got != want {
+		t.Errorf("after adjusting = %+v, %v; want %+v", got, err, want)
+	}
+	for name, c := range map[string]struct {
+		day   string
+		delta ReviewSpend
+	}{
+		"a day with no row":       {"2026-12-02", ReviewSpend{InputTokens: 1}},
+		"a sum below zero":        {"2026-12-01", ReviewSpend{CostNano: -41}},
+		"a day that is not a day": {"2026-12-1", ReviewSpend{InputTokens: 1}},
+		"a sum below zero, mixed": {"2026-12-01", ReviewSpend{InputTokens: 10, OutputTokens: -51}},
+	} {
+		if err := adjust(c.day, c.delta); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+	if got, _ := ReviewSpendBetween(ctx, s, "2026-12-01", "2026-12-31"); got != want {
+		t.Errorf("a refused adjustment changed the spend to %+v, want %+v", got, want)
+	}
+}
+
 // TestModelPriceInForce: the price on a day is the row with the latest effective day on or before it, the
 // later id on a tie; a day before the first price, and a model with none, have no price.
 func TestModelPriceInForce(t *testing.T) {

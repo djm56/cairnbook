@@ -269,6 +269,47 @@ func TestReviewSpendTotalsAreForTheUTCDayAndMonth(t *testing.T) {
 	}
 }
 
+// TestReviewSpendReserveAndSettle: a reservation is in the day's total at once; settling it replaces it with
+// the real figures (up or down) on the day it was made even when midnight has passed; a reservation that is not
+// settled stays; negative figures are refused.
+func TestReviewSpendReserveAndSettle(t *testing.T) {
+	s, _ := reviewLocal(t)
+	ctx := context.Background()
+	s.SetClock(func() time.Time { return time.Date(2026, 12, 15, 23, 59, 0, 0, time.UTC) })
+	worst := core.ReviewSpend{InputTokens: 1000, OutputTokens: 16000, CostNano: 5000}
+	day, err := s.ReviewSpendReserve(ctx, worst)
+	if err != nil || day != "2026-12-15" {
+		t.Fatalf("reserve = %q, %v; want the day 2026-12-15", day, err)
+	}
+	if d, _, err := s.ReviewSpendTotals(ctx); err != nil || d != worst {
+		t.Fatalf("after the reservation the day is %+v, %v; want the worst case", d, err)
+	}
+	// A second reservation that is never settled (a crash, a timeout) keeps its worst case.
+	if _, err := s.ReviewSpendReserve(ctx, core.ReviewSpend{UnpricedTokens: 7}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Settled after midnight: the real figures replace the reservation on the 15th, not the 16th.
+	s.SetClock(func() time.Time { return time.Date(2026, 12, 16, 0, 0, 30, 0, time.UTC) })
+	if err := s.ReviewSpendSettle(ctx, day, worst, core.ReviewSpend{InputTokens: 900, OutputTokens: 100, CostNano: 700}); err != nil {
+		t.Fatal(err)
+	}
+	if d, _, _ := s.ReviewSpendTotals(ctx); d != (core.ReviewSpend{}) {
+		t.Errorf("the 16th = %+v, want nothing: the settle belongs to the 15th", d)
+	}
+	s.SetClock(func() time.Time { return time.Date(2026, 12, 15, 23, 59, 59, 0, time.UTC) })
+	want := core.ReviewSpend{InputTokens: 900, OutputTokens: 100, CostNano: 700, UnpricedTokens: 7}
+	if d, _, _ := s.ReviewSpendTotals(ctx); d != want {
+		t.Errorf("the 15th = %+v, want %+v: the settled call at its real figures and the other reservation kept", d, want)
+	}
+	if err := s.ReviewSpendSettle(ctx, day, core.ReviewSpend{CostNano: -1}, core.ReviewSpend{}); core.KindOf(err) != core.KindInvalid {
+		t.Errorf("a negative reservation: %v, want invalid", err)
+	}
+	if _, err := s.ReviewSpendReserve(ctx, core.ReviewSpend{InputTokens: -1}); core.KindOf(err) != core.KindInvalid {
+		t.Errorf("a negative reserve: %v, want invalid", err)
+	}
+}
+
 // TestReviewModelPriceReadsTheOperatorsPriceList: a model with a price on or before today has it, one with
 // none, or whose first price is in the future, has none.
 func TestReviewModelPriceReadsTheOperatorsPriceList(t *testing.T) {

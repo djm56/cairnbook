@@ -68,6 +68,7 @@ var (
 	errActiveRead = errors.New("the AI review could not tell whether it is switched on, so no call was made")
 	errProvider   = errors.New("the AI review's provider client could not be set up, so no call was made")
 	errSpend      = errors.New("the AI review could not record what a call cost, so the run stopped")
+	errReserve    = errors.New("the AI review could not reserve the cost of a call, so no call was made")
 )
 
 // Core is what a run asks of core. *core.Local is one. It holds the reads and writes the run needs and no call
@@ -82,7 +83,8 @@ type Core interface {
 	ReviewRecommend(ctx context.Context, project string, entry core.ReviewEntry, inputHash string) error
 	ReviewRecordFailures(ctx context.Context, ids []int64) error
 	ReviewSpendTotals(ctx context.Context) (day, month core.ReviewSpend, err error)
-	ReviewSpendAdd(ctx context.Context, s core.ReviewSpend) error
+	ReviewSpendReserve(ctx context.Context, s core.ReviewSpend) (day string, err error)
+	ReviewSpendSettle(ctx context.Context, day string, reserved, actual core.ReviewSpend) error
 	ReviewModelPrice(ctx context.Context, model string) (core.ReviewPrice, bool, error)
 }
 
@@ -295,15 +297,49 @@ type promptDoc struct {
 func buildInput(in *core.ReviewInputs, n int) (string, error) {
 	doc := promptDoc{DirectivesLeftOutByCap: in.DirectiveCapOmitted, Directives: in.Inputs[0].Directives}
 	for _, i := range in.Inputs[:n] {
-		doc.Learnings = append(doc.Learnings, promptLearning{Learning: i.Learning, Similar: i.Similar, Close: i.Close, Omitted: i.Omitted})
+		doc.Learnings = append(doc.Learnings, learningOf(i))
 	}
 	b, err := json.Marshal(doc)
 	return string(b), err
 }
 
+// learningOf is the part of one input that goes into the user text.
+func learningOf(i core.ReviewInput) promptLearning {
+	return promptLearning{Learning: i.Learning, Similar: i.Similar, Close: i.Close, Omitted: i.Omitted}
+}
+
+// inputLengths returns, for every n from 1 to len(in.Inputs), the byte length of buildInput(in, n), at
+// index n (index 0 is unused). It encodes each learning once: the user text is the document with an empty
+// learnings array, plus each learning's own encoding, plus a comma between neighbours, so the figures are the
+// lengths buildInput would give and cost O(total size) for all n together, where building each text again
+// would cost O(n) times that.
+func inputLengths(in *core.ReviewInputs) ([]int, error) {
+	head, err := json.Marshal(promptDoc{DirectivesLeftOutByCap: in.DirectiveCapOmitted, Directives: in.Inputs[0].Directives, Learnings: []promptLearning{}})
+	if err != nil {
+		return nil, err
+	}
+	lens := make([]int, len(in.Inputs)+1)
+	total := len(head) // includes the "[]" the learnings go between
+	for i, inp := range in.Inputs {
+		b, err := json.Marshal(learningOf(inp))
+		if err != nil {
+			return nil, err
+		}
+		total += len(b)
+		if i > 0 {
+			total++ // the comma
+		}
+		lens[i+1] = total
+	}
+	return lens, nil
+}
+
 // estimateTokens is a deliberate over-estimate of the tokens in s (a token is about four characters of
 // English and fewer of JSON), used to keep a call inside the token limit before the provider has counted it.
-func estimateTokens(s string) int64 { return int64(len(s)+2) / 3 }
+func estimateTokens(s string) int64 { return estimateTokensOfLen(len(s)) }
+
+// estimateTokensOfLen is estimateTokens for a text of size bytes.
+func estimateTokensOfLen(size int) int64 { return int64(size+2) / 3 }
 
 // replyNeed is the room a reply to n learnings is given.
 func replyNeed(n int) int64 { return min(replyTokenCap, replyBaseTokens+int64(n)*replyPerLearning) }
@@ -321,15 +357,23 @@ type plan struct {
 // priced model, inside what is left of the cost per day and per month. The learnings dropped from the end are
 // the oldest, and are left for the next run. When not even one learning fits it returns the stop word of the
 // limit that refused it.
+//
+// The sizes of every candidate text come from inputLengths, which encodes each learning once, so a batch costs
+// O(size) however many learnings are dropped (the text is built once, for the n chosen). A search that halves
+// the range would not do: for a model whose output price is above its input price the cost of the call is not
+// monotone in n (a longer input leaves a shorter reply), so a fit at one n says nothing sure about its
+// neighbours, and the scan from the top keeps the result the same as encoding each text.
 func (r *Runner) fit(st *state, s core.ReviewSettings, price core.ReviewPrice, priced bool, in *core.ReviewInputs) (plan, string) {
 	var refusedBy string
+	lens, err := inputLengths(in)
+	if err != nil {
+		return plan{}, stopTokens
+	}
+	// The system text does not depend on the input, so its estimate is the same for every n.
+	sys, _ := review.Prompt(review.NewRequest(""))
+	sysTokens := estimateTokens(sys)
 	for n := len(in.Inputs); n >= 1; n-- {
-		text, err := buildInput(in, n)
-		if err != nil {
-			return plan{}, stopTokens
-		}
-		sys, _ := review.Prompt(review.NewRequest(text))
-		est := estimateTokens(sys) + estimateTokens(text)
+		est := sysTokens + estimateTokensOfLen(lens[n])
 		need := replyNeed(n)
 		if est+need > st.tokensLeft {
 			refusedBy = stopTokens
@@ -348,9 +392,26 @@ func (r *Runner) fit(st *state, s core.ReviewSettings, price core.ReviewPrice, p
 				continue
 			}
 		}
+		text, err := buildInput(in, n)
+		if err != nil {
+			return plan{}, stopTokens
+		}
 		return plan{n: n, input: text, maxReply: maxReply, estimate: est, worstNano: worst}, ""
 	}
 	return plan{}, refusedBy
+}
+
+// reserved is the worst case of the call p, the amount reserved in the spend before the request is sent: the
+// estimated input tokens and the whole reply limit, priced for a model with a price, and the same tokens as
+// unpriced tokens for one without.
+func (p plan) reserved(priced bool) core.ReviewSpend {
+	s := core.ReviewSpend{InputTokens: p.estimate, OutputTokens: p.maxReply}
+	if priced {
+		s.CostNano = p.worstNano
+	} else {
+		s.UnpricedTokens = p.estimate + p.maxReply
+	}
+	return s
 }
 
 // batch sends one project's inputs, as many as the limits allow, and writes what core accepts. It returns how
@@ -371,12 +432,19 @@ func (r *Runner) batch(ctx context.Context, st *state, s core.ReviewSettings, pr
 		return 0, nil
 	}
 	sent := in.Inputs[:p.n]
+	// The worst case of the call is written to the spend before the request leaves, so a call the provider bills
+	// but never reports (a timeout, a cancel, a reply too large, one with no counts) and a process that dies
+	// under the call are still counted. A reservation that cannot be written means no call.
+	resv, err := r.reserve(ctx, p.reserved(priced))
+	if err != nil {
+		return 0, err
+	}
 	st.d.Calls++
 	st.d.Learnings += p.n
 	resp, err := prov.Review(ctx, review.Request{Rubric: review.Rubric, Schema: review.OutputSchema, Input: p.input, MaxReplyTokens: int(p.maxReply)})
 
 	reached := err == nil || errors.Is(err, review.ErrRefused) || errors.Is(err, review.ErrTruncated) || errors.Is(err, review.ErrBadReply)
-	if err := r.count(ctx, st, price, priced, p, resp, reached); err != nil {
+	if err := r.count(ctx, st, price, priced, p, resv, resp, reached); err != nil {
 		return p.n, err
 	}
 	if err != nil {
@@ -443,11 +511,33 @@ func (r *Runner) recordFailures(ctx context.Context, ids []int64) error {
 	return nil
 }
 
-// count adds what a call used to the run's figures, and what it cost to the spend of the day. The tokens are the
-// provider's counts. When the call reached the provider and it reported none (a local server may not), the run
-// counts an estimate against its own token limit, and records nothing in the spend. A call that did not reach
-// the provider is counted at its estimated input alone, against the limit only.
-func (r *Runner) count(ctx context.Context, st *state, price core.ReviewPrice, priced bool, p plan, resp review.Response, reached bool) error {
+// reservation is the worst case of a call, as it was written to the spend of a UTC day before the call.
+type reservation struct {
+	day   string
+	spend core.ReviewSpend
+}
+
+// reserve writes the worst case of a call, s, to the spend of the current UTC day, and returns what to settle
+// against. It is written before the request is sent and kept unless the call is settled with the provider's own
+// counts (count), so the cost limits see what a call might have cost even when no count ever comes back.
+func (r *Runner) reserve(ctx context.Context, s core.ReviewSpend) (reservation, error) {
+	day, err := r.Core.ReviewSpendReserve(ctx, s)
+	if err != nil {
+		if ctx.Err() != nil {
+			return reservation{}, ctx.Err()
+		}
+		return reservation{}, errReserve
+	}
+	return reservation{day: day, spend: s}, nil
+}
+
+// count adds what a call used to the run's figures, and settles its reservation in the spend of the day. The
+// tokens are the provider's counts, and the reservation is replaced by what they cost. When none came back
+// (a local server or a gateway may send none; or the call timed out, was cancelled, had a reply over the size
+// limit or an unreadable envelope) the run counts an estimate against its own token limit, and the reservation
+// stays in the spend as the worst case the call may have cost, in the run's cost figures as well. A call that
+// did not reach the provider is counted at its estimated input alone, against the token limit.
+func (r *Runner) count(ctx context.Context, st *state, price core.ReviewPrice, priced bool, p plan, resv reservation, resp review.Response, reached bool) error {
 	in, out := int64(resp.InputTokens), int64(resp.OutputTokens)
 	reported := in > 0 || out > 0
 	usedIn, usedOut := in, out
@@ -460,22 +550,29 @@ func (r *Runner) count(ctx context.Context, st *state, price core.ReviewPrice, p
 	st.d.InputTokens += usedIn
 	st.d.OutputTokens += usedOut
 	st.tokensLeft -= usedIn + usedOut
+
+	// What the spend holds for the call once it is settled: the worst case when no counts came back, the
+	// counts' own figures when they did.
+	final := resv.spend
+	if reported {
+		final = core.ReviewSpend{InputTokens: in, OutputTokens: out}
+		if priced {
+			final.CostNano = in*price.InputNano + out*price.OutputNano
+		} else {
+			final.UnpricedTokens = in + out
+		}
+	}
+	st.costNano += final.CostNano
+	st.d.CostNano += final.CostNano
 	if !reported {
 		return nil
 	}
-	spend := core.ReviewSpend{InputTokens: in, OutputTokens: out}
-	if priced {
-		spend.CostNano = in*price.InputNano + out*price.OutputNano
-		st.costNano += spend.CostNano
-		st.d.CostNano += spend.CostNano
-	} else {
-		spend.UnpricedTokens = in + out
-	}
-	// The write is made on a context that outlives the run's, so the money of a call whose run was just
-	// canceled is still counted.
+	// The settling is made on a context that outlives the run's, so the money of a call whose run was just
+	// canceled is still counted at its real figures. A settle that fails leaves the reservation in the spend
+	// and fails the run.
 	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
-	if err := r.Core.ReviewSpendAdd(wctx, spend); err != nil {
+	if err := r.Core.ReviewSpendSettle(wctx, resv.day, resv.spend, final); err != nil {
 		return errSpend
 	}
 	return nil

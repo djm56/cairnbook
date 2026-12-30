@@ -48,11 +48,22 @@ type fakeCore struct {
 	priced     bool
 	failWrite  map[int64]bool
 
-	read     []string           // the projects ReviewInputsFor was asked for
-	limits   []int              // the limit of each ReviewInputsFor
-	recs     []recorded         // suggestions written
-	failures [][]int64          // each ReviewRecordFailures call
-	spent    []core.ReviewSpend // each ReviewSpendAdd
+	read     []string   // the projects ReviewInputsFor was asked for
+	limits   []int      // the limit of each ReviewInputsFor
+	recs     []recorded // suggestions written
+	failures [][]int64  // each ReviewRecordFailures call
+	// ledger is the spend as the database would hold it: every reservation, adjusted by every settle. A later
+	// ReviewSpendTotals adds it to day and month, as a later run reads what an earlier one left.
+	ledger    core.ReviewSpend
+	reserves  []core.ReviewSpend // each ReviewSpendReserve
+	settles   []settleCall       // each ReviewSpendSettle
+	reserveFn func(n int) error  // when set, fails the nth reservation (1 for the first) with the error it returns
+}
+
+// settleCall is one ReviewSpendSettle.
+type settleCall struct {
+	day              string
+	reserved, actual core.ReviewSpend
 }
 
 // AddonActive answers from activeFn, or true.
@@ -113,16 +124,47 @@ func (f *fakeCore) ReviewRecordFailures(_ context.Context, ids []int64) error {
 	return nil
 }
 
-// ReviewSpendTotals returns the test's totals.
-func (f *fakeCore) ReviewSpendTotals(context.Context) (core.ReviewSpend, core.ReviewSpend, error) {
-	return f.day, f.month, nil
+// addSpend returns a plus b.
+func addSpend(a, b core.ReviewSpend) core.ReviewSpend {
+	return core.ReviewSpend{
+		InputTokens: a.InputTokens + b.InputTokens, OutputTokens: a.OutputTokens + b.OutputTokens,
+		CostNano: a.CostNano + b.CostNano, UnpricedTokens: a.UnpricedTokens + b.UnpricedTokens,
+	}
 }
 
-// ReviewSpendAdd records the spend.
-func (f *fakeCore) ReviewSpendAdd(_ context.Context, s core.ReviewSpend) error {
+// ReviewSpendTotals returns the test's totals plus what has been reserved and settled.
+func (f *fakeCore) ReviewSpendTotals(context.Context) (core.ReviewSpend, core.ReviewSpend, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.spent = append(f.spent, s)
+	return addSpend(f.day, f.ledger), addSpend(f.month, f.ledger), nil
+}
+
+// fakeDay is the UTC day the fake's reservations are made on.
+const fakeDay = "2026-12-30"
+
+// ReviewSpendReserve records the reservation in the ledger.
+func (f *fakeCore) ReviewSpendReserve(_ context.Context, s core.ReviewSpend) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.reserves = append(f.reserves, s)
+	if f.reserveFn != nil {
+		if err := f.reserveFn(len(f.reserves)); err != nil {
+			return "", err
+		}
+	}
+	f.ledger = addSpend(f.ledger, s)
+	return fakeDay, nil
+}
+
+// ReviewSpendSettle replaces the reservation by the actual figures in the ledger.
+func (f *fakeCore) ReviewSpendSettle(_ context.Context, day string, reserved, actual core.ReviewSpend) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.settles = append(f.settles, settleCall{day, reserved, actual})
+	f.ledger = addSpend(f.ledger, core.ReviewSpend{
+		InputTokens: actual.InputTokens - reserved.InputTokens, OutputTokens: actual.OutputTokens - reserved.OutputTokens,
+		CostNano: actual.CostNano - reserved.CostNano, UnpricedTokens: actual.UnpricedTokens - reserved.UnpricedTokens,
+	})
 	return nil
 }
 
@@ -355,8 +397,8 @@ func TestRunRefusedReplyWritesNothingAndHoldsTheLearningsBack(t *testing.T) {
 			if len(r.fc.failures) != 1 || len(r.fc.failures[0]) != 2 {
 				t.Errorf("failures = %v, want one call holding both learnings back", r.fc.failures)
 			}
-			if c.wantSpend && (len(r.fc.spent) != 1 || r.fc.spent[0].InputTokens != 100) {
-				t.Errorf("spend = %+v, want the 100 input tokens of the call counted", r.fc.spent)
+			if c.wantSpend && (len(r.fc.settles) != 1 || r.fc.ledger.InputTokens != 100 || r.fc.ledger.OutputTokens != 5) {
+				t.Errorf("spend = %+v after %d settles, want the 100 input and 5 output tokens of the call, settled", r.fc.ledger, len(r.fc.settles))
 			}
 		})
 	}
@@ -467,6 +509,101 @@ func TestRunStopsBeforeTheTokenLimit(t *testing.T) {
 	})
 }
 
+// fitByEncodingEach is the first form of fit, kept as the reference: it encodes the first n inputs afresh for
+// each n from the top down, so it is exact and O(n squared) in bytes. fit must choose what this chooses.
+func fitByEncodingEach(r *Runner, st *state, s core.ReviewSettings, price core.ReviewPrice, priced bool, in *core.ReviewInputs) (plan, string) {
+	var refusedBy string
+	for n := len(in.Inputs); n >= 1; n-- {
+		text, err := buildInput(in, n)
+		if err != nil {
+			return plan{}, stopTokens
+		}
+		sys, _ := review.Prompt(review.NewRequest(text))
+		est := estimateTokens(sys) + estimateTokens(text)
+		need := replyNeed(n)
+		if est+need > st.tokensLeft {
+			refusedBy = stopTokens
+			continue
+		}
+		maxReply := min(replyTokenCap, st.tokensLeft-est)
+		worst := int64(0)
+		if priced {
+			worst = est*price.InputNano + maxReply*price.OutputNano
+			if dayLeft := int64(s.CostDayCents)*nanoPerCent - st.day.CostNano - st.costNano; worst > dayLeft {
+				refusedBy = stopDayCost
+				continue
+			}
+			if monthLeft := int64(s.CostMonthCents)*nanoPerCent - st.month.CostNano - st.costNano; worst > monthLeft {
+				refusedBy = stopMonthCost
+				continue
+			}
+		}
+		return plan{n: n, input: text, maxReply: maxReply, estimate: est, worstNano: worst}, ""
+	}
+	return plan{}, refusedBy
+}
+
+// TestFitChoosesWhatEncodingEachBatchChoosesAndEncodesLess: over a batch of 600 learnings of uneven size, with
+// directives, similar learnings and a close record, under token limits tight enough to drop most of them and
+// under cost limits (an unpriced model, an output price above the input price and one below), fit chooses the
+// same n, text, reply limit and worst case as the reference that encodes every prefix afresh; and the lengths it
+// works from are the length of the text buildInput gives, for every n.
+func TestFitChoosesWhatEncodingEachBatchChoosesAndEncodesLess(t *testing.T) {
+	in := &core.ReviewInputs{DirectiveCapOmitted: 3}
+	for i := int64(1); i <= 600; i++ {
+		x := inputsFor(i)[0]
+		x.Learning.Body = strings.Repeat("a fact about the code, ", int(i%17)+1)
+		x.Learning.Title = fmt.Sprintf("title %d with \"quotes\" and <angle> & more", i)
+		x.Similar = []core.ReviewSimilar{}
+		if i%5 == 0 {
+			x.Omitted = int(i % 4)
+		}
+		in.Inputs = append(in.Inputs, x)
+	}
+	lens, err := inputLengths(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for n := 1; n <= len(in.Inputs); n++ {
+		text, err := buildInput(in, n)
+		if err != nil || lens[n] != len(text) {
+			t.Fatalf("n=%d: length %d, buildInput gives %d (%v)", n, lens[n], len(text), err)
+		}
+	}
+
+	r := &Runner{}
+	for _, c := range []struct {
+		name   string
+		left   int64
+		priced bool
+		price  core.ReviewPrice
+		day    int // cents a day
+	}{
+		{"unpriced, 20000 tokens", 20000, false, core.ReviewPrice{}, 0},
+		{"unpriced, 60000 tokens", 60000, false, core.ReviewPrice{}, 0},
+		{"unpriced, room for all", 5_000_000, false, core.ReviewPrice{}, 0},
+		{"unpriced, too tight for one", 900, false, core.ReviewPrice{}, 0},
+		{"output dearer than input, cost drops most", 200000, true, core.ReviewPrice{InputNano: 3000, OutputNano: 15000}, 28},
+		{"output dearer than input, cost drops some", 200000, true, core.ReviewPrice{InputNano: 3000, OutputNano: 15000}, 30},
+		{"output dearer than input, token and cost", 30000, true, core.ReviewPrice{InputNano: 3000, OutputNano: 15000}, 20},
+		{"output cheaper than input", 200000, true, core.ReviewPrice{InputNano: 15000, OutputNano: 3000}, 10},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := goodSettings("alpha")
+			s.CostDayCents, s.CostMonthCents = c.day, 100000
+			st := &state{tokensLeft: c.left}
+			got, gotStop := r.fit(st, s, c.price, c.priced, in)
+			want, wantStop := fitByEncodingEach(r, st, s, c.price, c.priced, in)
+			if got != want || gotStop != wantStop {
+				t.Errorf("fit chose n=%d (stop %q), the reference n=%d (stop %q); the plans differ: %+v vs %+v", got.n, gotStop, want.n, wantStop, got, want)
+			}
+			if wantStop == "" && want.n >= len(in.Inputs) && c.left < 5_000_000 {
+				t.Errorf("the case drops nothing (n=%d), so it does not test the dropping", want.n)
+			}
+		})
+	}
+}
+
 // TestRunCostLimitsForAPricedModel: a model with a price is held to the cost per day and per month: a call whose
 // worst case would pass the day's limit, or the month's, is not made, the cost of a call that is made is counted
 // at the price, and the day and the month already spent count against the limit.
@@ -482,8 +619,8 @@ func TestRunCostLimitsForAPricedModel(t *testing.T) {
 		if err != nil || d.Calls != 1 || d.CostNano != wantCost || d.CostLimits != "priced" {
 			t.Fatalf("err %v, detail %+v; want a priced call costing %d", err, d, wantCost)
 		}
-		if len(r.fc.spent) != 1 || r.fc.spent[0].CostNano != wantCost || r.fc.spent[0].UnpricedTokens != 0 {
-			t.Errorf("spend = %+v, want the cost counted and no unpriced tokens", r.fc.spent)
+		if r.fc.ledger.CostNano != wantCost || r.fc.ledger.UnpricedTokens != 0 {
+			t.Errorf("spend = %+v, want the cost counted and no unpriced tokens", r.fc.ledger)
 		}
 	})
 	t.Run("the day's limit", func(t *testing.T) {
@@ -546,13 +683,13 @@ func TestRunHoldsAModelWithNoPriceToTheTokenLimitAlone(t *testing.T) {
 	if err != nil || d.Calls != 1 || d.CostLimits != "token_limit_only" || d.CostNano != 0 {
 		t.Fatalf("err %v, detail %+v; want the call made, unpriced", err, d)
 	}
-	if len(r.fc.spent) != 1 || r.fc.spent[0].UnpricedTokens != 1100 || r.fc.spent[0].CostNano != 0 {
-		t.Errorf("spend = %+v, want 1100 unpriced tokens and no cost", r.fc.spent)
+	if r.fc.ledger.UnpricedTokens != 1100 || r.fc.ledger.CostNano != 0 {
+		t.Errorf("spend = %+v, want 1100 unpriced tokens and no cost", r.fc.ledger)
 	}
 }
 
-// TestRunCountsAnEstimateWhenTheProviderReportsNoTokens: a local server that reports no counts is still held to
-// the token limit by an estimate, and nothing is recorded in the spend, which holds only what a provider reported.
+// TestRunCountsAnEstimateWhenTheProviderReportsNoTokens: a local server that reports no counts is held to the
+// token limit by an estimate, and its reservation, the worst case, stays in the spend and is never settled.
 func TestRunCountsAnEstimateWhenTheProviderReportsNoTokens(t *testing.T) {
 	r := newRig(t, goodSettings("alpha"), map[string][]core.ReviewInput{"alpha": inputsFor(1)},
 		func(n int, req review.Request) (review.Response, error) {
@@ -561,8 +698,190 @@ func TestRunCountsAnEstimateWhenTheProviderReportsNoTokens(t *testing.T) {
 			return resp, err
 		})
 	err, d := r.do()
-	if err != nil || d.InputTokens == 0 || d.OutputTokens == 0 || len(r.fc.spent) != 0 {
-		t.Errorf("err %v, detail %+v, spend %+v; want estimated counts in the run and none in the spend", err, d, r.fc.spent)
+	if err != nil || d.InputTokens == 0 || d.OutputTokens == 0 {
+		t.Fatalf("err %v, detail %+v; want estimated counts in the run", err, d)
+	}
+	if len(r.fc.reserves) != 1 || len(r.fc.settles) != 0 || r.fc.ledger != r.fc.reserves[0] {
+		t.Errorf("reserves %+v, settles %+v, spend %+v; want the one reservation kept as the spend", r.fc.reserves, r.fc.settles, r.fc.ledger)
+	}
+}
+
+// reservedWorstCase is the reservation a call to an unpriced or priced model makes, rebuilt from the request the
+// provider got: the input estimate of its system and user text, and the reply limit it was given.
+func reservedWorstCase(req review.Request, priced bool, price core.ReviewPrice) core.ReviewSpend {
+	sys, _ := review.Prompt(req)
+	est := estimateTokens(sys) + estimateTokens(req.Input)
+	out := int64(req.MaxReplyTokens)
+	s := core.ReviewSpend{InputTokens: est, OutputTokens: out}
+	if priced {
+		s.CostNano = est*price.InputNano + out*price.OutputNano
+	} else {
+		s.UnpricedTokens = est + out
+	}
+	return s
+}
+
+// TestRunReservesTheWorstCaseBeforeTheCallAndKeepsItWhenNoCountsReturn: before the request leaves the spend
+// already holds the call's worst case (the input estimate and the whole reply limit, priced or as unpriced
+// tokens); a call that returns no counts by any road (no usage, a timeout, a cancel, a reply over the size
+// limit, an envelope that is not the documented one) leaves that worst case in the spend and settles nothing;
+// and a call whose counts return replaces it with them.
+func TestRunReservesTheWorstCaseBeforeTheCallAndKeepsItWhenNoCountsReturn(t *testing.T) {
+	price := core.ReviewPrice{InputNano: 3000, OutputNano: 15000}
+	for _, priced := range []bool{false, true} {
+		for _, c := range []struct {
+			name string
+			resp review.Response
+			err  error
+			// keeps says the reservation stays as the spend; otherwise the counts replace it.
+			keeps bool
+		}{
+			{"no usage in a good reply", review.Response{Text: `{"entries":[]}`}, nil, true},
+			{"a timeout", review.Response{}, fmt.Errorf("%w: slow", outbound.ErrTimeout), true},
+			{"a deadline", review.Response{}, context.DeadlineExceeded, true},
+			{"a reply too large", review.Response{}, review.ErrReplyTooLarge, true},
+			{"an envelope that is not the documented one", review.Response{}, review.ErrBadReply, true},
+			{"the counts come back", review.Response{Text: `{"entries":[]}`, InputTokens: 120, OutputTokens: 9}, nil, false},
+		} {
+			t.Run(fmt.Sprintf("priced=%v/%s", priced, c.name), func(t *testing.T) {
+				var r *rig
+				var seen core.ReviewSpend
+				r = newRig(t, goodSettings("alpha"), map[string][]core.ReviewInput{"alpha": inputsFor(1)},
+					func(_ int, req review.Request) (review.Response, error) {
+						r.fc.mu.Lock()
+						seen = r.fc.ledger // what the spend holds when the request is made
+						r.fc.mu.Unlock()
+						if want := reservedWorstCase(req, priced, price); seen != want {
+							t.Errorf("when the request was made the spend was %+v, want the worst case %+v", seen, want)
+						}
+						return c.resp, c.err
+					})
+				r.fc.price, r.fc.priced = price, priced
+				_, _ = r.do() // a failing call is the run's error; what matters here is the spend
+				if len(r.fc.reserves) != 1 {
+					t.Fatalf("%d reservations, want 1", len(r.fc.reserves))
+				}
+				if c.keeps {
+					if len(r.fc.settles) != 0 || r.fc.ledger != seen {
+						t.Errorf("settles %+v, spend %+v; want no settle and the worst case %+v kept", r.fc.settles, r.fc.ledger, seen)
+					}
+					return
+				}
+				want := core.ReviewSpend{InputTokens: 120, OutputTokens: 9, UnpricedTokens: 129}
+				if priced {
+					want = core.ReviewSpend{InputTokens: 120, OutputTokens: 9, CostNano: 120*3000 + 9*15000}
+				}
+				if len(r.fc.settles) != 1 || r.fc.settles[0].day != fakeDay || r.fc.settles[0].reserved != seen || r.fc.ledger != want {
+					t.Errorf("settles %+v, spend %+v; want one settle of the reservation, and the counts %+v as the spend", r.fc.settles, r.fc.ledger, want)
+				}
+			})
+		}
+	}
+}
+
+// TestRunKeepsTheReservationWhenTheRunIsCancelledUnderTheCall: a run cancelled while a call is under way and
+// that returns no counts keeps the worst case, and a reported count is still settled although the run's context
+// is done (the settle is made on a context that outlives it).
+func TestRunKeepsTheReservationWhenTheRunIsCancelledUnderTheCall(t *testing.T) {
+	for _, reports := range []bool{false, true} {
+		t.Run(fmt.Sprintf("counts=%v", reports), func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			r := newRig(t, goodSettings("alpha"), map[string][]core.ReviewInput{"alpha": inputsFor(1)},
+				func(int, review.Request) (review.Response, error) {
+					cancel() // the add-on was switched off, or the server is shutting down
+					if reports {
+						return review.Response{Text: "x", InputTokens: 50, OutputTokens: 2}, ctx.Err()
+					}
+					return review.Response{}, ctx.Err()
+				})
+			if err := r.run.Run(ctx); !errors.Is(err, context.Canceled) {
+				t.Fatalf("Run = %v, want the cancel", err)
+			}
+			if reports {
+				if len(r.fc.settles) != 1 || r.fc.ledger.InputTokens != 50 || r.fc.ledger.OutputTokens != 2 {
+					t.Errorf("settles %+v, spend %+v; want the counts settled", r.fc.settles, r.fc.ledger)
+				}
+				return
+			}
+			if len(r.fc.settles) != 0 || len(r.fc.reserves) != 1 || r.fc.ledger != r.fc.reserves[0] {
+				t.Errorf("settles %+v, spend %+v; want the worst case kept", r.fc.settles, r.fc.ledger)
+			}
+		})
+	}
+}
+
+// TestRunMakesNoCallWhenTheReservationCannotBeWritten: with the spend unwritable the run stops with a fixed
+// error before the request, so a call is never made that could not be counted.
+func TestRunMakesNoCallWhenTheReservationCannotBeWritten(t *testing.T) {
+	r := newRig(t, goodSettings("alpha"), map[string][]core.ReviewInput{"alpha": inputsFor(1)}, nil)
+	r.fc.reserveFn = func(int) error { return errors.New("disk full SECRETMARKER") }
+	err, d := r.do()
+	if !errors.Is(err, errReserve) || r.prov.calls != 0 || d.Calls != 0 {
+		t.Errorf("err %v, calls %d, detail %+v; want errReserve and no call", err, r.prov.calls, d)
+	}
+}
+
+// TestRunsLimitsSeeTheReservedSpendOnTheNextCall: spend that was reserved and never settled (a call with no
+// counts, or an earlier run that died) counts against the day's and the month's limit on the next call, in the
+// same run and in the next one.
+func TestRunsLimitsSeeTheReservedSpendOnTheNextCall(t *testing.T) {
+	price := core.ReviewPrice{InputNano: 3000, OutputNano: 15000}
+	noCounts := func(n int, req review.Request) (review.Response, error) {
+		resp, err := acceptAll(n, req)
+		resp.InputTokens, resp.OutputTokens = 0, 0
+		return resp, err
+	}
+	for _, c := range []struct {
+		name string
+		set  func(*core.ReviewSettings, int64)
+		want string
+	}{
+		{"day", func(s *core.ReviewSettings, worst int64) { s.CostDayCents = int(worst/nanoPerCent) + 1 }, stopDayCost},
+		{"month", func(s *core.ReviewSettings, worst int64) {
+			s.CostDayCents = 1000
+			s.CostMonthCents = int(worst/nanoPerCent) + 1
+		}, stopMonthCost},
+	} {
+		t.Run(c.name+" within one run", func(t *testing.T) {
+			// First find what one call reserves, then set the limit just above it: the first call fits, a
+			// second would not if the first's reservation counts.
+			probe := newRig(t, goodSettings("alpha"), map[string][]core.ReviewInput{"alpha": inputsFor(1)}, noCounts)
+			probe.fc.price, probe.fc.priced = price, true
+			if err, _ := probe.do(); err != nil {
+				t.Fatal(err)
+			}
+			worst := probe.fc.reserves[0].CostNano
+			s := goodSettings("alpha", "beta")
+			c.set(&s, worst)
+			r := newRig(t, s, map[string][]core.ReviewInput{"alpha": inputsFor(1), "beta": inputsFor(2)}, noCounts)
+			r.fc.price, r.fc.priced = price, true
+			err, d := r.do()
+			if err != nil || d.Calls != 1 || d.Stopped != c.want {
+				t.Errorf("err %v, detail %+v; want one call and the stop %q", err, d, c.want)
+			}
+		})
+		t.Run(c.name+" in the next run", func(t *testing.T) {
+			probe := newRig(t, goodSettings("alpha"), map[string][]core.ReviewInput{"alpha": inputsFor(1)}, noCounts)
+			probe.fc.price, probe.fc.priced = price, true
+			if err, _ := probe.do(); err != nil {
+				t.Fatal(err)
+			}
+			worst := probe.fc.reserves[0].CostNano
+			s := goodSettings("alpha")
+			c.set(&s, worst)
+			r := newRig(t, s, map[string][]core.ReviewInput{"alpha": inputsFor(1)}, noCounts)
+			r.fc.price, r.fc.priced = price, true
+			if err, d := r.do(); err != nil || d.Calls != 1 {
+				t.Fatalf("the first run: err %v, detail %+v; want one call", err, d)
+			}
+			// The reservation the first run left is in the totals the second run reads.
+			r.prov.calls = 0
+			err, d := r.do()
+			if err != nil || r.prov.calls != 0 || d.Stopped != c.want {
+				t.Errorf("the next run: err %v, calls %d, detail %+v; want no call and the stop %q", err, r.prov.calls, d, c.want)
+			}
+		})
 	}
 }
 
