@@ -2110,7 +2110,7 @@ it was decided on its own.
 ## 9. Project management
 
 - **Milestones** are the rows of the milestone table in §3: M1 to M8, M5b, M6.5,
-  M6.6, M6.6b, M6.7, M6.8, M9, After the pilot, and Later. Each has a GitHub milestone of the same name, with two exceptions. After the pilot has no GitHub milestone: question 7 stays open, which the operator confirmed on 2026-12-22. M6.6b, M6.7, M6.8 and M9 have theirs (GitHub milestones #18 to #21, made by `bootstrap.sh --apply`). M5b runs beside M5
+  M6.6, M6.6b, M6.7, M6.8, M9, After the pilot, and Later. Each has a GitHub milestone of the same name, with one exception. After the pilot has no GitHub milestone: question 7 stays open, which the operator confirmed on 2026-12-22. M6.6b, M6.7, M6.8 and M9 have theirs (GitHub milestones #18 to #21, made by `bootstrap.sh --apply`). M5b runs beside M5
   and is outside the build order for the status line (D39). M6.5 and M6.6 are in
   the build order, between M6 and M7 (D43, D44); the GitHub milestones and
   roadmap issues for them exist (milestones #16 and #17), created by
