@@ -305,11 +305,38 @@ func (j Job) NextAt(ctx context.Context, from time.Time) time.Time {
 // stored due time in only for a stored schedule: a declaration used because a read failed says nothing about
 // what the admin set, and must not move a due time (store.PullInJob).
 func (j Job) NextAtStored(ctx context.Context, from time.Time) (next time.Time, stored bool) {
+	c := j.CadenceNow(ctx)
+	return c.Next(from), c.Stored
+}
+
+// Cadence is the schedule of a job as read at one moment: what NextAtStored used, kept so the scheduler can use
+// the same reading again later (at the end of a run that began with it) and can tell a schedule it could not
+// read from one that is simply declared.
+type Cadence struct {
+	// Every and Daily are the schedule, as in ScheduleAt: Daily when not nil, else Every.
+	Every time.Duration
+	Daily *DailyAt
+	// Stored is true when the schedule was read from the add-on's settings (Job.Schedule gave a value).
+	Stored bool
+	// Unread is true when the job has a Schedule that failed or gave no value, so Every and Daily are the
+	// declaration standing in for a setting the admin may have set to something else. It is false for a job with
+	// no Schedule, whose declaration is the whole schedule.
+	Unread bool
+}
+
+// CadenceNow reads the schedule of the job now, through the same rules as ScheduleAt, and says where it came from.
+func (j Job) CadenceNow(ctx context.Context) Cadence {
 	every, daily, stored := j.scheduleAt(ctx)
-	if daily != nil {
-		return daily.Next(from), stored
+	return Cadence{Every: every, Daily: daily, Stored: stored, Unread: j.Schedule != nil && !stored}
+}
+
+// Next returns when the job is due after from under the cadence: the next time of day for a daily one, else from
+// plus the interval. It is always after from.
+func (c Cadence) Next(from time.Time) time.Time {
+	if c.Daily != nil {
+		return c.Daily.Next(from)
 	}
-	return from.Add(every), stored
+	return from.Add(c.Every)
 }
 
 // RetryAfterError is an error from a job's Run that asks the scheduler not to start the job again

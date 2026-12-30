@@ -89,7 +89,9 @@ func (l *Local) AddonJobResume(ctx context.Context, req AddonJobResumeRequest) e
 	}
 	// The due time is read before the transaction: a job's Schedule reads the add-on's settings, and a read
 	// does not belong inside the write transaction. A key that is not valid or not registered is left for
-	// addonFor to refuse, after the caller is checked.
+	// addonFor to refuse, after the caller is checked. NextAt falls back on the declaration when the settings
+	// cannot be read, and that is kept here: a paused job has no due time worth keeping (resume sets one), and
+	// the resume is the admin's own act, so they see the date on the page and can resume again.
 	var next time.Time
 	if a, ok := l.addons.Get(req.Key); ok && a.Job != nil {
 		next = a.Job.NextAt(ctx, l.now())

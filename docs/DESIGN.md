@@ -3726,7 +3726,15 @@ ever write add-ons.
     registration (`Job.Schedule`), and for an active add-on a stored due time later than `NextAt(now)` is pulled
     in to it (`store.PullInJob`) unless the job is paused, locked or failing (a back-off must stand), or the
     schedule could not be read at that tick (`Job.NextAtStored` says the declaration stood in: a pull-in is a
-    lasting write, so a failed read must not move a long schedule earlier; the next tick tries again). So a
+    lasting write, so a failed read must not move a long schedule earlier; the next tick tries again). The same
+    care is taken at the other places a due time is written, for a job whose `Schedule` is set and fails
+    (`Cadence.Unread`). At the end of a run the due time comes from the schedule read at the run's start, when the
+    read at the end failed; the due time claimed cannot guard it, since a claim needs it to be in the past. When
+    both reads of one run fail, the declaration is used, so the job is not left due and run again at once: that
+    one case can shorten a long schedule, once, and the daily cost limit still caps the call it adds. For an
+    add-on that is off, `deferIdle` writes nothing on a failed read and the next good tick defers the job. Two
+    writes keep the declaration, because no stored due time stands to be shortened: the row made when a job is
+    first seen, and the admin's resume of a paused job (the admin's own act). So a
     change from every 720 hours to daily 03:00, or to a shorter interval, moves the next run within a tick and
     does not wait for the old due time. The reverse, a change that makes the next run later (every 24 hours to
     every 720), does not move the stored time: the job runs once at the old due time, and that run's end sets the

@@ -41,6 +41,41 @@ func TestNextAtReadsTheScheduleFirst(t *testing.T) {
 	}
 }
 
+// TestNextAtStoredSaysWhereTheScheduleCameFrom: the stored flag is true only when Schedule gave a value (an
+// interval above 0 or a daily time); a nil Schedule, an error and (0, nil, nil) give the declaration with stored
+// false. Unread is true only for a job that has a Schedule that gave no usable value: a job with no Schedule is
+// declared, not unread. Next of the cadence is the due time NextAtStored returns.
+func TestNextAtStoredSaysWhereTheScheduleCameFrom(t *testing.T) {
+	ctx := context.Background()
+	from := time.Date(2026, 12, 30, 10, 0, 0, 0, time.UTC)
+	daily := &DailyAt{Minute: 3 * 60, Zone: time.UTC}
+	at := func(d time.Duration, daily *DailyAt, err error) ScheduleFunc {
+		return func(context.Context) (time.Duration, *DailyAt, error) { return d, daily, err }
+	}
+	for _, c := range []struct {
+		name   string
+		job    Job
+		want   time.Time
+		stored bool
+		unread bool
+	}{
+		{"Schedule nil", Job{Every: 2 * time.Hour}, from.Add(2 * time.Hour), false, false},
+		{"an error", Job{Every: 2 * time.Hour, Schedule: at(720*time.Hour, nil, errors.New("no"))}, from.Add(2 * time.Hour), false, true},
+		{"no value", Job{Every: 2 * time.Hour, Schedule: at(0, nil, nil)}, from.Add(2 * time.Hour), false, true},
+		{"an interval", Job{Every: 2 * time.Hour, Schedule: at(720*time.Hour, nil, nil)}, from.Add(720 * time.Hour), true, false},
+		{"a daily time", Job{Every: 2 * time.Hour, Schedule: at(0, daily, nil)}, time.Date(2026, 12, 31, 3, 0, 0, 0, time.UTC), true, false},
+	} {
+		got, stored := c.job.NextAtStored(ctx, from)
+		if !got.Equal(c.want) || stored != c.stored {
+			t.Errorf("%s: NextAtStored = %v, %v; want %v, %v", c.name, got, stored, c.want, c.stored)
+		}
+		cad := c.job.CadenceNow(ctx)
+		if cad.Stored != c.stored || cad.Unread != c.unread || !cad.Next(from).Equal(c.want) {
+			t.Errorf("%s: CadenceNow = %+v (next %v), want stored %v, unread %v, next %v", c.name, cad, cad.Next(from), c.stored, c.unread, c.want)
+		}
+	}
+}
+
 // TestBindJobGivesADeclaredJobItsRun: BindJob sets Run and Schedule on the job an add-on declares, on a copy, so
 // a job already handed out is not changed; it refuses an unregistered key, an add-on with no job, a nil run and
 // a nil registry.

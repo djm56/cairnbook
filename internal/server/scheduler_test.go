@@ -402,6 +402,104 @@ func TestSchedulerDoesNotPullInOnAFailedScheduleRead(t *testing.T) {
 	}
 }
 
+// TestSchedulerKeepsTheStartScheduleWhenTheReadFailsAtTheEndOfARun: a job on a stored 720 hour schedule whose
+// settings read fails as the run ends is due 720 hours after its end (the schedule read when it started), not one
+// declared hour after it. When the read fails at the start as well as the end, the declaration stands in (the one
+// case that can shorten), and the job is not left due in the past. With good reads, the due time is the schedule
+// after the end, as before.
+func TestSchedulerKeepsTheStartScheduleWhenTheReadFailsAtTheEndOfARun(t *testing.T) {
+	r := newSchedRig(t)
+	sched := &liveSchedule{every: 720 * time.Hour}
+	r.useSchedule(sched)
+	s := r.scheduler("a", nil)
+	r.setAddon(true)
+	runDue(s) // first sight: due 720 hours on
+
+	// Good reads: unchanged.
+	r.clock.Advance(720 * time.Hour)
+	runDue(s)
+	r.wantCalls(1, "the first due run")
+	if row := r.jobRow(); !row.NextRunAt.Equal(r.clock.Now().Add(720 * time.Hour)) {
+		t.Fatalf("after a run with good reads: due %v, want 720 hours after its end", row.NextRunAt)
+	}
+
+	// The read works when the run starts and fails while it runs, so it fails at the end.
+	r.job.run = func(context.Context, int) error {
+		sched.setFailing(true)
+		return nil
+	}
+	r.clock.Advance(720 * time.Hour)
+	end := r.clock.Now()
+	runDue(s)
+	r.wantCalls(2, "the second due run")
+	if row := r.jobRow(); !row.NextRunAt.Equal(end.Add(720 * time.Hour)) {
+		t.Fatalf("after a run whose end read failed: due %v, want %v (the schedule read at its start)", row.NextRunAt, end.Add(720*time.Hour))
+	}
+
+	// The read fails at the start and at the end: the declaration (one hour) stands in, and is after the end.
+	r.job.run = nil
+	r.clock.Advance(720 * time.Hour)
+	end = r.clock.Now()
+	runDue(s)
+	r.wantCalls(3, "the third due run")
+	if row := r.jobRow(); !row.NextRunAt.Equal(end.Add(time.Hour)) {
+		t.Fatalf("after a run with no good read: due %v, want the declared hour after its end", row.NextRunAt)
+	}
+}
+
+// TestSchedulerKeepsTheStartScheduleWhenAnAddonIsTurnedOffAndTheReadFails: the run-end rule holds on the add-on-off
+// branch too: a run cancelled by the turn-off, with the read failing at its end, is due 720 hours on.
+func TestSchedulerKeepsTheStartScheduleWhenAnAddonIsTurnedOffAndTheReadFails(t *testing.T) {
+	r := newSchedRig(t)
+	sched := &liveSchedule{every: 720 * time.Hour}
+	r.useSchedule(sched)
+	r.job.run = func(ctx context.Context, n int) error {
+		<-ctx.Done()
+		sched.setFailing(true)
+		return ctx.Err()
+	}
+	s := r.scheduler("a", nil)
+	r.setAddon(true)
+	runDue(s)
+	r.clock.Advance(720 * time.Hour)
+	end := r.clock.Now()
+	s.tick(context.Background())
+	r.waitStarted()
+	r.setAddon(false)
+	s.tick(context.Background()) // cancelInactive ends the run; the loop sees the add-on off, the row is locked
+	s.wg.Wait()
+	if row := r.jobRow(); row.LastResult != store.JobCanceled || !row.NextRunAt.Equal(end.Add(720*time.Hour)) {
+		t.Fatalf("row after the cancel = %+v, want canceled and due %v", row, end.Add(720*time.Hour))
+	}
+}
+
+// TestSchedulerDefersNothingWhenTheScheduleReadFailsWhileAnAddonIsOff: a due job whose add-on is off keeps its due
+// time at a tick whose settings read fails (the declared hour must not stand in), and the next tick with a good
+// read defers it by the stored schedule.
+func TestSchedulerDefersNothingWhenTheScheduleReadFailsWhileAnAddonIsOff(t *testing.T) {
+	r := newSchedRig(t)
+	sched := &liveSchedule{every: 720 * time.Hour}
+	r.useSchedule(sched)
+	s := r.scheduler("a", nil)
+	r.setAddon(true)
+	runDue(s)
+	due := r.jobRow().NextRunAt
+	r.setAddon(false)
+	r.clock.Advance(721 * time.Hour) // the due time has passed while it is off
+
+	sched.setFailing(true)
+	runDue(s)
+	if row := r.jobRow(); !row.NextRunAt.Equal(due) {
+		t.Fatalf("after a failed read while off: due %v, want it left at %v", row.NextRunAt, due)
+	}
+	sched.setFailing(false)
+	runDue(s)
+	if row, want := r.jobRow(), r.clock.Now().Add(720*time.Hour); !row.NextRunAt.Equal(want) {
+		t.Fatalf("after a good read while off: due %v, want %v", row.NextRunAt, want)
+	}
+	r.wantCalls(0, "while it is off")
+}
+
 // TestSchedulerNeverOverlapsAcrossSchedulersAndTicks: two schedulers on one database (two handles on the
 // file, as two processes would be), ticking at the same moment, run a due job once; while that slow run is
 // under way, further ticks of either start nothing, even after the clock has moved on within the lock.
