@@ -3,7 +3,9 @@
 //
 // It holds the rubric, the output schema the provider is asked to follow, and the Provider
 // interface with the types of its reply (output.go). Core validates that reply
-// (core.ValidateReviewOutput, M6.8 item 6 cut c); nothing here checks it. The package must never
+// (core.ValidateReviewOutput, M6.8 item 6 cut c); nothing here checks it. provider.go holds the two
+// HTTP clients (the Anthropic Messages API and an OpenAI-compatible Chat Completions endpoint) behind
+// the Completer interface; they send through internal/outbound only. The package must never
 // import internal/core, nor a path to LearningDecide or DirectiveRatify (item 95): it only
 // suggests. Its tests import nothing from internal/core either; the checks that tie the rubric
 // and the schema to core (every verdict, the reason length) are external tests in internal/core.
