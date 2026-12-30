@@ -331,6 +331,61 @@ func TestSmokeCheckUsageErrorsExitTwo(t *testing.T) {
 	}
 }
 
+// TestSmokeCheckRefusesAServerURLWithUserinfo checks #214: a --server value with userinfo is a
+// usage error, exit 2, that names the rule and echoes no part of the value, host included. The
+// forms cover a user and password, a user alone, an encoded @, an @ after a stray backslash, an
+// empty userinfo, and userinfo followed by a path, query or fragment.
+func TestSmokeCheckRefusesAServerURLWithUserinfo(t *testing.T) {
+	cases := map[string]string{
+		"user and password":     "https://smokeuser:smokepass@host.example.com",
+		"user alone":            "https://smokeuser@host.example.com",
+		"empty userinfo":        "https://@host.example.com",
+		"encoded @":             "https://smokeuser%40host.example.com",
+		"encoded @ with a port": "https://smokeuser%40host.example.com:8443",
+		"backslash before @":    `https://host.example.com\@host2.example.com`,
+		"userinfo then a path":  "http://smokeuser:smokepass@host.example.com/api",
+		"userinfo then a query": "http://smokeuser:smokepass@host.example.com?a=b",
+		"userinfo then a hash":  "http://smokeuser:smokepass@host.example.com#frag",
+	}
+	for name, url := range cases {
+		t.Run(name, func(t *testing.T) {
+			out, code := runScript(t, nil, "--server", url)
+			if code != 2 {
+				t.Fatalf("exit = %d, want 2\n%s", code, out)
+			}
+			if !strings.Contains(out, "must not carry credentials") {
+				t.Errorf("the message does not name the rule\n%s", out)
+			}
+			for _, leak := range []string{"smokeuser", "smokepass", "host.example.com", "host2.example.com"} {
+				if strings.Contains(out, leak) {
+					t.Errorf("the message echoes %q from the value\n%s", leak, out)
+				}
+			}
+		})
+	}
+}
+
+// TestSmokeCheckAcceptsAnAtSignOutsideTheAuthority checks that the userinfo rule looks at the
+// authority only: an @ in the path or the query is not userinfo, so the URL is not refused as a
+// usage error. The stub answers 404 for the path, so the run fails its checks (exit 1), not 2.
+func TestSmokeCheckAcceptsAnAtSignOutsideTheAuthority(t *testing.T) {
+	bin, _, srv := setup(t)
+	for name, suffix := range map[string]string{"in the path": "/path@x", "in the query": "?a=b@c"} {
+		t.Run(name, func(t *testing.T) {
+			out, code := runScript(t, nil, "--bin", bin, "--server", srv.URL+suffix)
+			if code == 2 {
+				t.Fatalf("exit = 2, the URL was refused as a usage error\n%s", out)
+			}
+			if strings.Contains(out, "must not carry credentials") {
+				t.Errorf("the credentials rule fired on an @ outside the authority\n%s", out)
+			}
+			if !strings.Contains(out, "smoke-check:") {
+				t.Errorf("no summary line: the checks did not run\n%s", out)
+			}
+		})
+	}
+}
+
 // TestSmokeCheckHelpNamesTheReadsAndTheKey checks that --help exits 0 and says where the key comes
 // from and which endpoints the script reads.
 func TestSmokeCheckHelpNamesTheReadsAndTheKey(t *testing.T) {
@@ -338,7 +393,7 @@ func TestSmokeCheckHelpNamesTheReadsAndTheKey(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit = %d, want 0\n%s", code, out)
 	}
-	for _, want := range []string{"CAIRNBOOK_API_KEY", "/healthz", "/v1/agent/task_current", "--server URL"} {
+	for _, want := range []string{"CAIRNBOOK_API_KEY", "/healthz", "/v1/agent/task_current", "--server URL", "userinfo", "user:pass@", "process list"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("--help does not mention %q\n%s", want, out)
 		}
