@@ -800,7 +800,7 @@ and grade stay in Later.
     (a test).
   - In a live run on `cairnbook-test`, the operator works through one night's
     suggestions and records how many they agreed with.
-- **Next action.** Items 2(c), 6(b) and 10 first cut (#403, #401 and #404) are merged. Build the rest of item 6 (cuts (d) to (f)), items 7 and 9, the rest of item 10 (its daily schedule is built, PR #TBD; "Test connection", "Run now" and the run history are not),
+- **Next action.** Items 2(c), 6(b) and 10 first cut (#403, #401 and #404) are merged. Build the rest of item 6 (cuts (d) to (f)), items 7 and 9, the rest of item 10 (its daily schedule is built, PR #411; "Test connection", "Run now" and the run history are not),
   and last item 11. The questions that blocked them are answered
   (outside provider: yes, opt-in per project; key location: a file outside the database,
   0600, or a systemd credential; budget: $1 a day and $10 a month to start).
@@ -1072,7 +1072,7 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
     "Run now" and the run history page (they need a call, cut (d) of item 6);
     and a per-project record of the admin who accepted the notice (CONTRACT item 98), which needs a migration: the
     audit row of a change to the project list names the admin and the time, not the project.
-    *Daily schedule: built, in PR #TBD (no migration).* The schedule is a choice, `every-hours` (the default,
+    *Daily schedule: built, in PR #411 (no migration).* The schedule is a choice, `every-hours` (the default,
     24 hours) or `daily` at `HH:MM` in a named time zone (default `UTC`); core checks the time of day and loads
     the zone with `time.LoadLocation`, and refuses a bad value. The job model gains `Job.Daily` and `Job.Next`,
     which the scheduler now uses for every due time; a time a clock change skips runs once at the jump, and a

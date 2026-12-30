@@ -3745,7 +3745,7 @@ ever write add-ons.
     time: a finished run is deleted when it started more than 90 days ago or is not among the newest 100 runs
     of its job. A run still `running` is never deleted, and the `jobs` rows are left alone, so the last result
     and error of a job stay on its row.
-  - *Daily schedule (M6.8 item 10, in PR #TBD; no migration).* A job is due either an interval after a moment
+  - *Daily schedule (M6.8 item 10, in PR #411; no migration).* A job is due either an interval after a moment
     (`addons.Job.Every`, the default) or at a time of day in a named time zone (`addons.Job.Daily`, a
     `DailyAt` of minutes after midnight and a `*time.Location`). Wherever the scheduler set a due time as "now
     plus the interval" (first sight, a run's end, an idle add-on, a resume) it now calls `Job.Next(moment)`,
@@ -3953,7 +3953,7 @@ write-only key form and the Active display. Settings (keys in the stored JSON): 
 `openai-compatible`), `base-url` (https, or http to localhost, a loopback address, or a literal private address inside the
 `allowed-ranges` saved in the same request, which is the outbound client's own rule for clear text, §8.1; a
 private host given by name is refused over http, because a name is not looked up at save time; no user name,
-query or fragment), `model`, `schedule` (`every-hours`, the default, or `daily`; PR #TBD), `every-hours` (1 to 720, default 24), `daily-time` (`HH:MM`, default `03:00`) and `time-zone` (default `UTC`; the last two are read only when the schedule is `daily`, §10.3), `projects` (the opted-in set; a new project is not in it),
+query or fragment), `model`, `schedule` (`every-hours`, the default, or `daily`; PR #411), `every-hours` (1 to 720, default 24), `daily-time` (`HH:MM`, default `03:00`) and `time-zone` (default `UTC`; the last two are read only when the schedule is `daily`, §10.3), `projects` (the opted-in set; a new project is not in it),
 `learnings-per-run` (default 50), `proposals-per-run` (default 3), `tokens-per-run` (default 200000),
 `cost-per-day-cents` (default 100) and `cost-per-month-cents` (default 1000), and `allowed-ranges` (empty; each
 entry inside the private blocks, read by `outbound.ParseAllowPrivate`). Core checks every value, checks the
