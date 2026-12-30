@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/djm56/cairnbook/internal/shellquote"
 	"github.com/djm56/cairnbook/internal/store"
 )
 
@@ -556,9 +557,8 @@ func checkFailure(db string, err error) error {
 	return fmt.Errorf("%w; nothing was moved or deleted", err)
 }
 
-// shellQuote returns s as one word for a POSIX shell: wrapped in single quotes. Each single quote
-// in s becomes a close quote, an escaped quote, and a reopened quote. Nothing else in the word is
-// special inside single quotes.
+// shellQuote returns s as one word for a POSIX shell, by the rule in internal/shellquote, which
+// cairnbook init shares for the rename command it prints.
 func shellQuote(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+	return shellquote.Quote(s)
 }

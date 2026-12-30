@@ -15,6 +15,7 @@ import (
 	"github.com/BurntSushi/toml"
 
 	"github.com/djm56/cairnbook/internal/identity"
+	"github.com/djm56/cairnbook/internal/shellquote"
 )
 
 const (
@@ -285,9 +286,236 @@ func TestInitRefusalQuotesThePathsInTheRenameCommand(t *testing.T) {
 	}
 }
 
-// TestShellQuote checks shellQuote against literal inputs and the words a POSIX shell reads back from
-// them: the string in single quotes. Each single quote becomes a close quote, an escaped quote, and a
-// reopened quote. The expected values are worked out by hand, not produced by shellQuote.
+// TestInitShowsTheRenameCommandForAFolderNameWithRepeatedSpaces checks that a harmless folder name with spaces
+// that a one-line fold would collapse or trim (two in a row, one at the start, one at the end) is shown exactly as
+// it is, and that the old-name refusal still prints the quoted rename command for it.
+func TestInitShowsTheRenameCommandForAFolderNameWithRepeatedSpaces(t *testing.T) {
+	for name, folder := range map[string]string{
+		"two spaces in a row": "my  project",
+		"leading space":       " lead",
+		"trailing space":      "trail ",
+	} {
+		t.Run(name, func(t *testing.T) {
+			tmp := t.TempDir()
+			if strings.Contains(tmp, "'") {
+				t.Fatalf("the temporary directory %s holds a single quote, so the literal expected words do not hold", tmp)
+			}
+			dir := filepath.Join(tmp, folder)
+			if err := os.Mkdir(dir, 0o755); err != nil {
+				t.Skipf("this system refuses this folder name: %v", err)
+			}
+			useDir(t, dir)
+			legacy := writeFile(t, dir, ".cairn.toml", "project = \"old-api\"\nserver = \"https://old.example:8788\"\n")
+			newPath := filepath.Join(dir, ".cairnbook.toml")
+
+			code, stdout, stderr := runCmd(t, initArgs(initProject, initServer)...)
+			if code != 1 || stdout != "" {
+				t.Fatalf("exit %d, stdout %q, stderr %q: want 1, no stdout and the rename refusal", code, stdout, stderr)
+			}
+			if !strings.Contains(stderr, legacy+" is the project file under its old name") {
+				t.Errorf("stderr %q does not show the old file exactly as %q", stderr, legacy)
+			}
+			for _, cmd := range []string{"git mv ", "mv "} {
+				want := cmd + "'" + legacy + "' '" + newPath + "'"
+				if !strings.Contains(stderr, want) {
+					t.Errorf("stderr %q does not hold the command %q", stderr, want)
+				}
+			}
+			if strings.Contains(stderr, "no command is shown") {
+				t.Errorf("stderr %q refuses to show a command for a harmless folder name", stderr)
+			}
+			assertNoDestructive(t, stderr)
+		})
+	}
+}
+
+// TestInitMessagesFoldAFolderNameWithControlCharacters checks #248 item 1 for every init message that prints a path: a
+// folder name that holds an escape sequence and a line break reaches the terminal as one printable line. The old-name
+// refusal prints no rename command for such a folder, since single quotes pass control bytes through unchanged. The
+// folder is "a" ESC "[31m" LF "b", which folds to "a b".
+func TestInitMessagesFoldAFolderNameWithControlCharacters(t *testing.T) {
+	const evil = "a\x1b[31m\nb"
+	const folded = "a b"
+	const legacyBody = "project = \"old-api\"\nserver = \"https://old.example:8788\"\n"
+	// mkEvil makes the folder under a fresh temporary directory, or skips where the system refuses such a name.
+	mkEvil := func(t *testing.T, parent string) string {
+		t.Helper()
+		dir := filepath.Join(parent, evil)
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			t.Skipf("this system refuses a folder name with control characters: %v", err)
+		}
+		return dir
+	}
+	cases := map[string]struct {
+		// setup returns the directory init runs in, after it has made the files the case needs.
+		setup func(t *testing.T) string
+		code  int
+		// lines is how many lines the output of both streams may hold: each message is one.
+		lines int
+		// want is text the output must hold.
+		want []string
+		// not is text the output must not hold.
+		not []string
+	}{
+		"old name": {
+			setup: func(t *testing.T) string {
+				dir := mkEvil(t, t.TempDir())
+				writeFile(t, dir, ".cairn.toml", legacyBody)
+				return dir
+			},
+			code: 1, lines: 1,
+			want: []string{folded + "/.cairn.toml is the project file under its old name", "rename it by hand to", "no command is shown"},
+			not:  []string{"git mv", "mv "},
+		},
+		"old name is a directory": {
+			setup: func(t *testing.T) string {
+				dir := mkEvil(t, t.TempDir())
+				if err := os.Mkdir(filepath.Join(dir, ".cairn.toml"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				return dir
+			},
+			code: 1, lines: 1,
+			want: []string{folded + "/.cairn.toml is a directory"},
+		},
+		"new name is a directory": {
+			setup: func(t *testing.T) string {
+				dir := mkEvil(t, t.TempDir())
+				if err := os.Mkdir(filepath.Join(dir, ".cairnbook.toml"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				return dir
+			},
+			code: 1, lines: 1,
+			want: []string{folded + "/.cairnbook.toml is a directory"},
+		},
+		"dangling symlink": {
+			setup: func(t *testing.T) string {
+				dir := mkEvil(t, t.TempDir())
+				if err := os.Symlink(filepath.Join(dir, "missing"), filepath.Join(dir, ".cairnbook.toml")); err != nil {
+					t.Skipf("this system cannot make a symbolic link: %v", err)
+				}
+				return dir
+			},
+			code: 1, lines: 1,
+			want: []string{folded + "/.cairnbook.toml is a symbolic link"},
+		},
+		"existing file with other values": {
+			setup: func(t *testing.T) string {
+				dir := mkEvil(t, t.TempDir())
+				writeFile(t, dir, ".cairnbook.toml", legacyBody)
+				return dir
+			},
+			code: 1, lines: 1,
+			want: []string{folded + "/.cairnbook.toml already sets project"},
+		},
+		"existing file with the same values": {
+			setup: func(t *testing.T) string {
+				dir := mkEvil(t, t.TempDir())
+				writeFile(t, dir, ".cairnbook.toml", "project = \""+initProject+"\"\nserver = \""+initServer+"\"\n")
+				return dir
+			},
+			code: 0, lines: 1,
+			want: []string{folded + "/.cairnbook.toml already has project"},
+		},
+		"existing file that is not TOML": {
+			setup: func(t *testing.T) string {
+				dir := mkEvil(t, t.TempDir())
+				writeFile(t, dir, ".cairnbook.toml", "= = =\n")
+				return dir
+			},
+			code: 1, lines: 1,
+			want: []string{folded + "/.cairnbook.toml is not valid TOML"},
+		},
+		"file above with other values": {
+			setup: func(t *testing.T) string {
+				above := mkEvil(t, t.TempDir())
+				writeFile(t, above, ".cairnbook.toml", legacyBody)
+				sub := filepath.Join(above, "sub")
+				if err := os.Mkdir(sub, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				return sub
+			},
+			code: 1, lines: 1,
+			want: []string{folded + "/.cairnbook.toml already names the project"},
+		},
+		"file above with the same values": {
+			setup: func(t *testing.T) string {
+				above := mkEvil(t, t.TempDir())
+				writeFile(t, above, ".cairnbook.toml", "project = \""+initProject+"\"\nserver = \""+initServer+"\"\n")
+				sub := filepath.Join(above, "sub")
+				if err := os.Mkdir(sub, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				return sub
+			},
+			code: 0, lines: 1,
+			want: []string{folded + "/.cairnbook.toml already sets project"},
+		},
+		"written": {
+			setup: func(t *testing.T) string { return mkEvil(t, t.TempDir()) },
+			code:  0, lines: 2,
+			want: []string{"/" + folded + "/.cairnbook.toml with project"},
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir := tc.setup(t)
+			useDir(t, dir)
+			code, stdout, stderr := runCmd(t, initArgs(initProject, initServer)...)
+			out := stdout + stderr
+			if code != tc.code {
+				t.Fatalf("exit %d, want %d (output %q)", code, tc.code, out)
+			}
+			// The only control byte allowed is the line feed that ends each message.
+			for i := 0; i < len(out); i++ {
+				if c := out[i]; (c < 0x20 && c != '\n') || c == 0x7f {
+					t.Fatalf("the output holds the control byte %#x at %d: %q", c, i, out)
+				}
+			}
+			if n := strings.Count(out, "\n"); n != tc.lines {
+				t.Errorf("the output holds %d lines, want %d: %q", n, tc.lines, out)
+			}
+			for _, w := range tc.want {
+				if !strings.Contains(out, w) {
+					t.Errorf("the output %q does not hold %q", out, w)
+				}
+			}
+			for _, n := range tc.not {
+				if strings.Contains(out, n) {
+					t.Errorf("the output %q holds %q", out, n)
+				}
+			}
+		})
+	}
+}
+
+// TestInitShowsALongPathWhole checks that a path over 200 runes is shown in full, not cut with an ellipsis as
+// cli.Plain would cut it.
+func TestInitShowsALongPathWhole(t *testing.T) {
+	dir := t.TempDir()
+	// Folder names are limited to 255 bytes, so a few nested ones give a path over 200 runes whatever the temporary root.
+	for range 3 {
+		dir = filepath.Join(dir, strings.Repeat("d", 100))
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Skipf("this system cannot make a path this deep: %v", err)
+	}
+	useDir(t, dir)
+	writeFile(t, dir, ".cairn.toml", "project = \"old-api\"\nserver = \"https://old.example:8788\"\n")
+	code, _, stderr := runCmd(t, initArgs(initProject, initServer)...)
+	if code != 1 || !strings.Contains(stderr, dir+"/.cairn.toml is the project file under its old name") {
+		t.Errorf("exit %d, stderr %q: want the whole path %s", code, stderr, dir)
+	}
+	if strings.Contains(stderr, "…") {
+		t.Errorf("stderr %q holds an ellipsis: the path was cut", stderr)
+	}
+}
+
+// TestShellQuote checks shellquote.Quote, the rule init uses for the rename command, against literal
+// inputs: the string in single quotes. Each single quote becomes a close quote, an escaped quote, and a
+// reopened quote. The expected values are worked out by hand, not produced by Quote.
 func TestShellQuote(t *testing.T) {
 	cases := map[string]struct {
 		in, want string
@@ -300,8 +528,8 @@ func TestShellQuote(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			if got := shellQuote(tc.in); got != tc.want {
-				t.Errorf("shellQuote(%q) = %q, want %q", tc.in, got, tc.want)
+			if got := shellquote.Quote(tc.in); got != tc.want {
+				t.Errorf("Quote(%q) = %q, want %q", tc.in, got, tc.want)
 			}
 		})
 	}
@@ -343,6 +571,36 @@ func TestInitRefusesALegacySymlink(t *testing.T) {
 			assertNoDestructive(t, stderr)
 		})
 	}
+}
+
+// TestInitRefusesADanglingSymlinkAtTheNewName checks #248: a .cairnbook.toml symlink whose target does not
+// exist is an entry that is there, so init refuses with a message about the link. It used to read as absent
+// to os.Stat, and writeNew then failed with the misleading "appeared while cairnbook init was running".
+// Nothing is written and the link is left as it was.
+func TestInitRefusesADanglingSymlinkAtTheNewName(t *testing.T) {
+	dir := t.TempDir()
+	useDir(t, dir)
+	link := filepath.Join(dir, ".cairnbook.toml")
+	if err := os.Symlink("missing.toml", link); err != nil {
+		t.Skipf("this system cannot make a symbolic link: %v", err)
+	}
+	code, stdout, stderr := runCmd(t, initArgs(initProject, initServer)...)
+	if code != 1 || !strings.Contains(stderr, "is a symbolic link to a file that does not exist") {
+		t.Errorf("exit %d, stderr %q: want 1 and the dangling-link refusal", code, stderr)
+	}
+	if strings.Contains(stderr, "appeared while") {
+		t.Errorf("stderr %q gives the misleading appeared-while-running message", stderr)
+	}
+	if stdout != "" {
+		t.Errorf("stdout %q, want nothing", stdout)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "missing.toml")); !os.IsNotExist(err) {
+		t.Errorf("the link target was created: %v", err)
+	}
+	if got, err := os.Readlink(link); err != nil || got != "missing.toml" {
+		t.Errorf("the symlink changed: points to %q, %v", got, err)
+	}
+	assertNoDestructive(t, stderr)
 }
 
 // TestInitRefusesALegacyDirectoryInTheWay checks #244: a .cairn.toml directory is refused as a
@@ -893,7 +1151,7 @@ func TestInitOutsideTheProjectDirectoryCompares(t *testing.T) {
 
 	inside := filepath.Join(base, "into-acme")
 	if err := os.Symlink(sub, inside); err != nil {
-		t.Fatal(err)
+		t.Skipf("this system cannot make a symbolic link: %v", err)
 	}
 	useDir(t, inside)
 	t.Setenv("CLAUDE_PROJECT_DIR", root)
@@ -903,7 +1161,7 @@ func TestInitOutsideTheProjectDirectoryCompares(t *testing.T) {
 
 	leak := filepath.Join(root, "leak")
 	if err := os.Symlink(sibling, leak); err != nil {
-		t.Fatal(err)
+		t.Skipf("this system cannot make a symbolic link: %v", err)
 	}
 	useDir(t, leak)
 	t.Setenv("CLAUDE_PROJECT_DIR", root)
