@@ -98,7 +98,7 @@ func (l *Local) AddonJobResume(ctx context.Context, req AddonJobResumeRequest) e
 		if a.Job == nil {
 			return Refused("add-on %s has no job", a.Key)
 		}
-		resumed, err := store.ResumeJob(ctx, q, a.Key, now.Add(a.Job.Interval()))
+		resumed, err := store.ResumeJob(ctx, q, a.Key, a.Job.Next(now))
 		if err != nil {
 			return err
 		}

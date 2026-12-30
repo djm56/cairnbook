@@ -3745,6 +3745,29 @@ ever write add-ons.
     time: a finished run is deleted when it started more than 90 days ago or is not among the newest 100 runs
     of its job. A run still `running` is never deleted, and the `jobs` rows are left alone, so the last result
     and error of a job stay on its row.
+  - *Daily schedule (M6.8 item 10, in PR #TBD; no migration).* A job is due either an interval after a moment
+    (`addons.Job.Every`, the default) or at a time of day in a named time zone (`addons.Job.Daily`, a
+    `DailyAt` of minutes after midnight and a `*time.Location`). Wherever the scheduler set a due time as "now
+    plus the interval" (first sight, a run's end, an idle add-on, a resume) it now calls `Job.Next(moment)`,
+    which is the same sum for an interval and `DailyAt.Next` for a daily job: the first run time strictly after
+    the moment. A time of day that a clock change **skips** runs once, at the instant the clock jumps (the first
+    moment the local clock is at or past it); a time of day the clock **shows twice** runs once, at its first
+    showing, and a run that ends between the two showings is next due the following day. So a clock change
+    neither loses a day's run nor doubles it. `Next` walks the local day by the minute instead of calling
+    `time.Date` for the time, because `time.Date` does not say which offset it picks for a skipped or repeated
+    time. The AI review's settings are `schedule` (`every-hours`, the default, or `daily`), `every-hours` (1 to
+    720, default 24), `daily-time` (`HH:MM`, 00:00 to 23:59, default 03:00) and `time-zone` (a name that
+    `time.LoadLocation` loads, default `UTC`; an empty name and `Local` are refused, so a saved value never
+    depends on the host). Core checks all four on every save, whichever schedule is chosen, and the check
+    across settings (`ScheduleFromValues`) refuses a daily schedule that cannot be built; a refused form saves
+    nothing. The AI review still declares no job, so nothing reads the saved schedule yet: item 6 (d) builds the
+    job from `ScheduleFromValues`. **The zone database is compiled into the binary** (`import _ "time/tzdata"`
+    in `internal/addons`): the server is a static binary that may run on a minimal host with no zoneinfo files,
+    where a zone name would otherwise fail to load and a saved daily schedule would stop working after an
+    upgrade of the host. The cost is about 450 KB of binary size; the alternative, relying on the host's
+    zoneinfo, costs nothing in size but makes the add-on depend on a package of the host. The embedded copy is
+    as old as the Go release that built the binary, so a zone rule that changes after the release reaches the
+    server with the next build; the host's own zoneinfo, when it exists, is read first.
   - *Stop.* On a stop the runs under way are cancelled and the scheduler waits up to 10 seconds for them to be
     recorded; a job that ignores its context is left, its row `running`, and is marked `abandoned` later.
   - *Error text.* A failure's text has Cairnbook keys and `Bearer` tokens removed, then anything the
@@ -3930,14 +3953,13 @@ write-only key form and the Active display. Settings (keys in the stored JSON): 
 `openai-compatible`), `base-url` (https, or http to localhost, a loopback address, or a literal private address inside the
 `allowed-ranges` saved in the same request, which is the outbound client's own rule for clear text, §8.1; a
 private host given by name is refused over http, because a name is not looked up at save time; no user name,
-query or fragment), `model`, `every-hours` (1 to 720, default 24), `projects` (the opted-in set; a new project is not in it),
+query or fragment), `model`, `schedule` (`every-hours`, the default, or `daily`; PR #TBD), `every-hours` (1 to 720, default 24), `daily-time` (`HH:MM`, default `03:00`) and `time-zone` (default `UTC`; the last two are read only when the schedule is `daily`, §10.3), `projects` (the opted-in set; a new project is not in it),
 `learnings-per-run` (default 50), `proposals-per-run` (default 3), `tokens-per-run` (default 200000),
 `cost-per-day-cents` (default 100) and `cost-per-month-cents` (default 1000), and `allowed-ranges` (empty; each
 entry inside the private blocks, read by `outbound.ParseAllowPrivate`). Core checks every value, checks the
 base URL against the ranges of the same save (`Addon.CheckValues`), and checks that each opted-in project exists.
 Changing `base-url` deletes the stored key in the same save and records an `addon.key_clear` event (§8.1). Admin > Add-ons shows D48's notice above the project tick boxes. **Not built in this
-cut:** "Test connection", "Run now", the run history page, a daily time with a named time zone (the schedule is
-every N hours only), and a per-project record of the accepting admin
+cut:** "Test connection", "Run now", the run history page, and a per-project record of the accepting admin
 (the `addon.settings` event names the admin and the time of each change to `projects` but not which project; a
 record for each project needs a table or column, so a migration). The cost limits are in whole US cents because a
 setting is a whole number.

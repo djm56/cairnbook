@@ -226,6 +226,9 @@ type Job struct {
 	Name, Description string
 	// Every is the time from the end of one run to the next one's due time; 0 means DefaultEvery.
 	Every time.Duration
+	// Daily, when set, replaces Every: the job runs once a day at a time of day in a named time zone, and Next
+	// reads it. Nil means the interval Every.
+	Daily *DailyAt
 	// Run does one run of the job. It must stop when ctx ends: ctx ends when the server stops, when the
 	// add-on is turned off while the run is under way, and when the run has taken longer than the
 	// scheduler allows. A returned error is a failed run and is backed off from; wrap it with RetryAfter
@@ -242,6 +245,16 @@ func (j Job) Interval() time.Duration {
 		return j.Every
 	}
 	return DefaultEvery
+}
+
+// Next returns when the job is due after from, which is the moment a run ended (or the scheduler looked): for
+// a daily job the next time of day in its zone strictly after from (DailyAt.Next), else from plus Interval.
+// The scheduler uses it wherever it set a due time as now plus the interval.
+func (j Job) Next(from time.Time) time.Time {
+	if j.Daily != nil {
+		return j.Daily.Next(from)
+	}
+	return from.Add(j.Interval())
 }
 
 // RetryAfterError is an error from a job's Run that asks the scheduler not to start the job again
@@ -303,6 +316,9 @@ func (a Addon) validate() error {
 	}
 	if a.Job != nil && a.Job.Every < 0 {
 		return fmt.Errorf("addons: %s: the job's interval is negative", a.Key)
+	}
+	if a.Job != nil && a.Job.Daily != nil && (a.Job.Daily.Zone == nil || a.Job.Daily.Minute < 0 || a.Job.Daily.Minute > 1439) {
+		return fmt.Errorf("addons: %s: the job's daily time needs a zone and a minute from 0 to 1439", a.Key)
 	}
 	seen := map[string]bool{}
 	for _, s := range a.Settings {
