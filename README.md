@@ -11,7 +11,7 @@ so what came before supports what comes after.
 
 <!-- cairn-milestone: M5 -->
 
-> **Status as of 2026-12-30:** M5 (Plugin) is current. The M5b web UI (Carbon 3) is built and runs on the central server; the operator's check is next. The learnings review is on `main`: suggested decisions, deferral, directive proposals and the at-close review (#305, #306, #312). The exit checks for M1, M2 and M3 have passed, and M4's passed by operator ruling on 2026-11-06. On 2026-12-30 the operator closed the GitHub milestones M6.6, M6.6b and M6.7; M6.7 was closed with its exit check not met (see docs/PLAN.md §3). Live progress is on the
+> **Status as of 2026-12-08:** M5 (Plugin) is current. The M5b web UI (Carbon 3) is built and runs on the central server; the operator's check is next. The learnings review is on `main`: suggested decisions, deferral, directive proposals and the at-close review (#305, #306, #312). The exit checks for M1, M2 and M3 have passed, and M4's passed by operator ruling on 2026-11-06. Live progress is on the
 > [milestones](https://github.com/djm56/cairnbook/milestones)
 > and the [Cairnbook Roadmap board](https://github.com/djm56/cairnbook/projects).
 >
