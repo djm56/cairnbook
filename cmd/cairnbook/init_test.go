@@ -15,6 +15,7 @@ import (
 	"github.com/BurntSushi/toml"
 
 	"github.com/djm56/cairnbook/internal/identity"
+	"github.com/djm56/cairnbook/internal/shellquote"
 )
 
 const (
@@ -285,9 +286,9 @@ func TestInitRefusalQuotesThePathsInTheRenameCommand(t *testing.T) {
 	}
 }
 
-// TestShellQuote checks shellQuote against literal inputs and the words a POSIX shell reads back from
-// them: the string in single quotes. Each single quote becomes a close quote, an escaped quote, and a
-// reopened quote. The expected values are worked out by hand, not produced by shellQuote.
+// TestShellQuote checks shellquote.Quote, the rule init uses for the rename command, against literal
+// inputs: the string in single quotes. Each single quote becomes a close quote, an escaped quote, and a
+// reopened quote. The expected values are worked out by hand, not produced by Quote.
 func TestShellQuote(t *testing.T) {
 	cases := map[string]struct {
 		in, want string
@@ -300,8 +301,8 @@ func TestShellQuote(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			if got := shellQuote(tc.in); got != tc.want {
-				t.Errorf("shellQuote(%q) = %q, want %q", tc.in, got, tc.want)
+			if got := shellquote.Quote(tc.in); got != tc.want {
+				t.Errorf("Quote(%q) = %q, want %q", tc.in, got, tc.want)
 			}
 		})
 	}
@@ -343,6 +344,36 @@ func TestInitRefusesALegacySymlink(t *testing.T) {
 			assertNoDestructive(t, stderr)
 		})
 	}
+}
+
+// TestInitRefusesADanglingSymlinkAtTheNewName checks #248: a .cairnbook.toml symlink whose target does not
+// exist is an entry that is there, so init refuses with a message about the link. It used to read as absent
+// to os.Stat, and writeNew then failed with the misleading "appeared while cairnbook init was running".
+// Nothing is written and the link is left as it was.
+func TestInitRefusesADanglingSymlinkAtTheNewName(t *testing.T) {
+	dir := t.TempDir()
+	useDir(t, dir)
+	link := filepath.Join(dir, ".cairnbook.toml")
+	if err := os.Symlink("missing.toml", link); err != nil {
+		t.Skipf("this system cannot make a symbolic link: %v", err)
+	}
+	code, stdout, stderr := runCmd(t, initArgs(initProject, initServer)...)
+	if code != 1 || !strings.Contains(stderr, "is a symbolic link to a file that does not exist") {
+		t.Errorf("exit %d, stderr %q: want 1 and the dangling-link refusal", code, stderr)
+	}
+	if strings.Contains(stderr, "appeared while") {
+		t.Errorf("stderr %q gives the misleading appeared-while-running message", stderr)
+	}
+	if stdout != "" {
+		t.Errorf("stdout %q, want nothing", stdout)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "missing.toml")); !os.IsNotExist(err) {
+		t.Errorf("the link target was created: %v", err)
+	}
+	if got, err := os.Readlink(link); err != nil || got != "missing.toml" {
+		t.Errorf("the symlink changed: points to %q, %v", got, err)
+	}
+	assertNoDestructive(t, stderr)
 }
 
 // TestInitRefusesALegacyDirectoryInTheWay checks #244: a .cairn.toml directory is refused as a
@@ -893,7 +924,7 @@ func TestInitOutsideTheProjectDirectoryCompares(t *testing.T) {
 
 	inside := filepath.Join(base, "into-acme")
 	if err := os.Symlink(sub, inside); err != nil {
-		t.Fatal(err)
+		t.Skipf("this system cannot make a symbolic link: %v", err)
 	}
 	useDir(t, inside)
 	t.Setenv("CLAUDE_PROJECT_DIR", root)
@@ -903,7 +934,7 @@ func TestInitOutsideTheProjectDirectoryCompares(t *testing.T) {
 
 	leak := filepath.Join(root, "leak")
 	if err := os.Symlink(sibling, leak); err != nil {
-		t.Fatal(err)
+		t.Skipf("this system cannot make a symbolic link: %v", err)
 	}
 	useDir(t, leak)
 	t.Setenv("CLAUDE_PROJECT_DIR", root)

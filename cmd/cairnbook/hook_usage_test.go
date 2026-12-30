@@ -916,6 +916,13 @@ func TestUsageCallsAsTheCollectorWhenNoAgentIsNamed(t *testing.T) {
 // TestUsageReadsSubagentFiles checks SubagentStop, which reads the subagent's own file (and not the session's), and
 // SessionEnd, which also sweeps the session's subagents folder and removes offset files untouched for 90 days.
 func TestUsageReadsSubagentFiles(t *testing.T) {
+	// The collector reads until half of its deadline has passed, then skips each file it has not yet started
+	// (usageRun.file). With the real one second, a loaded machine can spend 500 ms before the sweep reaches the
+	// subagent files, so SessionEnd read fewer messages than the three files hold (#386). The test is about what is
+	// read, not how fast, so it gives the run a deadline it cannot reach; the cut-off itself is covered by
+	// TestUsageSlowReadStopsAtTheDeadlineAndMakesProgress.
+	setUsageDeadline(t, 30*time.Second)
+
 	t.Run("SubagentStop", func(t *testing.T) {
 		us, _, url := newUsageServer(t)
 		usageEnv(t, url)

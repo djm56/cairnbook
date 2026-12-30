@@ -11,14 +11,15 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/BurntSushi/toml"
 
+	"github.com/djm56/cairnbook/internal/cli"
 	"github.com/djm56/cairnbook/internal/client"
 	"github.com/djm56/cairnbook/internal/core"
 	"github.com/djm56/cairnbook/internal/hardlink"
 	"github.com/djm56/cairnbook/internal/identity"
+	"github.com/djm56/cairnbook/internal/shellquote"
 )
 
 // projectFile is what cairnbook init writes: the two keys of .cairnbook.toml that a project
@@ -107,7 +108,18 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	path := filepath.Join(dir, identity.FileName)
-	info, err := os.Stat(path)
+	// os.Lstat first, so a symlink at the new name is seen as an entry that exists. os.Stat alone reports a
+	// dangling symlink as absent, and writeNew would then fail with a misleading "appeared while cairnbook init
+	// was running". A live symlink is followed with os.Stat, so a link to a directory or a file is judged as
+	// the thing it points at, as before. The same rule as the old name below (#246).
+	info, err := os.Lstat(path)
+	if err == nil && info.Mode()&fs.ModeSymlink != 0 {
+		info, err = os.Stat(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			fmt.Fprintf(stderr, "cairnbook init: %s is a symbolic link to a file that does not exist: remove it or point it at a file by hand, then run cairnbook init\n", cli.Plain(path))
+			return 1
+		}
+	}
 	switch {
 	case err == nil && info.IsDir():
 		fmt.Fprintf(stderr, "cairnbook init: %s is a directory, not a project file: move it aside by hand, then run cairnbook init\n", path)
@@ -133,7 +145,7 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 		// The paths are the full ones: init may run from a subfolder with CLAUDE_PROJECT_DIR set, so a relative
 		// command would name a file that is not there. Each path is quoted in the command, so a folder name with a
 		// space or a quote still gives a command the shell reads back as the same two paths.
-		fmt.Fprintf(stderr, "cairnbook init: %s is the project file under its old name: rename it with `git mv %s %s` (or mv %s %s), then run cairnbook init again\n", legacy, shellQuote(legacy), shellQuote(path), shellQuote(legacy), shellQuote(path))
+		fmt.Fprintf(stderr, "cairnbook init: %s is the project file under its old name: rename it with `git mv %s %s` (or mv %s %s), then run cairnbook init again\n", cli.Plain(legacy), shellquote.Quote(legacy), shellquote.Quote(path), shellquote.Quote(legacy), shellquote.Quote(path))
 		return 1
 	case !errors.Is(err, fs.ErrNotExist):
 		fmt.Fprintf(stderr, "cairnbook init: look for %s: %v\n", legacy, err)
@@ -158,14 +170,6 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 	fmt.Fprintf(stdout, "cairnbook init: wrote %s with project %q and server %q.\n", path, *project, *server)
 	fmt.Fprintln(stdout, "The project is registered on the server by its first call. Commit the file: it holds no key.")
 	return 0
-}
-
-// shellQuote returns s as one word for a POSIX shell: wrapped in single quotes. Each
-// single quote in s becomes a close quote, an escaped quote and a reopened quote. Nothing
-// else is special inside single quotes. It is the rule internal/server uses for the
-// restore command; it is kept here so cmd does not import the server.
-func shellQuote(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // writeInitHelp prints the usage of cairnbook init, and its flags, to w.
