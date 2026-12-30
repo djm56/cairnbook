@@ -386,6 +386,32 @@ func TestAddonsPageDrawsTheProjectOptIn(t *testing.T) {
 	}
 }
 
+// TestAddonsPageDrawsTheScheduleFields: the AI review's real settings schema draws a schedule choice with
+// every-hours chosen, the hours, and the daily time and zone as text fields with their defaults, all in the
+// settings form and by the same markup as the other fields (no field of its own).
+func TestAddonsPageDrawsTheScheduleFields(t *testing.T) {
+	a := reviewAddon(true, true, core.KeySet, "7654")
+	a.Settings = nil
+	for _, s := range addons.AIReview().Settings {
+		a.Settings = append(a.Settings, core.AddonSettingValue{Setting: s, Value: s.DefaultText()})
+	}
+	hr, _, admin := reviewHarness(t, a)
+	b := hr.do(http.MethodGet, pathAdminAddons, "", admin, nil).body.String()
+	for _, w := range []string{
+		`<label for="s-ai-review-schedule">Schedule</label>`,
+		`<option value="every-hours" selected>every-hours</option>`, `<option value="daily">daily</option>`,
+		`<input type="number" id="s-ai-review-every-hours" name="set-every-hours" value="24"`,
+		`<label for="s-ai-review-daily-time">Daily time (HH:MM)</label>`,
+		`<input type="text" id="s-ai-review-daily-time" name="set-daily-time" value="03:00" maxlength="5"`,
+		`<label for="s-ai-review-time-zone">Time zone</label>`,
+		`<input type="text" id="s-ai-review-time-zone" name="set-time-zone" value="UTC" maxlength="64"`,
+	} {
+		if !strings.Contains(b, w) {
+			t.Errorf("the page lacks %q", w)
+		}
+	}
+}
+
 // TestNumberFieldsShareTheTextFieldRule: a whole-number setting (type="number") is drawn by the same top-level
 // rule as a text field, so it has the same border, padding, radius, font and height instead of the browser's
 // native box. The rule may be followed by a narrower max-width for a short number, and nothing else.

@@ -209,6 +209,39 @@ func TestSchedulerRunsAJobAtItsNextRunTime(t *testing.T) {
 	r.wantCalls(1, "straight after the run")
 }
 
+// TestSchedulerRunsADailyJobAtItsTimeOfDay: a job with a daily schedule (04:00 in UTC) is first due at the next
+// 04:00, not one interval after the first sight, runs then, and is due again at 04:00 the next day.
+func TestSchedulerRunsADailyJobAtItsTimeOfDay(t *testing.T) {
+	r := newSchedRig(t)
+	r.reg = addons.NewRegistry()
+	if err := r.reg.Register(addons.Addon{
+		Key: "fake", Name: "Fake", Description: "A test add-on with a daily job.", Network: true,
+		Job: &addons.Job{Name: "fake", Description: "Counts its calls.", Run: r.job.Run,
+			Daily: &addons.DailyAt{Minute: 4 * 60, Zone: time.UTC}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	r.local.SetAddons(r.reg, false)
+	s := r.scheduler("a", nil)
+	r.setAddon(true)
+
+	runDue(s)
+	r.wantCalls(0, "first sight")
+	want := time.Date(2026, 1, 2, 4, 0, 0, 0, time.UTC)
+	if row := r.jobRow(); !row.NextRunAt.Equal(want) {
+		t.Fatalf("first run is due %v, want %v", row.NextRunAt, want)
+	}
+	r.clock.AdvanceTo(want.Add(-time.Minute))
+	runDue(s)
+	r.wantCalls(0, "a minute early")
+	r.clock.AdvanceTo(want)
+	runDue(s)
+	r.wantCalls(1, "at the time of day")
+	if row := r.jobRow(); !row.NextRunAt.Equal(want.AddDate(0, 0, 1)) {
+		t.Fatalf("after the run the job is due %v, want %v", row.NextRunAt, want.AddDate(0, 0, 1))
+	}
+}
+
 // TestSchedulerNeverOverlapsAcrossSchedulersAndTicks: two schedulers on one database (two handles on the
 // file, as two processes would be), ticking at the same moment, run a due job once; while that slow run is
 // under way, further ticks of either start nothing, even after the clock has moved on within the lock.
