@@ -70,6 +70,38 @@ func TestFoldLineHasNoCap(t *testing.T) {
 	}
 }
 
+// TestSafePathKeepsSpacesAndFoldsOnlyUnsafeCharacters checks SafePath: every space stays
+// exactly (runs, edges), and only the characters a terminal would act on change, so
+// SafePath(s) == s says that a path is safe to quote into a command.
+func TestSafePathKeepsSpacesAndFoldsOnlyUnsafeCharacters(t *testing.T) {
+	cases := map[string]string{
+		"/work/my  project/.cairnbook.toml": "/work/my  project/.cairnbook.toml",
+		" lead and trail ":                  " lead and trail ",
+		"a   b":                             "a   b",
+		"/tmp/café 日本 👍":                    "/tmp/café 日本 👍",
+		"a\nb":                              "a b",
+		"a\r\nb":                            "a b",
+		"a\tb":                              "a b",
+		"a\u2028b":                          "a b",
+		"a\x07b\x00c\x7fd":                  "abcd",
+		"a\x1b[31mb":                        "ab",
+		"a\u009b2Jb":                        "ab",
+		"a\x1b]0;x\x07b":                    "ab",
+		"a\u202eb\u200bc":                   "abc",
+		"a\xffb":                            "a\ufffdb",
+		"":                                  "",
+	}
+	for in, want := range cases {
+		if got := SafePath(in); got != want {
+			t.Errorf("SafePath(%q) = %q, want %q", in, got, want)
+		}
+	}
+	// FoldLine is unchanged for its other callers: it still collapses and trims spaces.
+	if got := FoldLine(" a   b "); got != "a b" {
+		t.Errorf("FoldLine(%q) = %q, want %q", " a   b ", got, "a b")
+	}
+}
+
 // TestFormatCharactersAreDropped checks that a format character (Unicode
 // category Cf) shows nothing and changes how the text around it is read, so plain,
 // FoldLine and BlockText drop each group of them, and keep the text on both sides.

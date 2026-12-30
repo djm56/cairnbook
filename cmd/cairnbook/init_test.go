@@ -286,6 +286,49 @@ func TestInitRefusalQuotesThePathsInTheRenameCommand(t *testing.T) {
 	}
 }
 
+// TestInitShowsTheRenameCommandForAFolderNameWithRepeatedSpaces checks that a harmless folder name with spaces
+// that a one-line fold would collapse or trim (two in a row, one at the start, one at the end) is shown exactly as
+// it is, and that the old-name refusal still prints the quoted rename command for it.
+func TestInitShowsTheRenameCommandForAFolderNameWithRepeatedSpaces(t *testing.T) {
+	for name, folder := range map[string]string{
+		"two spaces in a row": "my  project",
+		"leading space":       " lead",
+		"trailing space":      "trail ",
+	} {
+		t.Run(name, func(t *testing.T) {
+			tmp := t.TempDir()
+			if strings.Contains(tmp, "'") {
+				t.Fatalf("the temporary directory %s holds a single quote, so the literal expected words do not hold", tmp)
+			}
+			dir := filepath.Join(tmp, folder)
+			if err := os.Mkdir(dir, 0o755); err != nil {
+				t.Skipf("this system refuses this folder name: %v", err)
+			}
+			useDir(t, dir)
+			legacy := writeFile(t, dir, ".cairn.toml", "project = \"old-api\"\nserver = \"https://old.example:8788\"\n")
+			newPath := filepath.Join(dir, ".cairnbook.toml")
+
+			code, stdout, stderr := runCmd(t, initArgs(initProject, initServer)...)
+			if code != 1 || stdout != "" {
+				t.Fatalf("exit %d, stdout %q, stderr %q: want 1, no stdout and the rename refusal", code, stdout, stderr)
+			}
+			if !strings.Contains(stderr, legacy+" is the project file under its old name") {
+				t.Errorf("stderr %q does not show the old file exactly as %q", stderr, legacy)
+			}
+			for _, cmd := range []string{"git mv ", "mv "} {
+				want := cmd + "'" + legacy + "' '" + newPath + "'"
+				if !strings.Contains(stderr, want) {
+					t.Errorf("stderr %q does not hold the command %q", stderr, want)
+				}
+			}
+			if strings.Contains(stderr, "no command is shown") {
+				t.Errorf("stderr %q refuses to show a command for a harmless folder name", stderr)
+			}
+			assertNoDestructive(t, stderr)
+		})
+	}
+}
+
 // TestInitMessagesFoldAFolderNameWithControlCharacters checks #248 item 1 for every init message that prints a path: a
 // folder name that holds an escape sequence and a line break reaches the terminal as one printable line. The old-name
 // refusal prints no rename command for such a folder, since single quotes pass control bytes through unchanged. The

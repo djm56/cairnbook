@@ -144,10 +144,11 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 		return 1
 	case err == nil:
 		// A path with a control character (a line break, an escape) cannot be quoted for a terminal: single
-		// quotes pass every such byte through to it unchanged. So when folding changes either path, no command
+		// quotes pass every such byte through to it unchanged. So when cli.SafePath changes either path (it
+		// touches only such characters, format characters and invalid UTF-8, never a space), no command
 		// is printed, and the person is told to rename by hand. Omitting the command was chosen over a $'...'
 		// form because that form is not POSIX sh, and the command would then be wrong in some shells.
-		if cli.FoldLine(legacy) != legacy || cli.FoldLine(path) != path {
+		if cli.SafePath(legacy) != legacy || cli.SafePath(path) != path {
 			fmt.Fprintf(stderr, "cairnbook init: %s is the project file under its old name: rename it by hand to %s (the folder name holds characters a terminal would act on, so no command is shown), then run cairnbook init again\n", shownText(legacy), shownText(path))
 			return 1
 		}
@@ -197,10 +198,11 @@ func writeInitHelp(w io.Writer, fl *flag.FlagSet) {
 }
 
 // shownText folds a path, or an error text that holds one, to one printable line for a message. A folder name is
-// untrusted: it can carry a line break or an escape sequence that would act on the terminal. It uses cli.FoldLine,
-// which has no length cap, so a deep path is shown whole (cli.Plain would cut it at 200 runes).
+// untrusted: it can carry a line break or an escape sequence that would act on the terminal. It uses cli.SafePath,
+// which has no length cap, so a deep path is shown whole (cli.Plain would cut it at 200 runes), and keeps every
+// space, so a path is shown exactly as it is on disk.
 func shownText(s string) string {
-	return cli.FoldLine(s)
+	return cli.SafePath(s)
 }
 
 // initDir is the directory cairnbook init writes into: the one identity starts its walk

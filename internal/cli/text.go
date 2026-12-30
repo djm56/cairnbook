@@ -32,6 +32,19 @@ func Plain(s string) string {
 // character is dropped, and an escape sequence is removed whole. Edge spaces are
 // trimmed. A format character (isFormat) is dropped too.
 func FoldLine(s string) string {
+	return collapseSpaces(SafePath(s))
+}
+
+// SafePath returns s with only the characters a terminal would act on made harmless, and
+// every space kept exactly as it is: a path is shown as it is on disk, so a folder name
+// with two spaces in a row, or a space at an edge, comes back unchanged. It applies
+// FoldLine's character rules and stops before its space step: a line break, tab or
+// separator becomes one space, a control character (C0, DEL, C1) is dropped, an escape
+// sequence (ESC, CSI) is removed whole, and a format character (isFormat) is dropped. An
+// invalid UTF-8 byte comes out as U+FFFD, so it changes the text too. So
+// SafePath(s) == s exactly when s holds none of these, which is the test a caller uses
+// to decide that a path may be quoted into a command. Nothing is trimmed or capped.
+func SafePath(s string) string {
 	var b strings.Builder
 	rs := []rune(s)
 	for i := 0; i < len(rs); i++ {
@@ -54,7 +67,7 @@ func FoldLine(s string) string {
 			b.WriteRune(r)
 		}
 	}
-	return collapseSpaces(b.String())
+	return b.String()
 }
 
 // isFormat reports whether r is a Unicode format character, general category Cf. Such a
