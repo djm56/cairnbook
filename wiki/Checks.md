@@ -26,7 +26,7 @@ scripts/smoke-check.sh [--bin PATH] [--server URL]
 | Option | Meaning |
 |---|---|
 | `--bin PATH` | The `cairnbook` binary to check. Without it, the script uses `cairnbook` from the PATH |
-| `--server URL` | The server's base URL, `http://` or `https://`. It turns on the server checks, and sets `CAIRNBOOK_SERVER` for `doctor` and `cairnbook mcp` |
+| `--server URL` | The server's base URL, `http://` or `https://`. The URL may not carry userinfo (`user:pass@`), because the URL shows in the process list, so the script refuses it. It turns on the server checks, and sets `CAIRNBOOK_SERVER` for `doctor` and `cairnbook mcp` |
 | `--help` | Prints the usage |
 
 The key is read from the environment variable `CAIRNBOOK_API_KEY`, and only from there. The script refuses `--key`, in either form, and never prints the key. Pass it like this, so it stays out of your shell history:

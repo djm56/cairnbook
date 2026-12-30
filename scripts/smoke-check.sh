@@ -46,7 +46,8 @@ usage() {
 Usage: scripts/smoke-check.sh [--bin PATH] [--server URL]
 
   --bin PATH     The cairnbook binary to check (default: cairnbook, found on PATH).
-  --server URL   The server's base URL, http:// or https://. Enables the server checks:
+  --server URL   The server's base URL, http:// or https://. It may not carry userinfo
+                 (user:pass@), because the URL shows in the process list. Enables the server checks:
                    healthz   GET /healthz answers 200 with status ok.
                    refused   POST /v1/agent/task_current with no key is refused, 401.
                    key       POST /v1/agent/task_current with CAIRNBOOK_API_KEY is accepted: the

@@ -393,7 +393,7 @@ func TestSmokeCheckHelpNamesTheReadsAndTheKey(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit = %d, want 0\n%s", code, out)
 	}
-	for _, want := range []string{"CAIRNBOOK_API_KEY", "/healthz", "/v1/agent/task_current", "--server URL"} {
+	for _, want := range []string{"CAIRNBOOK_API_KEY", "/healthz", "/v1/agent/task_current", "--server URL", "userinfo", "user:pass@", "process list"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("--help does not mention %q\n%s", want, out)
 		}
