@@ -3786,7 +3786,7 @@ ever write add-ons.
 
 ### 10.4 The scheduled AI review (M6.8)
 
-*Proposed 2026-12-22; adopted by the operator as written, 2026-12-24; built in part, as named below (the shared rubric, the reserved name, the output schema, evidence gathering and the input hash are merged, the last two in PR #401; the run, the writes and the provider are not built). See PLAN D47 and D48.*
+*Proposed 2026-12-22; adopted by the operator as written, 2026-12-24; built in part, as named below (the shared rubric, the reserved name, the output schema, evidence gathering and the input hash are merged, the last two in PR #401; the provider clients are built in draft PR #408, cut (d) part 1, 2026-12-30; the run and the suggestion writes are not built). See PLAN D47 and D48.*
 
 The first add-on (§10.3). It drafts suggestions on proposed learnings, and on the directives
 in force (§10.5), for the operator to decide. It delivers part of epic #30; classify and grade
@@ -3836,8 +3836,9 @@ and has no code path to `LearningDecide` or `DirectiveRatify`. A test checks thi
    and how long a reason may be are two `- Rule: ` lines in `rubric.md`, carried word for word
    in the plugin command and checked by the drift test; tests in `internal/core` hold the
    schema's verdict list and reason length to `core.Verdicts()` and the 2000-rune cap.
-   `review.Provider` is the one call the review makes to a model; no real provider exists yet,
-   and tests use a fake that makes no network call. An implementation must bound the reply
+   `review.Provider` is the one call the review makes to a model; the HTTP clients that will sit
+   behind it are the `review.Completer` implementations below (cut (d) part 1), which the run adapts to it
+   in part 2, and tests use a fake that makes no network call. An implementation must bound the reply
    before returning it: it reads at most 1 MiB + 1 byte of the response body, so a runaway reply
    is never held whole and one over 1 MiB still reaches core, which refuses it by size (core's
    cap is checked after the read and cannot limit it). `internal/review` imports nothing from
@@ -3887,6 +3888,42 @@ and has no code path to `LearningDecide` or `DirectiveRatify`. A test checks thi
    `DirectivePropose` for lessons repeated in the project, which cites at most 20 items and
    keeps the 800-character budget) under a reserved agent name such as `ai-review`.
 7. The run row records counts, tokens, cost, duration and errors.
+
+**The provider clients** *(cut (d), part 1; draft PR #408, issue #407; nothing calls them yet).*
+`internal/review/provider.go` holds two clients behind one interface, `review.Completer`, which takes a
+model, a system text, a user text and a token limit and returns the reply text with the input and output
+token counts the provider reported (0 when it reports none, as a local server may not). It is not the
+`review.Provider` of cut (c): that one takes the review's request and returns text only, and part 2
+adapts the one to the other. `review.NewCompleter(provider, baseURL, key, doer)` builds the client for the
+add-on's `provider` setting.
+- **What is sent, and where.** The system text, the user text, the model name and the token limit, and
+  nothing else: no tools, no project or user name, no Cairnbook key. The user text is what part 2 builds from
+  `ReviewInputs`, which has already left out anything the secret patterns match. `anthropic`: `POST
+  {base}/v1/messages`, headers `x-api-key` and `anthropic-version: 2023-06-01`, body `model`, `max_tokens`,
+  `system` and one `user` message. `openai-compatible`: `POST {base}/v1/chat/completions`, header
+  `Authorization: Bearer <key>`, body `model`, `max_tokens` and a `system` and a `user` message. The key is
+  sent in that one header only. With no key stored (a local server that needs none) no auth header is sent.
+- **The path.** The setting is a base URL and the client adds the path: trailing slashes are dropped from the
+  base, and if its path then ends in `/v1` only `messages` or `chat/completions` is added, otherwise `/v1/`
+  and that. So `https://api.anthropic.com` (the setting's default), `https://api.anthropic.com/`,
+  `http://localhost:11434/v1` and `http://localhost:11434/v1/` all reach the right address, and a gateway
+  prefix (`https://gw.example/team`) gets `/v1` after it. A query or fragment on the base is dropped.
+- **Through the outbound client only.** Each client takes an `outbound.Doer` and has no other HTTP path, so
+  §8.1's rules apply to every call: https except to loopback or an allowed private range
+  (`AllowPrivate`, from the `allowed-ranges` setting), no redirect, the address checked after resolution, a
+  size limit and a time limit. The caller builds the client with `MaxResponseBytes` set to
+  `review.MaxProviderBody` (2 MiB; a body over it is `ErrReplyTooLarge` even from a `Doer` that did not cap
+  the read) and a `Timeout`; the call also ends with its context.
+- **Errors.** None holds the key, the request body or a response body. A status outside 2xx is a
+  `*review.StatusError` (provider and code only; the body of an error answer is not read into anything). A 429
+  or 503 with a `Retry-After` (seconds or a date, capped at 24 hours) is wrapped with `addons.RetryAfter`, so the
+  scheduler waits at least that long; without the header it is the plain error and the scheduler's own back-off
+  applies. A reply that is not the documented JSON, has trailing data or holds no text is `ErrBadReply`; a
+  refusal (an Anthropic `refusal` stop reason, an OpenAI `refusal` or a `content_filter`) is `ErrRefused` and a
+  reply cut at the token limit is `ErrTruncated`, both returned with the token counts so a run can count the
+  spend. Whether the text is the review's JSON is not checked here: core validates it.
+- **Not here.** The check of `AddonActive` before each call, the key lookup (the key is passed in as a string;
+  the narrow door to core's sealed key is added with part 2), the budget, and every write.
 
 **The reserved name.** The scheduler has no key, and `callerFor` reads the project and agent
 from the request context. `usage-collector` is reserved as a username

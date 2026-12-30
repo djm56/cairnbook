@@ -1023,6 +1023,13 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
    migration 0018 (`review_inputs`, one way), so an unchanged learning is skipped. No provider call, no
    suggestion written, no UI. CONTRACT item 111 is proposed; DESIGN §10.4 describes it.*
    *Cut (c) is built and merged (PR #395, a re-land of #392, issue #391, 2026-12-29): `core.ValidateReviewOutput` refuses a reply as a whole when any entry or the JSON is bad (CONTRACT item 97), and the rules on citing and reason length are in `rubric.md`.*
+   *Cut (d) part 1, the provider clients, is built, in draft PR #408 (issue #407, 2026-12-30): `review.Completer`
+   with an Anthropic Messages client and an OpenAI-compatible Chat Completions client in
+   `internal/review/provider.go`, sending only through `outbound.Doer`, with the key in the provider's auth header
+   alone and in no error, and a 429 or 503 with `Retry-After` mapped to `addons.RetryAfter`; DESIGN §10.4 says
+   what is sent and how the base URL joins the path. Tested against a fake server. No job, no suggestion
+   written, no migration. Part 2, the run (batch size from `learnings-per-run`, validation, the writes, the run
+   rows, the back-off for a failing learning and the reviewer's share of item 8), is not built.*
 7. **Directive review.** A second pass in each run that flags directives that
    say the same as another or contradict one, are close to or past `review_by`, are
    contradicted by newer accepted learnings or close records, or are too vague to
