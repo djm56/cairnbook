@@ -3177,7 +3177,7 @@ would be the first thing that sends text off the host.
   - *Changing the base URL clears the stored key.* Built with the AI review's settings (item 10, first cut):
     `AddonSettingsSet` deletes the stored key in the same transaction when the `base-url` of an add-on that
     makes network calls changes, and writes the same `addon.key_clear` event the clear call writes (naming the
-    add-on, nothing of the key). The page then shows the key as `not_set`. Saving the same URL, or any other
+    add-on, nothing of the key). The page then shows the key as "not stored" (state `not_set`; the page's words are "stored" for `set`, "not stored" for `not_set` and "needs the key again" for `needs_key`). Saving the same URL, or any other
     setting, keeps the key.
   - *What it does not protect.* A person who can read the running server's memory, or who holds both the
     database and the key file (the service user, root), can read the key. It protects a copy of the database

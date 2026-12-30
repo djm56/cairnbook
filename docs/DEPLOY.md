@@ -998,7 +998,7 @@ the project list and the key are not in it), `addon.key_set` and `addon.key_clea
 admin who opted a project in is the one the audit row of that change names, and the time is the row's time; the
 row does not say which project changed.** A record of the accepting admin for each project is not kept in this
 version (it needs a migration). **Changing the base URL removes the stored key** in the same save, and writes an
-`addon.key_clear` row: the card then shows the key as `not_set`, and you store the key again for the new host.
+`addon.key_clear` row: the card then shows the key as "not stored" (state `not_set`), and you store the key again for the new host.
 Saving the same URL, or any other setting, keeps the key.
 
 **The server now runs a job scheduler, with nothing scheduled.** `cairnbook serve` starts one background
