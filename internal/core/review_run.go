@@ -14,7 +14,7 @@ import (
 // The calls the AI review's run makes into core (PLAN M6.8 item 6 cut (d), DESIGN §10.4). None is a Service
 // call, none has a route, and none checks a caller: they are for the server's own run (internal/reviewrun),
 // like ReviewInputs, which takes the project as an argument. What each may do is narrow on purpose:
-//   - ReviewSettings and ReviewEvery read the add-on's settings, never its key;
+//   - ReviewSettings and ReviewSchedule read the add-on's settings, never its key;
 //   - ReviewProviderKey is the one door to the clear provider key, for the one add-on that holds it;
 //   - ReviewRecommend writes a suggestion as the reserved agent ReviewAgent, through the checks of
 //     LearningRecommend, and changes no status;
@@ -28,8 +28,14 @@ import (
 type ReviewSettings struct {
 	// Provider is addons.ProviderAnthropic or addons.ProviderOpenAICompatible; BaseURL and Model are as typed.
 	Provider, BaseURL, Model string
-	// EveryHours is the time between runs, in hours.
+	// EveryHours is the stored Run every setting, in hours. It is read by the job only when the schedule is
+	// every-hours: Every and Daily hold the schedule as the job reads it.
 	EveryHours int
+	// Every is the time between runs for an every-hours schedule, and 0 for a daily one. Daily is the daily
+	// schedule, or nil for an every-hours one. Both come from addons.ScheduleFromValues over the stored values,
+	// the one reader of the schedule.
+	Every time.Duration
+	Daily *addons.DailyAt
 	// Projects are the projects an admin ticked, sorted: the only projects the review reads or sends.
 	Projects []string
 	// LearningsPerRun, ProposalsPerRun and TokensPerRun are the per-run limits.
@@ -79,18 +85,32 @@ func (l *Local) ReviewSettings(ctx context.Context) (ReviewSettings, error) {
 		}
 		*dst = n
 	}
+	out.Every, out.Daily, err = addons.ScheduleFromValues(saved)
+	if err != nil {
+		return ReviewSettings{}, fmt.Errorf("core: schedule of add-on %s: %w", a.Key, err)
+	}
 	return out, nil
 }
 
-// ReviewEvery returns the time between runs of the AI review, from its Run every setting. It is what the add-on's
-// job reports as its schedule (addons.Job.Schedule), the one place the schedule is read. An error is for the
-// caller to drop: the scheduler then uses the declared interval.
-func (l *Local) ReviewEvery(ctx context.Context) (time.Duration, error) {
+// BackoffBase is the time a learning's back-off is counted in: the interval of an every-hours schedule, and 24
+// hours (addons.DefaultEvery) for a daily one, which has no interval of its own.
+func (s ReviewSettings) BackoffBase() time.Duration {
+	if s.Daily != nil || s.Every <= 0 {
+		return addons.DefaultEvery
+	}
+	return s.Every
+}
+
+// ReviewSchedule returns the schedule of the AI review as the add-on's job reports it (addons.Job.Schedule, the
+// one place the schedule is read): addons.ScheduleFromValues over the stored settings, so an interval for
+// every-hours or a daily time for daily. An error is for the caller to drop: the scheduler then uses the
+// declared schedule.
+func (l *Local) ReviewSchedule(ctx context.Context) (time.Duration, *addons.DailyAt, error) {
 	s, err := l.ReviewSettings(ctx)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
-	return time.Duration(s.EveryHours) * time.Hour, nil
+	return s.Every, s.Daily, nil
 }
 
 // ReviewProviderKey is the one door to the clear provider key of the AI review, for the code that calls the
@@ -134,9 +154,10 @@ func (l *Local) ReviewRecommend(ctx context.Context, project string, entry Revie
 const maxReviewBackoff = 14 * 24 * time.Hour
 
 // reviewBackoff returns how long a learning is left out of the review after its failures-th failure in a
-// row: twice the time between runs for the first, doubled for each next, at most maxReviewBackoff. So the first
+// row: twice the base interval for the first, doubled for each next, at most maxReviewBackoff. So the first
 // failure skips one run, the second three, and a learning that never answers is tried about every two weeks,
-// whatever the interval, and never holds a slot in between.
+// whatever the interval, and never holds a slot in between. every is the base interval (ReviewSettings.BackoffBase:
+// the schedule's interval, or 24 hours for a daily schedule, which runs once a day).
 func reviewBackoff(failures int, every time.Duration) time.Duration {
 	if every <= 0 {
 		every = addons.DefaultEvery
@@ -158,10 +179,11 @@ func (l *Local) ReviewRecordFailures(ctx context.Context, ids []int64) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	every, err := l.ReviewEvery(ctx)
+	s, err := l.ReviewSettings(ctx)
 	if err != nil {
 		return err
 	}
+	every := s.BackoffBase()
 	return l.st.WithTx(ctx, func(q store.Querier) error {
 		now := l.now()
 		old, err := store.ReviewFailures(ctx, q, ids)
@@ -209,7 +231,9 @@ const (
 	reviewMonthLayout = "2006-01"
 )
 
-// ReviewSpendAdd adds s to the AI review's spend of the current UTC day.
+// ReviewSpendAdd adds s to the AI review's spend of the current UTC day. It is ReviewSpendReserve without the
+// returned day: the run itself uses the reserve-then-settle pair (ReviewSpendReserve before a call,
+// ReviewSpendSettle after it), and this is for a plain addition that is never settled.
 //
 // Write function: it opens its own transaction.
 func (l *Local) ReviewSpendAdd(ctx context.Context, s ReviewSpend) error {

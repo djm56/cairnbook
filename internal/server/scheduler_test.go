@@ -209,6 +209,157 @@ func TestSchedulerRunsAJobAtItsNextRunTime(t *testing.T) {
 	r.wantCalls(1, "straight after the run")
 }
 
+// TestSchedulerRunsADailyJobAtItsTimeOfDay: a job with a daily schedule (04:00 in UTC) is first due at the next
+// 04:00, not one interval after the first sight, runs then, and is due again at 04:00 the next day.
+func TestSchedulerRunsADailyJobAtItsTimeOfDay(t *testing.T) {
+	r := newSchedRig(t)
+	r.reg = addons.NewRegistry()
+	if err := r.reg.Register(addons.Addon{
+		Key: "fake", Name: "Fake", Description: "A test add-on with a daily job.", Network: true,
+		Job: &addons.Job{Name: "fake", Description: "Counts its calls.", Run: r.job.Run,
+			Daily: &addons.DailyAt{Minute: 4 * 60, Zone: time.UTC}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	r.local.SetAddons(r.reg, false)
+	s := r.scheduler("a", nil)
+	r.setAddon(true)
+
+	runDue(s)
+	r.wantCalls(0, "first sight")
+	want := time.Date(2026, 1, 2, 4, 0, 0, 0, time.UTC)
+	if row := r.jobRow(); !row.NextRunAt.Equal(want) {
+		t.Fatalf("first run is due %v, want %v", row.NextRunAt, want)
+	}
+	r.clock.AdvanceTo(want.Add(-time.Minute))
+	runDue(s)
+	r.wantCalls(0, "a minute early")
+	r.clock.AdvanceTo(want)
+	runDue(s)
+	r.wantCalls(1, "at the time of day")
+	if row := r.jobRow(); !row.NextRunAt.Equal(want.AddDate(0, 0, 1)) {
+		t.Fatalf("after the run the job is due %v, want %v", row.NextRunAt, want.AddDate(0, 0, 1))
+	}
+}
+
+// liveSchedule is a Job.Schedule the test changes between ticks, as an admin saving the settings would.
+type liveSchedule struct {
+	mu    sync.Mutex
+	every time.Duration
+	daily *addons.DailyAt
+}
+
+// set changes the schedule the job reports from the next read.
+func (l *liveSchedule) set(every time.Duration, daily *addons.DailyAt) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.every, l.daily = every, daily
+}
+
+// read is the job's Schedule.
+func (l *liveSchedule) read(context.Context) (time.Duration, *addons.DailyAt, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.every, l.daily, nil
+}
+
+// useSchedule re-registers the fake add-on with a job that reports sched as its schedule, with a declared
+// interval of one hour that the schedule must override.
+func (r *schedRig) useSchedule(sched *liveSchedule) {
+	r.t.Helper()
+	r.reg = addons.NewRegistry()
+	if err := r.reg.Register(addons.Addon{
+		Key: "fake", Name: "Fake", Description: "A test add-on whose schedule is read from its settings.", Network: true,
+		Job: &addons.Job{Name: "fake", Description: "Counts its calls.", Every: time.Hour, Run: r.job.Run, Schedule: sched.read},
+	}); err != nil {
+		r.t.Fatal(err)
+	}
+	r.local.SetAddons(r.reg, false)
+}
+
+// TestSchedulerReadsTheSavedScheduleAtEveryDecision: the due time at first sight, after a run and after a
+// cancelled run is read from the schedule the job reports now (every 6 hours, then daily at 04:00), not from
+// the declared hour, so the one NextAt serves both models of the schedule.
+func TestSchedulerReadsTheSavedScheduleAtEveryDecision(t *testing.T) {
+	r := newSchedRig(t)
+	sched := &liveSchedule{every: 6 * time.Hour}
+	r.useSchedule(sched)
+	s := r.scheduler("a", nil)
+	r.setAddon(true)
+
+	runDue(s)
+	if row := r.jobRow(); !row.NextRunAt.Equal(schedT0.Add(6 * time.Hour)) {
+		t.Fatalf("first sight: due %v, want 6 hours on", row.NextRunAt)
+	}
+	r.clock.Advance(6 * time.Hour)
+	end := r.clock.Now()
+	runDue(s)
+	r.wantCalls(1, "at the saved interval")
+	if row := r.jobRow(); !row.NextRunAt.Equal(end.Add(6 * time.Hour)) {
+		t.Fatalf("after a run: due %v, want 6 hours after its end", row.NextRunAt)
+	}
+
+	// Now the admin saves a daily schedule. The next run ends with a due time at 04:00.
+	daily := &addons.DailyAt{Minute: 4 * 60, Zone: time.UTC}
+	sched.set(0, daily)
+	r.clock.Advance(6 * time.Hour)
+	runDue(s)
+	r.wantCalls(2, "on the daily schedule's first due run")
+	if row, want := r.jobRow(), daily.Next(r.clock.Now()); !row.NextRunAt.Equal(want) {
+		t.Fatalf("after a run on a daily schedule: due %v, want %v", row.NextRunAt, want)
+	}
+}
+
+// TestSchedulerMovesTheDueTimeWhenTheScheduleChangesToASoonerOne: a job due 720 hours on that is changed to a
+// daily 04:00 schedule is due at the next 04:00 at the next tick, without a run and without waiting for the old
+// time, and runs then. A change to a later schedule moves nothing (the run due at the old time comes first), and
+// neither does a change while the job is failing: its back-off stands.
+func TestSchedulerMovesTheDueTimeWhenTheScheduleChangesToASoonerOne(t *testing.T) {
+	r := newSchedRig(t)
+	sched := &liveSchedule{every: 720 * time.Hour}
+	r.useSchedule(sched)
+	s := r.scheduler("a", nil)
+	r.setAddon(true)
+
+	runDue(s)
+	if row := r.jobRow(); !row.NextRunAt.Equal(schedT0.Add(720 * time.Hour)) {
+		t.Fatalf("first sight: due %v, want 720 hours on", row.NextRunAt)
+	}
+	daily := &addons.DailyAt{Minute: 4 * 60, Zone: time.UTC}
+	sched.set(0, daily)
+	runDue(s)
+	r.wantCalls(0, "the tick that sees the change")
+	want := daily.Next(schedT0)
+	if row := r.jobRow(); !row.NextRunAt.Equal(want) {
+		t.Fatalf("after the change to daily: due %v, want %v", row.NextRunAt, want)
+	}
+	r.clock.AdvanceTo(want)
+	runDue(s)
+	r.wantCalls(1, "at the new due time")
+
+	// A later schedule moves nothing: the job is due at the old time, and runs then.
+	due := r.jobRow().NextRunAt
+	sched.set(720*time.Hour, nil)
+	runDue(s)
+	if row := r.jobRow(); !row.NextRunAt.Equal(due) {
+		t.Fatalf("after a change to a later schedule: due %v, want it left at %v", row.NextRunAt, due)
+	}
+
+	// A failing job keeps its back-off, however far it is from the new schedule.
+	r.clock.AdvanceTo(due)
+	r.job.run = func(context.Context, int) error { return errors.New("boom") }
+	runDue(s)
+	failing := r.jobRow()
+	if failing.Failures != 1 || !failing.NextRunAt.Equal(r.clock.Now().Add(DefaultBackoffBase)) {
+		t.Fatalf("after a failure: %+v, want one failure and the back-off due time", failing)
+	}
+	sched.set(30*time.Second, nil) // sooner than the back-off, so only the failure count keeps it where it is
+	runDue(s)
+	if row := r.jobRow(); !row.NextRunAt.Equal(failing.NextRunAt) {
+		t.Fatalf("a failing job's due time was moved to %v, want the back-off %v kept", row.NextRunAt, failing.NextRunAt)
+	}
+}
+
 // TestSchedulerNeverOverlapsAcrossSchedulersAndTicks: two schedulers on one database (two handles on the
 // file, as two processes would be), ticking at the same moment, run a due job once; while that slow run is
 // under way, further ticks of either start nothing, even after the clock has moved on within the lock.

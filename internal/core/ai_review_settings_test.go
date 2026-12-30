@@ -27,8 +27,8 @@ func aiRig(t *testing.T) *addonRig {
 // setting is given, since core saves every declared setting.
 func aiValues(over map[string]string) map[string]string {
 	v := map[string]string{
-		"provider": "anthropic", "base-url": "https://api.anthropic.com", "model": "a-model", "every-hours": "24",
-		"projects": "", "learnings-per-run": "50", "proposals-per-run": "3", "tokens-per-run": "200000",
+		"provider": "anthropic", "base-url": "https://api.anthropic.com", "model": "a-model", "schedule": "every-hours", "every-hours": "24",
+		"daily-time": "03:00", "time-zone": "UTC", "projects": "", "learnings-per-run": "50", "proposals-per-run": "3", "tokens-per-run": "200000",
 		"cost-per-day-cents": "100", "cost-per-month-cents": "1000", "allowed-ranges": "",
 	}
 	for k, x := range over {
@@ -62,7 +62,8 @@ func TestAIReviewIsRegisteredOffWithDefaults(t *testing.T) {
 		got[s.Key] = s.Value
 	}
 	if got["projects"] != "" || got["cost-per-day-cents"] != "100" || got["cost-per-month-cents"] != "1000" ||
-		got["every-hours"] != "24" || got["allowed-ranges"] != "" || got["provider"] != "anthropic" {
+		got["schedule"] != "every-hours" || got["every-hours"] != "24" || got["daily-time"] != "03:00" || got["time-zone"] != "UTC" ||
+		got["allowed-ranges"] != "" || got["provider"] != "anthropic" {
 		t.Errorf("default settings = %v", got)
 	}
 	if r.rows() != 0 {
@@ -90,6 +91,16 @@ func TestAIReviewSettingsAreCheckedInCore(t *testing.T) {
 		"a bad project name":          {"projects": "Bad Name"},
 		"hours below the minimum":     {"every-hours": "0"},
 		"hours above the maximum":     {"every-hours": "721"},
+		"an unknown schedule":         {"schedule": "TYPED"},
+		"a daily time of 24:00":       {"schedule": "daily", "daily-time": "24:00"},
+		"a daily time of 23:60":       {"schedule": "daily", "daily-time": "23:60"},
+		"a daily time without zeros":  {"schedule": "daily", "daily-time": "3:00"},
+		"an empty daily time":         {"schedule": "daily", "daily-time": ""},
+		"a bad time kept while every": {"daily-time": "TYPED"},
+		"a zone that is not there":    {"schedule": "daily", "time-zone": "TYPED/Nowhere"},
+		"an empty zone":               {"schedule": "daily", "time-zone": ""},
+		"the host's own zone":         {"schedule": "daily", "time-zone": "Local"},
+		"a zone path":                 {"schedule": "daily", "time-zone": "../TYPED"},
 		"no learnings":                {"learnings-per-run": "0"},
 		"too many proposals":          {"proposals-per-run": "21"},
 		"too few tokens":              {"tokens-per-run": "10"},
@@ -117,6 +128,7 @@ func TestAIReviewSettingsAreCheckedInCore(t *testing.T) {
 	good := aiValues(map[string]string{
 		"provider": "openai-compatible", "base-url": "http://localhost:11434/v1", "projects": "alpha",
 		"allowed-ranges": "10.1.0.0/16, fd00::/8", "cost-per-day-cents": "50",
+		"schedule": "daily", "daily-time": "04:30", "time-zone": "Etc/GMT-2",
 	})
 	if err := r.l.AddonSettingsSet(r.ctx, AddonSettingsRequest{Key: "ai-review", Values: good}); err != nil {
 		t.Fatalf("a good form was refused: %v", err)
@@ -125,7 +137,8 @@ func TestAIReviewSettingsAreCheckedInCore(t *testing.T) {
 	for _, s := range r.addon("ai-review").Settings {
 		got[s.Key] = s.Value
 	}
-	if got["provider"] != "openai-compatible" || got["base-url"] != "http://localhost:11434/v1" || got["projects"] != "alpha" || got["cost-per-day-cents"] != "50" {
+	if got["provider"] != "openai-compatible" || got["base-url"] != "http://localhost:11434/v1" || got["projects"] != "alpha" || got["cost-per-day-cents"] != "50" ||
+		got["schedule"] != "daily" || got["daily-time"] != "04:30" || got["time-zone"] != "Etc/GMT-2" {
 		t.Errorf("saved settings = %v", got)
 	}
 }

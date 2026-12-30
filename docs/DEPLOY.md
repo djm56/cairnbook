@@ -971,8 +971,13 @@ add-on on last.
    such as Ollama), the **base URL** (https; plain http is accepted only to this machine, `localhost`, `127.0.0.1`
    or `::1`, or to a private address written as numbers, such as `http://192.168.1.10:11434`, that is inside one of
    the allowed ranges below saved in the same form; a private host given by name is not accepted over http; no user
-   name, query or fragment), and the **model**. The schedule is every N hours (default 24, 1 to
-   720); a daily time with a named time zone is not offered yet. The limits default to 50 learnings, 3 new
+   name, query or fragment), and the **model**. The **schedule** is either `every-hours` (the
+   default: every N hours after the last run ended, N from 1 to 720, default 24) or `daily` (once a day at a
+   **daily time** written `HH:MM`, 00:00 to 23:59, in a named **time zone**, default `03:00` and `UTC`). Only the
+   fields of the chosen schedule are used, but every field is checked when you save. The zone is a name from the time zone
+   database, written Area/Location, or `UTC`; the server carries its own copy, so it needs no zoneinfo files on
+   the host. A daily time that a clock change skips runs once, when the clock jumps, and one that the clock shows twice
+   runs once. The review run reads the saved schedule each time the scheduler decides when to run next. The limits default to 50 learnings, 3 new
    directive proposals and 200,000 tokens a run, and **100 cents a day and 1,000 cents a month** ($1 and $10, in
    US cents). **Allowed private address ranges** are empty by default; add one only for a provider on your own
    network, each inside 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10 or fc00::/7, separated by commas
@@ -1016,9 +1021,12 @@ a run, or the write that records its end keeps failing (it is tried three times)
 running and, after its lock lapses (about 31 minutes), the next claim marks it abandoned and runs the job
 again. Two runs never overlap as long as the job stops when its time limit (30 minutes) ends, and the clocks
 of the processes that share one database agree to within a minute; there is no heartbeat. While an add-on is
-off, its job's due time is moved on to one interval from now at each check, and a run cancelled by the
-turn-off is due one interval after it ended, so turning it back on starts the job one interval later, not at
-once. The exception is an add-on turned off and on again between two checks (30 seconds apart) with no run
+off, its job's due time is moved on to its next scheduled time at each check (one interval from now, or the next
+daily time), and a run cancelled by the turn-off is due at the next scheduled time after it ended, so turning
+it back on starts the job then, not at once. The schedule is read at each check: when a saved change makes the
+next run sooner (every 720 hours to daily 03:00, or to a shorter interval), the next run moves to match within
+a check and does not wait for the old due time; a change that makes it later takes effect after the one run
+due at the old time. A job that is failing, paused or running is not moved. The exception is an add-on turned off and on again between two checks (30 seconds apart) with no run
 under way: no check sees it off, so a job that is due may start at once. A failed run is retried after 1, 2, 4 and 8 minutes (or the wait the job asks
 for, up to 24 hours), and the fifth failure in a row pauses the job; a paused job is recorded in the `jobs`
 table and is not started again. A stop or restart of the server cancels a run under way and waits up to 10
@@ -1028,8 +1036,9 @@ seconds for it to be recorded.
 dashboard of an admin signed in with a password shows a notice for it: the add-on, the job, how many runs
 failed in a row, when it paused, and the stored error text, with a link to the add-on's card on Admin >
 Add-ons. Nobody else sees the notice. The card has a **Resume job** button. It clears the pause and the
-failure count, and sets the next run to one interval after the click (24 hours unless the job declares
-another), so there is time to fix the cause first: a provider key that expired, a setting, a host that was
+failure count, and sets the next run to its next scheduled time after the click: one interval (the Run every setting, 24 hours
+by default) for an every-hours schedule, so there is time to fix the cause first, or the next daily time, which
+can be minutes away, so fix the cause before you resume a daily job. The causes are, for example: a provider key that expired, a setting, a host that was
 down. If the cause is not fixed the job fails five more times and pauses again. An API key cannot resume a job,
 whatever its scope, and each resume writes an audit event, `addon.job_resume`, that names the add-on and the
 job and nothing else. While `CAIRNBOOK_ADDONS=off` is set, nothing can be resumed. The error text of a failed run is stored with

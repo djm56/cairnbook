@@ -3711,16 +3711,25 @@ ever write add-ons.
     Runs never overlap **as long as a job returns when its context ends**: the lock is not renewed (there
     is no heartbeat), so a job that ignores its context past the lock lapses can overlap the next run. The
     clocks of the processes must agree to within the minute of slack, or a lock can be taken early.
-  - *Restart and downtime.* `next_run_at` is stored. A job first seen is due one interval
-    (`addons.Job.Every`, 24 hours when 0) later, so switching an add-on on does not start its job
-    before its settings are saved. A run that succeeds sets the next one an interval after it ended; a
-    job that was due while the server was down runs once, and is next due an interval after that run.
+  - *Restart and downtime.* `next_run_at` is stored. Every due time is `Job.NextAt(moment)` (see "Daily
+    schedule" below): an interval after the moment for an every-hours schedule (`addons.Job.Every`, 24 hours
+    when 0, or the setting), the next time of day for a daily one. A job first seen is due `NextAt(now)`, so
+    switching an add-on on does not start an every-hours job before its settings are saved. A run that succeeds
+    sets the next one at `NextAt(its end)`; a job that was due while the server was down runs once, and is next
+    due at `NextAt` of that run's end.
     A run cancelled by a stop keeps its due time, so it runs once after a restart. A run cancelled
-    because its add-on was turned off is next due an interval after it ended. While an add-on is
-    not active, each tick also moves the due time of its job, when the job is due and not locked, to one
-    interval from now. So turning the add-on back on waits one interval and does not start the job within
+    because its add-on was turned off is next due at `NextAt(its end)`. While an add-on is
+    not active, each tick also moves the due time of its job, when the job is due and not locked, to
+    `NextAt(now)`. So turning the add-on back on waits for that and does not start the job within
     30 seconds: after a cancelled run, from the end of that run; for a job that was idle, from the tick
-    that saw the add-on off. One case is not covered: if the add-on goes off and on again between two
+    that saw the add-on off. *A changed schedule.* The schedule is read at every tick, not once at
+    registration (`Job.Schedule`), and for an active add-on a stored due time later than `NextAt(now)` is pulled
+    in to it (`store.PullInJob`) unless the job is paused, locked or failing (a back-off must stand). So a
+    change from every 720 hours to daily 03:00, or to a shorter interval, moves the next run within a tick and
+    does not wait for the old due time. The reverse, a change that makes the next run later (every 24 hours to
+    every 720), does not move the stored time: the job runs once at the old due time, and that run's end sets the
+    next from the new schedule. Nothing records which schedule set a due time, so this one-sided rule is what can
+    be told apart without a migration. One case is not covered: if the add-on goes off and on again between two
     ticks, so that no tick sees it off and no run is cancelled by it, nothing moves the due time, and a
     job that is due starts at once on the next tick. A run is at least once, not exactly
     once: the end of a run is written with up to three tries, but a crash, or a write that keeps failing,
@@ -3736,8 +3745,10 @@ ever write add-ons.
     stored error text (masked with the secret patterns again as it is read), with a link to that add-on's card
     on Admin > Add-ons. The card has a "Resume job" form, `POST /ui/admin/addons/{key}/resume-job`, behind
     `adminForm`. `Local.AddonJobResume` (admin password session only, rule 13: a key of any scope is
-    `session_required`) clears `paused`, `paused_at` and `failures`, sets `next_run_at` one interval from now
-    (the wait of a job seen for the first time, so the cause can be fixed first), keeps the last error text
+    `session_required`) clears `paused`, `paused_at` and `failures`, sets `next_run_at` to `Job.NextAt(now)`
+    (the due time of a job seen for the first time: one interval from now for an every-N-hours job, so the
+    cause can be fixed first; for a daily job the next time of day, which can be minutes away, so a daily
+    job has no minimum wait and its cause is fixed before the resume), keeps the last error text
     and writes one `addon.job_resume` event whose detail is the add-on key and the job name. It is refused
     for an add-on with no job, for a job that is not paused, and while `CAIRNBOOK_ADDONS=off`.
     `Local.AddonJobsPaused` lists the paused jobs of the registered add-ons; a row no build registers is not shown.
@@ -3745,6 +3756,45 @@ ever write add-ons.
     time: a finished run is deleted when it started more than 90 days ago or is not among the newest 100 runs
     of its job. A run still `running` is never deleted, and the `jobs` rows are left alone, so the last result
     and error of a job stay on its row.
+  - *Daily schedule (M6.8 item 10, in PR #411; no migration).* A job is due either an interval after a moment
+    (`addons.Job.Every`, the default) or at a time of day in a named time zone (`addons.Job.Daily`, a
+    `DailyAt` of minutes after midnight and a `*time.Location`). Wherever the scheduler set a due time as "now
+    plus the interval" (first sight, a run's end, an idle add-on, a resume) it now calls `Job.NextAt(ctx, moment)`,
+    which reads the schedule (`Job.Schedule`, else the job's declaration) and is the same sum for an interval and
+    `DailyAt.Next` for a daily job: the first run time strictly after
+    the moment. A time of day that a clock change **skips** runs once, at the instant the clock jumps (the first
+    moment the local clock is at or past it); a time of day the clock **shows twice** runs once, at its first
+    showing, and a run that ends between the two showings is next due the following day. A clock that jumps
+    over the end of a local date (23:00 becomes 00:00 of the next date, with a time of day of 23:30), so that no
+    instant on the date reaches the time of day, runs that date's run at the jump, on the next date. So a clock
+    change neither loses a day's run nor doubles it; the one exception is a date the zone drops from its
+    calendar outright (every instant of it skipped), which has no run. `Next` walks the local day by the minute instead of calling
+    `time.Date` for the time, because `time.Date` does not say which offset it picks for a skipped or repeated
+    time. The AI review's settings are `schedule` (`every-hours`, the default, or `daily`), `every-hours` (1 to
+    720, default 24), `daily-time` (`HH:MM`, 00:00 to 23:59, default 03:00) and `time-zone` (a name that
+    `time.LoadLocation` loads, default `UTC`; an empty name and `Local` are refused, so a saved value never
+    depends on the host). Core checks all four on every save, whichever schedule is chosen, and the check
+    across settings (`ScheduleFromValues`) refuses a daily schedule that cannot be built; a refused form saves
+    nothing. The AI review's job reads the saved schedule through
+    `ScheduleFromValues` (item 6 cut (d), PR #408). `ScheduleFromValues` reads both the checked map and the stored settings
+    (numbers as `int64` or as `float64`, whole numbers only; a missing `schedule`, `every-hours`, `daily-time` or
+    `time-zone` key is its default: every-hours, 24, 03:00, UTC), so a row saved before the schedule settings
+    existed, and an add-on with no row, give an every-24-hours schedule. An every-hours value above
+    `addons.MaxEveryHours` (2562047, the most hours a `time.Duration` holds) is refused, so the conversion to a
+    duration cannot overflow whatever a stored row holds; the setting's own limit is 720. **One reader:**
+    `Job.Every` and `Job.Daily` are fixed fields of the registered `Addon`, so a job with a `Job.Schedule`
+    (`ScheduleFunc`, which is `ScheduleFromValues` over the stored settings) has the schedule read from the
+    stored settings at each scheduling decision (first sight, a run's end, an idle add-on, a resume), through
+    `Job.NextAt`, and falls back to the declaration when the settings cannot be read or the value is refused.
+    The five places are in `internal/server/scheduler.go` (`deferIdle`, `start`, the two branches of
+    `outcome`) and `core.AddonJobResume`.
+    **The zone database is compiled into the binary** (`import _ "time/tzdata"`
+    in `internal/addons`): the server is a static binary that may run on a minimal host with no zoneinfo files,
+    where a zone name would otherwise fail to load and a saved daily schedule would stop working after an
+    upgrade of the host. The cost is about 400 KB of binary size (measured on 2026-12-30 for linux/amd64, built with `-trimpath -ldflags "-s -w"`: 20103330 bytes with the import and 19689634 without, 413696 bytes more); the alternative, relying on the host's
+    zoneinfo, costs nothing in size but makes the add-on depend on a package of the host. The embedded copy is
+    as old as the Go release that built the binary, so a zone rule that changes after the release reaches the
+    server with the next build; the host's own zoneinfo, when it exists, is read first.
   - *Stop.* On a stop the runs under way are cancelled and the scheduler waits up to 10 seconds for them to be
     recorded; a job that ignores its context is left, its row `running`, and is marked `abandoned` later.
   - *Error text.* A failure's text has Cairnbook keys and `Bearer` tokens removed, then anything the
@@ -3948,9 +3998,9 @@ request can reach; `LearningRecommend` still refuses the name.
 **The run** *(cut (d), part 2; draft PR #408, issue #407).* `internal/reviewrun` holds the job. The
 scheduler's job for the add-on is declared by `addons.AIReview()` (name "Review run", no code) and bound
 at server start by `reviewrun.Runner.Bind`, which gives it its `Run` and its `Schedule`. The schedule is
-read in one place: `Job.Schedule` reads the `every-hours` setting through `Local.ReviewEvery`, and the
-scheduler asks `Job.IntervalAt` each time it plans a run, so a change applies from the next run and a
-daily schedule built by another lane has one function to replace. The package takes the narrow `Core`
+read in one place: `Job.Schedule` is `Local.ReviewSchedule`, which is `addons.ScheduleFromValues` over the
+stored settings (every-hours or daily), and the scheduler asks `Job.NextAt` each time it makes a scheduling
+decision (§10.3 says how a changed schedule moves the next run). The package takes the narrow `Core`
 interface, which has no call that decides a learning or ratifies a directive (a test scans the sources
 for both names).
 - **Order of a run.** Read the settings. Check `AddonActive`: off means the run ends as an ordinary run
@@ -3976,7 +4026,8 @@ for both names).
   backs the job off instead). The run does not split a refused batch to find the learning that spoiled it.
 - **The failing learning (migration 0019, one way).** The table `review_failures` holds a count, the time of
   the last failure and a `retry_after` for each learning. The wait is two intervals after the first failure and
-  doubles for each next one, up to 14 days. `ReviewInputsFor` skips a learning that is backed off before the
+  doubles for each next one, up to 14 days. The interval is the Run every setting for an every-hours schedule
+  and 24 hours for a daily one. `ReviewInputsFor` skips a learning that is backed off before the
   batch limit applies, so it takes no slot and older learnings are reached; the result names them
   (`BackedOff`). A suggestion written for the learning removes the row in the same transaction. **Migration
   0019 `review_run` is one way**: it adds two tables, changes no existing row, and a v18 binary refuses a v19
@@ -3990,8 +4041,14 @@ for both names).
   run row reports the limit (`proposals_limit`, from the setting) and `proposals_written`, which is 0 until
   cut (e); the limit is enforced when the proposals exist.
 - **Limits.** *Tokens:* the run stops before a call that could pass `tokens-per-run`. The batch is shrunk
-  from its oldest end until the estimate of the input (bytes over three) plus the allowance for the reply
-  fits, and the reply limit sent to the provider is what is left (at most 16000). If not even one learning
+  from its oldest end until the estimate of the input plus the allowance for the reply
+  fits, and the reply limit sent to the provider is what is left (at most 16000). *The estimate is an upper
+  bound:* one token for each byte of the UTF-8 text, plus a fixed margin of 256 tokens for the provider's own
+  framing (the message and role markers). A tokenizer never gives a token less than one byte, so no text has
+  more tokens than bytes, CJK and emoji included; the margin is a stated allowance for what the provider adds,
+  not a measured figure. It is three or four times the true count of English, so the limits are met early rather
+  than late: a run sends fewer learnings in a call than the real count would allow. The output side is bounded
+  by the reply limit, which the provider enforces as `max_tokens`. If not even one learning
   fits, the run stops (`token_limit`). Tokens the provider reports are used; where it reports none (a local
   server may not) the estimate is used, and the call's worst case stays in the spend (see "How the add-on's
   usage is recorded"). *Cost:* for a model with a price in `model_prices` (the one in force
@@ -4017,7 +4074,13 @@ for both names).
   the call, and so it does after a crash under the call. The settle is made on a context that outlives a
   cancelled run. So a call that may have been paid for is counted, at its real figures when they are known and
   at its worst case when they are not, and the day and month limits of the next call, and of the next run, see
-  it. The tokens columns of a day hold the provider's counts and the estimates of reservations kept.
+  it. The tokens columns of a day hold the provider's counts and the estimates of reservations kept. *What
+  bounds a call:* the reservation is an upper bound of the call's cost, so a settle never records more than was
+  reserved and one call cannot pass the day or month limit, as long as the input estimate holds (above) and
+  the price list is right. Two things stay outside it: the reply limit is enforced by the provider, and a
+  provider or gateway that bills more than the limits it was sent imply (a reply past `max_tokens`, a price
+  that differs from the list) can exceed the reservation; the settle then records the real figure, which can
+  push the day or the month past its limit by that call, and the next call sees it.
 - **What a run row holds.** `job_runs.detail` is a JSON object of counts and two fixed words (the stop word and
   `cost_limits`): projects, calls, learnings, suggestions, refused replies, faults (a number), missing, write
   errors, read errors, unchanged, held back, backed off, tokens, cost, and the proposal limit and count. **No
@@ -4066,14 +4129,13 @@ write-only key form and the Active display. Settings (keys in the stored JSON): 
 `openai-compatible`), `base-url` (https, or http to localhost, a loopback address, or a literal private address inside the
 `allowed-ranges` saved in the same request, which is the outbound client's own rule for clear text, §8.1; a
 private host given by name is refused over http, because a name is not looked up at save time; no user name,
-query or fragment), `model`, `every-hours` (1 to 720, default 24), `projects` (the opted-in set; a new project is not in it),
+query or fragment), `model`, `schedule` (`every-hours`, the default, or `daily`; PR #411), `every-hours` (1 to 720, default 24), `daily-time` (`HH:MM`, default `03:00`) and `time-zone` (default `UTC`; the last two are read only when the schedule is `daily`, §10.3), `projects` (the opted-in set; a new project is not in it),
 `learnings-per-run` (default 50), `proposals-per-run` (default 3), `tokens-per-run` (default 200000),
 `cost-per-day-cents` (default 100) and `cost-per-month-cents` (default 1000), and `allowed-ranges` (empty; each
 entry inside the private blocks, read by `outbound.ParseAllowPrivate`). Core checks every value, checks the
 base URL against the ranges of the same save (`Addon.CheckValues`), and checks that each opted-in project exists.
 Changing `base-url` deletes the stored key in the same save and records an `addon.key_clear` event (§8.1). Admin > Add-ons shows D48's notice above the project tick boxes. **Not built in this
-cut:** "Test connection", "Run now", the run history page, a daily time with a named time zone (the schedule is
-every N hours only), and a per-project record of the accepting admin
+cut:** "Test connection", "Run now", the run history page, and a per-project record of the accepting admin
 (the `addon.settings` event names the admin and the time of each change to `projects` but not which project; a
 record for each project needs a table or column, so a migration). The cost limits are in whole US cents because a
 setting is a whole number.

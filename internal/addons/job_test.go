@@ -9,28 +9,34 @@ import (
 	"time"
 )
 
-// TestIntervalAtReadsTheScheduleFirst: a job with a Schedule that gives a value is run on it; one that gives
-// 0, a negative or an error, and one with no Schedule, fall back to the declared interval, so an unreadable
-// setting cannot stop the scheduler.
-func TestIntervalAtReadsTheScheduleFirst(t *testing.T) {
+// TestNextAtReadsTheScheduleFirst: a job with a Schedule that gives an interval or a daily time is due on it;
+// one that gives 0, a negative or an error, and one with no Schedule, fall back to the declaration (Daily, else
+// Every, else DefaultEvery), so an unreadable setting cannot stop the scheduler. The one NextAt serves both
+// models of the schedule.
+func TestNextAtReadsTheScheduleFirst(t *testing.T) {
 	ctx := context.Background()
-	at := func(d time.Duration, err error) func(context.Context) (time.Duration, error) {
-		return func(context.Context) (time.Duration, error) { return d, err }
+	from := time.Date(2026, 12, 30, 10, 0, 0, 0, time.UTC)
+	daily := &DailyAt{Minute: 3 * 60, Zone: time.UTC}
+	at := func(d time.Duration, daily *DailyAt, err error) ScheduleFunc {
+		return func(context.Context) (time.Duration, *DailyAt, error) { return d, daily, err }
 	}
 	for _, c := range []struct {
 		name string
 		job  Job
-		want time.Duration
+		want time.Time
 	}{
-		{"no schedule, no every", Job{}, DefaultEvery},
-		{"no schedule, every", Job{Every: 90 * time.Minute}, 90 * time.Minute},
-		{"a schedule", Job{Every: time.Hour, Schedule: at(6*time.Hour, nil)}, 6 * time.Hour},
-		{"a schedule of zero", Job{Every: time.Hour, Schedule: at(0, nil)}, time.Hour},
-		{"a negative schedule", Job{Schedule: at(-time.Hour, nil)}, DefaultEvery},
-		{"a schedule that fails", Job{Every: 2 * time.Hour, Schedule: at(time.Hour, errors.New("no"))}, 2 * time.Hour},
+		{"no schedule, no every", Job{}, from.Add(DefaultEvery)},
+		{"no schedule, every", Job{Every: 90 * time.Minute}, from.Add(90 * time.Minute)},
+		{"an interval schedule", Job{Every: time.Hour, Schedule: at(6*time.Hour, nil, nil)}, from.Add(6 * time.Hour)},
+		{"a daily schedule", Job{Every: time.Hour, Schedule: at(0, daily, nil)}, time.Date(2026, 12, 31, 3, 0, 0, 0, time.UTC)},
+		{"a daily schedule over a declared interval", Job{Schedule: at(5*time.Hour, daily, nil)}, time.Date(2026, 12, 31, 3, 0, 0, 0, time.UTC)},
+		{"a schedule of zero", Job{Every: time.Hour, Schedule: at(0, nil, nil)}, from.Add(time.Hour)},
+		{"a negative schedule", Job{Schedule: at(-time.Hour, nil, nil)}, from.Add(DefaultEvery)},
+		{"a schedule that fails", Job{Every: 2 * time.Hour, Schedule: at(time.Hour, nil, errors.New("no"))}, from.Add(2 * time.Hour)},
+		{"a schedule that fails, a declared daily", Job{Daily: daily, Schedule: at(time.Hour, nil, errors.New("no"))}, time.Date(2026, 12, 31, 3, 0, 0, 0, time.UTC)},
 	} {
-		if got := c.job.IntervalAt(ctx); got != c.want {
-			t.Errorf("%s: IntervalAt = %v, want %v", c.name, got, c.want)
+		if got := c.job.NextAt(ctx, from); !got.Equal(c.want) {
+			t.Errorf("%s: NextAt = %v, want %v", c.name, got, c.want)
 		}
 	}
 }
@@ -42,7 +48,7 @@ func TestBindJobGivesADeclaredJobItsRun(t *testing.T) {
 	reg := Builtin()
 	before, _ := reg.Get(AIReviewKey)
 	run := func(context.Context) error { return nil }
-	sched := func(context.Context) (time.Duration, error) { return 3 * time.Hour, nil }
+	sched := func(context.Context) (time.Duration, *DailyAt, error) { return 3 * time.Hour, nil, nil }
 	if err := reg.BindJob(AIReviewKey, run, sched); err != nil {
 		t.Fatal(err)
 	}
@@ -53,8 +59,9 @@ func TestBindJobGivesADeclaredJobItsRun(t *testing.T) {
 	if before.Job.Run != nil {
 		t.Error("the Job a caller held before the binding was changed under it")
 	}
-	if got := after.Job.IntervalAt(context.Background()); got != 3*time.Hour {
-		t.Errorf("IntervalAt after binding = %v, want 3h", got)
+	from := time.Date(2026, 12, 30, 10, 0, 0, 0, time.UTC)
+	if got := after.Job.NextAt(context.Background(), from); !got.Equal(from.Add(3 * time.Hour)) {
+		t.Errorf("NextAt after binding = %v, want 3h after %v", got, from)
 	}
 
 	plain := NewRegistry()

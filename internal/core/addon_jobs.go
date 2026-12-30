@@ -74,9 +74,11 @@ func (l *Local) AddonJobsPaused(ctx context.Context) ([]PausedJob, error) {
 }
 
 // AddonJobResume resumes the paused job of an add-on (admin call, rule 13). It clears the pause and the
-// failure count and sets the next run to one interval from now, the same wait a job gets when its add-on is
-// first turned on, so the admin has time to fix what failed (a provider key, a setting) before the job
-// calls out again. One account event, addon.job_resume, names the add-on and the job and nothing else.
+// failure count and sets the next run to Job.NextAt(now), read from the add-on's settings as they are now: the same due time a
+// job gets when its add-on is first turned on. For an every-N-hours job that is one interval from now, which gives the admin time to fix what
+// failed (a provider key, a setting) before the job calls out again. For a daily job it is the next time of
+// day, which can be minutes away (resumed at 02:59 for 03:00, it runs a minute later): there is no minimum
+// wait, so the admin fixes the cause before resuming. One account event, addon.job_resume, names the add-on and the job and nothing else.
 // Errors: session_required, admin_only, invalid for a key of the wrong form, refused while CAIRNBOOK_ADDONS=off
 // holds every add-on off and when the add-on has no job or its job is not paused, not_found for a key this
 // build does not register.
@@ -85,12 +87,12 @@ func (l *Local) AddonJobResume(ctx context.Context, req AddonJobResumeRequest) e
 	if err != nil {
 		return err
 	}
-	// The interval is read before the transaction: a job's Schedule reads the add-on's settings, and a read
+	// The due time is read before the transaction: a job's Schedule reads the add-on's settings, and a read
 	// does not belong inside the write transaction. A key that is not valid or not registered is left for
 	// addonFor to refuse, after the caller is checked.
-	var every time.Duration
+	var next time.Time
 	if a, ok := l.addons.Get(req.Key); ok && a.Job != nil {
-		every = a.Job.IntervalAt(ctx)
+		next = a.Job.NextAt(ctx, l.now())
 	}
 	return l.st.WithTx(ctx, func(q store.Querier) error {
 		now := l.now()
@@ -105,7 +107,7 @@ func (l *Local) AddonJobResume(ctx context.Context, req AddonJobResumeRequest) e
 		if a.Job == nil {
 			return Refused("add-on %s has no job", a.Key)
 		}
-		resumed, err := store.ResumeJob(ctx, q, a.Key, now.Add(every))
+		resumed, err := store.ResumeJob(ctx, q, a.Key, next)
 		if err != nil {
 			return err
 		}

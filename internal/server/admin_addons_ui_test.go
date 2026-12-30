@@ -370,7 +370,8 @@ func TestAIReviewSettingsOverTheRealServer(t *testing.T) {
 	form := func(kv ...string) url.Values {
 		v := url.Values{
 			"set-provider": {"anthropic"}, "set-base-url": {"https://api.anthropic.com"}, "set-model": {"model-TYPED-1"},
-			"set-every-hours": {"24"}, "set-projects": {""}, "set-learnings-per-run": {"50"}, "set-proposals-per-run": {"3"},
+			"set-schedule": {"every-hours"}, "set-every-hours": {"24"}, "set-daily-time": {"03:00"}, "set-time-zone": {"UTC"},
+			"set-projects": {""}, "set-learnings-per-run": {"50"}, "set-proposals-per-run": {"3"},
 			"set-tokens-per-run": {"200000"}, "set-cost-per-day-cents": {"100"}, "set-cost-per-month-cents": {"1000"}, "set-allowed-ranges": {""},
 		}
 		for i := 0; i+1 < len(kv); i += 2 {
@@ -391,6 +392,14 @@ func TestAIReviewSettingsOverTheRealServer(t *testing.T) {
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Errorf("a project that does not exist: status %d, want 400", resp.StatusCode)
 	}
+	resp, body = e.post(nil, path+"settings", form("set-schedule", "daily", "set-time-zone", "TYPED/Nowhere"))
+	if resp.StatusCode != http.StatusBadRequest || !strings.Contains(body, "Time zone: must be the name of a time zone") || strings.Contains(body, "TYPED/Nowhere") {
+		t.Errorf("a daily schedule with a zone that is not there: status %d", resp.StatusCode)
+	}
+	resp, _ = e.post(nil, path+"settings", form("set-schedule", "daily", "set-daily-time", "25:00"))
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("a daily time of 25:00: status %d, want 400", resp.StatusCode)
+	}
 	if eventRows(t, e.st, "addon.settings") != before {
 		t.Error("a refused form wrote an event")
 	}
@@ -410,6 +419,17 @@ func TestAIReviewSettingsOverTheRealServer(t *testing.T) {
 	}
 	if _, body = e.get(nil, "/ui/admin/addons"); !strings.Contains(body, `value="alpha" checked`) || !strings.Contains(body, `value="beta" checked`) {
 		t.Error("select all did not tick both projects")
+	}
+
+	// A daily schedule saves and shows (after the checks of the first settings event, which this save would
+	// otherwise be).
+	daily := form("set-schedule", "daily", "set-daily-time", "04:30", "set-time-zone", "Etc/GMT-2")
+	if resp, _ = e.post(nil, path+"settings", daily); resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("a daily schedule: status %d", resp.StatusCode)
+	}
+	_, body = e.get(nil, "/ui/admin/addons")
+	if !strings.Contains(body, `<option value="daily" selected>`) || !strings.Contains(body, `value="04:30"`) || !strings.Contains(body, `value="Etc/GMT-2"`) {
+		t.Error("the page does not show the saved daily schedule")
 	}
 
 	// Removing the key. (The refusal of a key session and of another role on every add-on route, the key routes

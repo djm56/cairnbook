@@ -1,4 +1,4 @@
-// Package reviewrun is the AI review's run: the job the scheduler starts every N hours while the add-on is on
+// Package reviewrun is the AI review's run: the job the scheduler starts, every N hours or once a day, while the add-on is on
 // (PLAN M6.8 item 6 cut (d), items 8 and 10; DESIGN §10.4). A run reads the proposed learnings of the projects an
 // admin ticked, sends them in batches to the configured provider, checks the reply with core.ValidateReviewOutput
 // and writes what passed as suggestions of the reserved agent ai-review. It only suggests: the one write it
@@ -77,7 +77,7 @@ var (
 type Core interface {
 	AddonActive(ctx context.Context, key string) (bool, error)
 	ReviewSettings(ctx context.Context) (core.ReviewSettings, error)
-	ReviewEvery(ctx context.Context) (time.Duration, error)
+	ReviewSchedule(ctx context.Context) (time.Duration, *addons.DailyAt, error)
 	ReviewProviderKey(ctx context.Context) (string, bool, error)
 	ReviewInputsFor(ctx context.Context, project string, limit int) (*core.ReviewInputs, error)
 	ReviewRecommend(ctx context.Context, project string, entry core.ReviewEntry, inputHash string) error
@@ -105,9 +105,9 @@ type Runner struct {
 }
 
 // Bind gives the registered AI review add-on its job: this Runner's Run, and the schedule read from the
-// add-on's Run every setting (addons.Job.Schedule, the one place the schedule is read).
+// add-on's settings, every-hours or daily (addons.Job.Schedule, the one place the schedule is read).
 func (r *Runner) Bind(reg *addons.Registry) error {
-	return reg.BindJob(addons.AIReviewKey, r.Run, r.Core.ReviewEvery)
+	return reg.BindJob(addons.AIReviewKey, r.Run, r.Core.ReviewSchedule)
 }
 
 // Detail is what a run reports to its run row (addons.Report). It holds counts and fixed words, never text:
@@ -137,7 +137,8 @@ type Detail struct {
 	HeldBack  int `json:"held_back"`
 	BackedOff int `json:"backed_off"`
 	// InputTokens and OutputTokens are what the run used: the provider's counts, or an estimate of a call
-	// that reported none. CostNano is the cost in nano-US dollars of the calls that had a price.
+	// that reported none. CostNano is the cost in nano-US dollars of the calls that had a price: the real
+	// figure of a call whose provider reported counts, and the reserved worst case of one that reported none.
 	InputTokens  int64 `json:"input_tokens"`
 	OutputTokens int64 `json:"output_tokens"`
 	CostNano     int64 `json:"cost_nano_usd"`
@@ -334,12 +335,22 @@ func inputLengths(in *core.ReviewInputs) ([]int, error) {
 	return lens, nil
 }
 
-// estimateTokens is a deliberate over-estimate of the tokens in s (a token is about four characters of
-// English and fewer of JSON), used to keep a call inside the token limit before the provider has counted it.
+// framingTokens is the margin added once to the estimate of a call's input tokens, for what the provider adds
+// around the text it is given: the message and role markers, the system block and the tool or format framing.
+// Providers document a few tokens of such framing for each message; 256 is a generous allowance for the two
+// messages a call sends, and it is a stated margin, not a measured figure (DESIGN §10.4).
+const framingTokens = 256
+
+// estimateTokens is an upper bound for the tokens in s: one token for each byte of its UTF-8 text. A tokenizer
+// cannot give a token fewer bytes than one, since even its byte-level fallback spends a token on each byte, so
+// no text, CJK or emoji included, has more tokens than it has bytes. It is far above the true count of English
+// (about four bytes a token), and that is the point: it is used to keep a call inside the token limit, and to
+// reserve its worst-case cost in the spend, before the provider has counted it, so a call can never cost more
+// than was reserved for it (apart from framingTokens, which the call's estimate adds once).
 func estimateTokens(s string) int64 { return estimateTokensOfLen(len(s)) }
 
 // estimateTokensOfLen is estimateTokens for a text of size bytes.
-func estimateTokensOfLen(size int) int64 { return int64(size+2) / 3 }
+func estimateTokensOfLen(size int) int64 { return int64(size) }
 
 // replyNeed is the room a reply to n learnings is given.
 func replyNeed(n int) int64 { return min(replyTokenCap, replyBaseTokens+int64(n)*replyPerLearning) }
@@ -371,7 +382,7 @@ func (r *Runner) fit(st *state, s core.ReviewSettings, price core.ReviewPrice, p
 	}
 	// The system text does not depend on the input, so its estimate is the same for every n.
 	sys, _ := review.Prompt(review.NewRequest(""))
-	sysTokens := estimateTokens(sys)
+	sysTokens := estimateTokens(sys) + framingTokens
 	for n := len(in.Inputs); n >= 1; n-- {
 		est := sysTokens + estimateTokensOfLen(lens[n])
 		need := replyNeed(n)

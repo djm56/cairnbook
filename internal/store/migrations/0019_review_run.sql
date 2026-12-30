@@ -11,8 +11,9 @@
 -- no input hash (review_inputs), so before this table a learning whose run failed or was refused took a slot
 -- in every run and could keep the older ones from being reached. A row here holds back a learning until
 -- retry_after; the run records one when a reply that covered the learning was refused, was cut off or left
--- it out, and removes it when a suggestion is written. A learning that is decided or deleted keeps a stale
--- row, which is harmless: the run reads a row only for a proposed learning, and a later write replaces it.
+-- it out, and removes it when a suggestion is written. A learning that is decided keeps a stale row,
+-- which is harmless: the run reads a row only for a proposed learning, and a later write replaces it. (Nothing
+-- deletes a learning, and the foreign key would refuse it while this row stood.)
 --   learning_id     the learning; one row each.
 --   failures        how many runs in a row failed to give the learning a suggestion; at least 1.
 --   last_failed_at  when the latest one failed, in the stored form of the other times.

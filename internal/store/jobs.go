@@ -208,6 +208,29 @@ func DeferIdleJob(ctx context.Context, q Querier, key string, now, next time.Tim
 	return n > 0, nil
 }
 
+// PullInJob moves the next run of the job with key to latest when the job's row exists, is not paused, has no
+// failures (a failing job's due time is a back-off, which must stand), is not locked, and is due after latest
+// (next_run_at is after it). It says whether it did. The scheduler calls it with the due time the schedule now in
+// force gives for this moment: a stored due time later than that could not have been set by this schedule, so it
+// was set by an older one, and is brought forward. A due time that is not after latest is left alone, as are a
+// key with no row, a paused or locked job and a job with failures. It writes no run row: it is one conditional
+// UPDATE.
+//
+// Write function: call it through WithTx.
+func PullInJob(ctx context.Context, q Querier, key string, now, latest time.Time) (bool, error) {
+	res, err := q.ExecContext(ctx, `UPDATE jobs SET next_run_at = ?
+		WHERE key = ? AND paused = 0 AND failures = 0 AND next_run_at > ? AND (locked_until IS NULL OR locked_until <= ?)`,
+		formatTime(latest), key, formatTime(latest), formatTime(now))
+	if err != nil {
+		return false, fmt.Errorf("store: pull in job %s: %w", key, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("store: pull in job %s: %w", key, err)
+	}
+	return n > 0, nil
+}
+
 // FinishJob records the end of the run runID of the job with key, which owner claimed. It completes the
 // run row (result, error, time ended and duration), releases the lock and sets the schedule o gives: the
 // next run time, the failure count and whether the job is paused (paused_at is now when it is). It returns

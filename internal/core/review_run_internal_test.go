@@ -48,8 +48,47 @@ func TestReviewSettingsReadsDefaultsAndSavedValues(t *testing.T) {
 		got.CostMonthCents != 90 || got.AllowedRanges != "10.0.0.0/8" {
 		t.Errorf("saved settings = %+v", got)
 	}
-	if every, err := r.l.ReviewEvery(r.ctx); err != nil || every != 6*time.Hour {
-		t.Errorf("ReviewEvery = %v, %v; want 6h", every, err)
+	if every, daily, err := r.l.ReviewSchedule(r.ctx); err != nil || daily != nil || every != 6*time.Hour {
+		t.Errorf("ReviewSchedule = %v, %v, %v; want 6h and no daily time", every, daily, err)
+	}
+	if got.Every != 6*time.Hour || got.Daily != nil || got.BackoffBase() != 6*time.Hour {
+		t.Errorf("settings schedule = %v, %v, base %v; want every 6h", got.Every, got.Daily, got.BackoffBase())
+	}
+}
+
+// TestReviewScheduleReadsADailySchedule: with the schedule saved as daily, ReviewSettings and ReviewSchedule
+// give the daily time in its zone and no interval, the back-off counts in 24 hours (a daily job has no interval
+// of its own), and a change back to every-hours is seen at once. A learning that fails once on a daily schedule
+// is held back for 48 hours, not for twice a stored every-hours value.
+func TestReviewScheduleReadsADailySchedule(t *testing.T) {
+	r := aiRig(t)
+	save := func(over map[string]string) {
+		t.Helper()
+		if err := r.l.AddonSettingsSet(r.ctx, AddonSettingsRequest{Key: addons.AIReviewKey, Values: aiValues(over)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save(map[string]string{"schedule": "daily", "daily-time": "04:15", "time-zone": "Etc/GMT+3", "every-hours": "6"})
+	every, daily, err := r.l.ReviewSchedule(r.ctx)
+	if err != nil || every != 0 || daily == nil || daily.Minute != 255 || daily.Zone.String() != "Etc/GMT+3" {
+		t.Fatalf("daily ReviewSchedule = %v, %+v, %v", every, daily, err)
+	}
+	s, err := r.l.ReviewSettings(r.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Daily == nil || s.EveryHours != 6 || s.BackoffBase() != 24*time.Hour {
+		t.Errorf("daily settings: Daily %v, EveryHours %d, base %v; want a daily time, 6 and a base of 24h", s.Daily, s.EveryHours, s.BackoffBase())
+	}
+	if got := reviewBackoff(1, s.BackoffBase()); got != 48*time.Hour {
+		t.Errorf("first back-off on a daily schedule = %v, want 48h", got)
+	}
+	if got := reviewBackoff(2, s.BackoffBase()); got != 96*time.Hour {
+		t.Errorf("second back-off on a daily schedule = %v, want 96h", got)
+	}
+	save(map[string]string{"schedule": "every-hours", "every-hours": "6"})
+	if every, daily, err := r.l.ReviewSchedule(r.ctx); err != nil || daily != nil || every != 6*time.Hour {
+		t.Errorf("after a change back, ReviewSchedule = %v, %v, %v; want 6h", every, daily, err)
 	}
 }
 

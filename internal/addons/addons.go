@@ -226,6 +226,9 @@ type Job struct {
 	Name, Description string
 	// Every is the time from the end of one run to the next one's due time; 0 means DefaultEvery.
 	Every time.Duration
+	// Daily, when set, replaces Every: the job runs once a day at a time of day in a named time zone, and Next
+	// reads it. Nil means the interval Every.
+	Daily *DailyAt
 	// Run does one run of the job. It must stop when ctx ends: ctx ends when the server stops, when the
 	// add-on is turned off while the run is under way, and when the run has taken longer than the
 	// scheduler allows. A returned error is a failed run and is backed off from; wrap it with RetryAfter
@@ -236,15 +239,21 @@ type Job struct {
 	// or until the server binds it (Registry.BindJob). What the run did goes to the run row through Report, which
 	// the scheduler stores as given: counts and fixed words only, none of the text above.
 	Run func(ctx context.Context) error
-	// Schedule, when set, gives the time between runs from the add-on's settings, read each time the scheduler
-	// sets a due time, so a changed setting applies from the next run. It returns 0 or less, or an error, for
-	// "no value": the interval is then Every. It is the one place the schedule of a job is read: the scheduler
-	// asks IntervalAt and nothing else.
-	Schedule func(ctx context.Context) (time.Duration, error)
+	// Schedule, when set, gives the schedule of the job from the add-on's settings, read each time the scheduler
+	// makes a scheduling decision, so a changed setting is seen at the next tick. It is what ScheduleFromValues
+	// returns over the stored values: either an interval or a daily time, and an error for a value it
+	// cannot read. A zero interval with no daily time, or an error, is "no value": the declared Every or Daily
+	// then holds. It is the one place the schedule of a job is read: the scheduler asks NextAt and nothing else.
+	Schedule ScheduleFunc
 }
 
+// ScheduleFunc reads the schedule of a job from the add-on's stored settings: every, the time between runs, for
+// an every-hours schedule, or daily, the time of day, for a daily one (exactly one is meaningful). It has the
+// shape of ScheduleFromValues, which it is meant to call over the stored values.
+type ScheduleFunc func(ctx context.Context) (every time.Duration, daily *DailyAt, err error)
+
 // Interval returns the time between runs of the job from its declaration alone: Every, or DefaultEvery when
-// Every is not above 0. The scheduler uses IntervalAt, which reads Schedule first.
+// Every is not above 0. The scheduler uses NextAt, which reads Schedule first.
 func (j Job) Interval() time.Duration {
 	if j.Every > 0 {
 		return j.Every
@@ -252,16 +261,39 @@ func (j Job) Interval() time.Duration {
 	return DefaultEvery
 }
 
-// IntervalAt returns the time between runs of the job now: what Schedule reports when it is set and gives a
-// value above 0, else Interval. A Schedule that fails is not a failure of the job: its error is dropped and the
-// declared interval is used, so an unreadable setting cannot stop the scheduler.
-func (j Job) IntervalAt(ctx context.Context) time.Duration {
+// Next returns when the job is due after from, which is the moment a run ended (or the scheduler looked), from
+// its declaration alone: for a daily job the next time of day in its zone strictly after from (DailyAt.Next),
+// else from plus Interval. The scheduler uses NextAt, which reads Schedule first.
+func (j Job) Next(from time.Time) time.Time {
+	if j.Daily != nil {
+		return j.Daily.Next(from)
+	}
+	return from.Add(j.Interval())
+}
+
+// ScheduleAt returns the schedule of the job now: what Schedule reports when it is set and gives a value
+// (a daily time, or an interval above 0), else the declaration (Daily, else Interval). A Schedule that fails is
+// not a failure of the job: its error is dropped and the declaration is used, so an unreadable setting cannot
+// stop the scheduler. Exactly one of the two results is meaningful: daily when it is not nil, else every.
+func (j Job) ScheduleAt(ctx context.Context) (every time.Duration, daily *DailyAt) {
 	if j.Schedule != nil {
-		if d, err := j.Schedule(ctx); err == nil && d > 0 {
-			return d
+		if e, d, err := j.Schedule(ctx); err == nil && (d != nil || e > 0) {
+			return e, d
 		}
 	}
-	return j.Interval()
+	return j.Interval(), j.Daily
+}
+
+// NextAt returns when the job is due after from, under the schedule it has now (ScheduleAt): the next time of
+// day for a daily schedule, else from plus the interval. It is the one due-time calculation of the scheduler
+// and of the admin's resume of a paused job, so the two models of the schedule (every-hours and daily) are read
+// through one door.
+func (j Job) NextAt(ctx context.Context, from time.Time) time.Time {
+	every, daily := j.ScheduleAt(ctx)
+	if daily != nil {
+		return daily.Next(from)
+	}
+	return from.Add(every)
 }
 
 // RetryAfterError is an error from a job's Run that asks the scheduler not to start the job again
@@ -323,6 +355,9 @@ func (a Addon) validate() error {
 	}
 	if a.Job != nil && a.Job.Every < 0 {
 		return fmt.Errorf("addons: %s: the job's interval is negative", a.Key)
+	}
+	if a.Job != nil && a.Job.Daily != nil && (a.Job.Daily.Zone == nil || a.Job.Daily.Minute < 0 || a.Job.Daily.Minute > 1439) {
+		return fmt.Errorf("addons: %s: the job's daily time needs a zone and a minute from 0 to 1439", a.Key)
 	}
 	seen := map[string]bool{}
 	for _, s := range a.Settings {
@@ -403,7 +438,7 @@ func (r *Registry) All() []Addon {
 // import, so the server binds them once at start, before the scheduler runs and before it serves. It returns
 // an error for a key that is not registered, an add-on that declares no job, or a nil run. Binding again
 // replaces the earlier binding.
-func (r *Registry) BindJob(key string, run func(ctx context.Context) error, schedule func(ctx context.Context) (time.Duration, error)) error {
+func (r *Registry) BindJob(key string, run func(ctx context.Context) error, schedule ScheduleFunc) error {
 	if r == nil {
 		return fmt.Errorf("addons: no registry to bind the job of %s in", key)
 	}

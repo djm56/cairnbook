@@ -82,9 +82,9 @@ func (f *fakeCore) ReviewSettings(context.Context) (core.ReviewSettings, error) 
 	return f.settings, nil
 }
 
-// ReviewEvery returns the test's interval.
-func (f *fakeCore) ReviewEvery(context.Context) (time.Duration, error) {
-	return time.Duration(f.settings.EveryHours) * time.Hour, nil
+// ReviewSchedule returns the test's schedule: its interval, or its daily time.
+func (f *fakeCore) ReviewSchedule(context.Context) (time.Duration, *addons.DailyAt, error) {
+	return f.settings.Every, f.settings.Daily, nil
 }
 
 // ReviewProviderKey returns the test's key.
@@ -222,7 +222,7 @@ func inputsFor(ids ...int64) []core.ReviewInput {
 // projects ticked, a model named, roomy limits.
 func goodSettings(projects ...string) core.ReviewSettings {
 	return core.ReviewSettings{
-		Provider: addons.ProviderAnthropic, BaseURL: "https://api.anthropic.com", Model: "a-model", EveryHours: 24,
+		Provider: addons.ProviderAnthropic, BaseURL: "https://api.anthropic.com", Model: "a-model", EveryHours: 24, Every: 24 * time.Hour,
 		Projects: projects, LearningsPerRun: 50, ProposalsPerRun: 3, TokensPerRun: 200000, CostDayCents: 100, CostMonthCents: 1000,
 	}
 }
@@ -471,32 +471,34 @@ func TestRunStopsBeforeTheTokenLimit(t *testing.T) {
 	})
 	t.Run("the second call does not fit", func(t *testing.T) {
 		s := goodSettings("alpha", "beta")
-		s.TokensPerRun = 4000
+		// The estimate counts a byte as a token (and the system text is some 2 KB of bytes), so the limit is
+		// well above what the provider will report for the first call.
+		s.TokensPerRun = 8000
 		r := newRig(t, s, map[string][]core.ReviewInput{"alpha": inputsFor(1), "beta": inputsFor(2)},
 			func(n int, req review.Request) (review.Response, error) {
 				resp, err := acceptAll(n, req)
-				resp.InputTokens, resp.OutputTokens = 3000, 200 // the first call uses most of the run's tokens
+				resp.InputTokens, resp.OutputTokens = 6000, 200 // the first call uses most of the run's tokens
 				return resp, err
 			})
 		err, d := r.do()
-		if err != nil || r.prov.calls != 1 || len(r.fc.recs) != 1 || d.Stopped != stopTokens || d.InputTokens != 3000 {
+		if err != nil || r.prov.calls != 1 || len(r.fc.recs) != 1 || d.Stopped != stopTokens || d.InputTokens != 6000 {
 			t.Errorf("err %v, calls %d, suggestions %d, detail %+v; want one call kept and the stop %q", err, r.prov.calls, len(r.fc.recs), d, stopTokens)
 		}
 	})
 	t.Run("the reply is given only what is left", func(t *testing.T) {
 		s := goodSettings("alpha")
-		s.TokensPerRun = 5000
+		s.TokensPerRun = 8000
 		r := newRig(t, s, map[string][]core.ReviewInput{"alpha": inputsFor(1)}, nil)
 		if err, _ := r.do(); err != nil {
 			t.Fatal(err)
 		}
-		if got := r.prov.reqs[0].MaxReplyTokens; got <= 0 || got > 5000 {
-			t.Errorf("MaxReplyTokens = %d, want above 0 and no more than the 5000 of the run", got)
+		if got := r.prov.reqs[0].MaxReplyTokens; got <= 0 || got > 8000 {
+			t.Errorf("MaxReplyTokens = %d, want above 0 and no more than the 8000 of the run", got)
 		}
 	})
 	t.Run("a batch is cut to fit", func(t *testing.T) {
 		s := goodSettings("alpha")
-		s.TokensPerRun = 3000
+		s.TokensPerRun = 7000
 		in := inputsFor(1, 2, 3, 4, 5, 6)
 		for i := range in {
 			in[i].Learning.Body = strings.Repeat("some text ", 100)
@@ -519,7 +521,7 @@ func fitByEncodingEach(r *Runner, st *state, s core.ReviewSettings, price core.R
 			return plan{}, stopTokens
 		}
 		sys, _ := review.Prompt(review.NewRequest(text))
-		est := estimateTokens(sys) + estimateTokens(text)
+		est := estimateTokens(sys) + framingTokens + estimateTokens(text)
 		need := replyNeed(n)
 		if est+need > st.tokensLeft {
 			refusedBy = stopTokens
@@ -688,6 +690,45 @@ func TestRunHoldsAModelWithNoPriceToTheTokenLimitAlone(t *testing.T) {
 	}
 }
 
+// TestTheReservationBoundsTheWorstTokenizerOnNonASCIIText: for CJK, emoji and mixed text, where a third of a
+// byte is far below the true count of tokens, a provider that reports the worst a tokenizer can do (one token
+// for each byte of the system and user text, plus the framing margin, and a reply as long as the limit it was
+// given) settles to no more than the reservation: the settle never records more than was reserved, so one call
+// cannot pass a cost limit because of the estimate.
+func TestTheReservationBoundsTheWorstTokenizerOnNonASCIIText(t *testing.T) {
+	price := core.ReviewPrice{InputNano: 3000, OutputNano: 15000}
+	for name, body := range map[string]string{
+		"CJK":   strings.Repeat("日本語のテキストと中文的文本", 80),
+		"emoji": strings.Repeat("😀🎉🚀👩‍👩‍👧‍👦", 150),
+		"mixed": strings.Repeat("ok 日本 😀 ", 120),
+	} {
+		t.Run(name, func(t *testing.T) {
+			in := inputsFor(1)
+			in[0].Learning.Body = body
+			var reported int
+			r := newRig(t, goodSettings("alpha"), map[string][]core.ReviewInput{"alpha": in},
+				func(n int, req review.Request) (review.Response, error) {
+					resp, err := acceptAll(n, req)
+					sys, _ := review.Prompt(req)
+					reported = len(sys) + len(req.Input) + framingTokens
+					resp.InputTokens, resp.OutputTokens = reported, req.MaxReplyTokens
+					return resp, err
+				})
+			r.fc.price, r.fc.priced = price, true
+			if err, d := r.do(); err != nil || d.Calls != 1 {
+				t.Fatalf("err %v, detail %+v; want one call", err, d)
+			}
+			if len(r.fc.reserves) != 1 || len(r.fc.settles) != 1 {
+				t.Fatalf("reserves %+v, settles %+v; want one of each", r.fc.reserves, r.fc.settles)
+			}
+			resv, got := r.fc.reserves[0], r.fc.ledger
+			if int64(reported) > resv.InputTokens || got.InputTokens > resv.InputTokens || got.OutputTokens > resv.OutputTokens || got.CostNano > resv.CostNano {
+				t.Errorf("a tokenizer that spends a token on every byte reported %d input tokens; the reservation %+v is below what was settled, %+v", reported, resv, got)
+			}
+		})
+	}
+}
+
 // TestRunCountsAnEstimateWhenTheProviderReportsNoTokens: a local server that reports no counts is held to the
 // token limit by an estimate, and its reservation, the worst case, stays in the spend and is never settled.
 func TestRunCountsAnEstimateWhenTheProviderReportsNoTokens(t *testing.T) {
@@ -710,7 +751,7 @@ func TestRunCountsAnEstimateWhenTheProviderReportsNoTokens(t *testing.T) {
 // provider got: the input estimate of its system and user text, and the reply limit it was given.
 func reservedWorstCase(req review.Request, priced bool, price core.ReviewPrice) core.ReviewSpend {
 	sys, _ := review.Prompt(req)
-	est := estimateTokens(sys) + estimateTokens(req.Input)
+	est := estimateTokens(sys) + framingTokens + estimateTokens(req.Input)
 	out := int64(req.MaxReplyTokens)
 	s := core.ReviewSpend{InputTokens: est, OutputTokens: out}
 	if priced {
@@ -1098,15 +1139,21 @@ func TestUnfenceTakesOffOneCodeFenceOnly(t *testing.T) {
 // reads the interval from core, and a registry without the add-on is refused.
 func TestBindGivesTheAddonItsJobAndTheSchedule(t *testing.T) {
 	fc := &fakeCore{settings: goodSettings("alpha")}
-	fc.settings.EveryHours = 6
+	fc.settings.EveryHours, fc.settings.Every = 6, 6*time.Hour
 	r := &Runner{Core: fc}
 	reg := addons.Builtin()
 	if err := r.Bind(reg); err != nil {
 		t.Fatal(err)
 	}
 	a, _ := reg.Get(addons.AIReviewKey)
-	if a.Job == nil || a.Job.Run == nil || a.Job.IntervalAt(context.Background()) != 6*time.Hour {
-		t.Errorf("job after Bind = %+v, want a Run and an interval of 6h", a.Job)
+	from := time.Date(2026, 12, 30, 10, 0, 0, 0, time.UTC)
+	if a.Job == nil || a.Job.Run == nil || !a.Job.NextAt(context.Background(), from).Equal(from.Add(6*time.Hour)) {
+		t.Errorf("job after Bind = %+v, want a Run and a due time 6h on", a.Job)
+	}
+	// A daily schedule in the settings is what the job reads next: the scheduler needs no other door.
+	fc.settings.Every, fc.settings.Daily = 0, &addons.DailyAt{Minute: 3 * 60, Zone: time.UTC}
+	if got, want := a.Job.NextAt(context.Background(), from), time.Date(2026, 12, 31, 3, 0, 0, 0, time.UTC); !got.Equal(want) {
+		t.Errorf("job due time on a daily schedule = %v, want %v", got, want)
 	}
 	if err := r.Bind(addons.NewRegistry()); err == nil {
 		t.Error("Bind accepted a registry with no AI review")
