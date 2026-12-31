@@ -290,7 +290,7 @@ func (r *schedRig) useSchedule(sched *liveSchedule) {
 
 // TestSchedulerReadsTheSavedScheduleAtEveryDecision: the due time at first sight, after a run and after a
 // cancelled run is read from the schedule the job reports now (every 6 hours, then daily at 04:00), not from
-// the declared hour, so the one NextAt serves both models of the schedule.
+// the declared hour, so the one CadenceNow serves both models of the schedule.
 func TestSchedulerReadsTheSavedScheduleAtEveryDecision(t *testing.T) {
 	r := newSchedRig(t)
 	sched := &liveSchedule{every: 6 * time.Hour}
@@ -513,6 +513,87 @@ func TestSchedulerMakesNoRowForAJobFirstSeenOnAFailedRead(t *testing.T) {
 	r.wantCalls(0, "first sight on a good read")
 	if row, want := r.jobRow(), r.clock.Now().Add(720*time.Hour); !row.NextRunAt.Equal(want) {
 		t.Fatalf("first sight: due %v, want %v from the saved schedule", row.NextRunAt, want)
+	}
+}
+
+// TestSchedulerWarnsOnceAnHourWhileAScheduleStaysUnreadable: the first failed read of a job's schedule is logged at
+// Warn, a failed read within the hour after it is not logged again, one after the hour is (and then the hour
+// counts from that one), and the first good read after the failures is logged once at Info. A new failure after
+// that is a first failure again. The log never holds the error's text.
+func TestSchedulerWarnsOnceAnHourWhileAScheduleStaysUnreadable(t *testing.T) {
+	r := newSchedRig(t)
+	sched := &liveSchedule{every: 720 * time.Hour}
+	r.useSchedule(sched)
+	s := r.scheduler("a", nil)
+	r.setAddon(true)
+	runDue(s) // first sight, with a good read: no log about the schedule
+	warns := func() int { return strings.Count(r.log.String(), "could not be read") }
+	infos := func() int { return strings.Count(r.log.String(), "can be read again") }
+	want := func(w, i int, why string) {
+		t.Helper()
+		if warns() != w || infos() != i {
+			t.Fatalf("%s: %d Warn and %d Info lines, want %d and %d\n%s", why, warns(), infos(), w, i, r.log.String())
+		}
+	}
+	want(0, 0, "a good read")
+
+	sched.setFailing(true)
+	runDue(s)
+	want(1, 0, "the first failed read")
+	if !strings.Contains(r.log.String(), "level=WARN") {
+		t.Fatalf("the first failed read was not logged at Warn:\n%s", r.log.String())
+	}
+	r.clock.Advance(30 * time.Second)
+	runDue(s)
+	r.clock.Advance(59 * time.Minute)
+	runDue(s)
+	want(1, 0, "failed reads inside the hour")
+	r.clock.Advance(time.Minute)
+	runDue(s)
+	want(2, 0, "a failed read after the hour")
+	r.clock.Advance(59 * time.Minute)
+	runDue(s)
+	want(2, 0, "a failed read inside the hour after the second Warn")
+
+	sched.setFailing(false)
+	runDue(s)
+	want(2, 1, "the first good read")
+	if !strings.Contains(r.log.String(), "level=INFO msg=\"the schedule of an add-on's job can be read again\"") {
+		t.Fatalf("recovery was not logged at Info:\n%s", r.log.String())
+	}
+	runDue(s)
+	want(2, 1, "a second good read")
+
+	sched.setFailing(true)
+	runDue(s)
+	want(3, 1, "a failure after a recovery is a first failure")
+	if strings.Contains(r.log.String(), "settings unreadable") {
+		t.Fatalf("the error's text reached the log:\n%s", r.log.String())
+	}
+}
+
+// TestSchedulerSharesTheUnreadableStateAcrossAnAddonOnAndOff: a failed read while the add-on is off (deferIdle) and
+// one after it is turned on (start) are one state of the add-on, so the switch does not log a second Warn inside
+// the hour, and a good read on either side ends it.
+func TestSchedulerSharesTheUnreadableStateAcrossAnAddonOnAndOff(t *testing.T) {
+	r := newSchedRig(t)
+	sched := &liveSchedule{every: 720 * time.Hour}
+	r.useSchedule(sched)
+	s := r.scheduler("a", nil)
+	r.setAddon(false)
+	sched.setFailing(true)
+	runDue(s)
+	r.setAddon(true)
+	r.clock.Advance(time.Minute)
+	runDue(s)
+	if got := strings.Count(r.log.String(), "could not be read"); got != 1 {
+		t.Fatalf("%d Warn lines across a turn-on, want 1\n%s", got, r.log.String())
+	}
+	r.setAddon(false)
+	sched.setFailing(false)
+	runDue(s)
+	if got := strings.Count(r.log.String(), "can be read again"); got != 1 {
+		t.Fatalf("%d Info lines after a good read while off, want 1\n%s", got, r.log.String())
 	}
 }
 
