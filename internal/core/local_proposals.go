@@ -22,6 +22,13 @@ func (l *Local) DirectivePropose(ctx context.Context, req DirectiveProposeReques
 	if err != nil {
 		return nil, err
 	}
+	return l.propose(ctx, c, req, true)
+}
+
+// propose is DirectivePropose for the caller c, which the caller of propose has already judged. touchProject
+// says whether the write counts as the project being seen (ensureProject): an agent's does, the AI review's does
+// not, since the review is not an agent at work in the project (see recommend).
+func (l *Local) propose(ctx context.Context, c Caller, req DirectiveProposeRequest, touchProject bool) (*DirectiveProposal, error) {
 	switch req.Scope {
 	case ScopeGlobal, ScopeProject:
 		if req.Role != "" {
@@ -54,8 +61,10 @@ func (l *Local) DirectivePropose(ctx context.Context, req DirectiveProposeReques
 	var out DirectiveProposal
 	err = l.st.WithTx(ctx, func(q store.Querier) error {
 		now := l.now()
-		if _, err := ensureProject(ctx, q, c.Project, now); err != nil {
-			return err
+		if touchProject {
+			if _, err := ensureProject(ctx, q, c.Project, now); err != nil {
+				return err
+			}
 		}
 		for _, id := range req.Evidence.Learnings {
 			row, err := store.GetLearning(ctx, q, c.Project, id)

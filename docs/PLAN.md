@@ -1058,6 +1058,16 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
    is carried to the run row but cannot be enforced, since the output schema has no proposal until cut (e);
    this is a gap between item 8's wording and the schema, not a conflict with the code, and cut (e) closes it.
    DESIGN §10.4, "The run", describes it all.*
+   *Cut (e) is built, in draft PR #420 (no migration, plugin 0.7.3): the output schema has an optional
+   `directive_proposals` list (the fields of `DirectivePropose`, no example); `core.ValidateReviewOutput` refuses the
+   whole reply when a proposal cites a learning or task that was not in the input, holds more than 800 characters in
+   its text fields, or breaks `DirectivePropose`'s limits (CONTRACT item 97's rule, no new item); the run writes
+   each valid proposal as `ai-review` through `core.Local.ReviewPropose`, skips a group a waiting proposal of the
+   project already covers, and writes no more than the per-run limit, which closes the gap noted in cut (d). The
+   run row counts proposed, written, dropped by the limit, covered and refused. Proposals are within one project;
+   cross-project grouping stays in After the pilot. The rules are in `rubric.md` and the plugin command. The Tokens
+   per run minimum rises from 5000 to 10000, since the rules and the schema lengthen the system text. DESIGN §10.4
+   describes it.*
 7. **Directive review.** A second pass in each run that flags directives that
    say the same as another or contradict one, are close to or past `review_by`, are
    contradicted by newer accepted learnings or close records, or are too vague to
@@ -1079,12 +1089,15 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
    this item is built and merged in PR #408 (3c3dd4a, 2026-12-31), except the limit on new proposals: the input carries
    `directives_left_out_by_cap` (`ReviewInputs.DirectiveCapOmitted`, the count over every role), and `rubric.md`
    and the plugin command (0.7.2) have a rule to prefer merging or retiring to adding when it is above 0. The
-   per-run proposal limit is read and shown on the run row, and is enforced when cut (e) of item 6 adds
-   proposals to the output.*
+   per-run proposal limit is read and shown on the run row, and is enforced by cut (e) of item 6, which adds
+   proposals to the output (built, in draft PR #420: the run writes no more proposals than the limit, and the run row
+   counts those it dropped).*
 9. **Learn from the operator's decisions.** Give the reviewer the operator's
    recent rejections and overrides for the same project, with their notes, so it does
    not repeat refused suggestions. Record agree or override for each suggestion from
-   the first run; the build checks what `learning_decisions` already records.
+   the first run; the build checks what `learning_decisions` already records. It should
+   cover declined directive proposals as well as learning decisions, so a group the
+   operator declined is not drafted again (DESIGN §10.4 records the limitation).
 10. **Settings, limits and cost.** The add-on's settings in Admin > Add-ons > AI
     review: enabled (off by default); provider type (`anthropic` Messages API or
     `openai-compatible` Chat Completions, which also covers gateways and local

@@ -1,8 +1,10 @@
 // Package reviewrun is the AI review's run: the job the scheduler starts, every N hours or once a day, while the add-on is on
 // (PLAN M6.8 item 6 cut (d), items 8 and 10; DESIGN §10.4). A run reads the proposed learnings of the projects an
 // admin ticked, sends them in batches to the configured provider, checks the reply with core.ValidateReviewOutput
-// and writes what passed as suggestions of the reserved agent ai-review. It only suggests: the one write it
-// makes to a learning is a recommendation, and it has no path to a decision or a ratification (CONTRACT item 95).
+// and writes what passed as suggestions of the reserved agent ai-review, and the directive proposals the reply
+// drafted from lessons repeated in a project (cut (e)), up to the per-run limit. It only suggests: the one write it
+// makes to a learning is a recommendation, a proposal waits for the operator, and it has no path to a decision or
+// a ratification (CONTRACT item 95).
 // It depends on core through the narrow Core interface below, which names no call that decides a learning or
 // ratifies a directive, and a test holds the sources to that.
 //
@@ -14,6 +16,8 @@
 //   - it stops before a call that could take it past the tokens-per-run limit or, for a model with a price, past
 //     the cost per day or per month, and records why;
 //   - a reply that core refuses writes nothing, and the learnings it covered are held back for a while;
+//   - it writes at most the setting for new directive proposals per run, over the whole run, and counts the
+//     proposals it did not write (dropped by the limit, covered by a waiting proposal, refused by core);
 //   - the run row it leaves holds counts and fixed words only: no prompt, no reply, no key and no text from the
 //     provider or from an error.
 package reviewrun
@@ -81,6 +85,7 @@ type Core interface {
 	ReviewProviderKey(ctx context.Context) (string, bool, error)
 	ReviewInputsFor(ctx context.Context, project string, limit int) (*core.ReviewInputs, error)
 	ReviewRecommend(ctx context.Context, project string, entry core.ReviewEntry, inputHash string) error
+	ReviewPropose(ctx context.Context, project string, p core.ReviewProposal) (covered bool, err error)
 	ReviewRecordFailures(ctx context.Context, ids []int64) error
 	ReviewSpendTotals(ctx context.Context) (day, month core.ReviewSpend, err error)
 	ReviewSpendReserve(ctx context.Context, s core.ReviewSpend) (day string, err error)
@@ -145,10 +150,17 @@ type Detail struct {
 	// CostLimits says what held the cost: "priced" when the model has a price and the limits per day and per
 	// month were enforced, "token_limit_only" when it has none, and the run was held to the token limit alone.
 	CostLimits string `json:"cost_limits,omitempty"`
-	// ProposalsLimit is the setting for new directive proposals per run, and ProposalsWritten how many this
-	// run wrote: 0, since the reply format carries none yet (PLAN M6.8 item 6, cut (e)).
-	ProposalsLimit   int `json:"proposals_limit"`
-	ProposalsWritten int `json:"proposals_written"`
+	// ProposalsLimit is the setting for new directive proposals per run. ProposalsProposed is how many valid
+	// proposals the accepted replies carried, ProposalsWritten how many of them this run wrote, ProposalsDropped how
+	// many it left unwritten because the limit was reached, ProposalsCovered how many it skipped because a waiting
+	// proposal already cites the same group, and ProposalErrors how many core refused to write. Written never
+	// passes the limit, and the other four add up to Proposed.
+	ProposalsLimit    int `json:"proposals_limit"`
+	ProposalsProposed int `json:"proposals_proposed"`
+	ProposalsWritten  int `json:"proposals_written"`
+	ProposalsDropped  int `json:"proposals_dropped"`
+	ProposalsCovered  int `json:"proposals_covered"`
+	ProposalErrors    int `json:"proposal_errors"`
 }
 
 // state is a run's working figures.
@@ -494,12 +506,43 @@ func (r *Runner) batch(ctx context.Context, st *state, s core.ReviewSettings, pr
 		}
 		st.d.Suggestions++
 	}
+	if err := r.writeProposals(ctx, st, project, res.Proposals); err != nil {
+		return p.n, err
+	}
 	st.d.Missing += len(res.Missing)
 	failed = append(failed, res.Missing...)
 	if len(failed) > 0 {
 		return p.n, r.recordFailures(ctx, failed)
 	}
 	return p.n, nil
+}
+
+// writeProposals writes the directive proposals of a reply core accepted, as the review, until the run has written
+// as many as the setting for new proposals per run allows (st.d.ProposalsLimit); the rest are counted as dropped by
+// the limit and are not written. The limit is for the whole run, over every project and call, and only a
+// proposal that was written uses it: one that core says a waiting proposal already covers, or refuses to write,
+// does not. It returns an error only for a context that ended. A proposal core refuses is counted
+// (ProposalErrors) and does not fail the run; the text of the refusal is never kept.
+func (r *Runner) writeProposals(ctx context.Context, st *state, project string, props []core.ReviewProposal) error {
+	for _, p := range props {
+		st.d.ProposalsProposed++
+		if st.d.ProposalsWritten >= st.d.ProposalsLimit {
+			st.d.ProposalsDropped++
+			continue
+		}
+		covered, err := r.Core.ReviewPropose(ctx, project, p)
+		switch {
+		case ctx.Err() != nil:
+			return ctx.Err()
+		case err != nil:
+			st.d.ProposalErrors++
+		case covered:
+			st.d.ProposalsCovered++
+		default:
+			st.d.ProposalsWritten++
+		}
+	}
+	return nil
 }
 
 // fail records a failure for every learning of sent, the ones a refused reply covered.
