@@ -28,6 +28,12 @@ type recorded struct {
 	hash    string
 }
 
+// proposed is one directive proposal the fake Core was asked to write.
+type proposed struct {
+	project string
+	p       core.ReviewProposal
+}
+
 // fakeCore is a Core held in memory. The fields are what the test sets; the slices are what the run did.
 type fakeCore struct {
 	mu sync.Mutex
@@ -47,10 +53,13 @@ type fakeCore struct {
 	price      core.ReviewPrice
 	priced     bool
 	failWrite  map[int64]bool
+	// refuseProposal and coveredProposal name, by title, the proposals ReviewPropose refuses and reports covered.
+	refuseProposal, coveredProposal map[string]bool
 
 	read     []string   // the projects ReviewInputsFor was asked for
 	limits   []int      // the limit of each ReviewInputsFor
 	recs     []recorded // suggestions written
+	props    []proposed // directive proposals written
 	failures [][]int64  // each ReviewRecordFailures call
 	// ledger is the spend as the database would hold it: every reservation, adjusted by every settle. A later
 	// ReviewSpendTotals adds it to day and month, as a later run reads what an earlier one left.
@@ -114,6 +123,21 @@ func (f *fakeCore) ReviewRecommend(_ context.Context, project string, e core.Rev
 	}
 	f.recs = append(f.recs, recorded{project, e, hash})
 	return nil
+}
+
+// ReviewPropose records the proposal, or says it is covered or refuses it when the test says so. The covered and
+// refused proposals are told by their title.
+func (f *fakeCore) ReviewPropose(_ context.Context, project string, p core.ReviewProposal) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.refuseProposal[p.Title] {
+		return false, core.Refused("the test refuses proposal %s", p.Title)
+	}
+	if f.coveredProposal[p.Title] {
+		return true, nil
+	}
+	f.props = append(f.props, proposed{project, p})
+	return false, nil
 }
 
 // ReviewRecordFailures records the call.
@@ -1030,16 +1054,163 @@ func TestRunSetupFaultsAreFixedErrorsWithNoCall(t *testing.T) {
 	}
 }
 
-// TestRunReportsTheProposalLimitAndWritesNoProposal: the limit on new directive proposals is carried to the row,
-// no proposal is written (the reply format has none: PLAN M6.8 item 6 cut (e)), and a reply that carries a
-// proposal is refused whole, so a model cannot exceed a limit by sending more.
-func TestRunReportsTheProposalLimitAndWritesNoProposal(t *testing.T) {
+// TestRunReportsTheProposalLimitAndWritesNoProposalWhenTheReplyHasNone: the limit on new directive proposals is
+// carried to the row, and a reply with no proposal writes none and counts none.
+func TestRunReportsTheProposalLimitAndWritesNoProposalWhenTheReplyHasNone(t *testing.T) {
 	s := goodSettings("alpha")
 	s.ProposalsPerRun = 7
 	r := newRig(t, s, map[string][]core.ReviewInput{"alpha": inputsFor(1)}, nil)
 	err, d := r.do()
-	if err != nil || d.ProposalsLimit != 7 || d.ProposalsWritten != 0 {
-		t.Errorf("err %v, detail %+v; want a limit of 7 and none written", err, d)
+	if err != nil || d.ProposalsLimit != 7 || d.ProposalsProposed != 0 || d.ProposalsWritten != 0 || len(r.fc.props) != 0 {
+		t.Errorf("err %v, detail %+v; want a limit of 7 and no proposal", err, d)
+	}
+}
+
+// proposalJSON is the directive proposal a fake provider returns: a valid one titled title that cites learnings.
+func proposalJSON(title string, learnings ...int64) map[string]any {
+	return map[string]any{
+		"scope": "project", "title": title, "applies_when": "Before merging", "rule": "Do the thing.",
+		"rationale": "Learnings said so.", "reviewer_check": "It was done.",
+		"evidence": map[string]any{"learnings": learnings, "tasks": []string{}},
+	}
+}
+
+// replyWithProposals is acceptAll plus the proposals that propose(learning ids of the request) returns.
+func replyWithProposals(propose func(ids []int64) []map[string]any) func(int, review.Request) (review.Response, error) {
+	return func(n int, req review.Request) (review.Response, error) {
+		resp, err := acceptAll(n, req)
+		if err != nil {
+			return resp, err
+		}
+		var doc promptDoc
+		if err := json.Unmarshal([]byte(req.Input), &doc); err != nil {
+			return resp, err
+		}
+		var ids []int64
+		for _, l := range doc.Learnings {
+			ids = append(ids, l.Learning.ID)
+		}
+		var out map[string]any
+		if err := json.Unmarshal([]byte(resp.Text), &out); err != nil {
+			return resp, err
+		}
+		out["directive_proposals"] = propose(ids)
+		b, _ := json.Marshal(out)
+		resp.Text = string(b)
+		return resp, nil
+	}
+}
+
+// TestRunWritesAValidProposalAsAProposalOfTheProject: a reply with a valid proposal over the two learnings of the
+// input has it written for the ticked project, with the suggestions, and the row counts it.
+func TestRunWritesAValidProposalAsAProposalOfTheProject(t *testing.T) {
+	r := newRig(t, goodSettings("alpha"), map[string][]core.ReviewInput{"alpha": inputsFor(1, 2)},
+		replyWithProposals(func(ids []int64) []map[string]any { return []map[string]any{proposalJSON("group", ids...)} }))
+	err, d := r.do()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.fc.props) != 1 || r.fc.props[0].project != "alpha" || r.fc.props[0].p.Title != "group" ||
+		len(r.fc.props[0].p.Evidence.Learnings) != 2 || len(r.fc.recs) != 2 {
+		t.Fatalf("proposals %+v, suggestions %d; want one proposal of alpha over two learnings and two suggestions", r.fc.props, len(r.fc.recs))
+	}
+	if d.ProposalsProposed != 1 || d.ProposalsWritten != 1 || d.ProposalsDropped != 0 || d.ProposalsCovered != 0 || d.ProposalErrors != 0 ||
+		d.Suggestions != 2 || d.RefusedReplies != 0 {
+		t.Errorf("detail = %+v", d)
+	}
+}
+
+// TestRunRefusesAReplyWhoseProposalCitesWhatWasNotInTheInput: a proposal that names learning 99, which the model
+// was not given, refuses the whole reply: no proposal and no suggestion is written, the learnings are held back,
+// and the row says only how many faults.
+func TestRunRefusesAReplyWhoseProposalCitesWhatWasNotInTheInput(t *testing.T) {
+	r := newRig(t, goodSettings("alpha"), map[string][]core.ReviewInput{"alpha": inputsFor(1, 2)},
+		replyWithProposals(func(ids []int64) []map[string]any {
+			return []map[string]any{proposalJSON("good", ids...), proposalJSON("bad", 1, 99)}
+		}))
+	err, d := r.do()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.fc.props) != 0 || len(r.fc.recs) != 0 || d.RefusedReplies != 1 || d.Faults != 1 || d.ProposalsProposed != 0 || d.ProposalsWritten != 0 {
+		t.Errorf("proposals %d, suggestions %d, detail %+v; want a refused reply and nothing written", len(r.fc.props), len(r.fc.recs), d)
+	}
+	if len(r.fc.failures) != 1 {
+		t.Errorf("failures = %v, want the two learnings held back", r.fc.failures)
+	}
+}
+
+// TestRunEnforcesTheProposalLimitOverTheWholeRun: five valid proposals in one reply with a limit of 2 write the
+// first two and drop three, and the row counts all of it. The limit is for the run, not the call: two projects with
+// two proposals each and a limit of 3 write three and drop one. A limit of 0 writes none.
+func TestRunEnforcesTheProposalLimitOverTheWholeRun(t *testing.T) {
+	titles := func(names ...string) func(ids []int64) []map[string]any {
+		return func(ids []int64) []map[string]any {
+			var out []map[string]any
+			for _, n := range names {
+				out = append(out, proposalJSON(n, ids...))
+			}
+			return out
+		}
+	}
+	for _, c := range []struct {
+		name                           string
+		limit                          int
+		projects                       []string
+		titles                         []string
+		wantWritten, wantDropped, want int
+	}{
+		{"five in one reply, limit 2", 2, []string{"alpha"}, []string{"p1", "p2", "p3", "p4", "p5"}, 2, 3, 5},
+		{"two projects, limit 3", 3, []string{"alpha", "beta"}, []string{"p1", "p2"}, 3, 1, 4},
+		{"limit 0", 0, []string{"alpha"}, []string{"p1", "p2"}, 0, 2, 2},
+		{"under the limit", 5, []string{"alpha"}, []string{"p1", "p2"}, 2, 0, 2},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := goodSettings(c.projects...)
+			s.ProposalsPerRun = c.limit
+			inputs := map[string][]core.ReviewInput{"alpha": inputsFor(1, 2), "beta": inputsFor(3, 4)}
+			r := newRig(t, s, inputs, replyWithProposals(titles(c.titles...)))
+			err, d := r.do()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(r.fc.props) != c.wantWritten || d.ProposalsWritten != c.wantWritten || d.ProposalsDropped != c.wantDropped ||
+				d.ProposalsProposed != c.want || d.ProposalsLimit != c.limit {
+				t.Errorf("written %d, detail %+v; want %d written, %d dropped, %d proposed", len(r.fc.props), d, c.wantWritten, c.wantDropped, c.want)
+			}
+			// The first ones in the model's order are the ones kept.
+			if len(r.fc.props) > 0 && r.fc.props[0].p.Title != "p1" {
+				t.Errorf("first proposal written is %q, want p1", r.fc.props[0].p.Title)
+			}
+			// The suggestions are written whatever the limit says.
+			if want := 2 * len(c.projects); len(r.fc.recs) != want {
+				t.Errorf("%d suggestions, want %d", len(r.fc.recs), want)
+			}
+		})
+	}
+}
+
+// TestRunCountsACoveredAndARefusedProposalWithoutSpendingTheLimit: a proposal core says a waiting proposal covers,
+// and one core refuses to write, are counted as such and use none of the limit, so a later proposal is still
+// written; the refusal does not fail the run and its text is not kept.
+func TestRunCountsACoveredAndARefusedProposalWithoutSpendingTheLimit(t *testing.T) {
+	s := goodSettings("alpha")
+	s.ProposalsPerRun = 1
+	r := newRig(t, s, map[string][]core.ReviewInput{"alpha": inputsFor(1, 2)},
+		replyWithProposals(func(ids []int64) []map[string]any {
+			return []map[string]any{proposalJSON("covered", ids...), proposalJSON("refused", ids...), proposalJSON("new", ids...), proposalJSON("late", ids...)}
+		}))
+	r.fc.coveredProposal = map[string]bool{"covered": true}
+	r.fc.refuseProposal = map[string]bool{"refused": true}
+	err, d := r.do()
+	if err != nil {
+		t.Fatalf("a proposal core refused failed the run: %v", err)
+	}
+	if len(r.fc.props) != 1 || r.fc.props[0].p.Title != "new" {
+		t.Fatalf("written = %+v, want only new", r.fc.props)
+	}
+	if d.ProposalsProposed != 4 || d.ProposalsWritten != 1 || d.ProposalsCovered != 1 || d.ProposalErrors != 1 || d.ProposalsDropped != 1 {
+		t.Errorf("detail = %+v; want 4 proposed: 1 written, 1 covered, 1 error, 1 dropped", d)
 	}
 }
 

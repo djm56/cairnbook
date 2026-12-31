@@ -355,6 +355,175 @@ func TestFakeProviderErrorIsTheCallersToHandle(t *testing.T) {
 	}
 }
 
+// goodProposal is a valid directive proposal. Its evidence spans both targets, so it also shows that a group may
+// cite what was supplied for any learning of the call: learnings 1 and 2 are the targets, 7 is in the evidence of
+// target 1, and the two tasks are one from each target.
+func goodProposal() review.Proposal {
+	return review.Proposal{
+		Scope: "project", Title: "Run the race detector", AppliesWhen: "Before merging a change to a store", Rule: "Run go test -race before you merge.",
+		Rationale: "Learnings 1 and 2 both found a race late.", ReviewerCheck: "The PR says the race run passed.",
+		Evidence: review.ProposalEvidence{Learnings: []int64{1, 2, 7}, Tasks: []string{"task-20261201-01", "task-20261202-01"}},
+	}
+}
+
+// proposalReply encodes a reply with the valid entry for learning 1 and the proposals given.
+func proposalReply(t *testing.T, ps ...review.Proposal) []byte {
+	t.Helper()
+	e := goodEntry()
+	b, err := json.Marshal(review.Output{Entries: []review.Entry{e}, DirectiveProposals: ps})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// TestValidateReviewOutputAcceptsAValidProposal checks that a proposal comes back with its fields as sent, beside
+// the entries, with no fault; and that a reply with no proposals (absent, null or empty) is accepted with none.
+func TestValidateReviewOutputAcceptsAValidProposal(t *testing.T) {
+	res := core.ValidateReviewOutput(reviewTargets(), proposalReply(t, goodProposal()))
+	if !res.OK() || len(res.Entries) != 1 || len(res.Proposals) != 1 {
+		t.Fatalf("a valid proposal was refused or lost: %+v", res)
+	}
+	got, want := res.Proposals[0], goodProposal()
+	if got.Scope != core.ScopeProject || got.Title != want.Title || got.AppliesWhen != want.AppliesWhen || got.Rule != want.Rule ||
+		got.Rationale != want.Rationale || got.ReviewerCheck != want.ReviewerCheck || got.Role != "" ||
+		!slices.Equal(got.Evidence.Learnings, want.Evidence.Learnings) || !slices.Equal(got.Evidence.Tasks, want.Evidence.Tasks) {
+		t.Errorf("proposal came back changed: %+v", got)
+	}
+	e := `"entries":[{"learning_id":1,"verdict":"accept","reason":"r","cites":{"directives":[],"learnings":[],"tasks":[]}}]`
+	for name, raw := range map[string]string{
+		"absent": `{` + e + `}`, "null": `{` + e + `,"directive_proposals":null}`, "empty": `{` + e + `,"directive_proposals":[]}`,
+	} {
+		if res := core.ValidateReviewOutput(reviewTargets(), []byte(raw)); !res.OK() || len(res.Proposals) != 0 || len(res.Entries) != 1 {
+			t.Errorf("%s directive_proposals: got %+v, want the entry and no proposal", name, res)
+		}
+	}
+	agent := goodProposal()
+	agent.Scope, agent.Role = "agent", "reviewer"
+	if res := core.ValidateReviewOutput(reviewTargets(), proposalReply(t, agent)); !res.OK() || res.Proposals[0].Role != "reviewer" {
+		t.Errorf("an agent proposal with a role was refused: %+v", res)
+	}
+}
+
+// TestValidateReviewOutputRefusesEachProposalFault checks that each rule on a proposal refuses a reply that breaks
+// it, with one fault that names the proposal and says why, and no entry or proposal accepted: the good entry
+// beside it is refused too (CONTRACT item 97). Every case changes one thing in a valid proposal.
+func TestValidateReviewOutputRefusesEachProposalFault(t *testing.T) {
+	// The budget counts five fields, the example never being drafted: a rule of exactly the budget passes (below).
+	over := strings.Repeat("r", core.DirectiveBudget)
+	cases := []struct {
+		name    string
+		change  func(p *review.Proposal)
+		wantMsg string
+	}{
+		{"unknown scope", func(p *review.Proposal) { p.Scope = "everywhere" }, "scope"},
+		{"role with scope project", func(p *review.Proposal) { p.Role = "reviewer" }, "only for scope agent"},
+		{"agent without a role", func(p *review.Proposal) { p.Scope = "agent" }, "needs the role"},
+		{"role over the cap", func(p *review.Proposal) { p.Scope, p.Role = "agent", strings.Repeat("a", core.MaxProposalRoleRunes+1) }, "the most accepted is"},
+		{"blank title", func(p *review.Proposal) { p.Title = " " }, "title is blank"},
+		{"blank rule", func(p *review.Proposal) { p.Rule = "" }, "rule is blank"},
+		{"text over the budget", func(p *review.Proposal) { p.Rule = over }, "the most accepted is 800"},
+		{"no evidence", func(p *review.Proposal) {
+			p.Evidence = review.ProposalEvidence{Learnings: []int64{}, Tasks: []string{}}
+		}, "needs evidence"},
+		{"evidence over 20", func(p *review.Proposal) {
+			p.Evidence.Learnings = []int64{}
+			for i := int64(1); i <= 21; i++ {
+				p.Evidence.Learnings = append(p.Evidence.Learnings, i)
+			}
+		}, "at most 20"},
+		{"evidence names a learning twice", func(p *review.Proposal) { p.Evidence.Learnings = []int64{1, 1} }, "twice"},
+		{"malformed task id", func(p *review.Proposal) { p.Evidence.Tasks = []string{"later"} }, "not a task id"},
+		{"learning not in the input", func(p *review.Proposal) { p.Evidence.Learnings = []int64{1, 99} }, "learning 99"},
+		{"learning of no target's evidence", func(p *review.Proposal) { p.Evidence.Learnings = []int64{1, 10} }, "learning 10"},
+		{"task not in the input", func(p *review.Proposal) { p.Evidence.Tasks = []string{"task-20261203-01"} }, "task task-20261203-01"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			p := goodProposal()
+			c.change(&p)
+			res := core.ValidateReviewOutput(reviewTargets(), proposalReply(t, p))
+			if res.OK() || len(res.Entries) != 0 || len(res.Proposals) != 0 {
+				t.Fatalf("the reply was accepted: %+v", res)
+			}
+			if len(res.Faults) != 1 || res.Faults[0].LearningID != 0 ||
+				!strings.HasPrefix(res.Faults[0].Message, "directive proposal 1: ") || !strings.Contains(res.Faults[0].Message, c.wantMsg) {
+				t.Errorf("faults %+v, want one for directive proposal 1 containing %q", res.Faults, c.wantMsg)
+			}
+		})
+	}
+	// The same proposal with a rule that fills the budget exactly is accepted, so the budget case above fails for
+	// the length and for nothing else.
+	p := goodProposal()
+	p.Title, p.AppliesWhen, p.Rationale, p.ReviewerCheck = "t", "", "", ""
+	p.Rule = strings.Repeat("r", core.DirectiveBudget-1)
+	if res := core.ValidateReviewOutput(reviewTargets(), proposalReply(t, p)); !res.OK() {
+		t.Errorf("a proposal of exactly %d characters was refused: %+v", core.DirectiveBudget, res.Faults)
+	}
+}
+
+// TestValidateReviewOutputRefusesAReplyWithOneBadProposal checks the whole-response rule for proposals: a good
+// proposal beside a bad one gives no proposal and no entry, and the fault names the second proposal only.
+func TestValidateReviewOutputRefusesAReplyWithOneBadProposal(t *testing.T) {
+	bad := goodProposal()
+	bad.Evidence.Learnings = []int64{99}
+	res := core.ValidateReviewOutput(reviewTargets(), proposalReply(t, goodProposal(), bad))
+	if res.OK() || len(res.Entries) != 0 || len(res.Proposals) != 0 {
+		t.Fatalf("a partly valid reply gave something: %+v", res)
+	}
+	if len(res.Faults) != 1 || !strings.HasPrefix(res.Faults[0].Message, "directive proposal 2: ") {
+		t.Errorf("faults %+v, want one for directive proposal 2", res.Faults)
+	}
+}
+
+// TestValidateReviewOutputRefusesMissingProposalFields checks the schema's required fields of a proposal: each
+// key, and each list of evidence, absent or null, is a fault. role is optional.
+func TestValidateReviewOutputRefusesMissingProposalFields(t *testing.T) {
+	e := `"entries":[]`
+	full := map[string]string{
+		"scope": `"project"`, "title": `"t"`, "applies_when": `"a"`, "rule": `"r"`, "rationale": `"y"`, "reviewer_check": `"c"`,
+		"evidence": `{"learnings":[1],"tasks":[]}`,
+	}
+	build := func(skip, evidence string) string {
+		var parts []string
+		for k, v := range full {
+			if k == skip {
+				continue
+			}
+			if k == "evidence" && evidence != "" {
+				v = evidence
+			}
+			parts = append(parts, `"`+k+`":`+v)
+		}
+		return `{` + e + `,"directive_proposals":[{` + strings.Join(parts, ",") + `}]}`
+	}
+	if res := core.ValidateReviewOutput(reviewTargets(), []byte(build("", ""))); !res.OK() || len(res.Proposals) != 1 {
+		t.Fatalf("the complete proposal was refused: %+v", res)
+	}
+	for k := range full {
+		t.Run("no "+k, func(t *testing.T) {
+			res := core.ValidateReviewOutput(reviewTargets(), []byte(build(k, "")))
+			if res.OK() || len(res.Faults) != 1 || !strings.Contains(res.Faults[0].Message, "has no "+k) {
+				t.Errorf("got %+v, want one missing-field fault for %s", res, k)
+			}
+		})
+	}
+	for name, ev := range map[string]string{
+		"evidence no tasks": `{"learnings":[1]}`, "evidence null learnings": `{"learnings":null,"tasks":[]}`, "evidence null": `null`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if res := core.ValidateReviewOutput(reviewTargets(), []byte(build("", ev))); res.OK() || len(res.Faults) != 1 {
+				t.Errorf("got %+v, want one fault", res)
+			}
+		})
+	}
+	// An unknown key of a proposal refuses the reply as a whole, as for an entry.
+	bad := strings.Replace(build("", ""), `"scope"`, `"example":"x","scope"`, 1)
+	if res := core.ValidateReviewOutput(reviewTargets(), []byte(bad)); res.OK() || len(res.Faults) != 1 || res.Faults[0].LearningID != 0 {
+		t.Errorf("a proposal with an unknown field was accepted: %+v", res)
+	}
+}
+
 // reasonRule matches the rubric's rule that gives the reason length, and captures the number.
 var reasonRule = regexp.MustCompile(`(?m)^- Rule: .*at most ([0-9]+) characters`)
 
@@ -393,5 +562,60 @@ func TestRubricAndSchemaAgreeWithCore(t *testing.T) {
 	}
 	if p.Reason.MaxLength != core.MaxReasonRunes {
 		t.Errorf("the schema's maxLength is %d, core's cap is %d", p.Reason.MaxLength, core.MaxReasonRunes)
+	}
+}
+
+// budgetRule and evidenceRule match the rubric's rules that give the text budget of a directive proposal and the
+// most evidence it may cite, and capture the number.
+var (
+	budgetRule   = regexp.MustCompile(`(?m)^- Rule: a directive proposal's title,.*at most ([0-9]+) characters together`)
+	evidenceRule = regexp.MustCompile(`(?m)^- Rule: a directive proposal has the scope.*at most ([0-9]+) in all`)
+)
+
+// TestRubricAndSchemaAgreeWithCoreOnProposals ties the directive-proposal rules to core: the rubric's text budget
+// equals core.DirectiveBudget and its evidence limit equals core.MaxProposalEvidence, the schema's scope list
+// equals the scopes DirectivePropose takes, and its role length equals core.MaxProposalRoleRunes. It fails when
+// a number or a scope is changed in one place only.
+func TestRubricAndSchemaAgreeWithCoreOnProposals(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		re   *regexp.Regexp
+		want int
+	}{
+		{"text budget", budgetRule, core.DirectiveBudget},
+		{"evidence limit", evidenceRule, core.MaxProposalEvidence},
+	} {
+		m := c.re.FindStringSubmatch(review.Rubric)
+		if m == nil {
+			t.Errorf("the rubric has no rule that gives the proposal's %s", c.name)
+			continue
+		}
+		if n, _ := strconv.Atoi(m[1]); n != c.want {
+			t.Errorf("the rubric says %d for the %s, core's is %d", n, c.name, c.want)
+		}
+	}
+	var s struct {
+		Defs struct {
+			Proposal struct {
+				Properties struct {
+					Scope struct {
+						Enum []core.DirectiveScope `json:"enum"`
+					} `json:"scope"`
+					Role struct {
+						MaxLength int `json:"maxLength"`
+					} `json:"role"`
+				} `json:"properties"`
+			} `json:"proposal"`
+		} `json:"$defs"`
+	}
+	if err := json.Unmarshal([]byte(review.OutputSchema), &s); err != nil {
+		t.Fatal(err)
+	}
+	p := s.Defs.Proposal.Properties
+	if want := []core.DirectiveScope{core.ScopeProject, core.ScopeGlobal, core.ScopeAgent}; !slices.Equal(p.Scope.Enum, want) {
+		t.Errorf("the schema's scopes are %v, core accepts %v", p.Scope.Enum, want)
+	}
+	if p.Role.MaxLength != core.MaxProposalRoleRunes {
+		t.Errorf("the schema's role maxLength is %d, core's cap is %d", p.Role.MaxLength, core.MaxProposalRoleRunes)
 	}
 }
