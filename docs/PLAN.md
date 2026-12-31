@@ -807,7 +807,7 @@ and grade stay in Later.
     (a test).
   - In a live run on `cairnbook-test`, the operator works through one night's
     suggestions and records how many they agreed with.
-- **Next action.** Items 2(c), 6(b), 6(d) and 10 first cut (#403, #401, #408 and #404) are merged, with the follow-up to 6(d) (#415). Build the rest of item 6 (cuts (e) and (f)), items 7 and 9, the rest of item 10 (its daily schedule is built and merged, PR #411; "Test connection", "Run now" and the run history are not),
+- **Next action.** Items 2(c), 6(b), 6(d) and 10 first cut (#403, #401, #408 and #404) are merged, with the follow-up to 6(d) (#415) and cut (e) of item 6 (#420). Build cut (f) of item 6, items 7 and 9, the rest of item 10 (its daily schedule is built and merged, PR #411; "Test connection" is built in draft PR #418; "Run now" and the run history are not),
   and last item 11. The questions that blocked them are answered
   (outside provider: yes, opt-in per project; key location: a file outside the database,
   0600, or a systemd credential; budget: $1 a day and $10 a month to start).
@@ -1058,7 +1058,7 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
    is carried to the run row but cannot be enforced, since the output schema has no proposal until cut (e);
    this is a gap between item 8's wording and the schema, not a conflict with the code, and cut (e) closes it.
    DESIGN §10.4, "The run", describes it all.*
-   *Cut (e) is built, in draft PR #420 (no migration, plugin 0.7.3): the output schema has an optional
+   *Cut (e) is built and merged in PR #420 (no migration, plugin 0.7.3): the output schema has an optional
    `directive_proposals` list (the fields of `DirectivePropose`, no example); `core.ValidateReviewOutput` refuses the
    whole reply when a proposal cites a learning or task that was not in the input, holds more than 800 characters in
    its text fields, or breaks `DirectivePropose`'s limits (CONTRACT item 97's rule, no new item); the run writes
@@ -1090,7 +1090,7 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
    `directives_left_out_by_cap` (`ReviewInputs.DirectiveCapOmitted`, the count over every role), and `rubric.md`
    and the plugin command (0.7.2) have a rule to prefer merging or retiring to adding when it is above 0. The
    per-run proposal limit is read and shown on the run row, and is enforced by cut (e) of item 6, which adds
-   proposals to the output (built, in draft PR #420: the run writes no more proposals than the limit, and the run row
+   proposals to the output (built and merged in PR #420: the run writes no more proposals than the limit, and the run row
    counts those it dropped).*
 9. **Learn from the operator's decisions.** Give the reviewer the operator's
    recent rejections and overrides for the same project, with their notes, so it does
