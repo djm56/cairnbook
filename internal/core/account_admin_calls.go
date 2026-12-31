@@ -55,6 +55,8 @@ type AdminAccounts interface {
 	AddonJobsPaused(ctx context.Context) ([]PausedJob, error)
 	// AddonJobResume resumes a paused add-on job. See Local.AddonJobResume.
 	AddonJobResume(ctx context.Context, req AddonJobResumeRequest) error
+	// ReviewRunList reads one page of the AI review's run history. See Local.ReviewRunList.
+	ReviewRunList(ctx context.Context, req ReviewRunListRequest) (*ReviewRunPage, error)
 }
 
 var _ AdminAccounts = (*Local)(nil)
