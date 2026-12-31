@@ -212,7 +212,7 @@ the only thing that moves the status line (§9).
 | M6.6b UI fit and finish | New (D45, D46; **operator-approved 2026-12-22; items 1 to 5 built, exit check met with operator decisions on 2026-12-23: items 1, 2, 3 and 5 merged (PR #357, e4684ca, and PR #359, 634556a, both 2026-12-23), item 4 merged in PR #361 (merge eeb305e, issue #360); the evidence and the operator's decisions are in the M6.6b section below; M6.6b closed 2026-12-23**) | Form spacing, Admin pages in cards with a section nav, the M6.6 QA follow-ups, and no horizontal scrolling on any page. Detail: M6.6b section below | At 1440, 1024, 768 and 320 px, with long real data, no page under `/ui` has a sideways scroll bar; the gap from the last field to its button is at least `--cb-space-4`; every Admin page's content is in a card; the current Admin section is visible |
 | M6.7 Database care | New (D46; **order adopted 2026-12-22; items 1 to 6 are built and merged, and M6.7 was closed by the operator on 2026-12-30 with the exit check not met: the warnings bullet has no evidence, the redact bullet has only Go tests behind it, and the prune-and-restore bullet lacks a prune run with `--apply` and a pasted restore of the newest copy, and these checks are still unrun after the close; the off-site copy and restore drill (item 6) were deferred by the operator on 2026-12-24 and are not part of the exit check; the record is in the M6.7 section below**; D50, D51 and D53 adopted 2026-12-23; item 1, `backup prune`, is merged (PR #364); item 2, `db status`, is merged (PR #366); item 3, redact and archive, is merged (PR #371; issue #370); items 4 and 5 are merged (PR #372; issue #369); item 6 is merged (PR #368; issue #367)) | Backup rotation, `db status`, redact and archive, a readiness check with dashboard warnings, Admin > System, and an off-site backup and restore drill. Detail: M6.7 section below | Backup prune leaves exactly the expected set in a fixture folder and a restore of the newest copy works; a redacted secret is found by no page, search, export or API call; a stopped backup job, a full disk and an unreadable database each raise a warning |
 | M6.8 Add-ons and AI review | New (D46; **order adopted 2026-12-22; D47 to D49 adopted 2026-12-24; items 1, 2(a), 2(b), 2(c), 3, 4, 5, 6(a), 6(b), 6(c), 6(d), 10 (first cut and the daily schedule) and the Directives page part of 8 are merged (PRs #375, #384, #385, #403, #394, #383, #380, #401, #395, #408, #404, #411 and #388; main 3c3dd4a, schema 19, 2026-12-31); the review clean-up is merged (PR #396, 55ea85d); the licence is MIT again (D55, PR #398, 48e22f7; D54's FSL-1.1-ALv2 of PR #377 is superseded); the rest of items 2 to 11 are not built**) | A built-in add-on registry switched on in Admin; the scheduled per-project AI review of learnings and directives as its first add-on, suggestions only. Detail: M6.8 section below | With a fake provider in CI, a run over three projects gives every eligible learning one valid suggestion and changes no status; with the add-on off no outbound call is made; an API key of any scope is refused on every add-on route; a live run on `cairnbook-test` that the operator works through |
-| M6.9 Project skills | New (D56; *Proposed 2026-12-31, awaiting the operator; not built*) | Versioned procedure documents, per project or global, that agents propose edits to and the operator ratifies, loaded by `recall` only when relevant. Proposed calls `skill_list` and `skill_get`, an optional `cairnbook skills sync`, and a size budget. Detail: M6.9 section below | A skill goes from proposal to ratified version 1 and then version 2 by the operator's decision, each version keeping its proposer, ratifier, date and cited tasks; `recall` for a matching task returns the skill's title and when-to-use within the budget; a proposed text that matches a secret pattern is refused; an API key of any scope cannot ratify; a rollback to version 1 restores its text and keeps version 2 in the history |
+| M6.9 Project skills | New (D56; *Proposed 2026-12-31, awaiting the operator; not built*) | Versioned procedure documents, per project or global, that agents propose edits to and the operator ratifies, loaded by `recall` only when relevant. Proposed calls `skill_list` and `skill_get`, an optional `cairnbook skills sync`, and a size budget. Detail: M6.9 section below | A skill goes from proposal to ratified version 1 and then version 2 by the operator's decision, each version keeping its proposer, ratifier, date and cited tasks; `recall` for a matching task returns the skill's title and when-to-use within the budget; a proposed text that matches a secret pattern is refused and nothing is stored; no API key of any scope can ratify, edit, decline or roll back, only a signed-in operator or admin session in the web UI (question 21); a rollback to version 1 restores its text and keeps version 2 in the history |
 | M7 Pilot | New | One pilot project, two developers, one operator; daily review of findings; weekly look at the dashboard with a teammate | Two weeks of real tasks; every finding decided within 48 hours; five directives ratified; a teammate can answer 'what is running' from the dashboard alone |
 | M8 Roll-out | Cut-over (§5.3) | `.cairnbook.toml` in every active project; operator keys to the people who rule on findings, viewer keys to the people who only read; harnesses move between tasks; bishop-memory read-only, then archived, with its history left there (D42) | No harness writes to bishop-memory; backups verified by a restore to a scratch server |
 | After the pilot | New (D46, D51; *Proposed 2026-12-22, awaiting the operator; not built; its place is open question 7*) | Compaction, retention rules, global directives drawn from several projects, optional key expiry. Recommended as a small milestone after M8, not part of M8. Detail: After the pilot section below | On a copy of the live database, prune reports what it would remove and changes nothing without the apply flag; after an applied run conformance passes, task and cost totals are unchanged, search finds no deleted row and the file is smaller |
@@ -1157,9 +1157,10 @@ written for it: contract items come when it is built.
   then a proposed edit to it. Each version keeps its proposer, its ratifier, the date, and the
   tasks and learnings it cites. `recall` for a matching goal returns the skill's title and
   when-to-use within the budget, and not its full text. A proposed text that matches a secret
-  pattern is refused. An API key of any scope is refused on ratify. A rollback to version 1
-  restores its text and keeps version 2 in the history.
-- **Next action.** The operator answers questions 15 to 20 in §10 and adopts or rejects D56.
+  pattern is refused, and nothing is stored. An API key of any scope is refused on ratify, edit,
+  decline and rollback, which a signed-in operator or admin session does in the web UI (question
+  21). A rollback to version 1 restores its text and keeps version 2 in the history.
+- **Next action.** The operator answers questions 15 to 21 in §10 and adopts or rejects D56.
   Nothing is built before that.
 
 **What a skill is.** A procedure document, longer than a learning or a directive, held for one
@@ -1170,7 +1171,7 @@ it, when, and the tasks and learnings it cites. The three kinds of stored guidan
 | Kind | Holds | Size | When it reaches an agent |
 | --- | --- | --- | --- |
 | Learning | One fact | A few sentences | When `recall` or search finds it, once accepted |
-| Directive | One short rule | At most 800 characters (the proposal budget) | Always, at most 12 per call (D16) |
+| Directive | One short rule | About 800 characters, a budget that only warns (#306, CONTRACT item 61) | Always, at most 12 per call (D16) |
 | Skill (proposed) | A procedure, with steps and checks | A size budget, open to decision (question 17) | Only when its when-to-use line matches the task |
 
 **How a skill changes.**
@@ -1178,8 +1179,8 @@ it, when, and the tasks and learnings it cites. The three kinds of stored guidan
 1. An agent proposes a new skill, or an edit to one, at task close or when a lesson applies. The
    proposal cites the tasks and learnings behind it, as a directive proposal cites its evidence.
 2. The operator ratifies, edits or declines each proposal. Ratifying makes the next version.
-   Nothing changes a skill's text without that decision, in the web UI or through the operator
-   routes.
+   Nothing changes a skill's text without that decision, made in the web UI by a signed-in user
+   with the operator or admin role (question 21). Agents only propose, through an agent-key call.
 3. Every version is kept. A rollback makes an earlier version the current one by a new
    version row; it deletes nothing.
 4. The M6.8 AI review may later draft the merge of accepted learnings into a skill's text. This
@@ -1200,11 +1201,19 @@ it, when, and the tasks and learnings it cites. The three kinds of stored guidan
 version of the risk named in §7 as prompt injection and memory poisoning: one bad edit steers
 every task that loads the skill. The proposed rules:
 
-- The operator ratifies every change. No path changes a skill without it, and an API key of any
-  scope cannot ratify, as with directives and the admin actions (D44).
+- The operator ratifies every change. No path changes a skill without it. Ratifying, editing,
+  declining and rolling back a skill need a signed-in user session in the web UI, with the
+  operator or admin role, plus the usual CSRF and origin checks (question 21). No API key of any
+  scope can do any of them. This is stricter than directives today: `DirectiveRatify` has a
+  key-authenticated route (`/operator/directive_ratify`), so an operator key can ratify a
+  directive now (CONTRACT section 8, item 52). Admin actions are already session-only (D44).
+  The reason for the difference is that a skill is long instruction text loaded into later tasks.
 - The secret check (`secrets.Contains` and `secrets.Scan`, M6.8 item 5) runs on every proposed
-  text. A text that matches is held back from ratification and from any AI review, as a learning
-  is, and Admin > Redact covers a skill's text if one is ever stored.
+  text. A text that matches is refused: the proposal call fails and nothing is stored, so it
+  never reaches ratification or any AI review. This differs from learnings, where the write
+  succeeds with a `warnings` list and the learning is only kept out of AI review input.
+  Requirement: the skills tables must be added to the Admin > Redact table list (D53) and to
+  its guard test when they are built.
 - A size budget per skill, proposed and open to decision (question 17), so a skill stays
   readable and cannot crowd out the task.
 - Prompt injection is a named risk. A proposal may quote text a tool returned, a web page or an
@@ -2252,18 +2261,20 @@ it was decided on its own.
   awaiting the operator; not built.*** A skill is a procedure document, per project or global
   (question 16), with versions that each record the proposer, the ratifier, the date and the
   tasks and learnings cited. An agent may propose a new skill or an edit; only the operator
-  ratifies, and no API key of any scope can. Every proposed text passes the secret check, and each
-  skill has a size budget (question 17). `recall` returns a matching skill by title and
+  ratifies, edits, declines or rolls back, in the web UI as a signed-in operator or admin
+  session, and no API key of any scope can (question 21). Every proposed text passes the secret
+  check and is refused, with nothing stored, if it matches. Each skill has a size budget
+  (question 17). `recall` returns a matching skill by title and
   when-to-use line, and the full text is fetched by `skill_get`. Every version is kept, and a
   rollback adds a version. The milestone is M6.9, after M6.8 and before M7. *Amends nothing
-  adopted: directives (D16) keep their cap of 12 and their 800-character budget, and learnings
+  adopted: directives (D16) keep their cap of 12, and the 800-character warning budget (#306, CONTRACT item 61, pending operator review) is unchanged, and learnings
   keep one fact each. Whether skills replace any directive use is question 20.* *Why: a procedure is too long for a directive and more than one fact for a
   learning; the same lesson would otherwise be rediscovered by each agent.*
 
 ## 9. Project management
 
 - **Milestones** are the rows of the milestone table in §3: M1 to M8, M5b, M6.5,
-  M6.6, M6.6b, M6.7, M6.8, M9, After the pilot, and Later. Each has a GitHub milestone of the same name, with one exception. After the pilot has no GitHub milestone: question 7 stays open, which the operator confirmed on 2026-12-22. M6.6b, M6.7, M6.8 and M9 have theirs (GitHub milestones #18 to #21, made by `bootstrap.sh --apply`). M5b runs beside M5
+  M6.6, M6.6b, M6.7, M6.8, M6.9, M9, After the pilot, and Later. Each has a GitHub milestone of the same name, with two exceptions. After the pilot has no GitHub milestone: question 7 stays open, which the operator confirmed on 2026-12-22. M6.9 has none either, as it is proposed and awaits the operator (question 15). M6.6b, M6.7, M6.8 and M9 have theirs (GitHub milestones #18 to #21, made by `bootstrap.sh --apply`). M5b runs beside M5
   and is outside the build order for the status line (D39). M6.5 and M6.6 are in
   the build order, between M6 and M7 (D43, D44); the GitHub milestones and
   roadmap issues for them exist (milestones #16 and #17), created by
@@ -2281,7 +2292,7 @@ it was decided on its own.
   change; `check-docs.sh` line 90 does, but only before the marker names one of them.*
 - **`.github/roadmap.json`** holds copies of each milestone's exit check, and
   the issues that §3 and the Plan v1 issue list name. Change §3 and
-  roadmap.json together. *2026-12-22: the rule now applies only to After the pilot. A §3 row marked proposed
+  roadmap.json together. *2026-12-22: the rule now applies only to After the pilot, and since 2026-12-31 to M6.9 as well. A §3 row marked proposed
   and awaiting the operator stays out of `.github/roadmap.json` and `.github/labels.json`
   until it is adopted, because `bootstrap.sh --apply` creates every milestone and label
   those files name and never changes or removes one afterwards. The four rows M6.6b,
@@ -2438,9 +2449,10 @@ position the plan is written around. None is answered.
   *Blocks:* the store design.
 - [ ] **17. What is the size budget of a skill?** Working position: a hard limit well above
   a directive's 800 characters and low enough to read at once, for example 8,000 characters,
-  checked when a proposal is made, and a warning with no block in the ratify form, as for
-  directives. The number is a guess and wants real procedures to size it. *Blocks:* the proposal
-  check and the `recall` budget.
+  checked when a proposal is made, so a proposal over it is refused. This differs from
+  directives, whose 800-character budget (CONTRACT item 61) only warns and refuses nothing. The
+  other choice is a warning only, as for directives. The number is a guess and wants real
+  procedures to size it. *Blocks:* the proposal check and the `recall` budget.
 - [ ] **18. What format does `cairnbook skills sync` write?** Working position: one folder
   per skill holding `SKILL.md` with a `name` and a `description` in its front matter (the
   description is the when-to-use line), ratified text only. *Blocks:* item 5 only; the rest does
@@ -2453,6 +2465,14 @@ position the plan is written around. None is answered.
   a short rule that is always loaded, and a skill is loaded when relevant. A directive that is
   really a procedure is a candidate to move, by an operator decision, one at a time. *Blocks:*
   the plugin skill text and any change to the directive cap.
+- [ ] **21. Who may ratify a skill?** Working position: ratifying, editing, declining and
+  rolling back a skill need a signed-in user session in the web UI, with the operator or admin
+  role, plus the usual CSRF and origin checks. No API key of any scope can, unlike directives
+  today, where an operator key can ratify (`/operator/directive_ratify`, CONTRACT item 52),
+  because a skill is long instruction text loaded into later tasks. Agents only propose,
+  through an agent-key call. The open choices are whether skills should instead match
+  directives, and whether an operator session is enough or an admin session is required.
+  *Blocks:* the ratify routes and the Skills page access rules.
 
 **Other improvements, assessed 2026-12-22 (proposed, awaiting the operator).** Each is
 placed in a milestone or rejected, with a reason. Not all are worth adding. *Dated note,
