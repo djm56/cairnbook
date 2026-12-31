@@ -2,8 +2,10 @@ package core
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 
@@ -18,6 +20,8 @@ import (
 //   - ReviewProviderKey is the one door to the clear provider key, for the one add-on that holds it;
 //   - ReviewRecommend writes a suggestion as the reserved agent ReviewAgent, through the checks of
 //     LearningRecommend, and changes no status;
+//   - ReviewPropose writes a directive proposal as ReviewAgent through the checks of DirectivePropose, and
+//     skips a group a waiting proposal already covers; it ratifies nothing;
 //   - ReviewRecordFailures, ReviewSpendTotals, ReviewSpendReserve, ReviewSpendSettle and ReviewModelPrice read and write the run's own
 //     state (migration 0019) and the price list. A failure record is removed by ReviewRecommend, in the
 //     transaction that writes the suggestion.
@@ -149,6 +153,70 @@ func (l *Local) ReviewRecommend(ctx context.Context, project string, entry Revie
 		ID: entry.LearningID, Verdict: entry.Verdict, SupersededBy: entry.SupersededBy, Reason: entry.Reason, Cites: entry.Cites,
 	}, inputHash, false)
 	return err
+}
+
+// ReviewPropose writes the AI review's directive proposal for project as the reserved agent ReviewAgent, through
+// every check of DirectivePropose (the scope, the title and rule, the evidence: at most 20 learnings and tasks of
+// the project, the learnings not rejected, retired or superseded). It writes nothing and returns covered true
+// when a proposal of the project that is still waiting (status proposed) already cites every learning and every
+// task that p cites, from any agent: that group is covered, and a second proposal for it would only repeat the
+// first (M6.8 item 6, cut (e); the plugin command's step 5 skips such a group the same way). A group that
+// overlaps a waiting proposal in part is not covered. It does not count as the project being seen. It checks
+// no caller; the run is the only caller. p must come from ValidateReviewOutput: this does not re-check that its
+// evidence was in the input the model was given, only what DirectivePropose checks.
+//
+// The read of the waiting proposals and the write are two transactions, so a proposal made by another writer
+// between them is not seen; the run is one job at a time, and the worst case is one repeated proposal that the
+// operator declines.
+func (l *Local) ReviewPropose(ctx context.Context, project string, p ReviewProposal) (covered bool, err error) {
+	if blank(project) || !ValidProjectName(project) {
+		return false, Invalid("a project is required")
+	}
+	var before *int64
+	for {
+		rows, more, err := store.ListProposals(ctx, l.st, store.ProposalFilter{
+			Project: project, Statuses: []string{string(ProposalProposed)}, Before: before, Limit: 100,
+		})
+		if err != nil {
+			return false, err
+		}
+		for _, r := range rows {
+			var ev Evidence
+			if err := json.Unmarshal([]byte(r.EvidenceLearnings), &ev.Learnings); err != nil {
+				return false, fmt.Errorf("directive proposal %d: evidence learnings: %w", r.ID, err)
+			}
+			if err := json.Unmarshal([]byte(r.EvidenceTasks), &ev.Tasks); err != nil {
+				return false, fmt.Errorf("directive proposal %d: evidence tasks: %w", r.ID, err)
+			}
+			if evidenceWithin(p.Evidence, ev) {
+				return true, nil
+			}
+		}
+		if !more || len(rows) == 0 {
+			break
+		}
+		before = &rows[len(rows)-1].ID
+	}
+	_, err = l.propose(ctx, Caller{Project: project, Agent: ReviewAgent}, DirectiveProposeRequest{
+		Scope: p.Scope, Role: p.Role, Title: p.Title, AppliesWhen: p.AppliesWhen, Rule: p.Rule,
+		Rationale: p.Rationale, ReviewerCheck: p.ReviewerCheck, Evidence: p.Evidence,
+	}, false)
+	return false, err
+}
+
+// evidenceWithin reports whether every learning and task of a is also in b.
+func evidenceWithin(a, b Evidence) bool {
+	for _, id := range a.Learnings {
+		if !slices.Contains(b.Learnings, id) {
+			return false
+		}
+	}
+	for _, t := range a.Tasks {
+		if !slices.Contains(b.Tasks, t) {
+			return false
+		}
+	}
+	return true
 }
 
 // maxReviewBackoff is the longest a learning is held back after failures.

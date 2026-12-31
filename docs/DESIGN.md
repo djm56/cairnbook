@@ -3094,7 +3094,7 @@ status; they only recommend.
   - Not covered in v1: a second factor, a breached-password check, email, and a sub-domain that can set cookies
     for the host (§5.6.13).
 
-### 8.1 Security additions: AI provider, secrets and redaction (redaction, the outbound client, the provider key and the secret check built; the rest adopted, not built)
+### 8.1 Security additions: AI provider, secrets and redaction (redaction, the outbound client, the provider key, the secret check, the privacy notice and the prompt-injection and log rules built; the per-project accepting-admin record adopted, not built)
 
 *D53 adopted 2026-12-23 and built (PR #371). D47 and D48 proposed 2026-12-22 and adopted by the operator as written on 2026-12-24; their rules below are built only where a bullet says so. See PLAN D47, D48 and D53.*
 
@@ -3102,11 +3102,21 @@ status; they only recommend.
 nothing in it was built. The admin redact action and the project archive (the bullet "The admin
 redact action" below, and §10.2) were built in PR #371 (issue #370, merged 2026-12-24).
 Everything else here is adopted (D47, D48). Built since, each named in its bullet: the reserved
-name `ai-review` (`internal/core/reserved_names.go`, PR #383; nothing writes as it yet), the
-outbound client (M6.8 item 2a, `internal/outbound`, PR #384; nothing calls it, so the server
-still makes no outbound call), the secret pattern check (PR #380) and the provider-key storage
-(M6.8 item 3, migration 0017, PR #394). Not built, with no code: the prompt-injection rules,
-the privacy notice and the log rule. The wording below is otherwise as written on 2026-12-22.*
+name `ai-review` (`internal/core/reserved_names.go`, PR #383; when this was written nothing wrote as it; the review run of PR #408, merged 2026-12-31, now does), the
+outbound client (M6.8 item 2a, `internal/outbound`, PR #384; when this was written nothing called it, so the server
+made no outbound call; the provider clients of PR #408 now do, and only while the add-on is on), the secret pattern check (PR #380) and the provider-key storage
+(M6.8 item 3, migration 0017, PR #394). The privacy notice, the prompt-injection controls and the log rule are built
+in part, as the dated note of 2026-12-31 below says. The wording below is otherwise as written on 2026-12-22.*
+
+*Dated note, 2026-12-31: the sentence of 2026-12-24 that said the prompt-injection rules, the privacy
+notice and the log rule had no code was true when it was written. Built since: the privacy notice (PR #404;
+Admin > Add-ons shows it above the project tick boxes); the prompt-injection controls of the bullet below (the
+model gets no tools, `internal/review/output.go`, PR #408; the output is checked by `core.ValidateReviewOutput`,
+PR #395; the rubric says a learning's text is data, `internal/review/rubric.md`, PR #408; and the run has no path
+to `LearningDecide` or `DirectiveRatify`, which a test in `internal/reviewrun` checks, PR #408); and the log rule (a
+run row holds no prompt, reply or provider text, PR #408, and the scheduler's log lines for an unreadable schedule
+never hold the error text, PR #415). Not built: the record of the admin who accepted the notice for each project
+(it needs a migration; CONTRACT item 98).*
 *Dated note, 2026-12-29: the provider-key storage, the first bullet below, is merged; the sentence
 of 2026-12-22 that said no provider-key code existed was true when it was written.* It adds the
 rules that the scheduled AI review (§10.4) and the redact action (§10.2) would need.
@@ -3665,7 +3675,7 @@ ever write add-ons.
   it makes network calls, its background job if any, and its Admin panel. *Built:* the package
   `internal/addons` holds the declarations (`Addon`, `Setting`, `Job`) and `Registry`. `addons.Builtin()`
   is the registry of this build and holds the AI review (`aireview.go`), **built and merged in PR #404 (issue #402;
-  M6.8 item 10, first cut)**: it is off by default, declares network calls and declares no job. A settings schema is a list of settings of five
+  M6.8 item 10, first cut)**: it is off by default and declares network calls. It declared no job at that cut; since PR #408 (merged 2026-12-31) it declares one, "Review run". A settings schema is a list of settings of five
   kinds, a line of text, a switch, a whole number, a choice among fixed options and a set of projects (stored as
   a sorted, comma-separated list of names), each with a label and its limits, and a text may carry a check
   function (the AI review's allowed private ranges use it), and an add-on may carry one check across its settings
@@ -3682,7 +3692,7 @@ ever write add-ons.
 - **Off by default.** Turning one off keeps its settings and data, and stops its job from starting
   again. *Built:* a row is written the first time an admin turns an
   add-on on or saves its settings, and turning off sets `enabled` to 0 and keeps the row. This build
-  registers one add-on, the AI review, and it declares no job. `Active` (on, not forced off, and no stored provider key that cannot be opened: see the
+  registers one add-on, the AI review, and it declares one job, "Review run" (none before PR #408, merged 2026-12-31). `Active` (on, not forced off, and no stored provider key that cannot be opened: see the
   provider key below) is the flag a job must test
   before it starts, and the scheduler below does. A run already under way is not left to finish
   (this amends the earlier wording of this section and of DEPLOY, which let a run under way continue; D49,
@@ -3780,7 +3790,7 @@ ever write add-ons.
     time: a finished run is deleted when it started more than 90 days ago or is not among the newest 100 runs
     of its job. A run still `running` is never deleted, and the `jobs` rows are left alone, so the last result
     and error of a job stay on its row.
-  - *Daily schedule (M6.8 item 10, in PR #411; no migration).* A job is due either an interval after a moment
+  - *Daily schedule (M6.8 item 10, built and merged in PR #411, 2026-12-30; no migration).* A job is due either an interval after a moment
     (`addons.Job.Every`, the default) or at a time of day in a named time zone (`addons.Job.Daily`, a
     `DailyAt` of minutes after midnight and a `*time.Location`). Wherever the scheduler set a due time as "now
     plus the interval" (first sight, a run's end, an idle add-on, a resume) it now reads the schedule
@@ -3866,7 +3876,7 @@ ever write add-ons.
 
 ### 10.4 The scheduled AI review (M6.8)
 
-*Proposed 2026-12-22; adopted by the operator as written, 2026-12-24; built in part, as named below (the shared rubric, the reserved name, the output schema, evidence gathering and the input hash are merged, the last two in PR #401; the provider clients and the run are built in PR #408, cut (d), 2026-12-30, merged 2026-12-31; the directive proposals are not built, because the output schema has none until cut (e)). See PLAN D47 and D48.*
+*Proposed 2026-12-22; adopted by the operator as written, 2026-12-24; built in part, as named below (the shared rubric, the reserved name, the output schema, evidence gathering and the input hash are merged, the last two in PR #401; the provider clients and the run are built in PR #408, cut (d), 2026-12-30, merged 2026-12-31; the directive proposals and their per-run limit are built in cut (e), in draft PR #420). See PLAN D47 and D48.*
 
 The first add-on (§10.3). It drafts suggestions on proposed learnings, and on the directives
 in force (§10.5), for the operator to decide. It delivers part of epic #30; classify and grade
@@ -3892,7 +3902,7 @@ and has no code path to `LearningDecide` or `DirectiveRatify`. A test checks thi
    trust provider-side schema enforcement alone, since support differs between compatible
    services. Invalid output writes nothing.
 
-   *Built and merged (PR #395, a re-land of #392, issue #391; M6.8 item 6, cut c; the writes are cut d, not built).* The schema is
+   *Built and merged (PR #395, a re-land of #392, issue #391; M6.8 item 6, cut c; the writes are cut d, built and merged in PR #408, 2026-12-31).* The schema is
    `internal/review/output_schema.json`, a JSON object `{"entries": [...]}` with one entry per
    learning: `learning_id`, `verdict`, `reason`, `cites` (`directives`, `learnings`, `tasks`) and
    `superseded_by` (an id, or null, or left out). `core.ValidateReviewOutput` takes the learnings
@@ -3904,7 +3914,9 @@ and has no code path to `LearningDecide` or `DirectiveRatify`. A test checks thi
    reason or one over 2000 runes, a duplicate entry, a `supersede` with no `superseded_by` (or
    one that is the learning itself or not in its evidence), a `superseded_by` with any other
    verdict, and a reply that is not one JSON document of the schema's shape (unknown fields,
-   trailing data and over 1 MiB included).
+   trailing data and over 1 MiB included). *Cut (e) adds an optional `directive_proposals` list to the
+   document, checked by the same function and under the same whole-reply rule; its fields and rules are
+   under "Directive proposals and their per-run limit" in "The run" below.*
 
    **A partly valid reply is refused as a whole.** If any entry is refused, or the JSON is bad,
    no entry is accepted: the result lists every fault and no suggestion, as CONTRACT item 97
@@ -3971,7 +3983,8 @@ and has no code path to `LearningDecide` or `DirectiveRatify`. A test checks thi
    number of faults.
 6. Valid entries are written through core calls (a recommendation for each learning, built in cut (d); then
    `DirectivePropose` for lessons repeated in the project, which cites at most 20 items and
-   keeps the 800-character budget, not built until cut (e)) under the reserved agent name `ai-review`.
+   keeps the 800-character budget, built in cut (e), see "Directive proposals and their per-run limit")
+   under the reserved agent name `ai-review`.
 7. The run row records counts, tokens, cost, duration and errors (see "The run").
 
 **The provider clients** *(cut (d), part 1; PR #408, merged 2026-12-31, issue #407; the run below calls them).*
@@ -4067,10 +4080,46 @@ for both names).
   of the reserved agent `ai-review` on a proposed learning, with the input hash stored in the same
   transaction. It changes no status, does not touch the project's `last_seen_at`, and goes through the
   same checks as `LearningRecommend` (the learning must be proposed, the verdict, reason and cites valid).
-  **Directive proposals are not written:** the output schema and the validator carry none (cut (e)), so
-  the run has nothing to write and a reply that carries a proposal is refused whole by the validator. The
-  run row reports the limit (`proposals_limit`, from the setting) and `proposals_written`, which is 0 until
-  cut (e); the limit is enforced when the proposals exist.
+  Directive proposals, from cut (e), are written after the suggestions of a valid reply: see the next item.
+- **Directive proposals and their per-run limit** *(cut (e)).* The output schema has an optional
+  `directive_proposals` list beside `entries`: for a group of two or more learnings, or close lessons of
+  different tasks, that say one thing, the model drafts a proposal with the fields of `DirectivePropose`
+  (`scope`, `role` for an agent scope, `title`, `applies_when`, `rule`, `rationale`, `reviewer_check`, and
+  `evidence` with `learnings` and `tasks`; no `example`). The rules it follows come from `rubric.md` (the three new
+  "Rule:" lines, held to the plugin command and to core's numbers by tests), never from Go. Only a proposal within
+  one project is drafted: the input is one project's, and cross-project grouping is not part of this cut.
+  `ValidateReviewOutput` checks every proposal itself and never relies on the provider's schema support: it
+  refuses the **whole reply**, as for a bad entry (CONTRACT item 97), when a proposal lacks a required key, has a
+  scope other than project, global or agent, a role with a scope other than agent or an agent scope with no role
+  (or a role over 64 characters), a blank title or rule, more than 800 characters in its title, applies_when, rule,
+  rationale and reviewer_check together (`DirectiveBudget`; `DirectivePropose` only advises on it, the review
+  refuses), evidence that is empty, over 20 learnings and tasks in all, malformed or repeated (the limits of
+  `DirectivePropose`), or evidence that names a learning or task that was not in the input: the learning ids put
+  to the review and the similar learnings and close-record task of any of them. Nothing is written from a refused
+  reply, the learnings are backed off as for any refused reply, and the row counts the faults and holds none of their text.
+  A valid reply's proposals are written through `core.Local.ReviewPropose`, as the reserved agent `ai-review`,
+  with every check of `DirectivePropose` (the evidence must be learnings of the project that are not rejected,
+  retired or superseded, and tasks of the project), and without marking the project as seen. They wait under
+  Proposed on the Directives page; nothing ratifies them but the operator. **A group a waiting proposal covers is
+  skipped:** `ReviewPropose` reads the project's proposals with status proposed, from any agent, and writes
+  nothing when one of them already cites every learning and every task that the new proposal cites; a group that
+  overlaps only in part is new, and a declined or ratified proposal no longer covers its group.
+  *Known limitation:* because a declined proposal covers nothing, a group the operator declined can be drafted
+  again. The directives in force are part of every learning's input and of its hash, so any directive change,
+  ratifying a different proposal included, changes the hash of every proposed learning in the project; they are
+  all sent to the model again, and it may redraft the declined group. `proposals-per-run` limits the damage.
+  The planned fix is PLAN M6.8 item 9 (learning from the operator's decisions), which should cover declined
+  directive proposals.
+  **The limit** is the setting `proposals-per-run` (0 to 20, default 3), over the whole run, every project and
+  every call. The run writes proposals in the order the model gave them, until it has written as many as the
+  limit; the rest are not written. The run row counts them: `proposals_proposed` (valid proposals in accepted
+  replies), `proposals_written`, `proposals_dropped` (not written because the limit was reached),
+  `proposals_covered` (skipped as above) and `proposal_errors` (refused by `DirectivePropose`'s own checks, for
+  instance a learning decided since the input was built); `proposals_limit` is the setting. Only a written
+  proposal uses the limit, so `proposals_written` is never above it, and written, dropped, covered and errors add
+  up to `proposals_proposed`. A proposal's text is
+  model output and is not scanned for secrets: the input it was drafted from was (cut (b)), and the run does not
+  read the warning `DirectivePropose` returns for text that looks like one.
 - **Limits.** *Tokens:* the run stops before a call that could pass `tokens-per-run`. The batch is shrunk
   from its oldest end until the estimate of the input plus the allowance for the reply
   fits, and the reply limit sent to the provider is what is left (at most 16000). *The estimate is an upper
@@ -4080,16 +4129,18 @@ for both names).
   not a measured figure. It is three or four times the true count of English, so the limits are met early rather
   than late: a run sends fewer learnings in a call than the real count would allow. The output side is bounded
   by the reply limit, which the provider enforces as `max_tokens`. If not even one learning
-  fits, the run stops (`token_limit`). *The setting's range is 5000 to 10,000,000 (default 200,000).* The least
-  worst-case reservation of one call with one learning is the system text (2741 bytes at the time of writing,
-  the rubric included), the 256-token margin, a minimal user text (163 bytes, a learning with no directive and
-  no similar learning) and the 800 tokens a reply to one learning is given (500 and 300 for each learning): 3960
-  tokens. A real learning, with its directives, is longer, so the minimum is 5000, which leaves about 1000 bytes
-  of user text; a test (`TestTokensPerRunMinimumHoldsOneCall`) fails when the system text grows past it. The
-  minimum is checked when the form is saved, not when the stored value is read: a value saved under the earlier
-  minimum of 1000 is still read and used as saved, not refused: a run whose first call does not fit within it
-  sends nothing and stops with `token_limit` (a small learning with no directive fits from about 4000, so a
-  value of 4000 or more may still send calls), and the admin's next save of the form must raise it. Tokens the provider reports are used; where it reports none (a local
+  fits, the run stops (`token_limit`). *The setting's range is 10,000 to 10,000,000 (default 200,000).* The least
+  worst-case reservation of one call with one learning is the system text (4684 bytes at the time of writing,
+  the rubric and the schema with its directive-proposal part included), the 256-token margin, a minimal user text
+  (163 bytes, a learning with no directive and no similar learning) and the 800 tokens a reply to one learning is
+  given (500 and 300 for each learning): 5903 tokens. A real learning, with its directives, is longer, so the
+  minimum is 10,000 (5000 before cut (e), whose rules and schema made the system text about 2000 bytes longer),
+  which leaves about 4000 bytes of user text; a test (`TestTokensPerRunMinimumHoldsOneCall`) fails when the
+  system text grows past it. The
+  minimum is checked when the form is saved, not when the stored value is read: a value saved under an earlier
+  minimum (1000, then 5000) is still read and used as saved, not refused: a run whose first call does not fit
+  within it sends nothing and stops with `token_limit` (a small learning with no directive fits from about 6000,
+  so a value of 6000 or more may still send calls), and the admin's next save of the form must raise it. Tokens the provider reports are used; where it reports none (a local
   server may not) the estimate is used, and the call's worst case stays in the spend (see "How the add-on's
   usage is recorded"). *Cost:* for a model with a price in `model_prices` (the one in force
   today), the worst case of the call (the input estimate at the input price plus the reply limit at the output

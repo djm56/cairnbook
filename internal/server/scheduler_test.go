@@ -522,8 +522,9 @@ func TestSchedulerMakesNoRowForAJobFirstSeenOnAFailedRead(t *testing.T) {
 
 // TestSchedulerWarnsOnceAnHourWhileAScheduleStaysUnreadable: the first failed read of a job's schedule is logged at
 // Warn, a failed read within the hour after it is not logged again, one after the hour is (and then the hour
-// counts from that one), and the first good read after the failures is logged once at Info. A new failure after
-// that is a first failure again. The log never holds the error's text.
+// counts from that one), and the first good read after the failures is logged once at Info. The time of the last
+// Warn survives that recovery, so a new failure within an hour of the last Warn is not logged, and one an hour
+// after it is. The log never holds the error's text.
 func TestSchedulerWarnsOnceAnHourWhileAScheduleStaysUnreadable(t *testing.T) {
 	r := newSchedRig(t)
 	sched := &liveSchedule{every: 720 * time.Hour}

@@ -297,6 +297,73 @@ func TestReviewRunOverThreeProjectsGivesEveryLearningOneSuggestionAndChangesNoSt
 	}
 }
 
+// TestReviewRunWritesDirectiveProposalsUnderTheLimitAndSkipsACoveredGroup runs cut (e) over the real core: a
+// reply with four valid proposals over three learnings of one project and a limit of 2. The first is written as
+// ai-review and waits for the operator; the second cites the same learnings, so the waiting proposal covers it and
+// it is skipped without using the limit; the third is written; the fourth is dropped by the limit. The run row
+// counts each, no directive exists, and no learning changed status.
+func TestReviewRunWritesDirectiveProposalsUnderTheLimitAndSkipsACoveredGroup(t *testing.T) {
+	r := newReviewRig(t, map[string]any{"proposals-per-run": 2}, "alpha")
+	a, b, c := r.learn("alpha", "one"), r.learn("alpha", "two"), r.learn("alpha", "three")
+	proposal := func(title string, ids ...int64) map[string]any {
+		return map[string]any{
+			"scope": "project", "title": title, "applies_when": "Before merging", "rule": "Do the thing.",
+			"rationale": "Learnings said so.", "reviewer_check": "It was done.",
+			"evidence": map[string]any{"learnings": ids, "tasks": []string{}},
+		}
+	}
+	r.reply = func(n int, input string) (review.Response, error) {
+		resp, err := acceptAllLearnings(n, input)
+		if err != nil {
+			return resp, err
+		}
+		var out map[string]any
+		if err := json.Unmarshal([]byte(resp.Text), &out); err != nil {
+			return resp, err
+		}
+		out["directive_proposals"] = []map[string]any{
+			proposal("first", a, b), proposal("same group", a, b), proposal("third", b, c), proposal("dropped", a, c),
+		}
+		text, _ := json.Marshal(out)
+		resp.Text = string(text)
+		return resp, nil
+	}
+	s := r.scheduler()
+	runDue(s)
+	r.dueAndRun(s)
+
+	rows, err := r.st.QueryContext(context.Background(), `SELECT title, agent, status FROM directive_proposals ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var got []string
+	for rows.Next() {
+		var title, agent, status string
+		if err := rows.Scan(&title, &agent, &status); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, title+"/"+agent+"/"+status)
+	}
+	if want := []string{"first/" + core.ReviewAgent + "/proposed", "third/" + core.ReviewAgent + "/proposed"}; strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("proposals = %v, want %v", got, want)
+	}
+	var d reviewrun.Detail
+	if err := json.Unmarshal([]byte(r.lastRun().Detail), &d); err != nil {
+		t.Fatal(err)
+	}
+	if d.ProposalsLimit != 2 || d.ProposalsProposed != 4 || d.ProposalsWritten != 2 || d.ProposalsCovered != 1 || d.ProposalsDropped != 1 || d.ProposalErrors != 0 {
+		t.Errorf("run detail = %s", r.lastRun().Detail)
+	}
+	var directives int
+	if err := r.st.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM directives`).Scan(&directives); err != nil || directives != 0 {
+		t.Errorf("%d directives, %v: the review ratified something", directives, err)
+	}
+	if n := r.notProposed(); n != 0 {
+		t.Errorf("%d learnings are not proposed: the review changed a status", n)
+	}
+}
+
 // TestReviewRunWithTheAddonOffMakesNoCall: with the add-on switched off the scheduler starts no run and the
 // provider is never called, however long the clock runs on.
 func TestReviewRunWithTheAddonOffMakesNoCall(t *testing.T) {

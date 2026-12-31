@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "AI review output",
-  "description": "One entry for each learning in the input. superseded_by may be left out or null unless the verdict is supersede. Core validates every field itself and does not rely on this schema being enforced by the provider.",
+  "description": "One entry for each learning in the input, and, when several learnings or close lessons of the input say one thing, a directive proposal for the group. superseded_by may be left out or null unless the verdict is supersede. directive_proposals may be left out or null, or empty. Core validates every field itself and does not rely on this schema being enforced by the provider.",
   "type": "object",
   "additionalProperties": false,
   "required": ["entries"],
@@ -9,6 +9,10 @@
     "entries": {
       "type": "array",
       "items": { "$ref": "#/$defs/entry" }
+    },
+    "directive_proposals": {
+      "type": ["array", "null"],
+      "items": { "$ref": "#/$defs/proposal" }
     }
   },
   "$defs": {
@@ -31,6 +35,29 @@
           }
         },
         "superseded_by": { "type": ["integer", "null"], "minimum": 1 }
+      }
+    },
+    "proposal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scope", "title", "applies_when", "rule", "rationale", "reviewer_check", "evidence"],
+      "properties": {
+        "scope": { "type": "string", "enum": ["project", "global", "agent"] },
+        "role": { "type": ["string", "null"], "maxLength": 64 },
+        "title": { "type": "string", "minLength": 1 },
+        "applies_when": { "type": "string" },
+        "rule": { "type": "string", "minLength": 1 },
+        "rationale": { "type": "string" },
+        "reviewer_check": { "type": "string" },
+        "evidence": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["learnings", "tasks"],
+          "properties": {
+            "learnings": { "type": "array", "items": { "type": "integer", "minimum": 1 } },
+            "tasks": { "type": "array", "items": { "type": "string" } }
+          }
+        }
       }
     }
   }

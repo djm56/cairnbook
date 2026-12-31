@@ -7,14 +7,16 @@ import (
 
 // OutputSchema is the JSON Schema text the provider is asked to follow: one entry for each
 // learning, holding its id, verdict, reason, cited ids and superseded-by id (which may be left
-// out or null unless the verdict is supersede). The source is
+// out or null unless the verdict is supersede), and optionally directive proposals for groups of
+// lessons that say one thing (M6.8 item 6, cut (e)). The source is
 // output_schema.json in this folder, embedded at build time, so that a later cut can send it to
 // a provider as it stands.
 //
 // The schema is a request, not a check. Support for it differs between providers, so core
 // validates every field itself (core.ValidateReviewOutput) and never relies on the provider to
 // have enforced it. The verdict list and the reason length in it are held equal to core's by
-// tests in internal/core, since this package cannot import core (CONTRACT item 95).
+// tests in internal/core, as are the scope list and the text budget of a proposal, since this package
+// cannot import core (CONTRACT item 95).
 //
 //go:embed output_schema.json
 var OutputSchema string
@@ -38,9 +40,32 @@ type Entry struct {
 	SupersededBy *int64 `json:"superseded_by"`
 }
 
-// Output is the whole JSON document the provider returns.
+// ProposalEvidence is what a directive proposal comes from: the learnings and tasks of its group. It has
+// the shape of core.Evidence, and is a separate type only because this package must not import core.
+type ProposalEvidence struct {
+	Learnings []int64  `json:"learnings"`
+	Tasks     []string `json:"tasks"`
+}
+
+// Proposal is a directive the provider drafts from lessons that repeat in the project, as it returns it. The
+// fields are those of core.DirectiveProposeRequest, without the example. Nothing in it is trusted until core
+// validates it: Scope is a plain string, and Role is empty unless the scope is agent.
+type Proposal struct {
+	Scope         string           `json:"scope"`
+	Role          string           `json:"role"`
+	Title         string           `json:"title"`
+	AppliesWhen   string           `json:"applies_when"`
+	Rule          string           `json:"rule"`
+	Rationale     string           `json:"rationale"`
+	ReviewerCheck string           `json:"reviewer_check"`
+	Evidence      ProposalEvidence `json:"evidence"`
+}
+
+// Output is the whole JSON document the provider returns. DirectiveProposals may be absent, null or empty:
+// the model drafts one only for a group of lessons that say one thing.
 type Output struct {
-	Entries []Entry `json:"entries"`
+	Entries            []Entry    `json:"entries"`
+	DirectiveProposals []Proposal `json:"directive_proposals"`
 }
 
 // Request is what a provider is given for one review call. The model gets no tools: everything
