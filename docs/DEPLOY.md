@@ -1014,8 +1014,9 @@ Saving the same URL, or any other setting, keeps the key.
 
 **The AI review's run history.** The AI review card has a **Run history** link, to `/ui/admin/ai-review/runs`
 (an admin signed in with a password; an API key cannot open it). It lists the add-on's runs, newest first, 20 to a
-page, with the start and length of each run, how it ended, and counts: learnings sent, suggestions written, refused
-replies, other failures, tokens and, for a model with a price, the cost. It shows counts only: no error text, no
+page, with the start and length of each run, how it ended, and counts: learnings sent, suggestions written (followed
+by "+ n proposals" when the run also saved proposed directive changes), refused replies, other failures (including
+proposals that could not be saved), tokens and, for a model with a price, the cost. It shows counts only: no error text, no
 learning text and nothing the model wrote. The server keeps the newest 100 runs of the job and those under 90 days
 old, so older runs drop off the list. A suggestion written by the review carries an "AI review" label on the
 Learnings page and on a learning's page; the label does not name the model, since the suggestion does not record it. No

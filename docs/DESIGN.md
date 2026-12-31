@@ -4195,7 +4195,13 @@ for both names).
   how long it took, the outcome (running, completed, failed, canceled or abandoned), a stop word as a sentence
   (add-on off, no project ticked, token limit, cost limit for the day or month), learnings sent, suggestions
   written, refused replies, other failures (missing, unsaved and unreadable-project counts added), input and
-  output tokens, and the cost in dollars for a run whose model had a price, or "none".
+  output tokens, and the cost in dollars for a run whose model had a price, or "none". Since cut (e) a run also
+  writes directive proposals (the reviewer's proposal limit of item 8). The page shows them in the Written
+  cell, after the suggestions ("7 + 2 proposals", and only when there are any), and adds the proposals core
+  refused to write (`proposal_errors`) to Failed. It was chosen over a new column because the table is held to
+  its width guard (`TestByModelTableStacksSooner` and the no-scroll check) and a proposal is a suggestion of a
+  kind. The proposals a run dropped at its limit or skipped as already covered are not shown: neither is a
+  failure, and both stay in the run's `detail`.
 - **Counts and fixed words only.** `Local.ReviewRunList` (an admin call on `core.AdminAccounts`, rule 13) reads
   `job_runs` through `store.ListJobRunsPage` and `store.CountJobRuns` and decodes `detail` into a fixed set of
   number fields; it does not read the row's `error` text, and it drops a stop word that is not one of the run's

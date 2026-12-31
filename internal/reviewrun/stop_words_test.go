@@ -66,16 +66,20 @@ func TestStopWordsAreTheOnesTheRunHistoryReads(t *testing.T) {
 	}
 }
 
-// TestRunHistoryReadsEveryCountOfDetail: a Detail with every count non-zero, marshaled as the run reports it,
-// comes out of core's decoder with each count the history shows. A JSON tag changed on one side only would
-// give a zero here instead of a silently blank column on the page.
+// TestRunHistoryReadsEveryCountOfDetail: a Detail with every count non-zero (each a distinct value), marshaled as
+// the run reports it, comes out of core's decoder with each count the history shows: the learning counts, the
+// tokens and cost, and the directive proposals written and refused. The counts the history does not show (Faults,
+// Unchanged, HeldBack, BackedOff, ProposalsLimit, ProposalsProposed, ProposalsDropped and ProposalsCovered) are
+// filled in too and must not leak into any field. A JSON tag changed on one side only would give a zero here
+// instead of a silently blank column on the page.
 func TestRunHistoryReadsEveryCountOfDetail(t *testing.T) {
 	d := Detail{
 		Stopped: stopTokens, Projects: 2, Calls: 3, Learnings: 4, Suggestions: 5,
 		RefusedReplies: 6, Faults: 7, Missing: 8, WriteErrors: 9, ReadErrors: 10,
 		Unchanged: 11, HeldBack: 12, BackedOff: 13,
 		InputTokens: 14, OutputTokens: 15, CostNano: 16, CostLimits: "priced",
-		ProposalsLimit: 17, ProposalsWritten: 18,
+		ProposalsLimit: 17, ProposalsProposed: 18, ProposalsWritten: 19, ProposalsDropped: 20, ProposalsCovered: 21,
+		ProposalErrors: 22,
 	}
 	b, err := json.Marshal(d)
 	if err != nil {
@@ -85,6 +89,7 @@ func TestRunHistoryReadsEveryCountOfDetail(t *testing.T) {
 	want := core.ReviewRunInfo{
 		Stopped: stopTokens, Projects: 2, Calls: 3, Learnings: 4, Suggestions: 5,
 		RefusedReplies: 6, Missing: 8, WriteErrors: 9, ReadErrors: 10,
+		ProposalsWritten: 19, ProposalErrors: 22,
 		InputTokens: 14, OutputTokens: 15, Priced: true, CostNano: 16,
 	}
 	if got != want {

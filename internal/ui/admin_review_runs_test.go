@@ -28,6 +28,7 @@ func reviewRunsFixture() *core.ReviewRunPage {
 			{
 				ID: 1, StartedAt: start, FinishedAt: &end, Duration: &took, Result: "ok", Stopped: "token_limit",
 				Learnings: 9, Suggestions: 7, RefusedReplies: 1, Missing: 1, WriteErrors: 2, ReadErrors: 3,
+				ProposalsWritten: 2, ProposalErrors: 1,
 				InputTokens: 1200, OutputTokens: 340, Priced: true, CostNano: 12_345_000,
 			},
 		},
@@ -36,7 +37,9 @@ func reviewRunsFixture() *core.ReviewRunPage {
 
 // TestReviewRunsPageShowsCountsAndNoText: the page lists each run with its times, outcome, counts, tokens and
 // cost; a priced run shows its cost in dollars, an unpriced one "none"; a stop word shows as words; the card
-// of the AI review links to the page and another add-on's card does not.
+// of the AI review links to the page and another add-on's card does not. A run that wrote directive proposals
+// shows them after its suggestions ("7 + 2 proposals") and counts the proposals core refused in Failed; a run
+// with none shows the suggestions alone.
 func TestReviewRunsPageShowsCountsAndNoText(t *testing.T) {
 	hr, fa := adminHarness(t)
 	admin := adminSession(hr)
@@ -49,8 +52,8 @@ func TestReviewRunsPageShowsCountsAndNoText(t *testing.T) {
 	for _, want := range []string{
 		"<h1>AI review runs</h1>", `<a href="/ui/admin/addons" aria-current="page">Add-ons</a>`, "3 runs",
 		"2026-12-30", "1m35s", `<span class="pill pill-on">completed</span>`, "stopped at the tokens-per-run limit",
-		`data-label="Learnings sent">9<`, `data-label="Suggestions written">7<`, `data-label="Refused replies">1<`,
-		`data-label="Other failures">6<`, "1200 in, 340 out", "$0.0123", `<span class="pill pill-blocked">failed</span>`,
+		`data-label="Learnings sent">9<`, `data-label="Suggestions written">7 + 2 proposals<`, `data-label="Suggestions written">0<`, `data-label="Refused replies">1<`,
+		`data-label="Other failures">7<`, "1200 in, 340 out", "$0.0123", `<span class="pill pill-blocked">failed</span>`,
 		`data-label="Cost">none<`, `<span class="pill pill-off">running</span>`,
 	} {
 		if !strings.Contains(b, want) {

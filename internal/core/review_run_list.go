@@ -62,9 +62,13 @@ type ReviewRunInfo struct {
 	Projects, Calls, Learnings, Suggestions int
 	RefusedReplies, Missing, WriteErrors    int
 	ReadErrors                              int
-	InputTokens, OutputTokens               int64
-	Priced                                  bool
-	CostNano                                int64
+	// ProposalsWritten is how many directive proposals the run wrote, and ProposalErrors how many core refused to
+	// write. The proposals the run dropped at its limit or skipped as already covered are left out: neither is a
+	// failure, and the page has no column for them.
+	ProposalsWritten, ProposalErrors int
+	InputTokens, OutputTokens        int64
+	Priced                           bool
+	CostNano                         int64
 }
 
 // ReviewRunPage is one page of the history, newest first. Page is the page that was read (1 or more), PerPage is
@@ -89,10 +93,14 @@ type reviewRunDetail struct {
 	Missing        int    `json:"missing"`
 	WriteErrors    int    `json:"write_errors"`
 	ReadErrors     int    `json:"read_errors"`
-	InputTokens    int64  `json:"input_tokens"`
-	OutputTokens   int64  `json:"output_tokens"`
-	CostNano       int64  `json:"cost_nano_usd"`
-	CostLimits     string `json:"cost_limits"`
+	// ProposalsWritten and ProposalErrors are the directive proposal counts (cut (e)); a run recorded before
+	// that cut has neither, and they read as zero.
+	ProposalsWritten int    `json:"proposals_written"`
+	ProposalErrors   int    `json:"proposal_errors"`
+	InputTokens      int64  `json:"input_tokens"`
+	OutputTokens     int64  `json:"output_tokens"`
+	CostNano         int64  `json:"cost_nano_usd"`
+	CostLimits       string `json:"cost_limits"`
 }
 
 // ReviewRunList returns one page of the AI review's runs, newest first, ReviewRunsPerPage to a page (admin call,
@@ -163,6 +171,7 @@ func DecodeReviewRunDetail(detail string) ReviewRunInfo {
 	}
 	info.Projects, info.Calls, info.Learnings, info.Suggestions = max(d.Projects, 0), max(d.Calls, 0), max(d.Learnings, 0), max(d.Suggestions, 0)
 	info.RefusedReplies, info.Missing, info.WriteErrors, info.ReadErrors = max(d.RefusedReplies, 0), max(d.Missing, 0), max(d.WriteErrors, 0), max(d.ReadErrors, 0)
+	info.ProposalsWritten, info.ProposalErrors = max(d.ProposalsWritten, 0), max(d.ProposalErrors, 0)
 	info.InputTokens, info.OutputTokens = max(d.InputTokens, 0), max(d.OutputTokens, 0)
 	if d.CostLimits == "priced" {
 		info.Priced, info.CostNano = true, max(d.CostNano, 0)
