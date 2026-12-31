@@ -3866,7 +3866,7 @@ ever write add-ons.
 
 ### 10.4 The scheduled AI review (M6.8)
 
-*Proposed 2026-12-22; adopted by the operator as written, 2026-12-24; built in part, as named below (the shared rubric, the reserved name, the output schema, evidence gathering and the input hash are merged, the last two in PR #401; the provider clients and the run are built in draft PR #408, cut (d), 2026-12-30; the directive proposals are not built, because the output schema has none until cut (e)). See PLAN D47 and D48.*
+*Proposed 2026-12-22; adopted by the operator as written, 2026-12-24; built in part, as named below (the shared rubric, the reserved name, the output schema, evidence gathering and the input hash are merged, the last two in PR #401; the provider clients and the run are built in PR #408, cut (d), 2026-12-30, merged 2026-12-31; the directive proposals are not built, because the output schema has none until cut (e)). See PLAN D47 and D48.*
 
 The first add-on (§10.3). It drafts suggestions on proposed learnings, and on the directives
 in force (§10.5), for the operator to decide. It delivers part of epic #30; classify and grade
@@ -3974,7 +3974,7 @@ and has no code path to `LearningDecide` or `DirectiveRatify`. A test checks thi
    keeps the 800-character budget, not built until cut (e)) under the reserved agent name `ai-review`.
 7. The run row records counts, tokens, cost, duration and errors (see "The run").
 
-**The provider clients** *(cut (d), part 1; draft PR #408, issue #407; the run below calls them).*
+**The provider clients** *(cut (d), part 1; PR #408, merged 2026-12-31, issue #407; the run below calls them).*
 `internal/review/provider.go` holds two clients behind one interface, `review.Completer`, which takes a
 model, a system text, a user text and a token limit and returns the reply text with the input and output
 token counts the provider reported (0 when it reports none, as a local server may not). It is not the
@@ -4025,7 +4025,7 @@ no write may name it as its agent. It is a second named exception to CONTRACT §
 one (D47). The run writes as `ai-review` through `Local.ReviewRecommend`, which no agent, key or
 request can reach; `LearningRecommend` still refuses the name.
 
-**The run** *(cut (d), part 2; draft PR #408, issue #407).* `internal/reviewrun` holds the job. The
+**The run** *(cut (d), part 2; PR #408, merged 2026-12-31, issue #407).* `internal/reviewrun` holds the job. The
 scheduler's job for the add-on is declared by `addons.AIReview()` (name "Review run", no code) and bound
 at server start by `reviewrun.Runner.Bind`, which gives it its `Run` and its `Schedule`. The schedule is
 read in one place: `Job.Schedule` is `Local.ReviewSchedule`, which is `addons.ScheduleFromValues` over the
