@@ -84,7 +84,7 @@ type Core interface {
 	ReviewSchedule(ctx context.Context) (time.Duration, *addons.DailyAt, error)
 	ReviewProviderKey(ctx context.Context) (string, bool, error)
 	ReviewInputsFor(ctx context.Context, project string, limit int) (*core.ReviewInputs, error)
-	ReviewRecommend(ctx context.Context, project string, entry core.ReviewEntry, inputHash string) error
+	ReviewRecommend(ctx context.Context, project string, entry core.ReviewEntry, inputHash, model string) error
 	ReviewPropose(ctx context.Context, project string, p core.ReviewProposal) (covered bool, err error)
 	ReviewRecordFailures(ctx context.Context, ids []int64) error
 	ReviewSpendTotals(ctx context.Context) (day, month core.ReviewSpend, err error)
@@ -496,7 +496,7 @@ func (r *Runner) batch(ctx context.Context, st *state, s core.ReviewSettings, pr
 	}
 	var failed []int64
 	for _, e := range res.Entries {
-		if err := r.Core.ReviewRecommend(ctx, project, e, hashes[e.LearningID]); err != nil {
+		if err := r.Core.ReviewRecommend(ctx, project, e, hashes[e.LearningID], s.Model); err != nil {
 			if ctx.Err() != nil {
 				return p.n, ctx.Err()
 			}

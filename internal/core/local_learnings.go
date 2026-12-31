@@ -112,17 +112,19 @@ func (l *Local) LearningRecommend(ctx context.Context, req LearningRecommendRequ
 	if err != nil {
 		return nil, err
 	}
-	return l.recommend(ctx, c, req, "", true)
+	return l.recommend(ctx, c, req, "", "", true)
 }
 
 // recommend is LearningRecommend for the caller c, which the two entry points make: callerFor for an agent
 // (which refuses the AI review's reserved name), and ReviewRecommend for the AI review's own run. Every check
 // is here, so a suggestion of the review is held to the same rules as an agent's. When inputHash is not empty
 // the hash of the input the suggestion was made from is stored in the same transaction (SetReviewInput), so a
-// suggestion and the hash that makes the next run skip it are written together or not at all. touchProject
-// says whether the write counts as the project being seen (ensureProject): an agent's does, the review's does
-// not, since the review is not an agent at work in the project.
-func (l *Local) recommend(ctx context.Context, c Caller, req LearningRecommendRequest, inputHash string, touchProject bool) (*Learning, error) {
+// suggestion and the hash that makes the next run skip it are written together or not at all. model, when not
+// empty, is stored on the recommendation as the model that wrote it (migration 0020): the review passes its
+// setting, an agent passes "". touchProject says whether the write counts as the project being seen
+// (ensureProject): an agent's does, the review's does not, since the review is not an agent at work in the
+// project.
+func (l *Local) recommend(ctx context.Context, c Caller, req LearningRecommendRequest, inputHash, model string, touchProject bool) (*Learning, error) {
 	switch {
 	case !validSuggestion(req.Verdict):
 		return nil, Invalid("unknown verdict %q: use accept, reject, defer or supersede", req.Verdict)
@@ -171,7 +173,7 @@ func (l *Local) recommend(ctx context.Context, c Caller, req LearningRecommendRe
 		}
 		rec := store.RecommendationRow{
 			LearningID: row.ID, Agent: c.Agent, Verdict: string(req.Verdict),
-			SupersededBy: req.SupersededBy, Reason: req.Reason, Cites: string(cites), CreatedAt: now,
+			SupersededBy: req.SupersededBy, Reason: req.Reason, Cites: string(cites), Model: model, CreatedAt: now,
 		}
 		if rec.ID, err = store.InsertRecommendation(ctx, q, rec); err != nil {
 			return err

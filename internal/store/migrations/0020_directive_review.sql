@@ -1,0 +1,90 @@
+-- Schema v20: the directive review and what the operator's decisions teach it (docs/PLAN.md M6.8 items 7
+-- and 9; DESIGN §10.4 and §10.5). Applied once, in its own transaction. Released migrations are never edited;
+-- a change is a new numbered file.
+--
+-- It adds one table, two nullable columns on existing tables, one nullable column on a table of its own, two
+-- indexes, and replaces one trigger. No existing row is changed. The upgrade is one way all the same: a v19
+-- binary refuses a v20 database (it is newer than that build), so going back means restoring the backup taken
+-- before the upgrade, which loses what was stored here (the directive suggestions and the models and
+-- recommendation ids recorded since).
+
+-- directive_recommendations: the AI review's suggested decision on an active directive, with its reason and
+-- what it cites. It mirrors learning_recommendations (migration 0008): a newer row replaces an older one as
+-- the directive's suggestion, and the older rows are kept. A suggestion never changes the directive: only the
+-- operator retires, rewrites or ratifies one, by hand, and the review never reaches those calls (CONTRACT
+-- item 95).
+--   verdict      the four DESIGN §10.5 names: reaffirm (keep it, and renew its review_by), retire (it is no
+--                longer wanted), merge (it says what the directive named in merge_into says, so one of the two
+--                can go) and reword (keep it, with different words). The reason says which words.
+--   merge_into   set when the verdict is merge, and only then: the directive that takes over. It mirrors
+--                superseded_by on a learning's suggestion. It may not be the directive itself.
+--   reason       the model's text about the directive: free text, so a redact reaches it
+--                (internal/store/redact.go).
+--   cites        a JSON object, as for a learning's suggestion: {"directives": [codes], "learnings": [ids],
+--                "tasks": [ids]}.
+--   model        the model that wrote the suggestion, as the add-on's setting named it at call time. NULL when
+--                none was recorded. Free of agent text: a name.
+--   input_hash   64 lower-case hex characters, SHA-256 of the canonical input the suggestion was made from
+--                (the directive's own text plus the evidence), so a later run can skip a directive whose input
+--                is unchanged (item 7). A learning keeps its hash in review_inputs because its row is replaced;
+--                a directive's newest suggestion is the one the hash belongs to, so it is kept on the row.
+--                NULL on a row that was not made by the review. It is a digest: no text of an agent, and the
+--                text cannot be read back from it.
+CREATE TABLE directive_recommendations (
+    id            INTEGER PRIMARY KEY,
+    directive_id  INTEGER NOT NULL REFERENCES directives(id),
+    agent         TEXT NOT NULL,
+    verdict       TEXT NOT NULL CHECK (verdict IN ('reaffirm', 'retire', 'merge', 'reword')),
+    merge_into    INTEGER REFERENCES directives(id),
+    reason        TEXT NOT NULL,
+    cites         TEXT NOT NULL DEFAULT '{}',
+    model         TEXT,
+    input_hash    TEXT CHECK (input_hash IS NULL OR length(input_hash) = 64),
+    created_at    TEXT NOT NULL,
+    CHECK ((verdict = 'merge') = (merge_into IS NOT NULL)),
+    CHECK (merge_into IS NULL OR merge_into <> directive_id)
+);
+
+-- The suggestions of one directive, newest last: the Directives page and the run read the highest id.
+CREATE INDEX idx_directive_recommendations_directive ON directive_recommendations (directive_id, id);
+
+-- learning_recommendations.model: the model that wrote an AI review suggestion, so the run history can say
+-- which one made it. NULL on every row that exists now, and on every suggestion an agent makes.
+ALTER TABLE learning_recommendations ADD COLUMN model TEXT;
+
+-- learning_decisions.recommendation_id: the suggestion the decision answered (item 9). LearningDecide sets it
+-- to the learning's newest suggestion, whoever made it, when the learning was proposed and so had not been
+-- decided before. NULL when the learning had no suggestion, when it was already decided (a re-decision answers
+-- no suggestion: the earlier decision did), and on every row that exists now, including the backfilled rows
+-- of migration 0010. Whose suggestion it was is read through the recommendation's agent, not copied here.
+ALTER TABLE learning_decisions ADD COLUMN recommendation_id INTEGER REFERENCES learning_recommendations(id);
+
+-- The decisions that answered a suggestion, by time: the review reads the last 90 days of a project's
+-- decisions, and the project is a join away (learnings.project), so the time is the index that bounds the read.
+-- A partial index: the rows with no suggestion behind them are never read this way.
+CREATE INDEX idx_learning_decisions_answered ON learning_decisions (decided_at, id) WHERE recommendation_id IS NOT NULL;
+
+-- learning_decisions stays append-only, with the one exception of migration 0013 (a redact may replace a
+-- note with the marker). That trigger names every column, so the new one is added to it: without that, a
+-- decision whose note had become the marker could have its recommendation_id changed in the same update.
+-- store's TestLearningDecisionsTriggerNamesEveryColumn holds the trigger and the table together.
+DROP TRIGGER learning_decisions_no_update;
+
+CREATE TRIGGER learning_decisions_no_update BEFORE UPDATE ON learning_decisions
+WHEN NOT (
+        OLD.note IS NOT NULL
+    AND NEW.note IS '[redacted]'
+    AND NEW.id IS OLD.id
+    AND NEW.learning_id IS OLD.learning_id
+    AND NEW.status IS OLD.status
+    AND NEW.superseded_by IS OLD.superseded_by
+    AND NEW.deferred_until IS OLD.deferred_until
+    AND NEW.decided_by IS OLD.decided_by
+    AND NEW.decided_at IS OLD.decided_at
+    AND NEW.backfilled IS OLD.backfilled
+    AND NEW.inferred IS OLD.inferred
+    AND NEW.recommendation_id IS OLD.recommendation_id
+)
+BEGIN
+    SELECT RAISE(ABORT, 'learning_decisions is append-only');
+END;

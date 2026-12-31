@@ -282,6 +282,14 @@ learning_decisions                (schema 10, #320; CONTRACT §9 item 62)
   id, learning_id (references learnings), status (accepted | rejected | applied |
   retired | superseded | deferred), note, superseded_by, deferred_until,
   decided_by, decided_at, backfilled, inferred   append-only: one row per decision
+  recommendation_id (schema 20; nullable, references learning_recommendations): the
+  suggestion the decision answered (§10.5)
+
+directive_recommendations         (schema 20, M6.8 item 7; §10.5)
+  id, directive_id (references directives), agent,
+  verdict   TEXT NOT NULL   reaffirm | retire | merge | reword
+  merge_into INTEGER        the directive that takes over; set for merge only, never the directive itself
+  reason, cites (JSON, as a learning suggestion's), model, input_hash (SHA-256, 64 hex), created_at
 
 directives
   id, code TEXT UNIQUE      D-0001
@@ -3529,6 +3537,7 @@ trigger, the index option and the rebuild; migration 0014 the `archived_at` colu
   `tasks`, `events`, `learnings` (including `decision_note`), `notes`, `directives`,
   `task_lessons`, `task_mistakes` (all search-indexed), and `steps`, `task_criteria`,
   `task_files` (its `path` and `note`), `learning_recommendations` (migration 0008),
+  `directive_recommendations` (0020, its `reason`; the model's name and the input digest are not free text),
   `directive_proposals` (0009) and `reviews` (its `summary`), which are not, and
   `learning_decisions` (next point). The
   search is a literal, case-sensitive substring of at least 4 characters (SQLite `instr`, never
@@ -4081,6 +4090,8 @@ for both names).
   transaction. It changes no status, does not touch the project's `last_seen_at`, and goes through the
   same checks as `LearningRecommend` (the learning must be proposed, the verdict, reason and cites valid).
   Directive proposals, from cut (e), are written after the suggestions of a valid reply: see the next item.
+  The call also stores the run's model setting on the suggestion (`learning_recommendations.model`,
+  migration 0020, §10.5), so the run history can say which model wrote it.
 - **Directive proposals and their per-run limit** *(cut (e)).* The output schema has an optional
   `directive_proposals` list beside `entries`: for a group of two or more learnings, or close lessons of
   different tasks, that say one thing, the model drafts a proposal with the fields of `DirectivePropose`
@@ -4248,7 +4259,7 @@ call is made.
 
 ### 10.5 The directive review (M6.8)
 
-*Proposed 2026-12-22; adopted by the operator as written (D47), 2026-12-24; the Directives page part of the cap (below) is merged (PR #388, issue #387; CONTRACT item 110, proposed), the rest is not built. See PLAN D47 and D16.*
+*Proposed 2026-12-22; adopted by the operator as written (D47), 2026-12-24; the Directives page part of the cap (below) is merged (PR #388, issue #387; CONTRACT item 110, proposed). The schema and store groundwork for the directive review and for learning from the operator's decisions is in draft PR #TBD (migration 0020, below); the review's pass over directives, the prompt, the rubric and the Directives page are not built. See PLAN D47 and D16.*
 
 `/cairnbook:review-learnings` suggests on learnings and drafts new directives. Nothing
 reviews the directives already in force, apart from their `review_by` date. The proposal is a
@@ -4276,6 +4287,57 @@ decides.
   what was refused. Agree or override is recorded for each suggestion from the first run.
   What `learning_decisions` already records is checked at build time, before a new column
   is added.
+
+**Schema and store groundwork (migration 0020, one way; draft PR #TBD).** The operator decided the
+following on 2026-12-31 for PLAN M6.8 items 7 and 9. Nothing here is read by the review's run yet.
+
+- **Suggestions only.** The review suggests on a directive and the operator retires, rewrites and
+  ratifies by hand. No path in the run reaches `DirectiveRetire`, `DirectiveReaffirm` or `DirectiveRatify`
+  (CONTRACT item 95).
+- **The record: `directive_recommendations`.** One row for each suggestion, mirroring
+  `learning_recommendations`: `directive_id`, `agent`, `verdict`, `merge_into`, `reason`, `cites`, `model`,
+  `input_hash` and `created_at`. A newer row replaces an older one as the directive's suggestion and the older
+  rows are kept. The verdicts are the four of this section's list, `reaffirm`, `retire`, `merge` and `reword`
+  (a learning's verdicts, accept, reject, defer and supersede, do not fit a directive that is already in
+  force). `merge_into` names the directive that takes over, is set for `merge` and only then, and may not be
+  the directive itself; a `reword` carries its wording in the reason and not in a column, so the row holds no
+  proposed text of a directive. `cites` has the shape of a learning suggestion's. `input_hash` is the digest
+  of the input the suggestion was made from, kept on the row because the directive's newest suggestion is the
+  one the hash belongs to (a learning keeps its hash in `review_inputs`, since a learning has no row that is
+  replaced); the run will skip a directive whose input hashes to the stored value, and write at most 5
+  directive suggestions in a run.
+- **Which directives, and how the calls go.** Expired directives and those within 14 days of `review_by`
+  will be reviewed: one call for each project, even a project with no learnings, and one run-wide call for the
+  global and agent directives. `core.Local.ReviewDirectiveRecommend(ctx, project, entry, inputHash, model)` takes the
+  project, or `""` for the run-wide call, and refuses (not_found) a directive outside that reach, and
+  (refused) a directive that is retired, as `ReviewRecommend` refuses a learning that is not proposed. It is a
+  server-internal write: no route, no caller check.
+- **The decision records the suggestion it answered.** `learning_decisions.recommendation_id` is nullable and
+  references `learning_recommendations`. `LearningDecide` sets it to the learning's newest suggestion, whoever
+  wrote it, when the learning was proposed before the decision: the first decision, or a deferral, or the
+  decision after a deferral. It stays null for a learning with no suggestion, for a re-decision of a decided
+  learning (only a proposed learning takes a suggestion, so its earlier decision answered it), and for the
+  applied row that a ratification appends. Whose suggestion it was is read through the recommendation's agent
+  and not copied. No row of `learning_decisions` that exists before 0020 changes, the backfilled ones
+  included, and none gets an id.
+- **What the review reads back.** `core.Local.ReviewDecisionHistory(ctx, project)` returns the decisions on
+  `ai-review` suggestions only, made in the last 90 days, at most 20 for a project, newest first, that were a
+  rejection (`rejected`) or an override (a status other than the one the verdict names: accept is agreed by
+  `accepted` or `applied`, reject by `rejected`, defer by `deferred`, supersede by `superseded`). Each carries
+  the decision and suggestion ids, the verdict, the status and the note. A note that a redact replaced with the
+  marker is returned empty and the decision is kept. The level is the document: the history is one block of the
+  project's input and is not folded into any learning's input hash, so a new decision does not send an
+  unchanged learning to the model again.
+- **The model of a suggestion.** `learning_recommendations.model` and `directive_recommendations.model`
+  hold the model setting the call was made with, which `ReviewRecommend` and `ReviewDirectiveRecommend` take
+  from the run at call time; an agent's suggestion and every row before 0020 have none. It is for the run
+  history label, which can show it later.
+- **The trigger.** The append-only trigger of `learning_decisions` (0013) names every column, so 0020 replaces it
+  with one that also holds `recommendation_id`: without that, the update that redacts a note could change the
+  id. `directive_recommendations` is in the redact list with `reason` covered.
+- **One way.** 0020 adds a table and two nullable columns and changes no existing row, but a v19 binary refuses a
+  v20 database, so going back means restoring the backup taken before the upgrade. It loses the suggestions and
+  the ids recorded since.
 
 ### 10.6 The PostgreSQL backend (M9)
 

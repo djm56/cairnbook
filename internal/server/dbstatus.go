@@ -24,38 +24,39 @@ import (
 // a migration adds a table that is missing here, so a new table is never shown with no oldest row by
 // accident.
 var statusTimeColumns = map[string]string{
-	"account_events":           "occurred_at",
-	"addon_secrets":            "", // a row is replaced on each set: no creation time is kept
-	"addons":                   "", // only updated_at, which moves on every change
-	"api_keys":                 "created_at",
-	"directive_proposals":      "created_at",
-	"directive_reaffirmations": "reaffirmed_at",
-	"directives":               "",
-	"events":                   "occurred_at",
-	"job_runs":                 "started_at",
-	"jobs":                     "", // a schedule, updated on every run: no creation time is kept
-	"learning_decisions":       "decided_at",
-	"learning_recommendations": "created_at",
-	"learnings":                "created_at",
-	"model_prices":             "set_at",
-	"notes":                    "",
-	"projects":                 "created_at",
-	"review_failures":          "", // a row is replaced on each new failure: no creation time is kept
-	"review_inputs":            "", // a row is replaced on each new suggestion: no creation time is kept
-	"review_spend":             "", // one row for each UTC day, keyed by the day and not by a time
-	"reviews":                  "created_at",
-	"schema_migrations":        "applied_at",
-	"sessions":                 "started_at",
-	"steps":                    "",
-	"task_criteria":            "",
-	"task_files":               "",
-	"task_lessons":             "",
-	"task_mistakes":            "",
-	"task_price_locks":         "locked_at",
-	"tasks":                    "opened_at",
-	"token_usage":              "recorded_at",
-	"ui_sessions":              "created_at",
-	"users":                    "created_at",
+	"account_events":            "occurred_at",
+	"addon_secrets":             "", // a row is replaced on each set: no creation time is kept
+	"addons":                    "", // only updated_at, which moves on every change
+	"api_keys":                  "created_at",
+	"directive_proposals":       "created_at",
+	"directive_reaffirmations":  "reaffirmed_at",
+	"directive_recommendations": "created_at",
+	"directives":                "",
+	"events":                    "occurred_at",
+	"job_runs":                  "started_at",
+	"jobs":                      "", // a schedule, updated on every run: no creation time is kept
+	"learning_decisions":        "decided_at",
+	"learning_recommendations":  "created_at",
+	"learnings":                 "created_at",
+	"model_prices":              "set_at",
+	"notes":                     "",
+	"projects":                  "created_at",
+	"review_failures":           "", // a row is replaced on each new failure: no creation time is kept
+	"review_inputs":             "", // a row is replaced on each new suggestion: no creation time is kept
+	"review_spend":              "", // one row for each UTC day, keyed by the day and not by a time
+	"reviews":                   "created_at",
+	"schema_migrations":         "applied_at",
+	"sessions":                  "started_at",
+	"steps":                     "",
+	"task_criteria":             "",
+	"task_files":                "",
+	"task_lessons":              "",
+	"task_mistakes":             "",
+	"task_price_locks":          "locked_at",
+	"tasks":                     "opened_at",
+	"token_usage":               "recorded_at",
+	"ui_sessions":               "created_at",
+	"users":                     "created_at",
 }
 
 // afterStatusRead runs with the database path once the tables have been read, before the check that

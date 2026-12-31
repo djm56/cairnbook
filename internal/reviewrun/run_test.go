@@ -59,6 +59,7 @@ type fakeCore struct {
 	read     []string   // the projects ReviewInputsFor was asked for
 	limits   []int      // the limit of each ReviewInputsFor
 	recs     []recorded // suggestions written
+	models   []string   // the model each suggestion was written with, in the order of recs
 	props    []proposed // directive proposals written
 	failures [][]int64  // each ReviewRecordFailures call
 	// ledger is the spend as the database would hold it: every reservation, adjusted by every settle. A later
@@ -115,12 +116,13 @@ func (f *fakeCore) ReviewInputsFor(_ context.Context, project string, limit int)
 }
 
 // ReviewRecommend records the suggestion, or refuses it when the test says so.
-func (f *fakeCore) ReviewRecommend(_ context.Context, project string, e core.ReviewEntry, hash string) error {
+func (f *fakeCore) ReviewRecommend(_ context.Context, project string, e core.ReviewEntry, hash, model string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.failWrite[e.LearningID] {
 		return core.Refused("the test refuses learning %d", e.LearningID)
 	}
+	f.models = append(f.models, model)
 	f.recs = append(f.recs, recorded{project, e, hash})
 	return nil
 }
@@ -340,6 +342,15 @@ func TestRunGivesEveryLearningOfEveryTickedProjectOneSuggestion(t *testing.T) {
 	}
 	if len(r.fc.failures) != 0 {
 		t.Errorf("failures recorded for a good run: %v", r.fc.failures)
+	}
+	// Each suggestion carries the model setting the call was made with.
+	if len(r.fc.models) != 6 {
+		t.Fatalf("%d models recorded, want 6", len(r.fc.models))
+	}
+	for _, m := range r.fc.models {
+		if m != "a-model" {
+			t.Errorf("a suggestion was written with the model %q, want the setting's a-model", m)
+		}
 	}
 }
 

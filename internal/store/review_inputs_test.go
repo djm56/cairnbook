@@ -39,7 +39,9 @@ func TestMigration0018UpgradesACopyOfAV17Database(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		_, err = InsertRecommendation(ctx, q, RecommendationRow{LearningID: id, Agent: "ai-review", Verdict: "accept", Reason: "r", Cites: "{}", CreatedAt: acct0})
+		// Plain SQL: InsertRecommendation writes the model column of migration 0020, which a v17 file lacks.
+		_, err = q.ExecContext(ctx, `INSERT INTO learning_recommendations (learning_id, agent, verdict, reason, cites, created_at)
+			VALUES (?, 'ai-review', 'accept', 'r', '{}', ?)`, id, formatTime(acct0))
 		return err
 	})
 	if tableExists(t, db, "review_inputs") {

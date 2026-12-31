@@ -82,7 +82,7 @@ var redactKeys = map[string][]string{
 	"task_lessons": {"task_id", "ord"}, "task_mistakes": {"task_id", "ord"}, "steps": {"id"},
 	"task_criteria": {"task_id", "ord"}, "task_files": {"task_id", "role", "ord"},
 	"learning_recommendations": {"id"}, "directive_proposals": {"id"}, "learning_decisions": {"id"},
-	"reviews": {"id"},
+	"reviews": {"id"}, "directive_recommendations": {"id"},
 }
 
 // Reasons shared by many skipped columns.
@@ -181,7 +181,21 @@ var redactTables = []redactTable{
 		Columns: []string{"reason"},
 		Skipped: map[string]string{
 			"agent": skipIdentifier + " (an agent name)", "verdict": skipIdentifier, "cites": skipJSONIDs,
-			"created_at": skipTime,
+			"model": skipIdentifier + " (the model's name, from an add-on setting)", "created_at": skipTime,
+		},
+	},
+	{
+		// The AI review's suggestion on a directive (migration 0020), classified as learning_recommendations
+		// is: the reason is the model's own text about the directive and may quote it, so it is covered; the
+		// other text columns are names, ids and a digest. A global or agent directive has no project, so the
+		// project is the empty string there, as in the directives entry.
+		Table: "directive_recommendations", Ref: "CAST(t.id AS TEXT)", Project: "COALESCE(p.project, '')",
+		Join:    "JOIN directives p ON p.id = t.directive_id",
+		Columns: []string{"reason"},
+		Skipped: map[string]string{
+			"agent": skipIdentifier + " (an agent name)", "verdict": skipIdentifier, "cites": skipJSONIDs,
+			"model":      skipIdentifier + " (the model's name, from an add-on setting)",
+			"input_hash": "a SHA-256 digest of the review's input: the text cannot be read back from it", "created_at": skipTime,
 		},
 	},
 	{

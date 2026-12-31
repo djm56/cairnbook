@@ -148,6 +148,15 @@ func TestMigration0010BackfillsDecisionHistory(t *testing.T) {
 	if err := migrate(db, list); err != nil {
 		t.Fatalf("migrate to v10: %v", err)
 	}
+	// ListLearningDecisions reads recommendation_id (migration 0020), so the later migrations run before the
+	// reads below. None of them changes a row of learning_decisions, and each has its own test.
+	all, err := loadMigrations(migrationFiles)
+	if err != nil {
+		t.Fatalf("loadMigrations: %v", err)
+	}
+	if err := migrate(db, all); err != nil {
+		t.Fatalf("migrate to the newest version: %v", err)
+	}
 	st := &Store{db: db}
 	decisions := func(id int64) []LearningDecisionRow {
 		t.Helper()

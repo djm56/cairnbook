@@ -171,7 +171,8 @@ type LearningRow struct {
 }
 
 // RecommendationRow is one row of learning_recommendations (#305): an agent's suggested
-// decision on a learning. Cites is the stored JSON object.
+// decision on a learning. Cites is the stored JSON object. Model is the model that wrote an AI
+// review suggestion (migration 0020), and empty for any other and for a row from before it.
 type RecommendationRow struct {
 	ID           int64
 	LearningID   int64
@@ -180,7 +181,44 @@ type RecommendationRow struct {
 	SupersededBy *int64
 	Reason       string
 	Cites        string
+	Model        string
 	CreatedAt    time.Time
+}
+
+// DirectiveRecommendationRow is one row of directive_recommendations (migration 0020): an agent's
+// suggested decision on an active directive. Verdict is reaffirm, retire, merge or reword. MergeInto
+// is set for merge only, and names the directive that takes over. Cites is the stored JSON object.
+// Model is the model that wrote it, and InputHash the digest of the input it was made from; both are
+// empty when none was recorded.
+type DirectiveRecommendationRow struct {
+	ID          int64
+	DirectiveID int64
+	Agent       string
+	Verdict     string
+	MergeInto   *int64
+	Reason      string
+	Cites       string
+	Model       string
+	InputHash   string
+	CreatedAt   time.Time
+}
+
+// AnsweredDecisionRow is one decision that answered a suggestion of the AI review, as the review
+// reads it back (migration 0020, PLAN M6.8 item 9): the decision's id and status, the suggestion it
+// answered and that suggestion's verdict. Rejected is true when the decision is a rejection, and
+// Overridden when the decision is not the one the verdict names (accept is agreed by accepted or
+// applied, reject by rejected, defer by deferred, supersede by superseded). Note is the operator's note,
+// and empty when there was none or when a redact replaced it with the marker.
+type AnsweredDecisionRow struct {
+	DecisionID       int64
+	LearningID       int64
+	RecommendationID int64
+	Status           string
+	Verdict          string
+	Rejected         bool
+	Overridden       bool
+	Note             string
+	DecidedAt        time.Time
 }
 
 // LearningDecisionRow is one row of learning_decisions (#320): one decision of the operator on a
@@ -192,17 +230,20 @@ type RecommendationRow struct {
 // Inferred is set, by that migration only, on a backfilled row that is a deduction: both rows of an
 // applied learning that a directive proposal ratified after its decision cites (case B of the
 // migration). InsertLearningDecision does not write it.
+// RecommendationID is the learning_recommendations row the decision answered (migration 0020), or nil
+// when it answered none.
 type LearningDecisionRow struct {
-	ID            int64
-	LearningID    int64
-	Status        string
-	Note          string
-	SupersededBy  *int64
-	DeferredUntil *time.Time
-	DecidedBy     string
-	DecidedAt     time.Time
-	Backfilled    bool
-	Inferred      bool
+	ID               int64
+	LearningID       int64
+	Status           string
+	Note             string
+	SupersededBy     *int64
+	DeferredUntil    *time.Time
+	DecidedBy        string
+	DecidedAt        time.Time
+	Backfilled       bool
+	Inferred         bool
+	RecommendationID *int64
 }
 
 // ReaffirmationRow is one row of directive_reaffirmations (CONTRACT §8, D26): one call of

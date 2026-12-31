@@ -1076,7 +1076,13 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
    suggestion record for directives today (the tables are `learning_recommendations`,
    `directive_proposals`, `directive_reaffirmations` and `learning_decisions`), so
    this needs a new table, a core call, a CONTRACT item and a place on the
-   Directives page.
+   Directives page. *In progress (draft PR #TBD): the operator's scope decisions of 2026-12-31 are suggestions only
+   (the operator retires and ratifies by hand), a table `directive_recommendations` that mirrors
+   `learning_recommendations`, a review of expired directives and those within 14 days of `review_by` (one call for
+   each project, even with no learnings, and one run-wide call for the global directives), directives skipped when
+   their input hash is unchanged, and at most 5 directive suggestions a run. The first step is built: migration 0020
+   (one way) with the table, `core.Local.ReviewDirectiveRecommend` and the store calls, described in DESIGN §10.5. The
+   run's pass over directives, the prompt and rubric, the Directives page and the CONTRACT item are not built.*
 8. **The 12-directive cap.** Calls return at most 12 directives, ranked agent,
    then project, then global, newest first (`internal/core/local_directives.go:78-95,
    137-140`; D16). The count of omitted directives already exists
@@ -1097,7 +1103,14 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
    not repeat refused suggestions. Record agree or override for each suggestion from
    the first run; the build checks what `learning_decisions` already records. It should
    cover declined directive proposals as well as learning decisions, so a group the
-   operator declined is not drafted again (DESIGN §10.4 records the limitation).
+   operator declined is not drafted again (DESIGN §10.4 records the limitation). *In progress (draft PR #TBD): the
+   operator's scope decisions of 2026-12-31 are that a decision stores the exact suggestion it answered
+   (`learning_decisions.recommendation_id`), that only decisions on `ai-review` suggestions are used, from the last
+   90 days and at most 20 for a project, that only rejections and overrides count, that the level is the document
+   (no change to any learning's input hash), and that a redacted note is dropped and the decision kept. The first
+   step is built: migration 0020 (one way), the id written by `LearningDecide`, `core.Local.ReviewDecisionHistory` and
+   the model stored on an AI review suggestion (DESIGN §10.5). Putting the history into the prompt and the rubric,
+   and the declined directive proposals, are not built.*
 10. **Settings, limits and cost.** The add-on's settings in Admin > Add-ons > AI
     review: enabled (off by default); provider type (`anthropic` Messages API or
     `openai-compatible` Chat Completions, which also covers gateways and local
