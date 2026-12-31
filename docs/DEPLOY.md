@@ -964,8 +964,8 @@ it cannot be undone by running the old binary: going back means restoring the ba
 **Set up the AI review.** Do these in order. **No learning or project data is sent until the add-on is on,
 a project is ticked, a model is named and, for a provider that is not on this machine or an allowed range, a key is
 stored.** Test the connection with no project ticked, and tick projects last: a run with no project ticked makes no
-call. The only call you can cause before then is the test call, which carries a fixed short prompt and the stored key
-in its auth header, and no learning, project data or setting.
+call. The only call you can cause before then is the test call, which carries a fixed short prompt, the model name, a reply limit
+of 8 tokens and, when a key is stored, the key in its auth header, and no learning, project data or other setting.
 
 1. **Make the encryption key file first** ([Provider key](#provider-key)). Without it the page cannot store a
    provider key and says so.
@@ -980,10 +980,11 @@ in its auth header, and no learning, project data or setting.
    database, written Area/Location, or `UTC`; the server carries its own copy, so it needs no zoneinfo files on
    the host. A daily time that a clock change skips runs once, when the clock jumps, and one that the clock shows twice
    runs once. The review run reads the saved schedule each time the scheduler decides when to run next. The limits default to 50 learnings, 3 new
-   directive proposals and 200,000 tokens a run (the least the form takes is 5,000: one call with one learning needs
-   about 4,000 counted at its worst case, and a run whose limit is lower sends nothing and stops with `token_limit`;
-   a value of 1,000 saved under an earlier build is still used as saved, and the form refuses it until you raise
-   it), and **100 cents a day and 1,000 cents a month** ($1 and $10, in
+   directive proposals and 200,000 tokens a run (the least the form takes is 10,000; the range is 10,000 to 10,000,000. One call with one
+   learning needs about 5,900 counted at its worst case, and a run whose limit is too low for its first call sends
+   nothing and stops with `token_limit`. A value saved under an earlier build, 1,000 and then 5,000, is still used as
+   saved, not refused when it is read: a small learning with no directive fits from about 6,000, so a value of 6,000
+   or more may still send calls, and the form refuses the old value on your next save until you raise it), and **100 cents a day and 1,000 cents a month** ($1 and $10, in
    US cents). **Allowed private address ranges** are empty by default; add one only for a provider on your own
    network, each inside 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10 or fc00::/7, separated by commas
    (link-local and cloud-metadata addresses are never reachable, whatever is listed). Every value is checked by the
@@ -1009,7 +1010,8 @@ in its auth header, and no learning, project data or setting.
    let the server call that address: check the base URL and the allowed ranges), **no answer** (no connection,
    a timeout or a redirect), **bad reply**, or **the provider answered HTTP nnn**. With no key stored it makes no
    call and says so, unless the base URL is a local server (the same rule the run uses). It sends a fixed one-line
-   prompt and asks for a reply of 8 tokens: **no learning, project data or setting leaves the server**. The
+   prompt and asks for a reply of 8 tokens. Apart from the stored key in its auth header, the only saved setting that
+   goes in the call is the model name: **no learning, project data or other setting leaves the server**. The
    test is not added to the run's cost figures (it is a few tokens), and it is held to one at a time with about
    ten seconds between tests. The test gives up after 15 seconds, well inside the server's 30 second limit for a
    page, so a **no answer** result can still be shown. The answer is the page itself: if you reload it, the

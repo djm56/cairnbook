@@ -4241,7 +4241,7 @@ apply as they do to a run, and the base URL joins the API path as it does for a 
 single word ok.", no system text, a reply limit of 8 tokens, and a time limit of 15 seconds (well under the 30
 second write timeout of §5.3, which also covers the core reads and the page render, so a timeout can still be shown to
 the admin). **No learning, project
-data or setting goes in it.** Before any call: an add-on that is not active (off, forced off, or held for a key it
+data or setting goes in it, except the model name** (and the stored key in the auth header). Before any call: an add-on that is not active (off, forced off, or held for a key it
 cannot open) makes no call (CONTRACT item 94); with no key stored it makes no call (`no_key`) unless the base URL is
 a local server by the rule the run uses (`addons.IsLocalServer`); and **one test runs at a time, server-wide, with
 a cooldown of 10 seconds after the last one ended**: a press inside either is answered 429 with `busy` and makes
