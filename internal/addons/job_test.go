@@ -43,8 +43,9 @@ func TestNextAtReadsTheScheduleFirst(t *testing.T) {
 
 // TestCadenceNowSaysWhereTheScheduleCameFrom: the stored flag is true only when Schedule gave a value (an
 // interval above 0 or a daily time); a nil Schedule, an error and (0, nil, nil) give the declaration with stored
-// false. Unread is true only for a job that has a Schedule that gave no usable value: a job with no Schedule is
-// declared, not unread. Next of the cadence is the due time NextAt returns.
+// false. Unread is true only when Schedule returned an error: a job with no Schedule is declared, and a Schedule
+// that gives no value without an error (0, nil, nil) leaves the declaration in force, neither stored nor unread (the
+// Job.Schedule contract). Next of the cadence is the due time NextAt returns.
 func TestCadenceNowSaysWhereTheScheduleCameFrom(t *testing.T) {
 	ctx := context.Background()
 	from := time.Date(2026, 12, 30, 10, 0, 0, 0, time.UTC)
@@ -61,7 +62,10 @@ func TestCadenceNowSaysWhereTheScheduleCameFrom(t *testing.T) {
 	}{
 		{"Schedule nil", Job{Every: 2 * time.Hour}, from.Add(2 * time.Hour), false, false},
 		{"an error", Job{Every: 2 * time.Hour, Schedule: at(720*time.Hour, nil, errors.New("no"))}, from.Add(2 * time.Hour), false, true},
-		{"no value", Job{Every: 2 * time.Hour, Schedule: at(0, nil, nil)}, from.Add(2 * time.Hour), false, true},
+		{"no value", Job{Every: 2 * time.Hour, Schedule: at(0, nil, nil)}, from.Add(2 * time.Hour), false, false},
+		{"a negative interval", Job{Every: 2 * time.Hour, Schedule: at(-time.Hour, nil, nil)}, from.Add(2 * time.Hour), false, false},
+		{"no value, a declared daily", Job{Daily: daily, Schedule: at(0, nil, nil)}, time.Date(2026, 12, 31, 3, 0, 0, 0, time.UTC), false, false},
+		{"an error with a value", Job{Every: 2 * time.Hour, Schedule: at(time.Hour, daily, errors.New("no"))}, from.Add(2 * time.Hour), false, true},
 		{"an interval", Job{Every: 2 * time.Hour, Schedule: at(720*time.Hour, nil, nil)}, from.Add(720 * time.Hour), true, false},
 		{"a daily time", Job{Every: 2 * time.Hour, Schedule: at(0, daily, nil)}, time.Date(2026, 12, 31, 3, 0, 0, 0, time.UTC), true, false},
 	} {

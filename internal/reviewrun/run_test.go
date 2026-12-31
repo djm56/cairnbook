@@ -460,7 +460,7 @@ func TestRunBatchSizeFollowsTheSetting(t *testing.T) {
 func TestRunStopsBeforeTheTokenLimit(t *testing.T) {
 	t.Run("not even one call", func(t *testing.T) {
 		s := goodSettings("alpha")
-		s.TokensPerRun = 1000 // the smallest the setting allows
+		s.TokensPerRun = 1000 // below the setting's Min now; a value saved earlier is read as saved and stops the run cleanly
 		big := inputsFor(1)
 		big[0].Learning.Body = strings.Repeat("a long body ", 400)
 		r := newRig(t, s, map[string][]core.ReviewInput{"alpha": big}, nil)
@@ -509,6 +509,46 @@ func TestRunStopsBeforeTheTokenLimit(t *testing.T) {
 			t.Errorf("err %v, detail %+v; want one call with fewer than the 6 learnings", err, d)
 		}
 	})
+}
+
+// TestTokensPerRunMinimumHoldsOneCall: the least the Tokens per run setting allows is enough for one call with one
+// learning. The smallest worst-case reservation of a call is the system text (the rubric included) and the user
+// text, one token a byte each, plus framingTokens, plus the room a reply to one learning is given (replyNeed(1),
+// which is also the reply limit the run sends when the run's limit is that tight). The test logs the figure and
+// fails when the setting's Min is below it, or when a run at Min makes no call.
+func TestTokensPerRunMinimumHoldsOneCall(t *testing.T) {
+	var floor int64
+	for _, s := range addons.AIReview().Settings {
+		if s.Key == addons.SettingTokensPerRun {
+			floor = int64(s.Min)
+		}
+	}
+	for name, mutate := range map[string]func(*core.ReviewInput){
+		"the test fixture": func(*core.ReviewInput) {},
+		"no directive":     func(i *core.ReviewInput) { i.Directives = nil },
+	} {
+		in := &core.ReviewInputs{Inputs: inputsFor(1)}
+		mutate(&in.Inputs[0])
+		p, stop := (&Runner{}).fit(&state{tokensLeft: 1 << 40}, goodSettings("alpha"), core.ReviewPrice{}, false, in)
+		if stop != "" || p.n != 1 {
+			t.Fatalf("%s: fit stopped (%q) or sent %d learnings", name, stop, p.n)
+		}
+		sys, _ := review.Prompt(review.NewRequest(""))
+		need := p.estimate + replyNeed(1)
+		t.Logf("%s: system %d bytes + framing %d + user %d bytes + reply %d = %d tokens reserved at the least; Min is %d",
+			name, len(sys), framingTokens, len(p.input), replyNeed(1), need, floor)
+		if need > floor {
+			t.Errorf("%s: one call needs %d tokens and the setting's Min is %d", name, need, floor)
+		}
+	}
+	s := goodSettings("alpha")
+	s.TokensPerRun = int(floor)
+	in := inputsFor(1)
+	in[0].Directives = nil
+	r := newRig(t, s, map[string][]core.ReviewInput{"alpha": in}, nil)
+	if err, d := r.do(); err != nil || r.prov.calls != 1 || d.Stopped != "" {
+		t.Errorf("a run at the setting's Min: err %v, calls %d, detail %+v; want one call and no stop", err, r.prov.calls, d)
+	}
 }
 
 // fitByEncodingEach is the first form of fit, kept as the reference: it encodes the first n inputs afresh for

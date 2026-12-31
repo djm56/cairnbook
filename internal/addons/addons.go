@@ -242,8 +242,13 @@ type Job struct {
 	// Schedule, when set, gives the schedule of the job from the add-on's settings, read each time the scheduler
 	// makes a scheduling decision, so a changed setting is seen at the next tick. It is what ScheduleFromValues
 	// returns over the stored values: either an interval or a daily time, and an error for a value it
-	// cannot read. A zero interval with no daily time, or an error, is "no value": the declared Every or Daily
-	// then holds. It is the one place the schedule of a job is read: the scheduler asks CadenceNow, and the admin's resume asks NextAt, which is CadenceNow.
+	// cannot read. Two results fall back on the declared Every or Daily, and they differ in what the scheduler does:
+	//   - no value (a nil error, with a zero or negative interval and no daily time): the declaration is in force, and
+	//     the job runs on it (Cadence.Stored and Cadence.Unread are both false);
+	//   - an error: Cadence.Unread is true, so the scheduler does not start the job until a later read succeeds.
+	//     The declaration fills Cadence.Every and Cadence.Daily, which only NextAt (the admin's resume) uses.
+	// It is the one place the schedule of a job is read: the scheduler reads every due time through CadenceNow, and
+	// only the admin's resume of a paused job (core AddonJobResume) asks NextAt, which is CadenceNow and Next in one call.
 	Schedule ScheduleFunc
 }
 
@@ -274,28 +279,35 @@ func (j Job) Next(from time.Time) time.Time {
 // ScheduleAt returns the schedule of the job now: what Schedule reports when it is set and gives a value
 // (a daily time, or an interval above 0), else the declaration (Daily, else Interval). A Schedule that fails is
 // not a failure of the job: its error is dropped and the declaration is used, so an unreadable setting cannot
-// stop the scheduler. Exactly one of the two results is meaningful: daily when it is not nil, else every.
+// stop this call. Exactly one of the two results is meaningful: daily when it is not nil, else every.
 func (j Job) ScheduleAt(ctx context.Context) (every time.Duration, daily *DailyAt) {
-	every, daily, _ = j.scheduleAt(ctx)
+	every, daily, _, _ = j.scheduleAt(ctx)
 	return every, daily
 }
 
-// scheduleAt is ScheduleAt that also says whether the schedule came from Schedule (stored true) or fell back on
-// the declaration, because Schedule is nil, failed, or gave no value.
-func (j Job) scheduleAt(ctx context.Context) (every time.Duration, daily *DailyAt, stored bool) {
+// scheduleAt is ScheduleAt that also says where the schedule came from. stored is true when it came from Schedule.
+// Otherwise it is the declaration, and unread says why: true when Schedule returned an error, false when Schedule
+// is nil or returned no value (a nil error, with no daily time and an interval of 0 or less), which leaves the
+// declaration in force as Job.Schedule says.
+func (j Job) scheduleAt(ctx context.Context) (every time.Duration, daily *DailyAt, stored, unread bool) {
 	if j.Schedule != nil {
-		if e, d, err := j.Schedule(ctx); err == nil && (d != nil || e > 0) {
-			return e, d, true
+		e, d, err := j.Schedule(ctx)
+		switch {
+		case err != nil:
+			return j.Interval(), j.Daily, false, true
+		case d != nil || e > 0:
+			return e, d, true, false
 		}
 	}
-	return j.Interval(), j.Daily, false
+	return j.Interval(), j.Daily, false, false
 }
 
 // NextAt returns when the job is due after from, under the schedule it has now (ScheduleAt): the next time of
 // day for a daily schedule, else from plus the interval. It reads the schedule once and falls back on the
-// declaration when that read fails. The admin's resume of a paused job uses it, since the resume is the admin's
-// own act and no stored due time is lost. The scheduler does not: it reads the schedule once through CadenceNow,
-// so that it can tell a stored schedule from a declaration that stood in.
+// declaration when that read fails. Only the admin's resume of a paused job (core AddonJobResume) uses it, since
+// the resume is the admin's own act and no stored due time is lost. The scheduler does not: it reads every due
+// time through CadenceNow, so that it can tell a stored schedule from a declaration that stood in, and an
+// unreadable one from both.
 func (j Job) NextAt(ctx context.Context, from time.Time) time.Time {
 	return j.CadenceNow(ctx).Next(from)
 }
@@ -309,16 +321,17 @@ type Cadence struct {
 	Daily *DailyAt
 	// Stored is true when the schedule was read from the add-on's settings (Job.Schedule gave a value).
 	Stored bool
-	// Unread is true when the job has a Schedule that failed or gave no value, so Every and Daily are the
-	// declaration standing in for a setting the admin may have set to something else. It is false for a job with
-	// no Schedule, whose declaration is the whole schedule.
+	// Unread is true only when the job's Schedule returned an error, so Every and Daily are the declaration
+	// standing in for a setting the admin may have set to something else. It is false for a job with no Schedule,
+	// whose declaration is the whole schedule, and for a Schedule that returned no value without an error, which
+	// leaves the declaration in force (Stored is false then too).
 	Unread bool
 }
 
 // CadenceNow reads the schedule of the job now, through the same rules as ScheduleAt, and says where it came from.
 func (j Job) CadenceNow(ctx context.Context) Cadence {
-	every, daily, stored := j.scheduleAt(ctx)
-	return Cadence{Every: every, Daily: daily, Stored: stored, Unread: j.Schedule != nil && !stored}
+	every, daily, stored, unread := j.scheduleAt(ctx)
+	return Cadence{Every: every, Daily: daily, Stored: stored, Unread: unread}
 }
 
 // Next returns when the job is due after from under the cadence: the next time of day for a daily one, else from

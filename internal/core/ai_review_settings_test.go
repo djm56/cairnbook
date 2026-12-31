@@ -143,6 +143,24 @@ func TestAIReviewSettingsAreCheckedInCore(t *testing.T) {
 	}
 }
 
+// TestAIReviewStoredTokensBelowTheMinimumAreReadNotRefused: the setting's Min is checked when a form is saved
+// (Setting.Check in checkAddonSettings) and not when the stored row is read. A row saved under an earlier,
+// lower Min (1000) is still read by ReviewSettings, so the run gets the value the admin saved and stops cleanly
+// on its token limit when one call does not fit; a form that sends 1000 again is refused until it is raised.
+func TestAIReviewStoredTokensBelowTheMinimumAreReadNotRefused(t *testing.T) {
+	r := aiRig(t)
+	if err := r.st.WithTx(r.ctx, func(q store.Querier) error {
+		return store.SetAddon(r.ctx, q, store.AddonRow{Key: "ai-review", Settings: `{"tokens-per-run":1000}`, UpdatedAt: time.Now().UTC()})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s, err := r.l.ReviewSettings(r.ctx)
+	if err != nil || s.TokensPerRun != 1000 {
+		t.Fatalf("ReviewSettings = tokens %d, %v; want the stored 1000 read without an error", s.TokensPerRun, err)
+	}
+	wantKind(t, r.l.AddonSettingsSet(r.ctx, AddonSettingsRequest{Key: "ai-review", Values: aiValues(map[string]string{"tokens-per-run": "1000"})}), KindInvalid, "a save of 1000")
+}
+
 // TestAIReviewProjectOptIn: a project is off until it is in the set; the set is stored sorted without a
 // repeat, so the same set in another order is no change; a project made afterwards, and an archived one that
 // was not ticked, are off; an archived project may be in the set.
