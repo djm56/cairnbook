@@ -138,6 +138,16 @@ type ReviewInputs struct {
 	// Unchanged lists the learnings left out because the AI review already made a suggestion from this
 	// same input: the stored hash equals the hash computed now.
 	Unchanged []int64
+	// BackedOff lists the learnings left out because an earlier run failed to answer them and their
+	// back-off has not passed (migration 0019; ReviewRecordFailures). They take no slot.
+	BackedOff []int64
+	// DirectiveCapOmitted is how many of the project's directives in force the 12-directive cap leaves out
+	// of an agent's listing with no role named (the same count as DirectiveList.Omitted for that listing, and
+	// the size of the omitted groups of directive_browse, CONTRACT item 110). The run gives it to the
+	// reviewer (PLAN M6.8 item 8). It is about the project as a whole, not about a learning, and it is not in
+	// the hash of any input: a directive ratified or retired changes it, and that alone must not send
+	// every learning of the project to the provider again.
+	DirectiveCapOmitted int
 }
 
 // Targets returns the learnings of in with the evidence supplied for each, the form
@@ -174,18 +184,29 @@ func (in ReviewInputs) Targets() []ReviewTarget {
 // is left alone until something it was made from changes. A learning the review has not made a
 // suggestion for keeps no hash, so a run that is refused or fails puts it to the review again.
 //
-// At most maxReviewBatch inputs are returned per call, newest learning first. The cap bounds the inputs
-// returned, not the work: an Unchanged learning is built and hashed in full before it is skipped, so a
-// call can build every proposed learning of the project in its one read transaction. The learnings
-// after the last one returned are not looked at; the next call reaches them once the earlier ones have
-// a stored hash. Only Unchanged learnings do not count toward the cap. A learning whose run failed or
-// was refused keeps no hash, takes a slot on every call, and can delay the older ones; PLAN M6.8 item 6,
-// cut (d), has to handle that. The read transaction is per call.
+// At most maxReviewBatch inputs are returned per call, newest learning first; ReviewInputsFor takes the
+// batch size as an argument. The cap bounds the inputs returned, not the work: an Unchanged learning is built
+// and hashed in full before it is skipped, so a call can build every proposed learning of the project in its
+// one read transaction. The learnings after the last one returned are not looked at; the next call reaches
+// them once the earlier ones have a stored hash. Unchanged and BackedOff learnings do not count toward the
+// cap. A learning whose run failed or was refused keeps no hash, but the run records a failure for it
+// (ReviewRecordFailures, migration 0019), and the call leaves it out, in BackedOff, until its back-off has
+// passed, so it cannot hold a slot against the older learnings for good. The read transaction is per call.
 //
 // It takes the project as an argument and checks no caller: it is for the server's own review run, which
 // is not a Service call and has no route. The learnings are read in the project given and no other.
 func (l *Local) ReviewInputs(ctx context.Context, project string) (*ReviewInputs, error) {
 	return l.reviewInputs(ctx, project, maxReviewBatch)
+}
+
+// ReviewInputsFor is ReviewInputs with the batch size passed in: at most limit inputs are returned, newest
+// learning first. The review run passes what is left of its learnings-per-run setting. limit must be at least 1
+// (invalid otherwise) and is not capped here: the setting's own range (1 to 500) is the bound.
+func (l *Local) ReviewInputsFor(ctx context.Context, project string, limit int) (*ReviewInputs, error) {
+	if limit < 1 {
+		return nil, Invalid("a review batch holds at least 1 learning")
+	}
+	return l.reviewInputs(ctx, project, limit)
 }
 
 // reviewInputs is ReviewInputs with the batch size as an argument: at most limit inputs are returned.
@@ -214,14 +235,26 @@ func (l *Local) reviewInputs(ctx context.Context, project string, limit int) (*R
 		if err != nil {
 			return err
 		}
-		dirs, dirsOmitted, err := reviewDirectives(ctx, q, project, l.now())
+		now := l.now()
+		failed, err := store.ReviewFailures(ctx, q, ids)
 		if err != nil {
 			return err
 		}
+		dirs, dirsOmitted, capOmitted, err := reviewDirectives(ctx, q, project, now)
+		if err != nil {
+			return err
+		}
+		out.DirectiveCapOmitted = capOmitted
 		closes := map[string]closeResult{}
 		for _, k := range kept {
 			if len(out.Inputs) >= limit {
 				break
+			}
+			// A learning an earlier run failed to answer waits out its back-off before it is built or sent
+			// again, and takes no slot meanwhile.
+			if f, ok := failed[k.ID]; ok && f.RetryAfter.After(now) {
+				out.BackedOff = append(out.BackedOff, k.ID)
+				continue
 			}
 			// SplitHeldBack does not read the category, so it is screened here.
 			var own screen
@@ -266,8 +299,9 @@ func (l *Local) reviewInputs(ctx context.Context, project string, limit int) (*R
 }
 
 // RecordReviewInput stores hash as the input the AI review made its newest suggestion on learningID
-// from, so that a later ReviewInputs call skips the learning while its input is unchanged. The later
-// cut that writes suggestions calls it after LearningRecommend, with ReviewInput.Hash.
+// from, so that a later ReviewInputs call skips the learning while its input is unchanged. The review run does
+// not call it: ReviewRecommend stores the hash in the transaction that writes the suggestion, so the two cannot
+// part. It stays for a suggestion written by another route, and is held to the same rules.
 //
 // It is refused (and writes nothing) when the learning is not in project (not_found), is not proposed,
 // or when its newest recommendation is not the AI review's: the hash belongs to a suggestion of
@@ -365,13 +399,15 @@ func (s *screen) field(text string) string {
 
 // reviewDirectives returns the active directives in force for project, every role's, expired ones left
 // out, sorted by code, with those whose text matches a secret pattern dropped, and how many were. The
-// 12-directive cap of an agent's call does not apply: the review reads them all.
+// 12-directive cap of an agent's call does not apply: the review reads them all. The third result is how many
+// of them that cap leaves out of the listing with no role named (ReviewInputs.DirectiveCapOmitted); it counts
+// before the secret screen, since the cap does not.
 //
 // Read function: call it inside a transaction.
-func reviewDirectives(ctx context.Context, q store.Querier, project string, now time.Time) ([]ReviewDirective, int, error) {
+func reviewDirectives(ctx context.Context, q store.Querier, project string, now time.Time) ([]ReviewDirective, int, int, error) {
 	set, err := directivesFor(ctx, q, project, "", true, now)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, 0, err
 	}
 	all := append(slices.Clone(set.Directives), set.OmittedList...)
 	slices.SortFunc(all, func(a, b Directive) int { return strings.Compare(a.Code, b.Code) })
@@ -386,7 +422,7 @@ func reviewDirectives(ctx context.Context, q store.Querier, project string, now 
 			Rule: d.Rule, Rationale: d.Rationale, ReviewerCheck: d.ReviewerCheck, Example: d.Example,
 		})
 	}
-	return out, s.omitted, nil
+	return out, s.omitted, set.Omitted, nil
 }
 
 // similarLearnings finds up to maxSimilarLearnings accepted or applied learnings of project that are like

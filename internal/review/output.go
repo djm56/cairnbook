@@ -51,24 +51,33 @@ type Request struct {
 	// Schema is the JSON Schema the reply must match (OutputSchema).
 	Schema string
 	// Input is the learnings and the evidence the server gathered for each, as the caller
-	// encoded them. The encoding belongs to the cut that gathers the evidence.
+	// encoded them. The review run (internal/reviewrun) encodes it.
 	Input string
+	// MaxReplyTokens is the limit on the reply, in tokens. 0 leaves it to the provider adapter's default.
+	MaxReplyTokens int
 }
 
 // Response is a provider's reply: the model's text, which should be one JSON document matching
-// OutputSchema. It is raw and unchecked.
+// OutputSchema. It is raw and unchecked. InputTokens and OutputTokens are the counts the provider
+// reported, 0 when it reported none; the run counts them as spend.
 type Response struct {
-	Text string
+	Text                      string
+	InputTokens, OutputTokens int
 }
 
-// Provider is the one call the review makes to a model. A real implementation (a later cut) sits
-// behind the outbound client of M6.8 item 2; tests use a fake that makes no network call. A
-// provider returns an error only for a failed call; a reply that is wrong is core's to reject.
+// Provider is the one call the review makes to a model. A real implementation sits behind the outbound
+// client of M6.8 item 2 (NewProvider adapts a Completer, provider.go); tests use a fake that makes no network
+// call. A provider returns an error only for a failed call; a reply that is wrong is core's to reject. When
+// a call fails after the provider has read the request, the returned Response still carries the token counts
+// the provider reported, with no text, so the run can count what the call cost: ErrRefused, ErrTruncated and
+// ErrBadReply carry counts, and a transport or status error carries none.
 //
-// An implementation must bound the reply before it returns it: read at most 1 MiB + 1 byte of the
-// response body (for example through io.LimitReader), so that a runaway reply is never held in
-// memory whole, and a reply over 1 MiB still reaches core, which refuses it by its size. Core's
-// own cap is checked only after the text is in hand and cannot limit the read.
+// The bound on a reply is on the text an implementation hands back. An implementation reads at most
+// MaxProviderBody (2 MiB) of the response body, which leaves room for the provider's envelope, so that a
+// runaway reply is never held in memory whole; the text inside it is what the run gives core, and
+// core.ValidateReviewOutput refuses text over 1 MiB by its size, before it parses a byte. So the bound that
+// reaches core is 1 MiB of text, and the bound on what is read is 2 MiB of body. Core's cap is checked only
+// after the text is in hand and cannot limit the read, which is why the implementation limits it.
 type Provider interface {
 	Review(ctx context.Context, req Request) (Response, error)
 }
@@ -76,4 +85,16 @@ type Provider interface {
 // NewRequest builds the Request for input, with the embedded rubric and schema.
 func NewRequest(input string) Request {
 	return Request{Rubric: Rubric, Schema: OutputSchema, Input: input}
+}
+
+// Prompt turns a Request into the two texts a chat model takes: the system text, which holds the role, the
+// rubric and the schema, and the user text, which is the input. The framing is the protocol only (what to
+// reply with); every rule the reviewer judges by is in the rubric, so the plugin's command and the server's
+// review cannot drift apart (item 4).
+func Prompt(req Request) (system, user string) {
+	system = "You review the proposed learnings of a software project. You only suggest: a person decides.\n\n" +
+		"Judge each learning by these rules:\n\n" + req.Rubric + "\n" +
+		"Reply with one JSON document that matches this JSON Schema, and nothing else: no code fence, and no text before or after it.\n\n" +
+		req.Schema
+	return system, req.Input
 }

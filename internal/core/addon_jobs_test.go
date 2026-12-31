@@ -96,6 +96,39 @@ func TestAddonJobResumeClearsThePauseAndWritesOneEvent(t *testing.T) {
 	}
 }
 
+// TestAddonJobResumeReadsTheSavedSchedule: the next run after a resume is Job.NextAt over the schedule the job
+// reports now, not the declared interval: a daily schedule gives the next time of day, an every-hours one gives
+// that many hours, and a schedule read after the pause is the one used.
+func TestAddonJobResumeReadsTheSavedSchedule(t *testing.T) {
+	r := newAddonRig(t, false)
+	var every time.Duration
+	var daily *addons.DailyAt
+	sched := func(context.Context) (time.Duration, *addons.DailyAt, error) { return every, daily, nil }
+	if err := r.l.addons.BindJob("demo-addon", func(context.Context) error { return nil }, sched); err != nil {
+		t.Fatal(err)
+	}
+	// resume pauses the job (the clock moves on first, so the claim finds it due) and resumes it, and returns
+	// the row and the moment of the resume.
+	resume := func(why string) (store.JobRow, time.Time) {
+		t.Helper()
+		r.clk.advance(48 * time.Hour)
+		r.pauseJob("demo-addon", "boom")
+		if err := r.l.AddonJobResume(r.ctx, AddonJobResumeRequest{Key: "demo-addon"}); err != nil {
+			t.Fatalf("%s: %v", why, err)
+		}
+		return r.job("demo-addon"), r.clk.now()
+	}
+
+	every, daily = 6*time.Hour, nil
+	if j, now := resume("every 6 hours"); !j.NextRunAt.Equal(now.Add(6 * time.Hour)) {
+		t.Errorf("every-hours: next run = %v, want %v", j.NextRunAt, now.Add(6*time.Hour))
+	}
+	every, daily = 0, &addons.DailyAt{Minute: 4 * 60, Zone: time.UTC}
+	if j, now := resume("daily"); !j.NextRunAt.Equal(daily.Next(now)) {
+		t.Errorf("daily: next run = %v, want %v", j.NextRunAt, daily.Next(now))
+	}
+}
+
 // TestAddonJobResumeRefusals: a key of the wrong form is invalid, a key no add-on has is not_found, an add-on
 // with no job is refused, and so is any resume while CAIRNBOOK_ADDONS=off. None writes an event.
 func TestAddonJobResumeRefusals(t *testing.T) {

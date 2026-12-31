@@ -40,17 +40,17 @@ type ReviewTarget struct {
 // learning id, or 0 when the fault is in the response as a whole (malformed JSON, too large).
 //
 // Some fault messages quote text the model wrote: the decoder's error (a key of the reply), the
-// verdict, a directive code and a task id (each clipped, but not checked for secrets). Cut (d), which
-// records faults on a run row, must decide whether that text may be stored, and where, before it
-// stores a Message: it is model output, not Cairnbook's own wording, and the model was given the
-// project's learnings and close records.
+// verdict, a directive code and a task id (each clipped, but not checked for secrets). The review run
+// (internal/reviewrun) decides that no Message is stored or logged: a run row holds the number of faults
+// and nothing of what they say, because the text is model output, not Cairnbook's own wording, and the
+// model was given the project's learnings and close records.
 type ReviewFault struct {
 	LearningID int64
 	Message    string
 }
 
-// ReviewEntry is a validated suggestion, ready for the later cut that writes it through
-// LearningRecommend. Its verdict, cites and superseded-by id have passed every check here.
+// ReviewEntry is a validated suggestion, ready for ReviewRecommend, which writes it through the same
+// checks as LearningRecommend. Its verdict, cites and superseded-by id have passed every check here.
 type ReviewEntry struct {
 	LearningID   int64
 	Verdict      Suggestion

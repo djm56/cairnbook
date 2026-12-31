@@ -863,14 +863,18 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    so a dead process does not hold it for good, but it is not renewed (no heartbeat), and the clocks of the
    processes must agree to within that minute. A run is at least once: a crash, or an end-of-run write that
    fails its three tries, can repeat a run once after the lock lapses. A job seen
-   for the first time is due one interval later (`addons.Job.Every`, 24 hours when 0); after downtime it runs
-   once and is due one interval after that run. A failure backs off 1, 2, 4, 8 minutes (cap one hour),
+   for the first time is due at `Job.NextAt(now)`: one interval later (`addons.Job.Every`, 24 hours when 0, or the
+   schedule setting), or the next time of day for a daily schedule; after downtime it runs
+   once and is due at the next scheduled time after that run. A failure backs off 1, 2, 4, 8 minutes (cap one hour),
    waits at least the job's `addons.RetryAfter` (cap 24 hours), and the fifth failure in a row pauses the job:
    `jobs.paused` is set, and (in cut (b)) nothing resumed it; cut (c) below adds that. A run still under way when its add-on is turned off is
    cancelled at the next tick and recorded `canceled` (not a failure), and one under way at shutdown is cancelled
-   and recorded the same way; a shutdown cancel keeps the due time, a turn-off cancel sets it to one interval after
-   the run ended, and a due job whose add-on is off has its due time moved to one interval from now at each tick, so
-   turning it back on waits one interval. If the add-on goes off and on between two ticks, with no run under way,
+   and recorded the same way; a shutdown cancel keeps the due time, a turn-off cancel sets it to the next scheduled
+   time after the run ended, and a due job whose add-on is off has its due time moved to the next scheduled time from
+   now at each tick, so turning it back on waits for it. The schedule is read at each tick, and a stored due
+   time later than the schedule now in force could set is pulled in (`store.PullInJob`: not for a paused, running
+   or failing job), so a change to a sooner schedule applies within a tick; a change to a later one applies after
+   the one run due at the old time. If the add-on goes off and on between two ticks, with no run under way,
    no tick sees it off and a due job may start at once. The cancel comes at the next
    tick, so a run can make calls for up to 30 seconds after the turn-off: **a job that makes outbound calls
    (cut (a)'s client, and item 6) must check `AddonActive` before each call.** The text of a failed run's error
@@ -886,8 +890,9 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    row, when it paused, and the stored error text, which is masked with the `internal/secrets` patterns again on
    the way out), linking to that add-on's card on Admin > Add-ons. The card has a "Resume job" button:
    `POST /ui/admin/addons/{key}/resume-job`, behind `adminForm` (admin password session, origin and CSRF checks), calling
-   `Local.AddonJobResume`, which clears `paused`, `paused_at` and `failures`, sets the next run to one interval from
-   now (the wait a newly switched-on job gets, so the admin can fix the cause first), keeps the last error text
+   `Local.AddonJobResume`, which clears `paused`, `paused_at` and `failures`, sets the next run to `Job.NextAt(now)` (the due time
+   a newly switched-on job gets: one interval from now for an every-hours job, so the admin can fix the cause first,
+   and the next daily time, which can be minutes away, for a daily one), keeps the last error text
    and writes one `addon.job_resume` account event holding the add-on key and the job name only. It is refused (409) while
    `CAIRNBOOK_ADDONS=off`, for an add-on with no job and for a job that is not paused; `Local.AddonJobsPaused` lists
    the paused jobs. Both calls are admin calls under rule 13: an API key of any scope is `session_required`.
@@ -1030,6 +1035,26 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
    migration 0018 (`review_inputs`, one way), so an unchanged learning is skipped. No provider call, no
    suggestion written, no UI. CONTRACT item 111 is proposed; DESIGN §10.4 describes it.*
    *Cut (c) is built and merged (PR #395, a re-land of #392, issue #391, 2026-12-29): `core.ValidateReviewOutput` refuses a reply as a whole when any entry or the JSON is bad (CONTRACT item 97), and the rules on citing and reason length are in `rubric.md`.*
+   *Cut (d) part 1, the provider clients, is built, in draft PR #408 (issue #407, 2026-12-30): `review.Completer`
+   with an Anthropic Messages client and an OpenAI-compatible Chat Completions client in
+   `internal/review/provider.go`, sending only through `outbound.Doer`, with the key in the provider's auth header
+   alone and in no error, and a 429 or 503 with `Retry-After` mapped to `addons.RetryAfter`; DESIGN §10.4 says
+   what is sent and how the base URL joins the path. Tested against a fake server. No job, no suggestion
+   written, no migration.*
+   *Cut (d) part 2, the run, is built, in the same draft PR #408 (issue #407, 2026-12-30): `internal/reviewrun`
+   adapts the client to `review.Provider`, runs from the scheduler every N hours or once a day (the schedule is
+   read in one place, `Job.NextAt`, over `addons.ScheduleFromValues`), makes no call with the add-on off and checks `AddonActive` before each call, reads
+   and sends only the ticked projects, takes its batch size from `learnings-per-run`, validates every reply
+   through `core.ValidateReviewOutput` (a refused reply writes nothing), and writes one suggestion for each
+   learning as `ai-review` through `core.Local.ReviewRecommend`, changing no status. A run does not start without
+   a stored key unless the base URL is a local server. A learning whose reply failed is backed off (migration
+   0019 `review_run`, **one way**: `review_failures`, and `review_spend` for the add-on's spend by UTC day, which
+   is where its usage is recorded and not in `token_usage`). Tokens per run and, for a priced model, cost per day
+   and per month stop the run; a model with no price has the token limit alone, and the run row says so. The
+   run row holds counts only. **Not built, and not buildable here:** the limit on new directive proposals per run
+   is carried to the run row but cannot be enforced, since the output schema has no proposal until cut (e);
+   this is a gap between item 8's wording and the schema, not a conflict with the code, and cut (e) closes it.
+   DESIGN §10.4, "The run", describes it all.*
 7. **Directive review.** A second pass in each run that flags directives that
    say the same as another or contradict one, are close to or past `review_by`, are
    contradicted by newer accepted learnings or close records, or are too vague to
@@ -1048,7 +1073,11 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
    run. Do not raise the cap as the fix: D16 set it on purpose. *The Directives page part
    (which directives are left out, per project and role) is built and merged (PR #388, issue #387, 2026-12-29); it adds
    `cap_omitted` to `directive_browse` (CONTRACT §9 item 110, proposed). The reviewer's share of
-   this item is not built.*
+   this item is built in draft PR #408 (2026-12-30), except the limit on new proposals: the input carries
+   `directives_left_out_by_cap` (`ReviewInputs.DirectiveCapOmitted`, the count over every role), and `rubric.md`
+   and the plugin command (0.7.2) have a rule to prefer merging or retiring to adding when it is above 0. The
+   per-run proposal limit is read and shown on the run row, and is enforced when cut (e) of item 6 adds
+   proposals to the output.*
 9. **Learn from the operator's decisions.** Give the reviewer the operator's
    recent rejections and overrides for the same project, with their notes, so it does
    not repeat refused suggestions. Record agree or override for each suggestion from
@@ -1076,16 +1105,19 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
     per month in US cents with defaults $1 and $10, and the allowed private ranges, read by
     `outbound.ParseAllowPrivate`), the per-project opt-in (a project is off until ticked, "select all", D48's
     notice shown), the write-only provider key form, and the Active display. **Deferred:** "Test connection",
-    "Run now" and the run history page (they need a call, cut (d) of item 6);
+    "Run now" and the run history page (cut (d) of item 6 is built in PR #408, but it builds the scheduled run
+    only; these three are still not built, and "Run now" needs a route and the page);
     and a per-project record of the admin who accepted the notice (CONTRACT item 98), which needs a migration: the
     audit row of a change to the project list names the admin and the time, not the project.
     *Daily schedule: built, in PR #411 (no migration).* The schedule is a choice, `every-hours` (the default,
     24 hours) or `daily` at `HH:MM` in a named time zone (default `UTC`); core checks the time of day and loads
     the zone with `time.LoadLocation`, and refuses a bad value. The job model gains `Job.Daily` and `Job.Next`,
-    which the scheduler now uses for every due time; a time a clock change skips runs once at the jump, and a
+    which the scheduler used for every due time (cut (d) of item 6 replaces its calls by `Job.NextAt`, which
+    reads the saved schedule first); a time a clock change skips runs once at the jump, and a
     time shown twice runs once (DESIGN §10.3). The zone database is compiled in (`time/tzdata`, about 400 KB, measured on 2026-12-30 for linux/amd64), so a
-    zone name loads on a host with no zoneinfo. The AI review declares no job yet, so nothing reads the saved
-    schedule until item 6 (d). No CONTRACT item changes.
+    zone name loads on a host with no zoneinfo. Cut (d) of item 6 (PR #408) reads the saved schedule: the job
+    reports it through `Job.Schedule` (`addons.ScheduleFromValues` over the stored values), and `Job.NextAt`
+    is the one due-time calculation. No CONTRACT item changes.
 11. **Bulk decisions and a duplicate check.** Assessed under "Other improvements" in
     §10; the operator accepted them on 2026-12-28, to be built at the end of M6.8, as two more items.
     Not built.

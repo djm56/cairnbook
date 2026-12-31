@@ -235,11 +235,25 @@ type Job struct {
 	// to say how long to wait at least. The text of the error is stored in the database and shown to an
 	// admin, and the scheduler removes only Cairnbook keys, Bearer tokens and what the secret patterns of
 	// internal/secrets find in it: it must never contain a prompt, a model response body, a provider key or any other agent text. A job that makes outbound calls
-	// must check that its add-on is still active before each call. It may be nil until the item that builds the job.
+	// must check that its add-on is still active before each call. It may be nil until the item that builds the job,
+	// or until the server binds it (Registry.BindJob). What the run did goes to the run row through Report, which
+	// the scheduler stores as given: counts and fixed words only, none of the text above.
 	Run func(ctx context.Context) error
+	// Schedule, when set, gives the schedule of the job from the add-on's settings, read each time the scheduler
+	// makes a scheduling decision, so a changed setting is seen at the next tick. It is what ScheduleFromValues
+	// returns over the stored values: either an interval or a daily time, and an error for a value it
+	// cannot read. A zero interval with no daily time, or an error, is "no value": the declared Every or Daily
+	// then holds. It is the one place the schedule of a job is read: the scheduler asks CadenceNow, and the admin's resume asks NextAt, which is CadenceNow.
+	Schedule ScheduleFunc
 }
 
-// Interval returns the time between runs of the job: Every, or DefaultEvery when Every is not above 0.
+// ScheduleFunc reads the schedule of a job from the add-on's stored settings: every, the time between runs, for
+// an every-hours schedule, or daily, the time of day, for a daily one (exactly one is meaningful). It has the
+// shape of ScheduleFromValues, which it is meant to call over the stored values.
+type ScheduleFunc func(ctx context.Context) (every time.Duration, daily *DailyAt, err error)
+
+// Interval returns the time between runs of the job from its declaration alone: Every, or DefaultEvery when
+// Every is not above 0. The scheduler uses CadenceNow, which reads Schedule first.
 func (j Job) Interval() time.Duration {
 	if j.Every > 0 {
 		return j.Every
@@ -247,14 +261,73 @@ func (j Job) Interval() time.Duration {
 	return DefaultEvery
 }
 
-// Next returns when the job is due after from, which is the moment a run ended (or the scheduler looked): for
-// a daily job the next time of day in its zone strictly after from (DailyAt.Next), else from plus Interval.
-// The scheduler uses it wherever it set a due time as now plus the interval.
+// Next returns when the job is due after from, which is the moment a run ended (or the scheduler looked), from
+// its declaration alone: for a daily job the next time of day in its zone strictly after from (DailyAt.Next),
+// else from plus Interval. The scheduler uses CadenceNow and Cadence.Next, which read Schedule first.
 func (j Job) Next(from time.Time) time.Time {
 	if j.Daily != nil {
 		return j.Daily.Next(from)
 	}
 	return from.Add(j.Interval())
+}
+
+// ScheduleAt returns the schedule of the job now: what Schedule reports when it is set and gives a value
+// (a daily time, or an interval above 0), else the declaration (Daily, else Interval). A Schedule that fails is
+// not a failure of the job: its error is dropped and the declaration is used, so an unreadable setting cannot
+// stop the scheduler. Exactly one of the two results is meaningful: daily when it is not nil, else every.
+func (j Job) ScheduleAt(ctx context.Context) (every time.Duration, daily *DailyAt) {
+	every, daily, _ = j.scheduleAt(ctx)
+	return every, daily
+}
+
+// scheduleAt is ScheduleAt that also says whether the schedule came from Schedule (stored true) or fell back on
+// the declaration, because Schedule is nil, failed, or gave no value.
+func (j Job) scheduleAt(ctx context.Context) (every time.Duration, daily *DailyAt, stored bool) {
+	if j.Schedule != nil {
+		if e, d, err := j.Schedule(ctx); err == nil && (d != nil || e > 0) {
+			return e, d, true
+		}
+	}
+	return j.Interval(), j.Daily, false
+}
+
+// NextAt returns when the job is due after from, under the schedule it has now (ScheduleAt): the next time of
+// day for a daily schedule, else from plus the interval. It reads the schedule once and falls back on the
+// declaration when that read fails. The admin's resume of a paused job uses it, since the resume is the admin's
+// own act and no stored due time is lost. The scheduler does not: it reads the schedule once through CadenceNow,
+// so that it can tell a stored schedule from a declaration that stood in.
+func (j Job) NextAt(ctx context.Context, from time.Time) time.Time {
+	return j.CadenceNow(ctx).Next(from)
+}
+
+// Cadence is the schedule of a job as read at one moment (CadenceNow), kept so the scheduler can tell a schedule
+// it could not read from one that is simply declared, and can use the same reading again later (at the end of a
+// run that began with it).
+type Cadence struct {
+	// Every and Daily are the schedule, as in ScheduleAt: Daily when not nil, else Every.
+	Every time.Duration
+	Daily *DailyAt
+	// Stored is true when the schedule was read from the add-on's settings (Job.Schedule gave a value).
+	Stored bool
+	// Unread is true when the job has a Schedule that failed or gave no value, so Every and Daily are the
+	// declaration standing in for a setting the admin may have set to something else. It is false for a job with
+	// no Schedule, whose declaration is the whole schedule.
+	Unread bool
+}
+
+// CadenceNow reads the schedule of the job now, through the same rules as ScheduleAt, and says where it came from.
+func (j Job) CadenceNow(ctx context.Context) Cadence {
+	every, daily, stored := j.scheduleAt(ctx)
+	return Cadence{Every: every, Daily: daily, Stored: stored, Unread: j.Schedule != nil && !stored}
+}
+
+// Next returns when the job is due after from under the cadence: the next time of day for a daily one, else from
+// plus the interval. It is always after from.
+func (c Cadence) Next(from time.Time) time.Time {
+	if c.Daily != nil {
+		return c.Daily.Next(from)
+	}
+	return from.Add(c.Every)
 }
 
 // RetryAfterError is an error from a job's Run that asks the scheduler not to start the job again
@@ -392,6 +465,33 @@ func (r *Registry) All() []Addon {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
 	return out
+}
+
+// BindJob gives the job that add-on key declares its Run and its Schedule. A declaration cannot hold them for
+// an add-on whose job needs the server's services (the store, the provider key), which this package cannot
+// import, so the server binds them once at start, before the scheduler runs and before it serves. It returns
+// an error for a key that is not registered, an add-on that declares no job, or a nil run. Binding again
+// replaces the earlier binding.
+func (r *Registry) BindJob(key string, run func(ctx context.Context) error, schedule ScheduleFunc) error {
+	if r == nil {
+		return fmt.Errorf("addons: no registry to bind the job of %s in", key)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	a, ok := r.items[key]
+	switch {
+	case !ok:
+		return fmt.Errorf("addons: %s is not registered", key)
+	case a.Job == nil:
+		return fmt.Errorf("addons: %s declares no job to bind", key)
+	case run == nil:
+		return fmt.Errorf("addons: the job of %s needs a run", key)
+	}
+	job := *a.Job // a copy: a caller of All or Get that holds the old Job is not changed under it
+	job.Run, job.Schedule = run, schedule
+	a.Job = &job
+	r.items[key] = a
+	return nil
 }
 
 // Builtin returns the registry of the add-ons compiled into this build: the AI review (aireview.go). A

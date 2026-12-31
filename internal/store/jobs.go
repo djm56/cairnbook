@@ -71,7 +71,9 @@ type JobClaim struct {
 
 // JobOutcome is how a run ended, as FinishJob records it. Result is JobOK, JobError or JobCanceled. Error
 // is the failure's text ("" for none). NextRunAt, Failures and Paused are the schedule the job has from now
-// on; Paused true pauses the job. Duration is how long the run took.
+// on; Paused true pauses the job. Duration is how long the run took. Detail is the JSON object the job reported
+// about its run (counts, tokens, cost); "" stores {}. It must be a JSON object, which the table checks, so the
+// caller (the scheduler) validates it first: a value the table refuses fails the end-of-run write.
 type JobOutcome struct {
 	Result    string
 	Error     string
@@ -79,6 +81,7 @@ type JobOutcome struct {
 	Failures  int
 	Paused    bool
 	Duration  time.Duration
+	Detail    string
 }
 
 // jobColumns is the column list every jobs read selects, in the order scanJob reads it.
@@ -205,6 +208,37 @@ func DeferIdleJob(ctx context.Context, q Querier, key string, now, next time.Tim
 	return n > 0, nil
 }
 
+// PullInJob moves the next run of the job with key to latest when the job's row exists, is not paused, has no
+// failures (a failing job's due time is a back-off, which must stand), is not locked, and is due after latest
+// (next_run_at is after it). It says whether it did. The scheduler calls it with the due time the schedule now in
+// force gives for this moment: a stored due time later than that could not have been set by this schedule, so it
+// was set by an older one, and is brought forward. A due time that is not after latest is left alone, as are a
+// key with no row, a paused or locked job and a job with failures. It writes no run row: it is one conditional
+// UPDATE.
+//
+// The write is lasting: later ticks never push the due time back. So the scheduler calls it only when latest came
+// from the schedule stored in the add-on's settings (Cadence.Stored of Job.CadenceNow), and never when that read
+// failed and the declared schedule stood in; a declaration is not what the admin set, and could pull a long
+// schedule earlier. The scheduler starts nothing at a tick whose read failed, so neither this nor ClaimJob is
+// called then. The other writes of a due time are given theirs by the scheduler: DeferIdleJob a due time from a
+// good read (none is written on a failed one), and the end of a run the reading at its end, else the one at its
+// start. The admin's resume (ResumeJob) takes the declaration when the read fails, since it is the admin's own act.
+//
+// Write function: call it through WithTx.
+func PullInJob(ctx context.Context, q Querier, key string, now, latest time.Time) (bool, error) {
+	res, err := q.ExecContext(ctx, `UPDATE jobs SET next_run_at = ?
+		WHERE key = ? AND paused = 0 AND failures = 0 AND next_run_at > ? AND (locked_until IS NULL OR locked_until <= ?)`,
+		formatTime(latest), key, formatTime(latest), formatTime(now))
+	if err != nil {
+		return false, fmt.Errorf("store: pull in job %s: %w", key, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("store: pull in job %s: %w", key, err)
+	}
+	return n > 0, nil
+}
+
 // FinishJob records the end of the run runID of the job with key, which owner claimed. It completes the
 // run row (result, error, time ended and duration), releases the lock and sets the schedule o gives: the
 // next run time, the failure count and whether the job is paused (paused_at is now when it is). It returns
@@ -231,9 +265,13 @@ func FinishJob(ctx context.Context, q Querier, key string, runID int64, owner st
 	} else if n == 0 {
 		return fmt.Errorf("store: finish job %s: %w", key, ErrJobLockLost)
 	}
-	if _, err := q.ExecContext(ctx, `UPDATE job_runs SET finished_at = ?, result = ?, error = ?, duration_ms = ?
+	detail := o.Detail
+	if detail == "" {
+		detail = "{}"
+	}
+	if _, err := q.ExecContext(ctx, `UPDATE job_runs SET finished_at = ?, result = ?, error = ?, duration_ms = ?, detail = ?
 		WHERE id = ? AND result = ?`,
-		formatTime(now), o.Result, o.Error, o.Duration.Milliseconds(), runID, JobRunning); err != nil {
+		formatTime(now), o.Result, o.Error, o.Duration.Milliseconds(), detail, runID, JobRunning); err != nil {
 		return fmt.Errorf("store: finish run %d of job %s: %w", runID, key, err)
 	}
 	return nil

@@ -28,7 +28,7 @@ var addonDone = map[string]string{
 	"done=settings":  "The settings were saved.",
 	"done=key-set":   "The provider key was stored. It cannot be shown again.",
 	"done=key-clear": "The provider key was removed.",
-	"done=resume":    "The job was resumed. It runs again one interval from now.",
+	"done=resume":    "The job was resumed. It runs again at its next scheduled time: one interval from now, or the next daily time.",
 }
 
 // selectAllField is the name of the button that saves the settings with every project ticked. Its value is the

@@ -3,6 +3,7 @@ package addons
 import (
 	"bytes"
 	"encoding/binary"
+	"math"
 	"testing"
 	"time"
 )
@@ -338,6 +339,30 @@ func TestScheduleFromValues(t *testing.T) {
 	} {
 		if _, _, err := ScheduleFromValues(v); err == nil {
 			t.Errorf("%s was accepted", name)
+		}
+	}
+}
+
+// TestScheduleFromValuesRefusesHoursThatOverflow: an every-hours value, whether a stored float64 or a checked
+// int64, above MaxEveryHours is refused and never converted to a Duration, which would wrap to a negative or
+// small interval; MaxEveryHours itself is accepted and is a positive Duration.
+func TestScheduleFromValuesRefusesHoursThatOverflow(t *testing.T) {
+	every, _, err := ScheduleFromValues(map[string]any{SettingSchedule: ScheduleEveryHours, SettingEveryHours: MaxEveryHours})
+	if err != nil || every <= 0 || every != time.Duration(MaxEveryHours)*time.Hour {
+		t.Errorf("MaxEveryHours = %v, %v, want an exact positive duration", every, err)
+	}
+	for name, hours := range map[string]any{
+		"one above, int64":     MaxEveryHours + 1,
+		"the largest int64":    int64(math.MaxInt64),
+		"one above, float64":   float64(MaxEveryHours + 1),
+		"a huge float64":       1e18,
+		"a float past int64":   1e30,
+		"the old float limit":  float64(math.MaxInt32),
+		"infinity":             math.Inf(1),
+		"not a number (float)": math.NaN(),
+	} {
+		if every, _, err := ScheduleFromValues(map[string]any{SettingSchedule: ScheduleEveryHours, SettingEveryHours: hours}); err == nil {
+			t.Errorf("%s was accepted, as %v", name, every)
 		}
 	}
 }

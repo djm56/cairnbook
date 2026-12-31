@@ -3711,18 +3711,42 @@ ever write add-ons.
     Runs never overlap **as long as a job returns when its context ends**: the lock is not renewed (there
     is no heartbeat), so a job that ignores its context past the lock lapses can overlap the next run. The
     clocks of the processes must agree to within the minute of slack, or a lock can be taken early.
-  - *Restart and downtime.* `next_run_at` is stored. A job first seen is due one interval
-    (`addons.Job.Every`, 24 hours when 0) later, so switching an add-on on does not start its job
-    before its settings are saved. A run that succeeds sets the next one an interval after it ended; a
-    job that was due while the server was down runs once, and is next due an interval after that run.
+  - *Restart and downtime.* `next_run_at` is stored. Every due time is `Job.NextAt(moment)` (see "Daily
+    schedule" below): an interval after the moment for an every-hours schedule (`addons.Job.Every`, 24 hours
+    when 0, or the setting), the next time of day for a daily one. A job first seen is due `NextAt(now)`, so
+    switching an add-on on does not start an every-hours job before its settings are saved. A run that succeeds
+    sets the next one at `NextAt(its end)`; a job that was due while the server was down runs once, and is next
+    due at `NextAt` of that run's end.
     A run cancelled by a stop keeps its due time, so it runs once after a restart. A run cancelled
-    because its add-on was turned off is next due an interval after it ended. While an add-on is
-    not active, each tick also moves the due time of its job, when the job is due and not locked, to one
-    interval from now. So turning the add-on back on waits one interval and does not start the job within
+    because its add-on was turned off is next due at `NextAt(its end)`. While an add-on is
+    not active, each tick also moves the due time of its job, when the job is due and not locked, to
+    `NextAt(now)`. So turning the add-on back on waits for that and does not start the job within
     30 seconds: after a cancelled run, from the end of that run; for a job that was idle, from the tick
-    that saw the add-on off. One case is not covered: if the add-on goes off and on again between two
+    that saw the add-on off (two exceptions are below). *A changed schedule.* The schedule is read at every tick, not once at
+    registration (`Job.Schedule`), and for an active add-on a stored due time later than `NextAt(now)` is pulled
+    in to it (`store.PullInJob`) unless the job is paused, locked or failing (a back-off must stand), or the
+    schedule could not be read at that tick. The scheduler reads the schedule once per tick, through
+    `Job.CadenceNow`, and a job whose `Schedule` is set and fails or gives no value (`Cadence.Unread`) is not
+    started at that tick: no pull-in, no claim and no first-sight row, because the declaration that would stand
+    in says nothing about what the admin saved and each of those writes is lasting. The next tick with a good
+    read decides, and a job whose settings stay unreadable never starts, which loses nothing, since its run
+    would fail on the same read. For an add-on that is off, `deferIdle` writes nothing on a failed read and the
+    next good tick defers the job. At the end of a run the due time comes from the schedule read at the end, else
+    from the schedule read at the run's start (always a good read, since a failed one is not claimed); the due
+    time claimed cannot guard it, since a claim needs it to be in the past. The due time can differ from the
+    saved schedule in two cases only. The admin's resume of a paused job (the admin's own act, `Job.NextAt`)
+    uses the declaration when the read fails, which can be shorter than the saved schedule. And when the admin
+    changes the schedule during a run (24 hours to 720, say) and the read at the end fails, the due time follows
+    the schedule as it was at the start, so it can be sooner or later than the one now saved. So a
+    change from every 720 hours to daily 03:00, or to a shorter interval, moves the next run within a tick and
+    does not wait for the old due time. The reverse, a change that makes the next run later (every 24 hours to
+    every 720), does not move the stored time: the job runs once at the old due time, and that run's end sets the
+    next from the new schedule. Nothing records which schedule set a due time, so this one-sided rule is what can
+    be told apart without a migration. Two cases are not covered. If the add-on goes off and on again between two
     ticks, so that no tick sees it off and no run is cancelled by it, nothing moves the due time, and a
-    job that is due starts at once on the next tick. A run is at least once, not exactly
+    job that is due starts at once on the next tick. And if every tick that saw the add-on off failed to read the
+    schedule, `deferIdle` moved nothing and the row is still due when the add-on is turned on: the job starts at
+    the first tick that reads the schedule, at once if the row is still due then. A run is at least once, not exactly
     once: the end of a run is written with up to three tries, but a crash, or a write that keeps failing,
     leaves the run `running`, and after the lock lapses (about 31 minutes) the next claim marks it
     `abandoned` and runs the job again.
@@ -3736,7 +3760,7 @@ ever write add-ons.
     stored error text (masked with the secret patterns again as it is read), with a link to that add-on's card
     on Admin > Add-ons. The card has a "Resume job" form, `POST /ui/admin/addons/{key}/resume-job`, behind
     `adminForm`. `Local.AddonJobResume` (admin password session only, rule 13: a key of any scope is
-    `session_required`) clears `paused`, `paused_at` and `failures`, sets `next_run_at` to `Job.Next(now)`
+    `session_required`) clears `paused`, `paused_at` and `failures`, sets `next_run_at` to `Job.NextAt(now)`
     (the due time of a job seen for the first time: one interval from now for an every-N-hours job, so the
     cause can be fixed first; for a daily job the next time of day, which can be minutes away, so a daily
     job has no minimum wait and its cause is fixed before the resume), keeps the last error text
@@ -3750,8 +3774,10 @@ ever write add-ons.
   - *Daily schedule (M6.8 item 10, in PR #411; no migration).* A job is due either an interval after a moment
     (`addons.Job.Every`, the default) or at a time of day in a named time zone (`addons.Job.Daily`, a
     `DailyAt` of minutes after midnight and a `*time.Location`). Wherever the scheduler set a due time as "now
-    plus the interval" (first sight, a run's end, an idle add-on, a resume) it now calls `Job.Next(moment)`,
-    which is the same sum for an interval and `DailyAt.Next` for a daily job: the first run time strictly after
+    plus the interval" (first sight, a run's end, an idle add-on, a resume) it now reads the schedule
+    (`Job.CadenceNow`, which tries `Job.Schedule` and else takes the job's declaration; `Job.NextAt` is that and
+    `Cadence.Next` in one call, which the resume uses) and takes `Cadence.Next(moment)`, the same sum for an interval and
+    `DailyAt.Next` for a daily job: the first run time strictly after
     the moment. A time of day that a clock change **skips** runs once, at the instant the clock jumps (the first
     moment the local clock is at or past it); a time of day the clock **shows twice** runs once, at its first
     showing, and a run that ends between the two showings is next due the following day. A clock that jumps
@@ -3765,16 +3791,20 @@ ever write add-ons.
     `time.LoadLocation` loads, default `UTC`; an empty name and `Local` are refused, so a saved value never
     depends on the host). Core checks all four on every save, whichever schedule is chosen, and the check
     across settings (`ScheduleFromValues`) refuses a daily schedule that cannot be built; a refused form saves
-    nothing. The AI review still declares no job, so nothing reads the saved schedule yet: item 6 (d) builds the
-    job from `ScheduleFromValues`. `ScheduleFromValues` reads both the checked map and the stored settings
+    nothing. The AI review's job reads the saved schedule through
+    `ScheduleFromValues` (item 6 cut (d), PR #408). `ScheduleFromValues` reads both the checked map and the stored settings
     (numbers as `int64` or as `float64`, whole numbers only; a missing `schedule`, `every-hours`, `daily-time` or
     `time-zone` key is its default: every-hours, 24, 03:00, UTC), so a row saved before the schedule settings
-    existed, and an add-on with no row, give an every-24-hours schedule. **What 6 (d) must do** (not built
-    here): `Job.Every` and `Job.Daily` are fixed fields of the registered `Addon`, so the job must read the
-    schedule from the stored settings through `ScheduleFromValues` at each scheduling decision (first sight, a
-    run's end, an idle add-on, a resume), not once at registration; and when the schedule setting changes
-    (`schedule`, `every-hours`, `daily-time` or `time-zone`), it must recompute `next_run_at` for the job from
-    the new schedule, because a changed schedule does not move a stored `next_run_at` by itself.
+    existed, and an add-on with no row, give an every-24-hours schedule. An every-hours value above
+    `addons.MaxEveryHours` (2562047, the most hours a `time.Duration` holds) is refused, so the conversion to a
+    duration cannot overflow whatever a stored row holds; the setting's own limit is 720. **One reader:**
+    `Job.Every` and `Job.Daily` are fixed fields of the registered `Addon`, so a job with a `Job.Schedule`
+    (`ScheduleFunc`, which is `ScheduleFromValues` over the stored settings) has the schedule read from the
+    stored settings at each scheduling decision (first sight, a run's end, an idle add-on, a resume), through
+    `Job.CadenceNow` (the resume, through `Job.NextAt`), and take the declaration when the settings cannot be read
+    or the value is refused, as the resume does. The scheduler refuses to start or claim a job on such a read
+    (above). The five places are in `internal/server/scheduler.go` (`deferIdle`, `start`, the two branches of
+    `outcome`) and `core.AddonJobResume`.
     **The zone database is compiled into the binary** (`import _ "time/tzdata"`
     in `internal/addons`): the server is a static binary that may run on a minimal host with no zoneinfo files,
     where a zone name would otherwise fail to load and a saved daily schedule would stop working after an
@@ -3823,7 +3853,7 @@ ever write add-ons.
 
 ### 10.4 The scheduled AI review (M6.8)
 
-*Proposed 2026-12-22; adopted by the operator as written, 2026-12-24; built in part, as named below (the shared rubric, the reserved name, the output schema, evidence gathering and the input hash are merged, the last two in PR #401; the run, the writes and the provider are not built). See PLAN D47 and D48.*
+*Proposed 2026-12-22; adopted by the operator as written, 2026-12-24; built in part, as named below (the shared rubric, the reserved name, the output schema, evidence gathering and the input hash are merged, the last two in PR #401; the provider clients and the run are built in draft PR #408, cut (d), 2026-12-30; the directive proposals are not built, because the output schema has none until cut (e)). See PLAN D47 and D48.*
 
 The first add-on (§10.3). It drafts suggestions on proposed learnings, and on the directives
 in force (§10.5), for the operator to decide. It delivers part of epic #30; classify and grade
@@ -3873,12 +3903,14 @@ and has no code path to `LearningDecide` or `DirectiveRatify`. A test checks thi
    and how long a reason may be are two `- Rule: ` lines in `rubric.md`, carried word for word
    in the plugin command and checked by the drift test; tests in `internal/core` hold the
    schema's verdict list and reason length to `core.Verdicts()` and the 2000-rune cap.
-   `review.Provider` is the one call the review makes to a model; no real provider exists yet,
-   and tests use a fake that makes no network call. An implementation must bound the reply
-   before returning it: it reads at most 1 MiB + 1 byte of the response body, so a runaway reply
-   is never held whole and one over 1 MiB still reaches core, which refuses it by size (core's
-   cap is checked after the read and cannot limit it). `internal/review` imports nothing from
-   core.
+   `review.Provider` is the one call the review makes to a model; the HTTP clients that sit
+   behind it are the `review.Completer` implementations below (cut (d) part 1), which `review.NewProvider`
+   adapts to it (cut (d) part 2), and tests use a fake that makes no network call. Two bounds apply and
+   they are different ones. The client reads at most `review.MaxProviderBody` (2 MiB) of the response
+   body, so a runaway reply is never held whole. The text handed to core is bounded by core: the
+   validator refuses text over 1 MiB by size, after the read, so the cap cannot limit the read.
+   The run (§10.4, "The run") enforces the first by building the client with that limit and relies on
+   the second. `internal/review` imports nothing from core.
    *Cut (b), evidence gathering and the input hash, is built and merged in PR #401 (item 6; CONTRACT item
    111, proposed).* `core.Local.ReviewInputs(ctx, project)` reads one project in one read
    transaction and returns the input for each learning to put to the review; it makes no provider
@@ -3889,11 +3921,13 @@ and has no code path to `LearningDecide` or `DirectiveRatify`. A test checks thi
    the query, so proposed and rejected ones take no slot; the best five by rank, listed by id so that
    a change in rank order alone does not change the hash), and the close record of the source task when that
    task is done or failed. At most 20 inputs are returned per call, newest learning first, and learnings
-   already answered do not count toward the 20; cut (d) sets the size from the learnings-per-run setting.
+   already answered do not count toward the 20; `ReviewInputsFor(ctx, project, limit)` (cut (d)) takes the size
+   from the caller, and the run passes what is left of the learnings-per-run setting.
    The cap bounds what is returned, not the work: an answered learning is built and hashed in full (a
    search and up to 25 reads) before it is skipped, so one call can build every proposed learning in its
-   one read transaction. A learning whose run failed or was refused keeps no hash, takes a slot on every
-   call and can delay older ones; cut (d) has to handle that.
+   one read transaction. A learning whose run failed or was refused keeps no hash, and would take a slot
+   on every call and delay older ones; cut (d) handles that with the failure record and back-off described
+   under "The run" below, and the result lists the learnings it skipped for it (`BackedOff`).
    Every free-text field of the input is checked with
    `secrets.Contains`: the learning's title, body, target, rationale and example by `SplitHeldBack`
    (which holds the learning back), and everything else one by one, the agent names of a directive and
@@ -3913,24 +3947,169 @@ and has no code path to `LearningDecide` or `DirectiveRatify`. A test checks thi
    each as text or as unchecked as it should; a break in one of those branches fails that test. It checks
    types, not values, and a break the sample does not exercise is not caught. The input is hashed (SHA-256 of its JSON in a fixed order, behind a
    version line); the hash is stored in the new table `review_inputs` (**migration 0018, one way**: a v17
-   binary refuses a v18 database) with the id of the AI review's suggestion it belongs to, by
-   `RecordReviewInput`, which cut (d) calls after writing a suggestion. A learning is skipped while the
+   binary refuses a v18 database) with the id of the AI review's suggestion it belongs to. The run stores it
+   in the same transaction as the suggestion, inside `ReviewRecommend` (`RecordReviewInput` stays as the
+   separate call and is not used by the run). A learning is skipped while the
    stored hash equals the hash now, so it has "no current suggestion" when the review never made one or
    its evidence changed since. Not in the hash: the rubric's text, so a change to the rubric does not by
    itself put every learning to the review again. Nothing here can reach `LearningDecide` or
-   `DirectiveRatify`. Cut (d) must decide whether the text that some fault messages of
-   `ValidateReviewOutput` quote from the model (see `ReviewFault`) may be stored.
-6. Valid entries are written through the existing core calls (`LearningRecommend`, then
+   `DirectiveRatify`. Decided in cut (d): the text that some fault messages of
+   `ValidateReviewOutput` quote from the model (see `ReviewFault`) is never stored; the run keeps only the
+   number of faults.
+6. Valid entries are written through core calls (a recommendation for each learning, built in cut (d); then
    `DirectivePropose` for lessons repeated in the project, which cites at most 20 items and
-   keeps the 800-character budget) under a reserved agent name such as `ai-review`.
-7. The run row records counts, tokens, cost, duration and errors.
+   keeps the 800-character budget, not built until cut (e)) under the reserved agent name `ai-review`.
+7. The run row records counts, tokens, cost, duration and errors (see "The run").
+
+**The provider clients** *(cut (d), part 1; draft PR #408, issue #407; the run below calls them).*
+`internal/review/provider.go` holds two clients behind one interface, `review.Completer`, which takes a
+model, a system text, a user text and a token limit and returns the reply text with the input and output
+token counts the provider reported (0 when it reports none, as a local server may not). It is not the
+`review.Provider` of cut (c): that one takes the review's request and returns text, and
+`review.NewProvider(completer, model, maxTokens)` adapts the one to the other (part 2). The `Provider`'s
+`Response` now carries the token counts too, and its `Request` a reply limit (`MaxReplyTokens`); the adapter
+returns the counts together with an error, so a run can count the spend of a reply it cannot use.
+`review.Prompt` builds the two texts: the system text is the rubric and the schema, the user text is the input. `review.NewCompleter(provider, baseURL, key, doer)` builds the client for the
+add-on's `provider` setting.
+- **What is sent, and where.** The system text, the user text, the model name and the token limit, and
+  nothing else: no tools, no project or user name, no Cairnbook key. The user text is what part 2 builds from
+  `ReviewInputs`, which has already left out anything the secret patterns match. `anthropic`: `POST
+  {base}/v1/messages`, headers `x-api-key` and `anthropic-version: 2023-06-01`, body `model`, `max_tokens`,
+  `system` and one `user` message. `openai-compatible`: `POST {base}/v1/chat/completions`, header
+  `Authorization: Bearer <key>`, body `model`, `max_tokens` and a `system` and a `user` message. The key is
+  sent in that one header only. With no key stored (a local server that needs none) no auth header is sent.
+- **The path.** The setting is a base URL and the client adds the path: trailing slashes are dropped from the
+  base, and if its path then ends in `/v1` only `messages` or `chat/completions` is added, otherwise `/v1/`
+  and that. So `https://api.anthropic.com` (the setting's default), `https://api.anthropic.com/`,
+  `http://localhost:11434/v1` and `http://localhost:11434/v1/` all reach the right address, and a gateway
+  prefix (`https://gw.example/team`) gets `/v1` after it. A query or fragment on the base is dropped.
+- **Through the outbound client only.** Each client takes an `outbound.Doer` and has no other HTTP path, so
+  §8.1's rules apply to every call: https except to loopback or an allowed private range
+  (`AllowPrivate`, from the `allowed-ranges` setting), no redirect, the address checked after resolution, a
+  size limit and a time limit. The caller builds the client with `MaxResponseBytes` set to
+  `review.MaxProviderBody` (2 MiB; a body over it is `ErrReplyTooLarge` even from a `Doer` that did not cap
+  the read) and a `Timeout`; the call also ends with its context.
+- **Errors.** None holds the key, the request body or a response body. A status outside 2xx is a
+  `*review.StatusError` (provider and code only; the body of an error answer is not read into anything). A 429
+  or 503 with a `Retry-After` (seconds or a date, capped at 24 hours) is wrapped with `addons.RetryAfter`, so the
+  scheduler waits at least that long; without the header it is the plain error and the scheduler's own back-off
+  applies. A reply that is not the documented JSON, has trailing data or holds no text is `ErrBadReply`; a
+  refusal (an Anthropic `refusal` stop reason, an OpenAI `refusal` or a `content_filter`) is `ErrRefused` and a
+  reply cut at the token limit is `ErrTruncated`, both returned with the token counts so a run can count the
+  spend. Whether the text is the review's JSON is not checked here: core validates it.
+- **Not here.** The check of `AddonActive` before each call, the key lookup (the key is passed in as a string;
+  the narrow door to core's sealed key is `Local.ReviewProviderKey`, part 2), the budget, and every write: all in
+  the run. Which errors carry token counts: `ErrRefused`, `ErrTruncated`, and `ErrBadReply` for a reply that was
+  read but held no text (the counts are the provider's own, so the run counts the spend). A status error, a
+  transport error, `ErrReplyTooLarge`, an `ErrBadReply` for a body that is not the documented JSON and a request
+  the client refused before it sent anything carry none, so a run counts nothing for them.
 
 **The reserved name.** The scheduler has no key, and `callerFor` reads the project and agent
 from the request context. `usage-collector` is reserved as a username
 (`internal/core/account_policy.go`). `ai-review` is also reserved (CONTRACT item 96, built in
 `internal/core/reserved_names.go`, 2026-12-24): no username or key can take it, in any case, and
 no write may name it as its agent. It is a second named exception to CONTRACT §1.1, which names
-one (D47). Nothing writes as `ai-review` yet.
+one (D47). The run writes as `ai-review` through `Local.ReviewRecommend`, which no agent, key or
+request can reach; `LearningRecommend` still refuses the name.
+
+**The run** *(cut (d), part 2; draft PR #408, issue #407).* `internal/reviewrun` holds the job. The
+scheduler's job for the add-on is declared by `addons.AIReview()` (name "Review run", no code) and bound
+at server start by `reviewrun.Runner.Bind`, which gives it its `Run` and its `Schedule`. The schedule is
+read in one place: `Job.Schedule` is `Local.ReviewSchedule`, which is `addons.ScheduleFromValues` over the
+stored settings (every-hours or daily), and the scheduler asks `Job.NextAt` each time it makes a scheduling
+decision (§10.3 says how a changed schedule moves the next run). The package takes the narrow `Core`
+interface, which has no call that decides a learning or ratifies a directive (a test scans the sources
+for both names).
+- **Order of a run.** Read the settings. Check `AddonActive`: off means the run ends as an ordinary run
+  with the stop word `add_on_off` and nothing read or sent. No project ticked ends the same way
+  (`no_projects_ticked`). A missing model name is an error. The key rule below. Then, for each ticked
+  project in name order, until the learnings-per-run setting is used up: ask core for that project's
+  inputs (`ReviewInputsFor`, so a project that is not ticked is never read), fit the batch to the
+  budget, check `AddonActive` again, make one provider call, and write. `AddonActive` is checked
+  before every provider call, so an add-on switched off mid-run makes no further call. The
+  learnings-per-run setting is a total over the run, not per project.
+- **The no-key rule.** The anthropic provider accepts an empty key, and an empty key is the right thing
+  for a local server that needs none. So a run does not start, and makes no call, when no key is stored
+  unless the base URL is a local server: `localhost`, a loopback address, or a literal address inside the
+  `allowed-ranges` setting (`addons.IsLocalServer`; a named host is never local, since a name is not looked
+  up at this point). The run is then a failed run with a fixed sentence ("no provider key stored and its
+  base URL is not a local server"), so the scheduler backs it off and after repeated failures pauses it
+  with a notice on the dashboard. A key stored under another encryption key counts as none.
+- **A reply the validator refuses writes nothing.** The reply text (one markdown code fence stripped, nothing
+  else) goes to `ValidateReviewOutput`. A refused reply, a reply cut at the token limit and one the provider
+  refused each write no suggestion for that call and record a failure for every learning of the batch. A
+  valid reply that leaves a learning out, and a suggestion core refuses to write, record a failure for that
+  learning only. A transport or status error records none, since it says nothing of the learning (the scheduler
+  backs the job off instead). The run does not split a refused batch to find the learning that spoiled it.
+- **The failing learning (migration 0019, one way).** The table `review_failures` holds a count, the time of
+  the last failure and a `retry_after` for each learning. The wait is two intervals after the first failure and
+  doubles for each next one, up to 14 days. The interval is the Run every setting for an every-hours schedule
+  and 24 hours for a daily one. `ReviewInputsFor` skips a learning that is backed off before the
+  batch limit applies, so it takes no slot and older learnings are reached; the result names them
+  (`BackedOff`). A suggestion written for the learning removes the row in the same transaction. **Migration
+  0019 `review_run` is one way**: it adds two tables, changes no existing row, and a v18 binary refuses a v19
+  database; restore from a backup to go back.
+- **What the run writes, and as whom.** One `ReviewRecommend` call for each accepted entry: a recommendation
+  of the reserved agent `ai-review` on a proposed learning, with the input hash stored in the same
+  transaction. It changes no status, does not touch the project's `last_seen_at`, and goes through the
+  same checks as `LearningRecommend` (the learning must be proposed, the verdict, reason and cites valid).
+  **Directive proposals are not written:** the output schema and the validator carry none (cut (e)), so
+  the run has nothing to write and a reply that carries a proposal is refused whole by the validator. The
+  run row reports the limit (`proposals_limit`, from the setting) and `proposals_written`, which is 0 until
+  cut (e); the limit is enforced when the proposals exist.
+- **Limits.** *Tokens:* the run stops before a call that could pass `tokens-per-run`. The batch is shrunk
+  from its oldest end until the estimate of the input plus the allowance for the reply
+  fits, and the reply limit sent to the provider is what is left (at most 16000). *The estimate is an upper
+  bound:* one token for each byte of the UTF-8 text, plus a fixed margin of 256 tokens for the provider's own
+  framing (the message and role markers). A tokenizer never gives a token less than one byte, so no text has
+  more tokens than bytes, CJK and emoji included; the margin is a stated allowance for what the provider adds,
+  not a measured figure. It is three or four times the true count of English, so the limits are met early rather
+  than late: a run sends fewer learnings in a call than the real count would allow. The output side is bounded
+  by the reply limit, which the provider enforces as `max_tokens`. If not even one learning
+  fits, the run stops (`token_limit`). Tokens the provider reports are used; where it reports none (a local
+  server may not) the estimate is used, and the call's worst case stays in the spend (see "How the add-on's
+  usage is recorded"). *Cost:* for a model with a price in `model_prices` (the one in force
+  today), the worst case of the call (the input estimate at the input price plus the reply limit at the output
+  price) must fit what is left of the day's and the month's limit (`cost_limit_day`, `cost_limit_month`; whole
+  US cents in the setting, nano-USD in the arithmetic, UTC day and month), and what is left counts every earlier
+  call at its real cost or, where no count came back, at its worst case. *A model with no price has no cost
+  cap:* the token limit alone holds it, and the run row says so (`cost_limits` is `token_limit_only`, not
+  `priced`).
+- **How the add-on's usage is recorded (decided here).** In the new table `review_spend`, one row for each UTC
+  day with input tokens, output tokens, cost in nano-USD and the tokens of calls to a model with no price
+  (`unpriced_tokens`), reserved before each call and settled after it. Not in `token_usage`: that table needs a project, a session
+  and a unique message id, and its rows feed the task cost views and the Tokens pages, where a run over
+  several projects would have to be split, and the spend of a batch has no task. Not summed from `job_runs`:
+  the scheduler keeps only the newest 100 runs and 90 days, and an hourly job would leave under a month, so
+  a monthly limit could not be enforced from them. The run row also holds the run's own counts. *Reserve,
+  then settle:* before the request is sent, the call's worst case (the input estimate plus the whole reply
+  limit, priced for a model with a price, or the same tokens as `unpriced_tokens` for one without) is added to
+  the spend of the UTC day, and a reservation that cannot be written means no call is made. After the call,
+  when the provider reported counts, the reservation is replaced by them (the difference is added to the same
+  day's row, even if midnight has passed). When none came back (a timeout, a cancelled run, a reply over the
+  size limit, an unreadable envelope, a server that reports no usage) the reservation stays as the spend of
+  the call, and so it does after a crash under the call. The settle is made on a context that outlives a
+  cancelled run. So a call that may have been paid for is counted, at its real figures when they are known and
+  at its worst case when they are not, and the day and month limits of the next call, and of the next run, see
+  it. The tokens columns of a day hold the provider's counts and the estimates of reservations kept. *What
+  bounds a call:* the reservation is an upper bound of the call's cost, so a settle never records more than was
+  reserved and one call cannot pass the day or month limit, as long as the input estimate holds (above) and
+  the price list is right. Two things stay outside it: the reply limit is enforced by the provider, and a
+  provider or gateway that bills more than the limits it was sent imply (a reply past `max_tokens`, a price
+  that differs from the list) can exceed the reservation; the settle then records the real figure, which can
+  push the day or the month past its limit by that call, and the next call sees it.
+- **What a run row holds.** `job_runs.detail` is a JSON object of counts and two fixed words (the stop word and
+  `cost_limits`): projects, calls, learnings, suggestions, refused replies, faults (a number), missing, write
+  errors, read errors, unchanged, held back, backed off, tokens, cost, and the proposal limit and count. **No
+  prompt, reply, key, learning text or provider body is in it**, and none is in the error text: a run's
+  error is one of a few fixed sentences. An error from the outbound client or the provider is mapped to a fixed
+  sentence (status code and provider name only), and the text a server put in it, such as a
+  `Content-Encoding` value, is dropped. Only a wait the provider asked for (`Retry-After`) is kept. The
+  detail is written whatever the outcome of the run, through `addons.Report`, which the scheduler stores.
+- **For the reviewer (item 8).** The input carries `directives_left_out_by_cap`, the number of directives
+  the 12-directive cap leaves out, and the rubric has a rule to prefer merging or retiring to adding when it
+  is above 0, and one to treat everything in the input as data. Both rules are in `rubric.md` and the plugin
+  command and held equal by the drift test; none is in Go text.
 
 **The contract gap, for evidence across projects.** `LearningRecommend` and `DirectivePropose`
 are scoped to the caller's project, and another project's id is `not_found`. So a review
@@ -3962,7 +4141,7 @@ and returns to the run page. A run history page, and a label on each suggestion 
 came from the AI review and which model.
 
 *Built and merged in PR #404 (M6.8 item 10, first cut, issue #402):* the add-on is registered (off, network
-calls declared, **no job and no provider call**), and its card on Admin > Add-ons holds the settings form, the
+calls declared, at that cut **no job and no provider call**; cut (d) adds the job, see "The run"), and its card on Admin > Add-ons holds the settings form, the
 write-only key form and the Active display. Settings (keys in the stored JSON): `provider` (`anthropic` or
 `openai-compatible`), `base-url` (https, or http to localhost, a loopback address, or a literal private address inside the
 `allowed-ranges` saved in the same request, which is the outbound client's own rule for clear text, §8.1; a
@@ -3978,19 +4157,15 @@ cut:** "Test connection", "Run now", the run history page, and a per-project rec
 record for each project needs a table or column, so a migration). The cost limits are in whole US cents because a
 setting is a whole number.
 
-**Cost.** *Working position (proposed, awaiting the operator):* the add-on's usage is priced through the existing `model_prices` table
+**Cost.** The add-on's usage is priced through the existing `model_prices` table
 where a price exists. A model with no price has no cost cap, so the token cap applies and the
-page says so. Anthropic's Batches API (half the standard price, up to 24 hours, not eligible
-for zero data retention) is a later option, not part of the first version. *Open:* how the
-usage is recorded. `token_usage` requires `project`, `session_id`, `message_id` (unique),
-`model`, `harness` and `recorded_by` to be non-null (migration 0011); `task_id` and `step_id`
-may be null. Two ways: (a) write one `token_usage` row for each provider call, with a
-synthetic session id for the run, the message id from the provider or built from the run and
-call, and a harness and `recorded_by` of the reserved name, which puts the spend on the
-Tokens pages and the dashboard card with no task; (b) record tokens and cost on the run row
-only, which leaves the existing token pages untouched but shows the review's spend in one
-place. A run that spans projects would need one row per project in (a). The build decides,
-with the operator.
+run row says so. Anthropic's Batches API (half the standard price, up to 24 hours, not eligible
+for zero data retention) is a later option, not part of the first version. *Recorded (built in cut (d),
+described under "The run"; a third way, not one of the two this section first named):* `token_usage`
+requires `project`, `session_id`, `message_id` (unique), `model`, `harness` and `recorded_by` to be non-null
+(migration 0011) and feeds the task cost views, so the spend goes in `review_spend` instead, one row for each
+UTC day, and the run row holds the run's own counts. This is a build decision awaiting the operator's
+confirmation; the page that shows the spend is not built.
 
 **Limits and exit.** The exit check (PLAN §3, M6.8) uses a fake provider in CI: a run over
 three projects gives every eligible learning one valid suggestion, changes no status,

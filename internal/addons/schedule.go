@@ -20,6 +20,12 @@ const (
 	ScheduleDaily = "daily"
 )
 
+// MaxEveryHours is the most hours ScheduleFromValues accepts for an every-hours schedule: the largest whole
+// number of hours that fits a time.Duration (an int64 of nanoseconds), about 292 years. The setting's own
+// schema caps it far lower; this bound only keeps the conversion to a Duration from overflowing for any value
+// a stored row can hold, since a value above it is refused rather than wrapped to a negative interval.
+const MaxEveryHours = int64(math.MaxInt64 / int64(time.Hour))
+
 // DailyAt is a schedule of one run a day at a wall-clock time in a time zone. The zone is a name from the
 // time zone database, so the run follows the zone's clock changes: it stays at the same local time through
 // the change.
@@ -153,7 +159,8 @@ func validateZone(raw string) error {
 // UTC. It returns the interval for Job.Every and the daily schedule for Job.Daily, of which exactly one is
 // meaningful. With the schedule setting "daily" it returns a DailyAt and a zero interval; otherwise it returns
 // the number of hours and a nil DailyAt. A value that is present but of the wrong type, not a whole number of
-// hours of 1 or more, or not a valid time or zone, is an error.
+// hours of 1 or more, above MaxEveryHours (it would overflow a time.Duration), or not a valid time or zone, is
+// an error.
 func ScheduleFromValues(values map[string]any) (every time.Duration, daily *DailyAt, err error) {
 	mode := ScheduleEveryHours
 	if v, present := values[SettingSchedule]; present {
@@ -188,7 +195,7 @@ func ScheduleFromValues(values map[string]any) (every time.Duration, daily *Dail
 			case int64:
 				hours = n
 			case float64:
-				if n != math.Trunc(n) || n < 1 || n > math.MaxInt32 {
+				if n != math.Trunc(n) || n < 1 || n > float64(MaxEveryHours) {
 					return 0, nil, errors.New("run every (hours) must be a whole number of hours")
 				}
 				hours = int64(n)
@@ -198,6 +205,9 @@ func ScheduleFromValues(values map[string]any) (every time.Duration, daily *Dail
 		}
 		if hours < 1 {
 			return 0, nil, errors.New("run every (hours) must be 1 or more")
+		}
+		if hours > MaxEveryHours {
+			return 0, nil, errors.New("run every (hours) is too large")
 		}
 		return time.Duration(hours) * time.Hour, nil, nil
 	}

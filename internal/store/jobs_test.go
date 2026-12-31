@@ -255,6 +255,68 @@ func TestDeferIdleJob(t *testing.T) {
 	}
 }
 
+// TestPullInJob: PullInJob brings next_run_at forward to latest only for a row that exists, is not paused, has no
+// failures, is not locked and is due after latest. A due time that is already at or before latest, a back-off
+// (failures), a paused job, a locked job and a missing row are left alone, and no row is made.
+func TestPullInJob(t *testing.T) {
+	ctx := context.Background()
+	t0 := acct0
+	latest := t0.Add(2 * time.Hour)
+	far := t0.Add(720 * time.Hour)
+	// seed makes the row due at far, then applies set (raw SQL) to make the case.
+	seed := func(set string) func(t *testing.T, st *Store) {
+		return func(t *testing.T, st *Store) {
+			claimAt(t, st, "demo", "a", far, t0.Add(-time.Hour)) // first run far off: not claimed, row made
+			if set == "" {
+				return
+			}
+			mustTx(t, st, func(q Querier) error {
+				_, err := q.ExecContext(ctx, `UPDATE jobs SET `+set+` WHERE key = 'demo'`)
+				return err
+			})
+		}
+	}
+	for _, c := range []struct {
+		name  string
+		setup func(t *testing.T, st *Store)
+		moved bool
+		want  time.Time
+		row   bool
+	}{
+		{"no row", func(t *testing.T, st *Store) {}, false, time.Time{}, false},
+		{"due later than latest", seed(""), true, latest, true},
+		{"due at latest", func(t *testing.T, st *Store) { claimAt(t, st, "demo", "a", latest, t0.Add(-time.Hour)) }, false, latest, true},
+		{"due before latest", func(t *testing.T, st *Store) { claimAt(t, st, "demo", "a", t0.Add(time.Hour), t0.Add(-time.Hour)) }, false, t0.Add(time.Hour), true},
+		{"failing (a back-off)", seed(`failures = 2`), false, far, true},
+		{"paused", seed(`paused = 1, paused_at = '2026-01-01T00:00:00.000000000Z'`), false, far, true},
+		{"locked", seed(`locked_by = 'b', locked_until = '2999-01-01T00:00:00.000000000Z'`), false, far, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			st := openTemp(t)
+			c.setup(t, st)
+			var moved bool
+			mustTx(t, st, func(q Querier) error {
+				var err error
+				moved, err = PullInJob(ctx, q, "demo", t0, latest)
+				return err
+			})
+			if moved != c.moved {
+				t.Fatalf("PullInJob returned %v, want %v", moved, c.moved)
+			}
+			row, err := GetJob(ctx, st, "demo")
+			if !c.row {
+				if !errors.Is(err, ErrNotFound) {
+					t.Fatalf("a row was made: %+v, %v", row, err)
+				}
+				return
+			}
+			if err != nil || !row.NextRunAt.Equal(c.want) {
+				t.Fatalf("next_run_at = %v, %v; want %v", row.NextRunAt, err, c.want)
+			}
+		})
+	}
+}
+
 // TestGetJobIsNotFoundForAJobNeverSeen: reading a job with no row is ErrNotFound.
 func TestGetJobIsNotFoundForAJobNeverSeen(t *testing.T) {
 	if _, err := GetJob(context.Background(), openTemp(t), "demo"); !errors.Is(err, ErrNotFound) {

@@ -40,7 +40,9 @@ var statusTimeColumns = map[string]string{
 	"model_prices":             "set_at",
 	"notes":                    "",
 	"projects":                 "created_at",
+	"review_failures":          "", // a row is replaced on each new failure: no creation time is kept
 	"review_inputs":            "", // a row is replaced on each new suggestion: no creation time is kept
+	"review_spend":             "", // one row for each UTC day, keyed by the day and not by a time
 	"reviews":                  "created_at",
 	"schema_migrations":        "applied_at",
 	"sessions":                 "started_at",
