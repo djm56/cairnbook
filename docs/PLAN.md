@@ -863,7 +863,7 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    so a dead process does not hold it for good, but it is not renewed (no heartbeat), and the clocks of the
    processes must agree to within that minute. A run is at least once: a crash, or an end-of-run write that
    fails its three tries, can repeat a run once after the lock lapses. A job seen
-   for the first time is due at `Job.NextAt(now)`: one interval later (`addons.Job.Every`, 24 hours when 0, or the
+   for the first time is due at `Cadence.Next(now)` of a `Job.CadenceNow` read: one interval later (`addons.Job.Every`, 24 hours when 0, or the
    schedule setting), or the next time of day for a daily schedule; after downtime it runs
    once and is due at the next scheduled time after that run. A failure backs off 1, 2, 4, 8 minutes (cap one hour),
    waits at least the job's `addons.RetryAfter` (cap 24 hours), and the fifth failure in a row pauses the job:
@@ -883,7 +883,10 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    body or a provider key in it (the `addons.Job.Run` comment says so). Each run writes a `job_runs` row, which has a
    `detail` JSON object for the counts, tokens and cost of item 6. On main, production registers no job
    (`addons.Builtin()` is empty); since PR #404 (merged) it registers one add-on, the AI review (item 10,
-   first cut), which declares no job, so no job runs yet. The scheduler's header cited CONTRACT item 98, which it does not implement; the
+   first cut), which declared no job then. Since PR #408 (merged) it declares the review job, which the server
+   binds at start (item 6 cut (d)), so that job runs while the add-on is on and an admin has ticked a project.
+   A job whose schedule cannot be read is not started, and the scheduler logs it at Warn (first time, then at
+   most once an hour) and at Info when it can be read again. The scheduler's header cited CONTRACT item 98, which it does not implement; the
    citation is now item 94 only.
    **Cut (c), the paused-job notice, the resume and the pruning, is built and merged (PR #403, a74f5cd, issue #400).
    No migration.** An admin's dashboard shows a notice for each paused job (add-on, job, failures in a
@@ -1043,7 +1046,7 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
    written, no migration.*
    *Cut (d) part 2, the run, is built, in the same draft PR #408 (issue #407, 2026-12-30): `internal/reviewrun`
    adapts the client to `review.Provider`, runs from the scheduler every N hours or once a day (the schedule is
-   read in one place, `Job.NextAt`, over `addons.ScheduleFromValues`), makes no call with the add-on off and checks `AddonActive` before each call, reads
+   read in one place, `Job.Schedule`, over `addons.ScheduleFromValues`, and the scheduler reads it through `Job.CadenceNow`), makes no call with the add-on off and checks `AddonActive` before each call, reads
    and sends only the ticked projects, takes its batch size from `learnings-per-run`, validates every reply
    through `core.ValidateReviewOutput` (a refused reply writes nothing), and writes one suggestion for each
    learning as `ai-review` through `core.Local.ReviewRecommend`, changing no status. A run does not start without
@@ -1112,12 +1115,13 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
     *Daily schedule: built, in PR #411 (no migration).* The schedule is a choice, `every-hours` (the default,
     24 hours) or `daily` at `HH:MM` in a named time zone (default `UTC`); core checks the time of day and loads
     the zone with `time.LoadLocation`, and refuses a bad value. The job model gains `Job.Daily` and `Job.Next`,
-    which the scheduler used for every due time (cut (d) of item 6 replaces its calls by `Job.NextAt`, which
-    reads the saved schedule first); a time a clock change skips runs once at the jump, and a
+    which the scheduler used for every due time (cut (d) of item 6 replaces its calls by `Job.CadenceNow` and
+    `Cadence.Next`, which read the saved schedule first; `Job.NextAt` is the two in one call, and only the admin's
+    resume uses it); a time a clock change skips runs once at the jump, and a
     time shown twice runs once (DESIGN §10.3). The zone database is compiled in (`time/tzdata`, about 400 KB, measured on 2026-12-30 for linux/amd64), so a
     zone name loads on a host with no zoneinfo. Cut (d) of item 6 (PR #408) reads the saved schedule: the job
-    reports it through `Job.Schedule` (`addons.ScheduleFromValues` over the stored values), and `Job.NextAt`
-    is the one due-time calculation. No CONTRACT item changes.
+    reports it through `Job.Schedule` (`addons.ScheduleFromValues` over the stored values), and `Job.CadenceNow`
+    with `Cadence.Next` is the one due-time calculation. No CONTRACT item changes.
 11. **Bulk decisions and a duplicate check.** Assessed under "Other improvements" in
     §10; the operator accepted them on 2026-12-28, to be built at the end of M6.8, as two more items.
     Not built.

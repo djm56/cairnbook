@@ -978,7 +978,10 @@ add-on on last.
    database, written Area/Location, or `UTC`; the server carries its own copy, so it needs no zoneinfo files on
    the host. A daily time that a clock change skips runs once, when the clock jumps, and one that the clock shows twice
    runs once. The review run reads the saved schedule each time the scheduler decides when to run next. The limits default to 50 learnings, 3 new
-   directive proposals and 200,000 tokens a run, and **100 cents a day and 1,000 cents a month** ($1 and $10, in
+   directive proposals and 200,000 tokens a run (the least the form takes is 5,000: one call with one learning needs
+   about 4,000 counted at its worst case, and a run whose limit is lower sends nothing and stops with `token_limit`;
+   a value of 1,000 saved under an earlier build is still used as saved, and the form refuses it until you raise
+   it), and **100 cents a day and 1,000 cents a month** ($1 and $10, in
    US cents). **Allowed private address ranges** are empty by default; add one only for a provider on your own
    network, each inside 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10 or fc00::/7, separated by commas
    (link-local and cloud-metadata addresses are never reachable, whatever is listed). Every value is checked by the
@@ -1029,7 +1032,10 @@ a check and does not wait for the old due time; a change that makes it later tak
 due at the old time. A job that is failing, paused or running is not moved. A job whose saved schedule cannot be
 read at a check (a database read error) is not started, claimed or moved at that check, and a job first seen at
 such a check gets no row yet: the next check that can read it decides, and a job whose settings stay unreadable
-never starts. While an add-on is off, a check that cannot read the schedule moves nothing. When the schedule cannot
+never starts. **That is not silent:** the first time a job's schedule cannot be read, the server log has a
+warning ("the schedule of an add-on's job could not be read ... check the add-on's settings"), a schedule that
+stays unreadable is warned of again at most once an hour, and the first good read after it is logged once as
+information. The lines name the add-on and never the error's text, which can come from the stored settings. While an add-on is off, a check that cannot read the schedule moves nothing. When the schedule cannot
 be read as a run ends, the next run is set from the schedule read as the run began. If the schedule was changed
 during that run (24 hours to 720, say), that is the old schedule, so the next run can be sooner or later than the
 saved one. An admin's resume of a paused job uses the built-in 24 hours when the schedule cannot be read, which can

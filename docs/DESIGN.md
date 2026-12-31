@@ -3711,33 +3711,41 @@ ever write add-ons.
     Runs never overlap **as long as a job returns when its context ends**: the lock is not renewed (there
     is no heartbeat), so a job that ignores its context past the lock lapses can overlap the next run. The
     clocks of the processes must agree to within the minute of slack, or a lock can be taken early.
-  - *Restart and downtime.* `next_run_at` is stored. Every due time is `Job.NextAt(moment)` (see "Daily
-    schedule" below): an interval after the moment for an every-hours schedule (`addons.Job.Every`, 24 hours
-    when 0, or the setting), the next time of day for a daily one. A job first seen is due `NextAt(now)`, so
-    switching an add-on on does not start an every-hours job before its settings are saved. A run that succeeds
-    sets the next one at `NextAt(its end)`; a job that was due while the server was down runs once, and is next
-    due at `NextAt` of that run's end.
+  - *Restart and downtime.* `next_run_at` is stored. Every due time the scheduler sets is `Cadence.Next(moment)`
+    of a `Job.CadenceNow` read (see "Daily schedule" below): an interval after the moment for an every-hours
+    schedule (`addons.Job.Every`, 24 hours when 0, or the setting), the next time of day for a daily one. A job
+    first seen is due `Cadence.Next(now)`, so switching an add-on on does not start an every-hours job before its
+    settings are saved. A run that succeeds sets the next one at `Cadence.Next(its end)`; a job that was due while
+    the server was down runs once, and is next due at `Cadence.Next` of that run's end.
     A run cancelled by a stop keeps its due time, so it runs once after a restart. A run cancelled
-    because its add-on was turned off is next due at `NextAt(its end)`. While an add-on is
+    because its add-on was turned off is next due at `Cadence.Next(its end)`. While an add-on is
     not active, each tick also moves the due time of its job, when the job is due and not locked, to
-    `NextAt(now)`. So turning the add-on back on waits for that and does not start the job within
+    `Cadence.Next(now)`. So turning the add-on back on waits for that and does not start the job within
     30 seconds: after a cancelled run, from the end of that run; for a job that was idle, from the tick
     that saw the add-on off (two exceptions are below). *A changed schedule.* The schedule is read at every tick, not once at
-    registration (`Job.Schedule`), and for an active add-on a stored due time later than `NextAt(now)` is pulled
+    registration (`Job.Schedule`), and for an active add-on a stored due time later than `Cadence.Next(now)` is pulled
     in to it (`store.PullInJob`) unless the job is paused, locked or failing (a back-off must stand), or the
     schedule could not be read at that tick. The scheduler reads the schedule once per tick, through
-    `Job.CadenceNow`, and a job whose `Schedule` is set and fails or gives no value (`Cadence.Unread`) is not
+    `Job.CadenceNow`, and a job whose `Schedule` is set and returns an error (`Cadence.Unread`) is not
     started at that tick: no pull-in, no claim and no first-sight row, because the declaration that would stand
-    in says nothing about what the admin saved and each of those writes is lasting. The next tick with a good
+    in says nothing about what the admin saved and each of those writes is lasting. A `Schedule` that returns no
+    value without an error (a zero interval and no daily time) is not unread: the declaration is in force and the
+    job runs on it. The next tick with a good
     read decides, and a job whose settings stay unreadable never starts, which loses nothing, since its run
-    would fail on the same read. For an add-on that is off, `deferIdle` writes nothing on a failed read and the
+    would fail on the same read. **It is not silent:** the first failed read of an add-on's schedule is logged at
+    Warn, a failed read that goes on is logged again at most once an hour, and the first good read after it
+    is logged once at Info. The log line names the add-on and the decision that read the schedule, never the
+    error's text: that error can come from the stored settings (a JSON fault or a database error) and so can
+    hold a value of them. For an add-on that is off, `deferIdle` writes nothing on a failed read and the
     next good tick defers the job. At the end of a run the due time comes from the schedule read at the end, else
     from the schedule read at the run's start (always a good read, since a failed one is not claimed); the due
     time claimed cannot guard it, since a claim needs it to be in the past. The due time can differ from the
-    saved schedule in two cases only. The admin's resume of a paused job (the admin's own act, `Job.NextAt`)
-    uses the declaration when the read fails, which can be shorter than the saved schedule. And when the admin
-    changes the schedule during a run (24 hours to 720, say) and the read at the end fails, the due time follows
-    the schedule as it was at the start, so it can be sooner or later than the one now saved. So a
+    saved schedule in these cases, besides a back-off after a failure and a run cancelled by a stop (which keeps
+    the due time it was claimed with). The admin's resume of a paused job (the admin's own act, the one reader
+    of `Job.NextAt`) uses the declaration when the read fails, which can be shorter than the saved schedule.
+    And when the admin changes the schedule during a run (24 hours to 720, say) and the read at the end fails,
+    the due time follows the schedule as it was at the start, so it can be sooner or later than the one now
+    saved. A change to a later schedule is one more, described next. So a
     change from every 720 hours to daily 03:00, or to a shorter interval, moves the next run within a tick and
     does not wait for the old due time. The reverse, a change that makes the next run later (every 24 hours to
     every 720), does not move the stored time: the job runs once at the old due time, and that run's end sets the
@@ -3776,7 +3784,7 @@ ever write add-ons.
     `DailyAt` of minutes after midnight and a `*time.Location`). Wherever the scheduler set a due time as "now
     plus the interval" (first sight, a run's end, an idle add-on, a resume) it now reads the schedule
     (`Job.CadenceNow`, which tries `Job.Schedule` and else takes the job's declaration; `Job.NextAt` is that and
-    `Cadence.Next` in one call, which the resume uses) and takes `Cadence.Next(moment)`, the same sum for an interval and
+    `Cadence.Next` in one call, which only the resume uses) and takes `Cadence.Next(moment)`, the same sum for an interval and
     `DailyAt.Next` for a daily job: the first run time strictly after
     the moment. A time of day that a clock change **skips** runs once, at the instant the clock jumps (the first
     moment the local clock is at or past it); a time of day the clock **shows twice** runs once, at its first
@@ -3801,10 +3809,14 @@ ever write add-ons.
     `Job.Every` and `Job.Daily` are fixed fields of the registered `Addon`, so a job with a `Job.Schedule`
     (`ScheduleFunc`, which is `ScheduleFromValues` over the stored settings) has the schedule read from the
     stored settings at each scheduling decision (first sight, a run's end, an idle add-on, a resume), through
-    `Job.CadenceNow` (the resume, through `Job.NextAt`), and take the declaration when the settings cannot be read
-    or the value is refused, as the resume does. The scheduler refuses to start or claim a job on such a read
-    (above). The five places are in `internal/server/scheduler.go` (`deferIdle`, `start`, the two branches of
-    `outcome`) and `core.AddonJobResume`.
+    `Job.CadenceNow`, which every scheduler read goes through (the resume alone asks `Job.NextAt`, which is
+    `Job.CadenceNow` and `Cadence.Next` in one call), and take the declaration when the settings cannot be read
+    or give no value. `Job.Schedule` has one contract: an error makes the cadence `Unread`, and the scheduler
+    refuses to start or claim a job on such a read (above; the resume still takes the declaration); a nil error
+    with no value (a zero or negative interval and no daily time) leaves the declaration in force, `Stored` and
+    `Unread` both false. The AI review's `Schedule` never returns no value without an error: `ScheduleFromValues`
+    gives a daily time, or an interval of at least one hour, or an error. The five places are in
+    `internal/server/scheduler.go` (`deferIdle`, `start`, the two branches of `outcome`) and `core.AddonJobResume`.
     **The zone database is compiled into the binary** (`import _ "time/tzdata"`
     in `internal/addons`): the server is a static binary that may run on a minimal host with no zoneinfo files,
     where a zone name would otherwise fail to load and a saved daily schedule would stop working after an
@@ -4016,8 +4028,9 @@ request can reach; `LearningRecommend` still refuses the name.
 scheduler's job for the add-on is declared by `addons.AIReview()` (name "Review run", no code) and bound
 at server start by `reviewrun.Runner.Bind`, which gives it its `Run` and its `Schedule`. The schedule is
 read in one place: `Job.Schedule` is `Local.ReviewSchedule`, which is `addons.ScheduleFromValues` over the
-stored settings (every-hours or daily), and the scheduler asks `Job.NextAt` each time it makes a scheduling
-decision (§10.3 says how a changed schedule moves the next run). The package takes the narrow `Core`
+stored settings (every-hours or daily), and the scheduler reads it through `Job.CadenceNow` each time it makes
+a scheduling decision (§10.3 says how a changed schedule moves the next run, and that a read that fails is
+logged and the job is not started); only the admin's resume asks `Job.NextAt`. The package takes the narrow `Core`
 interface, which has no call that decides a learning or ratifies a directive (a test scans the sources
 for both names).
 - **Order of a run.** Read the settings. Check `AddonActive`: off means the run ends as an ordinary run
@@ -4066,7 +4079,15 @@ for both names).
   not a measured figure. It is three or four times the true count of English, so the limits are met early rather
   than late: a run sends fewer learnings in a call than the real count would allow. The output side is bounded
   by the reply limit, which the provider enforces as `max_tokens`. If not even one learning
-  fits, the run stops (`token_limit`). Tokens the provider reports are used; where it reports none (a local
+  fits, the run stops (`token_limit`). *The setting's range is 5000 to 10,000,000 (default 200,000).* The least
+  worst-case reservation of one call with one learning is the system text (2741 bytes at the time of writing,
+  the rubric included), the 256-token margin, a minimal user text (163 bytes, a learning with no directive and
+  no similar learning) and the 800 tokens a reply to one learning is given (500 and 300 for each learning): 3960
+  tokens. A real learning, with its directives, is longer, so the minimum is 5000, which leaves about 1000 bytes
+  of user text; a test (`TestTokensPerRunMinimumHoldsOneCall`) fails when the system text grows past it. The
+  minimum is checked when the form is saved, not when the stored value is read: a value saved under the earlier
+  minimum of 1000 is still read and used as saved, the run stops with `token_limit` before any call, and the
+  admin's next save of the form must raise it. Tokens the provider reports are used; where it reports none (a local
   server may not) the estimate is used, and the call's worst case stays in the spend (see "How the add-on's
   usage is recorded"). *Cost:* for a model with a price in `model_prices` (the one in force
   today), the worst case of the call (the input estimate at the input price plus the reply limit at the output
