@@ -1,0 +1,19 @@
+{{define "body"}}<h1>AI review runs</h1>
+{{template "admin-nav" "addons"}}
+<p><a href="/ui/admin/addons">Back to Add-ons</a></p>
+{{with .Page}}{{if .Runs}}<section class="card" aria-labelledby="runs-title">
+<h2 id="runs-title">Runs</h2>
+<p class="muted">The runs of the AI review, newest first. Each row holds counts only: nothing the model wrote, no learning text and no error text is kept here or shown.</p>
+<div class="fit wide"><table class="stack">
+<thead><tr><th>Started</th><th>Took</th><th>Outcome</th><th>Sent</th><th>Written</th><th>Refused</th><th>Failed</th><th>Tokens</th><th>Cost</th></tr></thead>
+<tbody>
+{{range .Runs}}<tr><td class="id lead when">{{template "stamp" .Started}}</td><td data-label="Took">{{if .Took}}{{.Took}}{{else}}none{{end}}</td><td data-label="Outcome"><span class="pill {{.ResultClass}}">{{.Result}}</span>{{with .Stopped}} <span class="muted">{{.}}</span>{{end}}</td><td class="num" data-label="Learnings sent">{{.Learnings}}</td><td class="num" data-label="Suggestions written">{{.Suggestions}}</td><td class="num" data-label="Refused replies">{{.Refused}}</td><td class="num" data-label="Other failures">{{.Failures}}</td><td data-label="Tokens">{{.Tokens}}</td><td data-label="Cost">{{.Cost}}</td></tr>
+{{end}}</tbody>
+</table></div>
+<p class="hint">Sent is the learnings sent to the provider and Written the suggestions saved. Refused is the replies the provider or the server's checks turned down, so nothing was written for them. Failed is the other failures: the learnings a reply left out, the suggestions that could not be saved and the projects that could not be read. Cost is shown for a model with a price in the price list; a model with no price is held to its token limit alone and shows none.</p>
+{{template "pager" .Pager}}
+</section>
+{{else if .PastEnd}}<section class="card notice"><p>There is no page {{.Requested}}. The history holds {{.Pager.Count}}, on {{.Pager.Pages}} {{if eq .Pager.Pages 1}}page{{else}}pages{{end}}.</p><p><a class="button quiet" href="{{.Pager.First}}">Go to page 1</a></p></section>
+{{else}}<section class="card"><p class="muted">The AI review has not run yet.</p></section>{{end}}
+{{end}}{{end}}
+{{define "help"}}<p>Only an admin signed in with a password sees this page: an API key cannot, whatever its scope. The server keeps the newest runs of the add-on's job, so the oldest fall off the list over time.</p><p>Times are UTC.</p>{{end}}

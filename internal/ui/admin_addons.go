@@ -77,6 +77,8 @@ type addonCard struct {
 	Paused                 bool
 	PausedAt, PausedError  string
 	PausedFailures         int
+	// RunsHref is the link to the add-on's run history page, "" for an add-on that has none (only the AI review).
+	RunsHref string
 }
 
 // addonUnknownRow is a stored row that no add-on of this build owns.
@@ -132,6 +134,9 @@ func (u *ui) renderAdminAddons(w http.ResponseWriter, r *http.Request, s signedI
 			Updated: stampPtr(a.UpdatedAt), UpdatedBy: a.UpdatedBy, KeyState: a.KeyState, KeyLast4: a.KeyLast4,
 		}
 		card.WhyInactive = whyInactive(a, list.ForcedOff)
+		if a.Key == addons.AIReviewKey {
+			card.RunsHref = pathAdminReviewRuns
+		}
 		if p, ok := pausedBy[a.Key]; ok {
 			card.Paused, card.PausedAt, card.PausedFailures, card.PausedError = true, stamp(p.PausedAt), p.Failures, p.LastError
 		}

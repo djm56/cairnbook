@@ -52,6 +52,9 @@ const (
 
 	// pathAdminSystem is the System page (health.go). It is routed only when the UI has a Health.
 	pathAdminSystem = "/ui/admin/system"
+
+	// pathAdminReviewRuns is the AI review's run history (admin_review_runs.go), reached from its Add-ons card.
+	pathAdminReviewRuns = "/ui/admin/ai-review/runs"
 )
 
 // roleAdmin is the role of an admin, as a session reports it.

@@ -450,8 +450,8 @@ func TestAdminPagesAreCardsUnderASectionNav(t *testing.T) {
 		}
 		checkCards(t, name, body[last:], content, open, &checked)
 	}
-	if checked < 10 || navs != 9 {
-		t.Errorf("checked %d tables, facts lists and forms on %d Admin pages, want at least 10 on 9: the scan is not reading the templates", checked, navs)
+	if checked < 10 || navs != 10 {
+		t.Errorf("checked %d tables, facts lists and forms on %d Admin pages, want at least 10 on 10: the scan is not reading the templates", checked, navs)
 	}
 
 	layout := readTemplates(t)["templates/layout.html"]
