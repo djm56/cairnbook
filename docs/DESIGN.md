@@ -3094,7 +3094,7 @@ status; they only recommend.
   - Not covered in v1: a second factor, a breached-password check, email, and a sub-domain that can set cookies
     for the host (§5.6.13).
 
-### 8.1 Security additions: AI provider, secrets and redaction (redaction, the outbound client, the provider key and the secret check built; the rest adopted, not built)
+### 8.1 Security additions: AI provider, secrets and redaction (redaction, the outbound client, the provider key, the secret check, the privacy notice and the prompt-injection and log rules built; the per-project accepting-admin record adopted, not built)
 
 *D53 adopted 2026-12-23 and built (PR #371). D47 and D48 proposed 2026-12-22 and adopted by the operator as written on 2026-12-24; their rules below are built only where a bullet says so. See PLAN D47, D48 and D53.*
 
@@ -3105,8 +3105,18 @@ Everything else here is adopted (D47, D48). Built since, each named in its bulle
 name `ai-review` (`internal/core/reserved_names.go`, PR #383; when this was written nothing wrote as it; the review run of PR #408, merged 2026-12-31, now does), the
 outbound client (M6.8 item 2a, `internal/outbound`, PR #384; when this was written nothing called it, so the server
 made no outbound call; the provider clients of PR #408 now do, and only while the add-on is on), the secret pattern check (PR #380) and the provider-key storage
-(M6.8 item 3, migration 0017, PR #394). Not built, with no code: the prompt-injection rules,
-the privacy notice and the log rule. The wording below is otherwise as written on 2026-12-22.*
+(M6.8 item 3, migration 0017, PR #394). The privacy notice, the prompt-injection controls and the log rule are built
+in part, as the dated note of 2026-12-31 below says. The wording below is otherwise as written on 2026-12-22.*
+
+*Dated note, 2026-12-31: the sentence of 2026-12-24 that said the prompt-injection rules, the privacy
+notice and the log rule had no code was true when it was written. Built since: the privacy notice (PR #404;
+Admin > Add-ons shows it above the project tick boxes); the prompt-injection controls of the bullet below (the
+model gets no tools, `internal/review/output.go`, PR #408; the output is checked by `core.ValidateReviewOutput`,
+PR #395; the rubric says a learning's text is data, `internal/review/rubric.md`, PR #408; and the run has no path
+to `LearningDecide` or `DirectiveRatify`, which a test in `internal/reviewrun` checks, PR #408); and the log rule (a
+run row holds no prompt, reply or provider text, PR #408, and the scheduler's log lines for an unreadable schedule
+never hold the error text, PR #415). Not built: the record of the admin who accepted the notice for each project
+(it needs a migration; CONTRACT item 98).*
 *Dated note, 2026-12-29: the provider-key storage, the first bullet below, is merged; the sentence
 of 2026-12-22 that said no provider-key code existed was true when it was written.* It adds the
 rules that the scheduled AI review (§10.4) and the redact action (§10.2) would need.
