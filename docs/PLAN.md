@@ -807,7 +807,7 @@ and grade stay in Later.
     (a test).
   - In a live run on `cairnbook-test`, the operator works through one night's
     suggestions and records how many they agreed with.
-- **Next action.** Items 2(c), 6(b), 6(d) and 10 first cut (#403, #401, #408 and #404) are merged. Build the rest of item 6 (cuts (e) and (f)), items 7 and 9, the rest of item 10 (its daily schedule is built and merged, PR #411; "Test connection", "Run now" and the run history are not),
+- **Next action.** Items 2(c), 6(b), 6(d) and 10 first cut (#403, #401, #408 and #404) are merged. Build the rest of item 6 (cut (e); cut (f), the run history page and the label, is built in draft PR #419), items 7 and 9, the rest of item 10 (its daily schedule is built and merged, PR #411; the run history is built in draft PR #419; "Test connection" and "Run now" are not),
   and last item 11. The questions that blocked them are answered
   (outside provider: yes, opt-in per project; key location: a file outside the database,
   0600, or a systemd credential; budget: $1 a day and $10 a month to start).

@@ -24,13 +24,14 @@ const ReviewRunsPerPage = 20
 // reviewStopWords are the fixed words a run reports in Detail.Stopped (internal/reviewrun) for a run that ended
 // before it had gone through every project, or did nothing. ReviewRunInfo.Stopped holds one of them or "": a
 // word not in this set is dropped, so a stored value that is not one of ours is never shown. A test in
-// internal/reviewrun holds this set to that package's constants.
+// internal/reviewrun reads that package's stop constants from its source and holds this set equal to them; a test
+// in internal/ui holds every word here to a sentence.
 var reviewStopWords = map[string]bool{
 	"add_on_off": true, "no_projects_ticked": true, "token_limit": true, "cost_limit_day": true, "cost_limit_month": true,
 }
 
 // ReviewStopWords returns the fixed words ReviewRunInfo.Stopped can hold, in no particular order. It is for the
-// test that keeps this list and the run's own constants the same.
+// tests that keep this list, the run's own constants and the page's sentences the same.
 func ReviewStopWords() []string {
 	out := make([]string, 0, len(reviewStopWords))
 	for w := range reviewStopWords {
@@ -138,13 +139,23 @@ func (l *Local) ReviewRunList(ctx context.Context, req ReviewRunListRequest) (*R
 // that is not the object the run writes gives zero counts rather than an error: the history still lists the
 // run, with its times and result.
 func reviewRunInfoOf(r store.JobRunRow) ReviewRunInfo {
-	info := ReviewRunInfo{ID: r.ID, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt, Result: r.Result}
+	info := DecodeReviewRunDetail(r.Detail)
+	info.ID, info.StartedAt, info.FinishedAt, info.Result = r.ID, r.StartedAt, r.FinishedAt, r.Result
 	if r.DurationMS != nil {
 		d := time.Duration(*r.DurationMS) * time.Millisecond
 		info.Duration = &d
 	}
+	return info
+}
+
+// DecodeReviewRunDetail reads a run's detail object (reviewrun.Detail as JSON) into the count fields of a
+// ReviewRunInfo and leaves its row fields (ID, times, Result) empty. It is the one decoder the history uses, and
+// is exported so that a test in internal/reviewrun can hold it to that package's Detail. A detail that is not
+// the object the run writes gives zero counts; a stop word that is not one of ReviewStopWords is dropped.
+func DecodeReviewRunDetail(detail string) ReviewRunInfo {
+	var info ReviewRunInfo
 	var d reviewRunDetail
-	if json.Unmarshal([]byte(r.Detail), &d) != nil {
+	if json.Unmarshal([]byte(detail), &d) != nil {
 		return info
 	}
 	if reviewStopWords[d.Stopped] {

@@ -81,6 +81,21 @@ func TestReviewRunsPageWordsAreFixed(t *testing.T) {
 	}
 }
 
+// TestReviewStopTextCoversEveryStopWord: every word core lets through as a stop word has a sentence on the page,
+// and the page has no sentence for a word core would drop. Without this, a word known to core and missing here
+// would show a run that stopped with no reason.
+func TestReviewStopTextCoversEveryStopWord(t *testing.T) {
+	words := core.ReviewStopWords()
+	for _, w := range words {
+		if reviewStopText[w] == "" {
+			t.Errorf("core reads the stop word %q and reviewStopText has no sentence for it", w)
+		}
+	}
+	if len(reviewStopText) != len(words) {
+		t.Errorf("reviewStopText has %d sentences and core reads %d stop words; the two lists must match", len(reviewStopText), len(words))
+	}
+}
+
 // TestReviewRunsPageEmptyPagedAndBadPage: with no run the page says so; with more runs than a page it has a
 // pager that keeps the address plain; a page past the end offers a way back; a page that is not a whole number
 // from 1 up is 400 and core is not asked; a failure of core is its own kind of answer.

@@ -4148,9 +4148,12 @@ for both names).
 - **Counts and fixed words only.** `Local.ReviewRunList` (an admin call on `core.AdminAccounts`, rule 13) reads
   `job_runs` through `store.ListJobRunsPage` and `store.CountJobRuns` and decodes `detail` into a fixed set of
   number fields; it does not read the row's `error` text, and it drops a stop word that is not one of the run's
-  five (a test holds the two lists equal). The page maps the result and the stop word to its own text, so a
-  value in a row is never printed as stored. Whether `detail` could ever hold text was the open question
-  of `store/redact.go`; this page answers it by not reading any.
+  five (a test reads the stop constants from the run's source and holds the two lists equal; another holds
+  every stop word to a sentence of the page, and a third marshals a full `reviewrun.Detail` and reads it back
+  through the same decoder). The page maps the result and the stop word to its own text, so a value in a row
+  is never printed as stored. This page does not settle whether `detail` or `error` can hold agent text; the
+  redact table (`store/redact.go`) records what the database holds. It holds none: `reviewrun.Detail` has
+  counts and fixed words only, and every error text a run returns is a fixed sentence or a context error.
 - **The label.** A suggestion (the newest recommendation on a learning) whose agent is the reserved name
   `ai-review` carries a pill "AI review" on the Learnings list and on a learning's page, before the agent name
   that was already shown. **No model name:** `learning_recommendations` has no model column, and the run row
