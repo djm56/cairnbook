@@ -43,9 +43,9 @@ import (
 //     claimed at that tick, and deferIdle writes nothing for it: the next tick with a good read decides. A row
 //     left due by a failed read is claimed at the first good tick after the add-on is on, at once if it is still
 //     due. A job whose settings stay unreadable never starts, and that is not silent: the first failed read of an
-//     add-on's schedule is logged at Warn, a failed read that goes on is logged again at most once an hour (unreadWarnEvery),
-//     and the first good read after it is logged at Info (noteSchedule). The log holds no error text, which could
-//     hold a stored setting;
+//     add-on's schedule is logged at Warn, and no more than one Warn an hour (unreadWarnEvery) is logged for an add-on,
+//     however the reads alternate between failing and working; a good read after a Warn is logged once at Info,
+//     one Info per Warn (noteSchedule). The log holds no error text, which could hold a stored setting;
 //   - a due time can differ from the schedule the admin has saved in these cases, besides a back-off after a
 //     failure. A change to a later schedule moves nothing: the job runs once at the old due time (start). A run
 //     canceled by the server stopping keeps the due time it was claimed with (outcome). The admin's resume of a
@@ -98,8 +98,8 @@ const (
 	// daily job stays under a hundred rows.
 	DefaultKeepFor = 90 * 24 * time.Hour
 
-	// unreadWarnEvery is the longest an add-on's schedule stays unreadable before the scheduler says so again at
-	// Warn: the first failed read is logged at once, then at most once an hour.
+	// unreadWarnEvery is the shortest time between two Warns about an add-on's unreadable schedule: the first
+	// failed read is logged at once, then at most once an hour, counted from the last Warn even across a good read.
 	unreadWarnEvery = time.Hour
 
 	// pruneEvery is how often the tick prunes. The prune scans the table, so once an hour is plenty.
@@ -209,41 +209,58 @@ type Scheduler struct {
 	running   map[string]context.CancelCauseFunc // a job running in this scheduler, by add-on key
 	lastPrune time.Time                          // when the tick last pruned; the zero time is never
 	wg        sync.WaitGroup                     // every run in progress
-	// unread holds each add-on key whose schedule could not be read at its last read, with the time it was last
-	// logged at Warn. The reads come from the tick and from the run goroutines, so it is guarded by mu.
-	unread map[string]time.Time
+	// unread holds, for each add-on key whose schedule has failed to read, the log state of that failure (see
+	// unreadState). An entry is kept after a recovery, so the time of the last Warn survives it. The reads come
+	// from the tick and from the run goroutines, so it is guarded by mu.
+	unread map[string]unreadState
+}
+
+// unreadState is what noteSchedule remembers of one add-on's unreadable schedule.
+type unreadState struct {
+	// lastWarn is when the last Warn was logged. It is kept after a good read, so a failure that comes back
+	// within unreadWarnEvery of it is not logged again.
+	lastWarn time.Time
+	// warned is true from a Warn until the Info that follows it: the Info is logged once per Warn, and only
+	// after a Warn was logged.
+	warned bool
 }
 
 // NewScheduler returns a scheduler over st for the jobs of the add-ons in reg, asking gate whether each is
 // active. A nil reg has no job. Nothing runs until Start or Run.
 func NewScheduler(st *store.Store, gate AddonGate, reg *addons.Registry, logger *slog.Logger, cfg SchedulerConfig) *Scheduler {
-	return &Scheduler{st: st, gate: gate, reg: reg, log: logger, cfg: cfg.withDefaults(), running: map[string]context.CancelCauseFunc{}, unread: map[string]time.Time{}}
+	return &Scheduler{st: st, gate: gate, reg: reg, log: logger, cfg: cfg.withDefaults(), running: map[string]context.CancelCauseFunc{}, unread: map[string]unreadState{}}
 }
 
 // noteSchedule records whether the schedule of the add-on key could be read just now (unread is Cadence.Unread)
-// and logs the change, so a job that never starts because its settings cannot be read is not silent. The first
-// failed read is logged at Warn, a read that keeps failing again at Warn at most once every unreadWarnEvery, and
-// the first good read after a failure once at Info. where says which decision made the read. The log holds no
-// error text: the error comes from the stored settings (a bad JSON document, a database error), and may hold a
-// value of them. Safe for use from several goroutines.
+// and logs the change, so a job that never starts because its settings cannot be read is not silent. A failed
+// read is logged at Warn when no Warn was logged for the add-on in the last unreadWarnEvery (the first failure
+// ever, or one after that time), whether or not the schedule read well in between: the time of the last Warn
+// survives a recovery, so a schedule that fails on alternate reads logs one Warn an hour, not one per failure. A
+// good read is logged once at Info when a Warn was logged since the last Info, so there is at most one Info per
+// Warn. Any pattern of reads therefore logs about one Warn and one Info an hour per add-on. where says which
+// decision made the read. The log holds no error text: the error comes from the stored settings (a bad JSON
+// document, a database error), and may hold a value of them. Safe for use from several goroutines.
 func (s *Scheduler) noteSchedule(key string, unread bool, where string) {
 	now := s.cfg.Clock()
 	s.mu.Lock()
-	last, was := s.unread[key]
-	logWarn := false
+	st, seen := s.unread[key]
+	logWarn, logInfo := false, false
 	switch {
-	case !unread:
-		delete(s.unread, key)
-	case !was || now.Sub(last) >= unreadWarnEvery:
-		s.unread[key] = now
+	case unread && (!seen || now.Sub(st.lastWarn) >= unreadWarnEvery):
+		st.lastWarn, st.warned = now, true
+		s.unread[key] = st
 		logWarn = true
+	case !unread && st.warned:
+		st.warned = false
+		s.unread[key] = st
+		logInfo = true
 	}
 	s.mu.Unlock()
 	switch {
-	case unread && logWarn:
+	case logWarn:
 		s.log.Warn("the schedule of an add-on's job could not be read, so the job is not started until it can: check the add-on's settings",
 			"addon", key, "at", where, "again_after", unreadWarnEvery.String())
-	case !unread && was:
+	case logInfo:
 		s.log.Info("the schedule of an add-on's job can be read again", "addon", key, "at", where)
 	}
 }
@@ -429,7 +446,7 @@ func (s *Scheduler) cancelInactive(ctx context.Context) {
 // schedule. A job that is failing (a back-off holds its due time) is not pulled in.
 //
 // A job whose schedule cannot be read at this tick (Cadence.Unread: its Schedule returned an error) is not started at
-// all, and noteSchedule logs it (Warn the first time, then at most once an hour; Info when it can be read again): no
+// all, and noteSchedule logs it (Warn at most once an hour, Info once when it can be read again after a Warn): no
 // pull-in, no claim and no first-sight row. The declaration that would stand in says nothing about what the admin set, and each of those writes is lasting, so the next tick with a good read decides.
 // A row left due by an earlier tick (deferIdle writes nothing on a failed read) is therefore claimed only after a
 // good read, which is the first good tick: at once, if the row is still due then. A job whose settings stay

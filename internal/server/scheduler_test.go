@@ -435,6 +435,10 @@ func TestSchedulerKeepsTheStartScheduleWhenTheReadFailsAtTheEndOfARun(t *testing
 	if row := r.jobRow(); !row.NextRunAt.Equal(end.Add(720 * time.Hour)) {
 		t.Fatalf("after a run whose end read failed: due %v, want %v (the schedule read at its start)", row.NextRunAt, end.Add(720*time.Hour))
 	}
+	// The failed read at the end of the run is logged at Warn (every read before it was good).
+	if got := strings.Count(r.log.String(), "could not be read"); got != 1 || !strings.Contains(r.log.String(), "the end of a run") {
+		t.Fatalf("%d Warn lines after a failed end-of-run read, want 1 naming the end of a run\n%s", got, r.log.String())
+	}
 
 	// The read is still failing (the run above left it so) when the next run is due: nothing starts, and the due
 	// time is left as it was.
@@ -564,11 +568,88 @@ func TestSchedulerWarnsOnceAnHourWhileAScheduleStaysUnreadable(t *testing.T) {
 	runDue(s)
 	want(2, 1, "a second good read")
 
+	// The last Warn was 59 minutes ago, so a failure now is inside the hour and is not logged, even after a recovery.
 	sched.setFailing(true)
 	runDue(s)
-	want(3, 1, "a failure after a recovery is a first failure")
+	want(2, 1, "a failure within the hour of the last Warn, after a recovery")
+	r.clock.Advance(time.Minute)
+	runDue(s)
+	want(3, 1, "a failure an hour after the last Warn")
+	sched.setFailing(false)
+	runDue(s)
+	want(3, 2, "the recovery after the third Warn")
 	if strings.Contains(r.log.String(), "settings unreadable") {
 		t.Fatalf("the error's text reached the log:\n%s", r.log.String())
+	}
+}
+
+// TestSchedulerLogsAnAlternatingScheduleReadOncePerHour: a schedule that fails on every other read logs one Warn and
+// one Info for the hour, not a pair per failure, because the time of the last Warn survives a good read and an
+// Info is logged only after a Warn. The hour counts from that Warn: the first failure after it logs a second pair.
+func TestSchedulerLogsAnAlternatingScheduleReadOncePerHour(t *testing.T) {
+	r := newSchedRig(t)
+	sched := &liveSchedule{every: 720 * time.Hour}
+	r.useSchedule(sched)
+	s := r.scheduler("a", nil)
+	r.setAddon(true)
+	runDue(s) // first sight, with a good read
+	warns := func() int { return strings.Count(r.log.String(), "could not be read") }
+	infos := func() int { return strings.Count(r.log.String(), "can be read again") }
+
+	// 119 ticks of 30 seconds (59.5 minutes): fail, ok, fail, ok, ...
+	for i := 0; i < 119; i++ {
+		sched.setFailing(i%2 == 0)
+		runDue(s)
+		r.clock.Advance(30 * time.Second)
+	}
+	if warns() != 1 || infos() != 1 {
+		t.Fatalf("alternating reads for an hour: %d Warn and %d Info lines, want 1 and 1\n%s", warns(), infos(), r.log.String())
+	}
+
+	// Past the hour from the Warn, the next failure is logged again, and so is the recovery after it.
+	r.clock.Advance(time.Hour)
+	sched.setFailing(true)
+	runDue(s)
+	sched.setFailing(false)
+	runDue(s)
+	if warns() != 2 || infos() != 2 {
+		t.Fatalf("a failure an hour on: %d Warn and %d Info lines, want 2 and 2\n%s", warns(), infos(), r.log.String())
+	}
+}
+
+// TestSchedulerRunsAJobWhoseScheduleReturnsNoValueOnItsDeclaration: a Schedule that returns no interval, no daily time and no
+// error leaves the declaration in force. The job is not unread: it gets a row due one declared interval after
+// the first sight, runs when that time comes, and nothing is logged about its schedule.
+func TestSchedulerRunsAJobWhoseScheduleReturnsNoValueOnItsDeclaration(t *testing.T) {
+	r := newSchedRig(t)
+	r.reg = addons.NewRegistry()
+	if err := r.reg.Register(addons.Addon{
+		Key: "fake", Name: "Fake", Description: "A test add-on whose schedule gives no value.", Network: true,
+		Job: &addons.Job{Name: "fake", Description: "Counts its calls.", Every: 2 * time.Hour, Run: r.job.Run,
+			Schedule: func(context.Context) (time.Duration, *addons.DailyAt, error) { return 0, nil, nil }},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	r.local.SetAddons(r.reg, false)
+	s := r.scheduler("a", nil)
+	r.setAddon(true)
+
+	runDue(s)
+	r.wantCalls(0, "first sight")
+	if row := r.jobRow(); !row.NextRunAt.Equal(schedT0.Add(2 * time.Hour)) {
+		t.Fatalf("first run is due %v, want the declared two hours after the first sight", row.NextRunAt)
+	}
+	r.clock.Advance(119 * time.Minute)
+	runDue(s)
+	r.wantCalls(0, "a minute early")
+	r.clock.Advance(time.Minute)
+	runDue(s)
+	r.wantCalls(1, "at the declared interval")
+	if row := r.jobRow(); !row.NextRunAt.Equal(r.clock.Now().Add(2 * time.Hour)) {
+		t.Fatalf("after the run: due %v, want two declared hours after its end", row.NextRunAt)
+	}
+	if strings.Contains(r.log.String(), "level=WARN") || strings.Contains(r.log.String(), "could not be read") {
+		t.Fatalf("a schedule with no value logged a warning:\n%s", r.log.String())
 	}
 }
 

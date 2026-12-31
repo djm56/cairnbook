@@ -3732,9 +3732,10 @@ ever write add-ons.
     value without an error (a zero interval and no daily time) is not unread: the declaration is in force and the
     job runs on it. The next tick with a good
     read decides, and a job whose settings stay unreadable never starts, which loses nothing, since its run
-    would fail on the same read. **It is not silent:** the first failed read of an add-on's schedule is logged at
-    Warn, a failed read that goes on is logged again at most once an hour, and the first good read after it
-    is logged once at Info. The log line names the add-on and the decision that read the schedule, never the
+    would fail on the same read. **It is not silent:** a failed read of an add-on's schedule is logged at
+    Warn, at most once an hour per add-on, counted from the last Warn even across a good read (so a schedule that
+    fails on alternate reads does not log each failure), and a good read after a Warn is logged once at Info,
+    one Info per Warn. The log line names the add-on and the decision that read the schedule, never the
     error's text: that error can come from the stored settings (a JSON fault or a database error) and so can
     hold a value of them. For an add-on that is off, `deferIdle` writes nothing on a failed read and the
     next good tick defers the job. At the end of a run the due time comes from the schedule read at the end, else
@@ -4086,8 +4087,9 @@ for both names).
   tokens. A real learning, with its directives, is longer, so the minimum is 5000, which leaves about 1000 bytes
   of user text; a test (`TestTokensPerRunMinimumHoldsOneCall`) fails when the system text grows past it. The
   minimum is checked when the form is saved, not when the stored value is read: a value saved under the earlier
-  minimum of 1000 is still read and used as saved, the run stops with `token_limit` before any call, and the
-  admin's next save of the form must raise it. Tokens the provider reports are used; where it reports none (a local
+  minimum of 1000 is still read and used as saved, not refused: a run whose first call does not fit within it
+  sends nothing and stops with `token_limit` (a small learning with no directive fits from about 4000, so a
+  value of 4000 or more may still send calls), and the admin's next save of the form must raise it. Tokens the provider reports are used; where it reports none (a local
   server may not) the estimate is used, and the call's worst case stays in the spend (see "How the add-on's
   usage is recorded"). *Cost:* for a model with a price in `model_prices` (the one in force
   today), the worst case of the call (the input estimate at the input price plus the reply limit at the output

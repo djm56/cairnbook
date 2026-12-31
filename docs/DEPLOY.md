@@ -1033,9 +1033,9 @@ due at the old time. A job that is failing, paused or running is not moved. A jo
 read at a check (a database read error) is not started, claimed or moved at that check, and a job first seen at
 such a check gets no row yet: the next check that can read it decides, and a job whose settings stay unreadable
 never starts. **That is not silent:** the first time a job's schedule cannot be read, the server log has a
-warning ("the schedule of an add-on's job could not be read ... check the add-on's settings"), a schedule that
-stays unreadable is warned of again at most once an hour, and the first good read after it is logged once as
-information. The lines name the add-on and never the error's text, which can come from the stored settings. While an add-on is off, a check that cannot read the schedule moves nothing. When the schedule cannot
+warning ("the schedule of an add-on's job could not be read ... check the add-on's settings"), and no more than
+one such warning an hour is logged for an add-on, even when the reads alternate between failing and working;
+the first good read after a warning is logged once as information, one such line for each warning. The lines name the add-on and never the error's text, which can come from the stored settings. While an add-on is off, a check that cannot read the schedule moves nothing. When the schedule cannot
 be read as a run ends, the next run is set from the schedule read as the run began. If the schedule was changed
 during that run (24 hours to 720, say), that is the old schedule, so the next run can be sooner or later than the
 saved one. An admin's resume of a paused job uses the built-in 24 hours when the schedule cannot be read, which can

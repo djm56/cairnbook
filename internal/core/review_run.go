@@ -103,8 +103,9 @@ func (s ReviewSettings) BackoffBase() time.Duration {
 
 // ReviewSchedule returns the schedule of the AI review as the add-on's job reports it (addons.Job.Schedule, the
 // one place the schedule is read): addons.ScheduleFromValues over the stored settings, so an interval for
-// every-hours or a daily time for daily. An error is for the caller to drop: the scheduler then uses the
-// declared schedule.
+// every-hours or a daily time for daily. An error makes the scheduler's reading of the job Cadence.Unread: the
+// job is not started, claimed or deferred until a read works, and the scheduler logs it at Warn (at most once
+// an hour). Only the admin's resume of a paused job falls back on the declared schedule.
 func (l *Local) ReviewSchedule(ctx context.Context) (time.Duration, *addons.DailyAt, error) {
 	s, err := l.ReviewSettings(ctx)
 	if err != nil {

@@ -881,12 +881,12 @@ ratifies a directive, and has no code path to `LearningDecide` or `DirectiveRati
    is stored with Cairnbook keys and `Bearer` tokens removed (in cut (c), also anything the `internal/secrets`
    patterns find), so a job must never put a prompt, a response
    body or a provider key in it (the `addons.Job.Run` comment says so). Each run writes a `job_runs` row, which has a
-   `detail` JSON object for the counts, tokens and cost of item 6. On main, production registers no job
-   (`addons.Builtin()` is empty); since PR #404 (merged) it registers one add-on, the AI review (item 10,
-   first cut), which declared no job then. Since PR #408 (merged) it declares the review job, which the server
-   binds at start (item 6 cut (d)), so that job runs while the add-on is on and an admin has ticked a project.
-   A job whose schedule cannot be read is not started, and the scheduler logs it at Warn (first time, then at
-   most once an hour) and at Info when it can be read again. The scheduler's header cited CONTRACT item 98, which it does not implement; the
+   `detail` JSON object for the counts, tokens and cost of item 6. On main, production registers one add-on and its job: the AI review (item 10, first cut, PR #404, merged,
+   which declared no job then; PR #408, merged, declares the review job, which the server binds at start, item 6
+   cut (d)), so that job runs while the add-on is on and an admin has ticked a project. (`addons.Builtin()` was
+   empty before PR #404.)
+   A job whose schedule cannot be read is not started, and the scheduler logs it at Warn (at most once an hour
+   per add-on, even across a good read) and at Info, once per Warn, when it can be read again. The scheduler's header cited CONTRACT item 98, which it does not implement; the
    citation is now item 94 only.
    **Cut (c), the paused-job notice, the resume and the pruning, is built and merged (PR #403, a74f5cd, issue #400).
    No migration.** An admin's dashboard shows a notice for each paused job (add-on, job, failures in a
