@@ -961,10 +961,11 @@ of the set-up below); "Run now" comes in a later version of M6.8. Migration 0015
 it cannot be undone by running the old binary: going back means restoring the backup taken before the upgrade
 ([Upgrade](#upgrade)). A build with no add-on shows "No add-ons are built in yet".
 
-**Set up the AI review.** Do these in order. **Nothing is sent until the add-on is on, a project is ticked, a
-model is named and, for a provider that is not on this machine or an allowed range, a key is stored.** Test the
-connection with no project ticked, and tick projects last: a run with no project ticked makes no call, so nothing
-can be sent while you check the settings.
+**Set up the AI review.** Do these in order. **No learning or project data is sent until the add-on is on,
+a project is ticked, a model is named and, for a provider that is not on this machine or an allowed range, a key is
+stored.** Test the connection with no project ticked, and tick projects last: a run with no project ticked makes no
+call. The only call you can cause before then is the test call, which carries a fixed short prompt and the stored key
+in its auth header, and no learning, project data or setting.
 
 1. **Make the encryption key file first** ([Provider key](#provider-key)). Without it the page cannot store a
    provider key and says so.
