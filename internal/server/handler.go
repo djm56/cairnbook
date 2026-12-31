@@ -89,6 +89,9 @@ func buildHandler(st *store.Store, logger *slog.Logger, tr Transport, passwordSi
 	var changer core.PasswordChanger
 	var keys core.OwnKeys
 	var admin core.AdminAccounts
+	// The AI review's "Test connection". It stays a nil interface (no button on the card) unless the add-on is
+	// built in and the password sign-in, which the admin pages need, is on.
+	var tester addons.ConnectionTester
 	stop := func() {}
 	if passwordSignIn {
 		accounts, changer, keys, admin = local, local, local, local
@@ -111,6 +114,7 @@ func buildHandler(st *store.Store, logger *slog.Logger, tr Transport, passwordSi
 			if err := (&reviewrun.Runner{Core: local, Log: logger}).Bind(ad.Registry); err != nil {
 				logger.Error("the AI review's job was not bound: it will not run", "cause", redact(err.Error()))
 			}
+			tester = &reviewrun.Tester{Core: local, Log: logger}
 		}
 		// The job scheduler runs for the life of the server and starts the job of an add-on that declares one
 		// only while the add-on is active (the AI review is the one add-on with a job). Its stop runs with the
@@ -122,7 +126,7 @@ func buildHandler(st *store.Store, logger *slog.Logger, tr Transport, passwordSi
 			stopSignIn()
 		}
 	}
-	return handler(api.NewStoreLookup(st), NewSessionStore(st), local, accounts, changer, keys, admin, logger, tr, ready), stop
+	return handlerWithTester(api.NewStoreLookup(st), NewSessionStore(st), local, accounts, changer, keys, admin, tester, logger, tr, ready), stop
 }
 
 // logAddonStart reports the add-on state at start: a line when CAIRNBOOK_ADDONS=off forces every add-on
@@ -162,6 +166,12 @@ func logAddonStart(ctx context.Context, local *core.Local, logger *slog.Logger, 
 // calls of the /ui/admin pages, all nil with it. ready is the readiness checks, or nil for a server
 // with no /readyz, no dashboard warning and no System page.
 func handler(lookup auth.Lookup, sessions auth.SessionStore, svc core.Service, accounts core.PasswordSignIn, changer core.PasswordChanger, keys core.OwnKeys, admin core.AdminAccounts, logger *slog.Logger, tr Transport, ready *Readiness) http.Handler {
+	return handlerWithTester(lookup, sessions, svc, accounts, changer, keys, admin, nil, logger, tr, ready)
+}
+
+// handlerWithTester is handler with the AI review's connection tester, which buildHandler passes. Nil is a UI
+// with no "Test connection" button.
+func handlerWithTester(lookup auth.Lookup, sessions auth.SessionStore, svc core.Service, accounts core.PasswordSignIn, changer core.PasswordChanger, keys core.OwnKeys, admin core.AdminAccounts, tester addons.ConnectionTester, logger *slog.Logger, tr Transport, ready *Readiness) http.Handler {
 	resolver := auth.NewResolver(lookup, func(err error) {
 		// A failed last_used_at write does not refuse the call that used the key, but it
 		// is logged, never dropped (DESIGN §5.3).
@@ -185,6 +195,7 @@ func handler(lookup auth.Lookup, sessions auth.SessionStore, svc core.Service, a
 		Passwords:   changer,
 		Keys:        keys,
 		Admin:       admin,
+		AddonTester: tester,
 		BehindProxy: tr.BehindProxy,
 		Logger:      logger,
 		Redact:      redact,

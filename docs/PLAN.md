@@ -1107,9 +1107,11 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
     type, base URL, model, run every N hours, the opted-in projects, the three per-run limits, cost per day and
     per month in US cents with defaults $1 and $10, and the allowed private ranges, read by
     `outbound.ParseAllowPrivate`), the per-project opt-in (a project is off until ticked, "select all", D48's
-    notice shown), the write-only provider key form, and the Active display. **Deferred:** "Test connection",
-    "Run now" and the run history page (cut (d) of item 6 is built and merged in PR #408, but it builds the scheduled run
-    only; these three are still not built, and "Run now" needs a route and the page);
+    notice shown), the write-only provider key form, and the Active display. **Deferred:** "Test connection" is built
+    in draft PR #PRNUM (`POST /ui/admin/addons/ai-review/test`, one minimal call through the run's client, a class
+    for the answer and never the provider's text, one test at a time with a 10-second cooldown, not counted in the
+    run's spend; no migration; DESIGN §10.4); "Run now" and the run history page are not built (cut (d) of item 6 is
+    built and merged in PR #408, but it builds the scheduled run only, and "Run now" needs a route and the page);
     and a per-project record of the admin who accepted the notice (CONTRACT item 98), which needs a migration: the
     audit row of a change to the project list names the admin and the time, not the project.
     *Daily schedule: built and merged (PR #411, 5d59c4c, 2026-12-30; no migration).* The schedule is a choice, `every-hours` (the default,

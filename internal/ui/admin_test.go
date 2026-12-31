@@ -356,9 +356,9 @@ func TestEveryAdminRouteIsForAnAdminSessionOnly(t *testing.T) {
 	routes := adminRoutes(hr)
 	// The three users pages, the make route, four actions, the keys page and two actions, the trail,
 	// the redact page with its find, apply and checkpoint, the projects page with its two actions, the
-	// Add-ons page with its on, off, settings, key, key-clear and resume-job forms, and the System page.
-	if len(routes) != 27 {
-		t.Fatalf("the route table has %d /ui/admin routes, want 27: %+v", len(routes), routes)
+	// Add-ons page with its on, off, settings, key, key-clear, resume-job and test forms, and the System page.
+	if len(routes) != 28 {
+		t.Fatalf("the route table has %d /ui/admin routes, want 28: %+v", len(routes), routes)
 	}
 	fill := strings.NewReplacer("{id}", "2", "{project}", "demo", "{key}", "demo-addon")
 	do := func(r route, cookie *http.Cookie, form url.Values, hdr map[string]string) *recorder {
@@ -462,8 +462,8 @@ func TestEveryAdminPostChecksOriginAndCSRF(t *testing.T) {
 			}
 		}
 	}
-	if posts != 18 {
-		t.Fatalf("the route table has %d admin POST routes, want 18", posts)
+	if posts != 19 {
+		t.Fatalf("the route table has %d admin POST routes, want 19", posts)
 	}
 	if fa.calls() != 0 {
 		t.Errorf("a refused form reached the admin calls %d times", fa.calls())
