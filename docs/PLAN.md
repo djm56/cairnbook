@@ -1058,7 +1058,7 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
    is carried to the run row but cannot be enforced, since the output schema has no proposal until cut (e);
    this is a gap between item 8's wording and the schema, not a conflict with the code, and cut (e) closes it.
    DESIGN §10.4, "The run", describes it all.*
-   *Cut (e) is built, in draft PR #PRNUM (no migration, plugin 0.7.3): the output schema has an optional
+   *Cut (e) is built, in draft PR #420 (no migration, plugin 0.7.3): the output schema has an optional
    `directive_proposals` list (the fields of `DirectivePropose`, no example); `core.ValidateReviewOutput` refuses the
    whole reply when a proposal cites a learning or task that was not in the input, holds more than 800 characters in
    its text fields, or breaks `DirectivePropose`'s limits (CONTRACT item 97's rule, no new item); the run writes
@@ -1090,7 +1090,7 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
    `directives_left_out_by_cap` (`ReviewInputs.DirectiveCapOmitted`, the count over every role), and `rubric.md`
    and the plugin command (0.7.2) have a rule to prefer merging or retiring to adding when it is above 0. The
    per-run proposal limit is read and shown on the run row, and is enforced by cut (e) of item 6, which adds
-   proposals to the output (built, in draft PR #PRNUM: the run writes no more proposals than the limit, and the run row
+   proposals to the output (built, in draft PR #420: the run writes no more proposals than the limit, and the run row
    counts those it dropped).*
 9. **Learn from the operator's decisions.** Give the reviewer the operator's
    recent rejections and overrides for the same project, with their notes, so it does
