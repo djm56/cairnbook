@@ -4259,7 +4259,7 @@ call is made.
 
 ### 10.5 The directive review (M6.8)
 
-*Proposed 2026-12-22; adopted by the operator as written (D47), 2026-12-24; the Directives page part of the cap (below) is merged (PR #388, issue #387; CONTRACT item 110, proposed). The schema and store groundwork for the directive review and for learning from the operator's decisions is in draft PR #TBD (migration 0020, below); the review's pass over directives, the prompt, the rubric and the Directives page are not built. See PLAN D47 and D16.*
+*Proposed 2026-12-22; adopted by the operator as written (D47), 2026-12-24; the Directives page part of the cap (below) is merged (PR #388, issue #387; CONTRACT item 110, proposed). The schema and store groundwork for the directive review and for learning from the operator's decisions is in draft PR #421 (migration 0020, below); the review's pass over directives, the prompt, the rubric and the Directives page are not built. See PLAN D47 and D16.*
 
 `/cairnbook:review-learnings` suggests on learnings and drafts new directives. Nothing
 reviews the directives already in force, apart from their `review_by` date. The proposal is a
@@ -4288,7 +4288,7 @@ decides.
   What `learning_decisions` already records is checked at build time, before a new column
   is added.
 
-**Schema and store groundwork (migration 0020, one way; draft PR #TBD).** The operator decided the
+**Schema and store groundwork (migration 0020, one way; draft PR #421).** The operator decided the
 following on 2026-12-31 for PLAN M6.8 items 7 and 9. Nothing here is read by the review's run yet.
 
 - **Suggestions only.** The review suggests on a directive and the operator retires, rewrites and

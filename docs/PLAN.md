@@ -1076,7 +1076,7 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
    suggestion record for directives today (the tables are `learning_recommendations`,
    `directive_proposals`, `directive_reaffirmations` and `learning_decisions`), so
    this needs a new table, a core call, a CONTRACT item and a place on the
-   Directives page. *In progress (draft PR #TBD): the operator's scope decisions of 2026-12-31 are suggestions only
+   Directives page. *In progress (draft PR #421): the operator's scope decisions of 2026-12-31 are suggestions only
    (the operator retires and ratifies by hand), a table `directive_recommendations` that mirrors
    `learning_recommendations`, a review of expired directives and those within 14 days of `review_by` (one call for
    each project, even with no learnings, and one run-wide call for the global directives), directives skipped when
@@ -1103,7 +1103,7 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
    not repeat refused suggestions. Record agree or override for each suggestion from
    the first run; the build checks what `learning_decisions` already records. It should
    cover declined directive proposals as well as learning decisions, so a group the
-   operator declined is not drafted again (DESIGN §10.4 records the limitation). *In progress (draft PR #TBD): the
+   operator declined is not drafted again (DESIGN §10.4 records the limitation). *In progress (draft PR #421): the
    operator's scope decisions of 2026-12-31 are that a decision stores the exact suggestion it answered
    (`learning_decisions.recommendation_id`), that only decisions on `ai-review` suggestions are used, from the last
    90 days and at most 20 for a project, that only rejections and overrides count, that the level is the document
