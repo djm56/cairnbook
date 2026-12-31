@@ -1108,7 +1108,7 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
     per month in US cents with defaults $1 and $10, and the allowed private ranges, read by
     `outbound.ParseAllowPrivate`), the per-project opt-in (a project is off until ticked, "select all", D48's
     notice shown), the write-only provider key form, and the Active display. **Deferred:** "Test connection" is built
-    in draft PR #PRNUM (`POST /ui/admin/addons/ai-review/test`, one minimal call through the run's client, a class
+    in draft PR #418 (`POST /ui/admin/addons/ai-review/test`, one minimal call through the run's client, a class
     for the answer and never the provider's text, one test at a time with a 10-second cooldown, not counted in the
     run's spend; no migration; DESIGN §10.4); "Run now" and the run history page are not built (cut (d) of item 6 is
     built and merged in PR #408, but it builds the scheduled run only, and "Run now" needs a route and the page);
