@@ -24,7 +24,9 @@ const (
 	ConnNoKey = "no_key"
 	// ConnUnauthorised: the provider answered 401 or 403.
 	ConnUnauthorised = "unauthorised"
-	// ConnNotFound: the provider answered 400, 404 or 422: the address, path or model name is not one it knows.
+	// ConnNotFound: the provider answered 400, 404 or 422. The usual cause is an address, path or model name it
+	// does not know, but a 400 is also sent for other reasons (an account with too little credit, a parameter a
+	// model does not take), so the sentence names the likely causes and does not claim one.
 	ConnNotFound = "not_found"
 	// ConnRateLimited: the provider answered 429 or 503.
 	ConnRateLimited = "rate_limited"
@@ -69,7 +71,7 @@ func (r ConnectionResult) Text() string {
 	case ConnUnauthorised:
 		return "Unauthorised: the provider refused the key (HTTP 401 or 403)."
 	case ConnNotFound:
-		return "Not found or bad model: the provider does not know the address or the model name (HTTP 400, 404 or 422)."
+		return "Not found or bad model: the provider rejected the address, the model name or the request (HTTP 400, 404 or 422). Check the base URL and the model name first; a 400 can also mean a problem with the provider account, such as too little credit."
 	case ConnRateLimited:
 		if r.RetryAfter > 0 {
 			return fmt.Sprintf("Rate limited or unavailable: the provider asked for a wait of about %d seconds.", int64((r.RetryAfter+time.Second-1)/time.Second))

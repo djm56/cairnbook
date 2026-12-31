@@ -4187,23 +4187,31 @@ saved settings and the stored key through core and makes **one call through the 
 (`review.NewCompleter` over `outbound.New` with the `allowed-ranges` of the settings), so the address rules of §8.1
 apply as they do to a run, and the base URL joins the API path as it does for a run (`/v1/messages` or
 `/v1/chat/completions`, see `joinURL`). The request is the smallest valid one: one user message, "Reply with the
-single word ok.", no system text, a reply limit of 8 tokens, and a time limit of 30 seconds. **No learning, project
+single word ok.", no system text, a reply limit of 8 tokens, and a time limit of 15 seconds (well under the 30
+second write timeout of §5.3, which also covers the core reads and the page render, so a timeout can still be shown to
+the admin). **No learning, project
 data or setting goes in it.** Before any call: an add-on that is not active (off, forced off, or held for a key it
 cannot open) makes no call (CONTRACT item 94); with no key stored it makes no call (`no_key`) unless the base URL is
 a local server by the rule the run uses (`addons.IsLocalServer`); and **one test runs at a time, server-wide, with
 a cooldown of 10 seconds after the last one ended**: a press inside either is answered 429 with `busy` and makes
-no call. The call is **not** recorded in `review_spend` and does not count against the run's limits: the run's
+no call. Because the test needs an active add-on (item 94 is not changed: an admin-started test is not an exception) and a run with no
+project ticked makes no call, the set-up order of DEPLOY is: store the key, turn the add-on on with no project ticked,
+press Test connection, and tick projects last. The call is **not** recorded in `review_spend` and does not count against the run's limits: the run's
 reserve-and-settle path belongs to the run, and a call of about twenty input tokens and 8 output tokens, held to
 one in ten seconds, is not worth a second path to the spend table.
 The answer is a class, `addons.ConnectionResult`, and the card's sentence is built from the class and its numbers
 alone (`ConnectionResult.Text`), never from the provider's body, headers or an error's text: `ok` (with the saved
 model name and the time taken; a reply cut off at the limit or one the model declined count as ok, since the
-provider took the key and the model), `unauthorised` (401, 403), `not_found` (400, 404, 422: the address, path
-or model name), `rate_limited` (429, 503, with the Retry-After it asked for), `address` (refused by the outbound
+provider took the key and the model), `unauthorised` (401, 403), `not_found` (400, 404, 422: usually the address, path
+or model name, but a 400 is also sent for other reasons, such as an account with too little credit, so the sentence
+names the likely causes and does not claim one), `rate_limited` (429, 503, with the Retry-After it asked for), `address` (refused by the outbound
 client), `network` (no connection, a timeout, a redirect), `bad_reply` (not the documented JSON, over the size
 limit, an encoding that cannot be read), `failed` (any other status, shown as a number), `no_key`, `off`, `setup`
 (no model, the settings unreadable) and `busy`. The page is the answer to the POST (200, or 429 for `busy`), not a
-redirect, so a reload makes no second call. **The key is in the client's auth header and nowhere else**; the one
+redirect, because a result is not stored on the server and a redirected GET would have nothing to show. So a
+browser reload re-sends the POST after its resubmit prompt, and that is a second provider call once the cooldown has
+passed; inside the cooldown it is a 429 and no call. The cooldown is the limit, not the page. A panic inside a test
+frees the place (the release is deferred), so the tester is not left busy until a restart. **The key is in the client's auth header and nowhere else**; the one
 log line, "AI review connection test", has the add-on, the result class and the duration in milliseconds, and
 nothing is written to the audit trail.
 

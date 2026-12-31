@@ -161,6 +161,54 @@ func TestConnectionClasses(t *testing.T) {
 	if got := (addons.ConnectionResult{Class: addons.ConnFailed, Status: 500}).Text(); got != "The provider answered HTTP 500." {
 		t.Errorf("text of a failed status = %q", got)
 	}
+	// A 400 is not always a wrong address or model name, so its sentence must not claim that alone.
+	nf := (addons.ConnectionResult{Class: addons.ConnNotFound}).Text()
+	if !strings.Contains(nf, "HTTP 400, 404 or 422") || !strings.Contains(nf, "problem with the provider account") || strings.Contains(nf, "does not know") {
+		t.Errorf("text of the not-found class = %q", nf)
+	}
+}
+
+// TestTestTimeoutIsWellUnderTheWriteTimeout pins the bound of the test call below half the server's 30 s write
+// timeout (writeTimeout in the HTTP server's handler.go), so a timeout result can still be written to the admin.
+func TestTestTimeoutIsWellUnderTheWriteTimeout(t *testing.T) {
+	if testTimeout > 15*time.Second {
+		t.Errorf("testTimeout = %s, want at most 15s (half the 30s write timeout)", testTimeout)
+	}
+}
+
+// panicCore is a TestCore whose AddonActive panics while boom is set.
+type panicCore struct {
+	*fakeTestCore
+	boom bool
+}
+
+func (p *panicCore) AddonActive(ctx context.Context, key string) (bool, error) {
+	if p.boom {
+		panic("core failed")
+	}
+	return p.fakeTestCore.AddonActive(ctx, key)
+}
+
+// TestConnectionPanicFreesTheTester: a panic inside the test (net/http recovers it for the request) must not
+// leave the tester busy for good: after the cooldown the next test runs.
+func TestConnectionPanicFreesTheTester(t *testing.T) {
+	p := newProvider(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(openAIReply)) })
+	rig := newTestRig(addons.ProviderOpenAICompatible, p.URL)
+	pc := &panicCore{fakeTestCore: rig.core, boom: true}
+	rig.tt.Core = pc
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Error("the test did not panic")
+			}
+		}()
+		rig.tt.TestConnection(context.Background())
+	}()
+	pc.boom = false
+	rig.clock.advance(DefaultTestCooldown + time.Second)
+	if res := rig.tt.TestConnection(context.Background()); !res.OK() || p.calls.Load() != 1 {
+		t.Errorf("the test after a panic and the cooldown: %+v, %d calls", res, p.calls.Load())
+	}
 }
 
 // TestConnectionRateLimitedCarriesTheWait: a 429 with Retry-After is rate limited with the wait; a 503 without

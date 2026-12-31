@@ -356,8 +356,10 @@ func (u *ui) adminAddonResume(w http.ResponseWriter, r *http.Request, s signedIn
 // origin and the CSRF value; a key of any scope never gets here). It runs the AI review's connection test and
 // shows the result on the card, with a 200 (a failed test is a result, not a failed page) or a 429 when the test
 // was held back by its one-at-a-time rule. The page is the answer, not a redirect, because a result is not
-// stored and a reload must not make another call. An add-on with no test, or a server with no tester, is a 409
-// and no call.
+// stored on the server: there is nothing for a redirected GET to show. The cost is that a browser reload sends
+// the POST again after its resubmit prompt, and that is a second provider call once the cooldown has passed (one
+// inside it is answered 429 and makes none); the cooldown is what limits it, and the page does not prevent it.
+// An add-on with no test, or a server with no tester, is a 409 and no call.
 func (u *ui) adminAddonTest(w http.ResponseWriter, r *http.Request, s signedIn) {
 	key := r.PathValue("key")
 	if key != addons.AIReviewKey || u.cfg.AddonTester == nil {

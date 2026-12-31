@@ -32,8 +32,12 @@ import (
 const (
 	// testReplyTokens is the reply limit of the test call: the smallest that still shows the model answers.
 	testReplyTokens = 8
-	// testTimeout bounds the whole test call. It is shorter than a run's call: the answer to "ok" is short.
-	testTimeout = 30 * time.Second
+	// testTimeout bounds the whole test call. It is shorter than a run's call: the answer to "ok" is short. It
+	// is also well under the HTTP server's 30 s write timeout (writeTimeout in its handler.go), which starts when the
+	// request's headers are read and so also covers the core reads and the page render: at 30 s the "No
+	// answer" result of a timeout could never be written to the admin. 15 s leaves the other half of the window
+	// for those.
+	testTimeout = 15 * time.Second
 	// DefaultTestCooldown is the time after one test ends before the next may start.
 	DefaultTestCooldown = 10 * time.Second
 	// testPrompt is the user text of the test call.
@@ -108,17 +112,18 @@ func (t *Tester) finish() {
 // ConnBusy, while another test runs or the cooldown has not passed. With no key stored it makes no call
 // (ConnNoKey) unless the base URL is a local server, by the rule the run uses (addons.IsLocalServer). It makes no call, and returns
 // ConnOff, while the add-on is not active (CONTRACT item 94). It logs one line: the add-on, the class and the
-// time taken.
+// time taken. The place is freed by a defer, so a panic in the test (which net/http recovers for the request)
+// does not leave the tester busy until the server restarts.
 func (t *Tester) TestConnection(ctx context.Context) addons.ConnectionResult {
 	if !t.begin() {
 		res := addons.ConnectionResult{Class: addons.ConnBusy}
 		t.log(res, 0)
 		return res
 	}
+	defer t.finish()
 	start := t.now()
 	res := t.test(ctx)
 	took := t.now().Sub(start)
-	t.finish()
 	if res.OK() {
 		res.Latency = took
 	}
