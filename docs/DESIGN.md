@@ -3102,9 +3102,9 @@ status; they only recommend.
 nothing in it was built. The admin redact action and the project archive (the bullet "The admin
 redact action" below, and §10.2) were built in PR #371 (issue #370, merged 2026-12-24).
 Everything else here is adopted (D47, D48). Built since, each named in its bullet: the reserved
-name `ai-review` (`internal/core/reserved_names.go`, PR #383; nothing writes as it yet), the
-outbound client (M6.8 item 2a, `internal/outbound`, PR #384; nothing calls it, so the server
-still makes no outbound call), the secret pattern check (PR #380) and the provider-key storage
+name `ai-review` (`internal/core/reserved_names.go`, PR #383; when this was written nothing wrote as it; the review run of PR #408, merged 2026-12-31, now does), the
+outbound client (M6.8 item 2a, `internal/outbound`, PR #384; when this was written nothing called it, so the server
+made no outbound call; the provider clients of PR #408 now do, and only while the add-on is on), the secret pattern check (PR #380) and the provider-key storage
 (M6.8 item 3, migration 0017, PR #394). Not built, with no code: the prompt-injection rules,
 the privacy notice and the log rule. The wording below is otherwise as written on 2026-12-22.*
 *Dated note, 2026-12-29: the provider-key storage, the first bullet below, is merged; the sentence
@@ -3665,7 +3665,7 @@ ever write add-ons.
   it makes network calls, its background job if any, and its Admin panel. *Built:* the package
   `internal/addons` holds the declarations (`Addon`, `Setting`, `Job`) and `Registry`. `addons.Builtin()`
   is the registry of this build and holds the AI review (`aireview.go`), **built and merged in PR #404 (issue #402;
-  M6.8 item 10, first cut)**: it is off by default, declares network calls and declares no job. A settings schema is a list of settings of five
+  M6.8 item 10, first cut)**: it is off by default and declares network calls. It declared no job at that cut; since PR #408 (merged 2026-12-31) it declares one, "Review run". A settings schema is a list of settings of five
   kinds, a line of text, a switch, a whole number, a choice among fixed options and a set of projects (stored as
   a sorted, comma-separated list of names), each with a label and its limits, and a text may carry a check
   function (the AI review's allowed private ranges use it), and an add-on may carry one check across its settings
@@ -3682,7 +3682,7 @@ ever write add-ons.
 - **Off by default.** Turning one off keeps its settings and data, and stops its job from starting
   again. *Built:* a row is written the first time an admin turns an
   add-on on or saves its settings, and turning off sets `enabled` to 0 and keeps the row. This build
-  registers one add-on, the AI review, and it declares no job. `Active` (on, not forced off, and no stored provider key that cannot be opened: see the
+  registers one add-on, the AI review, and it declares one job, "Review run" (none before PR #408, merged 2026-12-31). `Active` (on, not forced off, and no stored provider key that cannot be opened: see the
   provider key below) is the flag a job must test
   before it starts, and the scheduler below does. A run already under way is not left to finish
   (this amends the earlier wording of this section and of DEPLOY, which let a run under way continue; D49,
@@ -3780,7 +3780,7 @@ ever write add-ons.
     time: a finished run is deleted when it started more than 90 days ago or is not among the newest 100 runs
     of its job. A run still `running` is never deleted, and the `jobs` rows are left alone, so the last result
     and error of a job stay on its row.
-  - *Daily schedule (M6.8 item 10, in PR #411; no migration).* A job is due either an interval after a moment
+  - *Daily schedule (M6.8 item 10, built and merged in PR #411, 2026-12-30; no migration).* A job is due either an interval after a moment
     (`addons.Job.Every`, the default) or at a time of day in a named time zone (`addons.Job.Daily`, a
     `DailyAt` of minutes after midnight and a `*time.Location`). Wherever the scheduler set a due time as "now
     plus the interval" (first sight, a run's end, an idle add-on, a resume) it now reads the schedule
@@ -3892,7 +3892,7 @@ and has no code path to `LearningDecide` or `DirectiveRatify`. A test checks thi
    trust provider-side schema enforcement alone, since support differs between compatible
    services. Invalid output writes nothing.
 
-   *Built and merged (PR #395, a re-land of #392, issue #391; M6.8 item 6, cut c; the writes are cut d, not built).* The schema is
+   *Built and merged (PR #395, a re-land of #392, issue #391; M6.8 item 6, cut c; the writes are cut d, built and merged in PR #408, 2026-12-31).* The schema is
    `internal/review/output_schema.json`, a JSON object `{"entries": [...]}` with one entry per
    learning: `learning_id`, `verdict`, `reason`, `cites` (`directives`, `learnings`, `tasks`) and
    `superseded_by` (an id, or null, or left out). `core.ValidateReviewOutput` takes the learnings
