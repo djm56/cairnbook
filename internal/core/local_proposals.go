@@ -222,8 +222,10 @@ func ratifyProposal(ctx context.Context, q store.Querier, row store.ProposalRow,
 			return err
 		}
 		note := fmt.Sprintf("Applied in %s, ratified from directive proposal %d.", code, row.ID)
+		wasProposed := false
 		switch LearningStatus(lrn.Status) {
 		case LearningProposed:
+			wasProposed = true
 			lrn.DecidedBy, lrn.DecidedAt = operator, &now
 			lrn.DecisionNote = note
 			lrn.DeferredUntil = nil
@@ -235,9 +237,19 @@ func ratifyProposal(ctx context.Context, q store.Querier, row store.ProposalRow,
 		if err := store.UpdateLearning(ctx, q, lrn); err != nil {
 			return err
 		}
-		// The application is a decision: it goes in the history, in this transaction. An accepted
-		// learning keeps its acceptance in its own columns, so the row is built from the values
-		// above and not read back from lrn.
+		// The application is a decision: it goes in the history, in this transaction.
+		if wasProposed {
+			// The learning's first decision (or the first after a deferral): appendDecision records
+			// the newest suggestion it answered, by the rule LearningDecide uses. lrn holds the
+			// values set above, so the history and the row agree.
+			if err := appendDecision(ctx, q, lrn, LearningApplied, true); err != nil {
+				return err
+			}
+			continue
+		}
+		// An accepted learning keeps its acceptance in its own columns, so the row is built from
+		// the values above and not read back from lrn. Its earlier decision answered the
+		// suggestion, so this one records none.
 		if _, err := store.InsertLearningDecision(ctx, q, store.LearningDecisionRow{
 			LearningID: lrn.ID, Status: string(LearningApplied), Note: note,
 			DecidedBy: operator, DecidedAt: now,

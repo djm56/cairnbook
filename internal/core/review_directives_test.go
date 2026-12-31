@@ -75,7 +75,7 @@ func TestReviewRecommendStoresTheModel(t *testing.T) {
 
 // TestLearningDecideRecordsTheSuggestionItAnswered: the first decision of a proposed learning stores the id of its
 // newest suggestion, whoever made it, and none when there is none; a deferral and the decision after it store the
-// suggestion too; a re-decision of a decided learning stores none, and so does the applied row of a ratification.
+// suggestion too; a re-decision of a decided learning stores none, and so does the applied row of from_learning.
 func TestLearningDecideRecordsTheSuggestionItAnswered(t *testing.T) {
 	s, st := reviewLocal(t)
 	seedProject(t, st, projA)
@@ -109,7 +109,7 @@ func TestLearningDecideRecordsTheSuggestionItAnswered(t *testing.T) {
 		t.Errorf("decisions of learning 3 = %+v, want both to answer suggestion %d", rows, rec3)
 	}
 
-	// A re-decision answers none: the first decision did. The applied row of a ratification answers none either.
+	// A re-decision answers none: the first decision did. The applied row of from_learning answers none either (a ratified proposal is tested below).
 	decide(t, s, l1.ID, core.LearningRetired, "no longer true")
 	rows = decisionRows(t, st, l1.ID)
 	if len(rows) != 2 || rows[1].Status != "retired" || rows[1].RecommendationID != nil {
@@ -123,6 +123,35 @@ func TestLearningDecideRecordsTheSuggestionItAnswered(t *testing.T) {
 	if len(rows) != 2 || rows[0].Status != "accepted" || rows[0].RecommendationID == nil || *rows[0].RecommendationID != rec4 ||
 		rows[1].Status != "applied" || rows[1].RecommendationID != nil {
 		t.Errorf("decisions of learning 4 = %+v, want accepted answering %d, then applied answering none", rows, rec4)
+	}
+}
+
+// TestRatifyProposalRecordsTheSuggestionItAnswered: ratifying a directive proposal that cites a proposed learning
+// applies it as that learning's first decision, so the applied row stores the learning's newest suggestion; one
+// that cites an already accepted learning appends an applied row with none, since the acceptance answered it.
+func TestRatifyProposalRecordsTheSuggestionItAnswered(t *testing.T) {
+	s, st := reviewLocal(t)
+	seedProject(t, st, projA)
+
+	proposed := addLearning(t, s, mainCtx(), "proposed", "b", "")
+	recProposed := reviewSuggests(t, s, st, projA, proposed.ID, core.SuggestReject)
+	accepted := addLearning(t, s, mainCtx(), "accepted", "b", "")
+	reviewSuggests(t, s, st, projA, accepted.ID, core.SuggestAccept)
+	decide(t, s, accepted.ID, core.LearningAccepted, "")
+
+	prop := must(s.DirectivePropose(mainCtx(), core.DirectiveProposeRequest{
+		Scope: core.ScopeGlobal, Title: "p", Rule: "r", Evidence: core.Evidence{Learnings: []int64{proposed.ID, accepted.ID}},
+	}))(t)
+	must(s.DirectiveRatify(opCtx(), core.DirectiveRatifyRequest{FromProposal: &prop.ID, Scope: core.ScopeGlobal, Title: "p", Rule: "r"}))(t)
+
+	rows := decisionRows(t, st, proposed.ID)
+	if len(rows) != 1 || rows[0].Status != "applied" || rows[0].RecommendationID == nil || *rows[0].RecommendationID != recProposed {
+		t.Errorf("decisions of the proposed learning = %+v, want one applied row answering suggestion %d", rows, recProposed)
+	}
+	rows = decisionRows(t, st, accepted.ID)
+	if len(rows) != 2 || rows[0].Status != "accepted" || rows[0].RecommendationID == nil ||
+		rows[1].Status != "applied" || rows[1].RecommendationID != nil {
+		t.Errorf("decisions of the accepted learning = %+v, want accepted answering a suggestion, then applied answering none", rows)
 	}
 }
 

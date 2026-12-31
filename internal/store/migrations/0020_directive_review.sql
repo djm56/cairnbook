@@ -53,10 +53,12 @@ CREATE INDEX idx_directive_recommendations_directive ON directive_recommendation
 ALTER TABLE learning_recommendations ADD COLUMN model TEXT;
 
 -- learning_decisions.recommendation_id: the suggestion the decision answered (item 9). LearningDecide sets it
--- to the learning's newest suggestion, whoever made it, when the learning was proposed and so had not been
--- decided before. NULL when the learning had no suggestion, when it was already decided (a re-decision answers
--- no suggestion: the earlier decision did), and on every row that exists now, including the backfilled rows
--- of migration 0010. Whose suggestion it was is read through the recommendation's agent, not copied here.
+-- to the learning's newest suggestion, whoever made it, on the learning's first decision and on the first
+-- decision after a deferral (the learning was still proposed, so no decision had answered its suggestions).
+-- Applying a proposed learning by ratifying a directive proposal is such a decision and sets it the same way.
+-- NULL when the learning had no suggestion, on any other re-decision (the earlier decision answered the
+-- suggestion), and on every row that exists now, including the backfilled rows of migration 0010. Whose
+-- suggestion it was is read through the recommendation's agent, not copied here.
 ALTER TABLE learning_decisions ADD COLUMN recommendation_id INTEGER REFERENCES learning_recommendations(id);
 
 -- The decisions that answered a suggestion, by time: the review reads the last 90 days of a project's

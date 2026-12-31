@@ -4316,8 +4316,9 @@ following on 2026-12-31 for PLAN M6.8 items 7 and 9. Nothing here is read by the
   references `learning_recommendations`. `LearningDecide` sets it to the learning's newest suggestion, whoever
   wrote it, when the learning was proposed before the decision: the first decision, or a deferral, or the
   decision after a deferral. It stays null for a learning with no suggestion, for a re-decision of a decided
-  learning (only a proposed learning takes a suggestion, so its earlier decision answered it), and for the
-  applied row that a ratification appends. Whose suggestion it was is read through the recommendation's agent
+  learning (only a proposed learning takes a suggestion, so its earlier decision answered it). A ratification
+  that applies a learning is a decision too: the applied row of a proposed learning carries the id by the same
+  rule, and the applied row of an already accepted learning stays null. Whose suggestion it was is read through the recommendation's agent
   and not copied. No row of `learning_decisions` that exists before 0020 changes, the backfilled ones
   included, and none gets an id.
 - **What the review reads back.** `core.Local.ReviewDecisionHistory(ctx, project)` returns the decisions on
