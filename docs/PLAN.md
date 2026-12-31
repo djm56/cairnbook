@@ -780,7 +780,7 @@ and grade stay in Later.
 - **Goal.** An admin can switch features on from the web UI, and the first one,
   an AI review, drafts suggestions on proposed learnings and on the directives in
   force, for the operator to decide.
-- **Status (2026-12-29).** Its place in the order is adopted (D46), and so are D47, D48 and
+- **Status (2026-12-31).** Its place in the order is adopted (D46), and so are D47, D48 and
   D49 (2026-12-24), and CONTRACT items 93 to 98, their contract wording, the same day. Item 1, the
   add-on registry, is merged (PR #375, issue #374, merge 4982998, 2026-12-24): it makes CONTRACT item 93 true,
   and no add-on was registered in the production build then. Merged by 2026-12-29 (main 48e22f7, schema 17),
@@ -789,7 +789,7 @@ and grade stay in Later.
   item 4, the shared rubric, and item 6(a), the reserved `ai-review` name (PR #383); item 5, the secret check
   (PR #380, issue #378, CONTRACT item 109, proposed); item 6(c), the review output schema (PR #395, a re-land of
   #392, issue #391, CONTRACT item 97); and the Directives page part of item 8 (PR #388, issue #387,
-  CONTRACT item 110, proposed). The review clean-up is merged (PR #396, 55ea85d). The licence is MIT again (D55, PR #398, 48e22f7; D54's FSL-1.1-ALv2 of PR #377 is superseded). Item 2(c) is merged (PR #403, a74f5cd). Item 6(b) is built and merged (PR #401, 3e45666, migration 0018, schema 18). Item 6(d), the provider clients and the run, is built and merged (PR #408, 3c3dd4a, 2026-12-31, issue #407, migration 0019, schema 19, plugin 0.7.2). Item 10's
+  CONTRACT item 110, proposed). The review clean-up is merged (PR #396, 55ea85d). The licence is MIT again (D55, PR #398, 48e22f7; D54's FSL-1.1-ALv2 of PR #377 is superseded). Item 2(c) is merged (PR #403, a74f5cd). Item 6(b) is built and merged (PR #401, 3e45666, migration 0018, schema 18). Item 6(d), the provider clients and the run, is built and merged (PR #408, 3c3dd4a, 2026-12-31, issue #407, migration 0019, schema 19, plugin 0.7.2). The daily schedule of item 10 is merged (PR #411, 5d59c4c, 2026-12-30). Item 10's
   first cut, which registers the AI review and holds the clearing of the key on a changed URL (the part of item 2,
   cut (c), that #403 left to the item that adds a base-URL setting), is built and merged (PR #404, 14c33c8). The rest of
   items 6 to 11 are not built. The operator accepted item 11 (bulk decisions and the duplicate check) on
