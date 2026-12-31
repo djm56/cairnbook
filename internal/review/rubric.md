@@ -9,4 +9,4 @@
 - Rule: you are told how many directives in force the 12-directive cap leaves out of an agent's list. When it is above 0, prefer merging into or retiring a directive to adding one, and suggest a new directive only for a lesson that no directive in force can take in.
 - Rule: draft a directive proposal only for a group of two or more learnings, or close lessons of different tasks, in what you were given that say one thing and that no directive in force already says. Draft none when there is no such group.
 - Rule: a directive proposal has the scope project unless the rule holds in every project (global) or for one role (agent, with that role). Its rule is an instruction, its rationale names the evidence, and its evidence is every learning id and task id of the group, only ones you were given, at most 20 in all.
-- Rule: a directive proposal's title, applies_when, rule, rationale, reviewer_check and example, if you give one, are at most 800 characters together.
+- Rule: a directive proposal's title, applies_when, rule, rationale and reviewer_check are at most 800 characters together.

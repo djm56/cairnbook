@@ -1095,7 +1095,9 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
 9. **Learn from the operator's decisions.** Give the reviewer the operator's
    recent rejections and overrides for the same project, with their notes, so it does
    not repeat refused suggestions. Record agree or override for each suggestion from
-   the first run; the build checks what `learning_decisions` already records.
+   the first run; the build checks what `learning_decisions` already records. It should
+   cover declined directive proposals as well as learning decisions, so a group the
+   operator declined is not drafted again (DESIGN §10.4 records the limitation).
 10. **Settings, limits and cost.** The add-on's settings in Admin > Add-ons > AI
     review: enabled (off by default); provider type (`anthropic` Messages API or
     `openai-compatible` Chat Completions, which also covers gateways and local

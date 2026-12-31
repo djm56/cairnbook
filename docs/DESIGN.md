@@ -4094,6 +4094,12 @@ for both names).
   skipped:** `ReviewPropose` reads the project's proposals with status proposed, from any agent, and writes
   nothing when one of them already cites every learning and every task that the new proposal cites; a group that
   overlaps only in part is new, and a declined or ratified proposal no longer covers its group.
+  *Known limitation:* because a declined proposal covers nothing, a group the operator declined can be drafted
+  again. The directives in force are part of every learning's input and of its hash, so any directive change,
+  ratifying a different proposal included, changes the hash of every proposed learning in the project; they are
+  all sent to the model again, and it may redraft the declined group. `proposals-per-run` limits the damage.
+  The planned fix is PLAN M6.8 item 9 (learning from the operator's decisions), which should cover declined
+  directive proposals.
   **The limit** is the setting `proposals-per-run` (0 to 20, default 3), over the whole run, every project and
   every call. The run writes proposals in the order the model gave them, until it has written as many as the
   limit; the rest are not written. The run row counts them: `proposals_proposed` (valid proposals in accepted

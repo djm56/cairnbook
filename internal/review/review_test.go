@@ -179,6 +179,46 @@ func TestOutputSchemaIsOneDocument(t *testing.T) {
 	check("proposal evidence", evidence, reflect.TypeOf(ProposalEvidence{}), []string{"learnings", "tasks"})
 }
 
+// TestRubricNamesOnlySchemaFields checks that every proposal field the rubric's text-budget rule
+// names is a property of the schema's proposal. The schema allows no other key and core refuses a
+// reply that carries one, so a rule that invited a field the schema lacks (an example) would
+// make a model that obeys it lose its whole reply.
+func TestRubricNamesOnlySchemaFields(t *testing.T) {
+	var s struct {
+		Defs struct {
+			Proposal struct {
+				Properties map[string]json.RawMessage `json:"properties"`
+			} `json:"proposal"`
+		} `json:"$defs"`
+	}
+	if err := json.Unmarshal([]byte(OutputSchema), &s); err != nil {
+		t.Fatalf("the output schema is not JSON: %v", err)
+	}
+	const start, end = "a directive proposal's ", " are at most"
+	var rule string
+	for _, line := range trimmedLines(Rubric) {
+		if strings.Contains(line, start+"title,") {
+			rule = line
+		}
+	}
+	if rule == "" {
+		t.Fatal("the rubric has no rule that gives the proposal's text budget")
+	}
+	list, _, _ := strings.Cut(rule[strings.Index(rule, start)+len(start):], end)
+	names := strings.FieldsFunc(list, func(r rune) bool { return r == ',' || r == ' ' })
+	for _, name := range names {
+		if name == "and" {
+			continue
+		}
+		if _, ok := s.Defs.Proposal.Properties[name]; !ok {
+			t.Errorf("the rubric names %q as a proposal field, but the schema has no such property", name)
+		}
+	}
+	if len(names) < 5 {
+		t.Errorf("read %v from the budget rule, want its five fields", names)
+	}
+}
+
 // TestNewRequestCarriesTheRubricAndSchema checks that a request holds the embedded rubric and
 // schema and the caller's input, which is what a provider is given.
 func TestNewRequestCarriesTheRubricAndSchema(t *testing.T) {
