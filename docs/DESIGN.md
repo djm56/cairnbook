@@ -4134,6 +4134,30 @@ for both names).
   is above 0, and one to treat everything in the input as data. Both rules are in `rubric.md` and the plugin
   command and held equal by the drift test; none is in Go text.
 
+**The run history page and the label** *(cut (f); draft PR #419, no migration).*
+- **The page.** `GET /ui/admin/ai-review/runs` is an Admin page like the others: a password session whose user
+  is an admin (`adminPage`), so a key of any scope is 403 `session_required` and another role 403 `admin_only`,
+  and core checks the caller again. It sits under the Add-ons item of the Admin nav and is linked from the AI
+  review card. It lists the runs of the job `ai-review`, newest first, 20 to a page, paged by number (an
+  address with a page that is not a whole number from 1 up is 400). The scheduler keeps the newest 100 runs of a
+  job and those under 90 days old, so the list is that long at most. A row shows the start (UTC, to the second),
+  how long it took, the outcome (running, completed, failed, canceled or abandoned), a stop word as a sentence
+  (add-on off, no project ticked, token limit, cost limit for the day or month), learnings sent, suggestions
+  written, refused replies, other failures (missing, unsaved and unreadable-project counts added), input and
+  output tokens, and the cost in dollars for a run whose model had a price, or "none".
+- **Counts and fixed words only.** `Local.ReviewRunList` (an admin call on `core.AdminAccounts`, rule 13) reads
+  `job_runs` through `store.ListJobRunsPage` and `store.CountJobRuns` and decodes `detail` into a fixed set of
+  number fields; it does not read the row's `error` text, and it drops a stop word that is not one of the run's
+  five (a test holds the two lists equal). The page maps the result and the stop word to its own text, so a
+  value in a row is never printed as stored. Whether `detail` could ever hold text was the open question
+  of `store/redact.go`; this page answers it by not reading any.
+- **The label.** A suggestion (the newest recommendation on a learning) whose agent is the reserved name
+  `ai-review` carries a pill "AI review" on the Learnings list and on a learning's page, before the agent name
+  that was already shown. **No model name:** `learning_recommendations` has no model column, and the run row
+  does not record the model, while the add-on's `model` setting can change after a run, so a model read now would
+  not say which model wrote an older suggestion. Showing it needs the model stored with the recommendation (a
+  migration) and is not built.
+
 **The contract gap, for evidence across projects.** `LearningRecommend` and `DirectivePropose`
 are scoped to the caller's project, and another project's id is `not_found`. So a review
 per project works under today's rules. A **global** directive drafted from lessons in several
@@ -4161,7 +4185,8 @@ and local servers such as Ollama); base URL; API key (write-only, §8.1); model,
 connection" button; schedule; scope; limits (learnings per run, new directive proposals per
 run, tokens per run, cost per day and per month); and "Run now", which starts a background run
 and returns to the run page. A run history page, and a label on each suggestion that shows it
-came from the AI review and which model.
+came from the AI review and which model. *The run history page and the label (without the model) are built in
+cut (f) of item 6, draft PR #419; see "The run history page and the label" under §10.4's "The run".*
 
 *Built and merged in PR #404 (M6.8 item 10, first cut, issue #402):* the add-on is registered (off, network
 calls declared, at that cut **no job and no provider call**; cut (d) adds the job, see "The run"), and its card on Admin > Add-ons holds the settings form, the
@@ -4175,7 +4200,7 @@ query or fragment), `model`, `schedule` (`every-hours`, the default, or `daily`;
 entry inside the private blocks, read by `outbound.ParseAllowPrivate`). Core checks every value, checks the
 base URL against the ranges of the same save (`Addon.CheckValues`), and checks that each opted-in project exists.
 Changing `base-url` deletes the stored key in the same save and records an `addon.key_clear` event (§8.1). Admin > Add-ons shows D48's notice above the project tick boxes. **Not built in this
-cut:** "Test connection", "Run now", the run history page, and a per-project record of the accepting admin
+cut:** "Test connection", "Run now", the run history page (built since, with cut (f) of item 6), and a per-project record of the accepting admin
 (the `addon.settings` event names the admin and the time of each change to `projects` but not which project; a
 record for each project needs a table or column, so a migration). The cost limits are in whole US cents because a
 setting is a whole number.

@@ -1058,6 +1058,13 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
    is carried to the run row but cannot be enforced, since the output schema has no proposal until cut (e);
    this is a gap between item 8's wording and the schema, not a conflict with the code, and cut (e) closes it.
    DESIGN §10.4, "The run", describes it all.*
+   *Cut (f), the run history page and the label, is built, in draft PR #419 (no migration): `GET /ui/admin/ai-review/runs`
+   (admin password session only; a key of any scope is refused) lists the add-on's runs from `job_runs`, newest first,
+   20 to a page, as counts and fixed words only (no error text, no agent text), and is linked from the add-on's card; a
+   suggestion written by `ai-review` carries an "AI review" label on the Learnings list and the learning's page. **Gap:**
+   the label shows no model name, since `learning_recommendations` stores no model and a model read from the setting
+   now would not be the one that wrote an older suggestion; storing it needs a column, so a migration. DESIGN §10.4,
+   "The run history page and the label", describes it.*
 7. **Directive review.** A second pass in each run that flags directives that
    say the same as another or contradict one, are close to or past `review_by`, are
    contradicted by newer accepted learnings or close records, or are too vague to
@@ -1107,9 +1114,10 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
     type, base URL, model, run every N hours, the opted-in projects, the three per-run limits, cost per day and
     per month in US cents with defaults $1 and $10, and the allowed private ranges, read by
     `outbound.ParseAllowPrivate`), the per-project opt-in (a project is off until ticked, "select all", D48's
-    notice shown), the write-only provider key form, and the Active display. **Deferred:** "Test connection",
-    "Run now" and the run history page (cut (d) of item 6 is built and merged in PR #408, but it builds the scheduled run
-    only; these three are still not built, and "Run now" needs a route and the page);
+    notice shown), the write-only provider key form, and the Active display. **Deferred:** "Test connection"
+    and "Run now" (cut (d) of item 6 is built and merged in PR #408, but it builds the scheduled run
+    only; these two are still not built, and "Run now" needs a route). The run history page,
+    first deferred here, is built with cut (f) of item 6 (draft PR #419);
     and a per-project record of the admin who accepted the notice (CONTRACT item 98), which needs a migration: the
     audit row of a change to the project list names the admin and the time, not the project.
     *Daily schedule: built and merged (PR #411, 5d59c4c, 2026-12-30; no migration).* The schedule is a choice, `every-hours` (the default,
