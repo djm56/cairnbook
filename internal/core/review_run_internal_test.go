@@ -32,7 +32,7 @@ func TestReviewSettingsReadsDefaultsAndSavedValues(t *testing.T) {
 	seedAIProject(t, r.st, "beta")
 	err = r.l.AddonSettingsSet(r.ctx, AddonSettingsRequest{Key: addons.AIReviewKey, Values: aiValues(map[string]string{
 		"projects": "beta,alpha", "every-hours": "6", "model": "a-model", "learnings-per-run": "7", "proposals-per-run": "0",
-		"tokens-per-run": "5000", "cost-per-day-cents": "9", "cost-per-month-cents": "90", "provider": "openai-compatible",
+		"tokens-per-run": "10000", "cost-per-day-cents": "9", "cost-per-month-cents": "90", "provider": "openai-compatible",
 		"base-url": "http://127.0.0.1:11434/v1", "allowed-ranges": "10.0.0.0/8",
 	})})
 	if err != nil {
@@ -44,7 +44,7 @@ func TestReviewSettingsReadsDefaultsAndSavedValues(t *testing.T) {
 	}
 	if got.Provider != addons.ProviderOpenAICompatible || got.BaseURL != "http://127.0.0.1:11434/v1" || got.Model != "a-model" ||
 		got.EveryHours != 6 || len(got.Projects) != 2 || got.Projects[0] != "alpha" || got.Projects[1] != "beta" ||
-		got.LearningsPerRun != 7 || got.ProposalsPerRun != 0 || got.TokensPerRun != 5000 || got.CostDayCents != 9 ||
+		got.LearningsPerRun != 7 || got.ProposalsPerRun != 0 || got.TokensPerRun != 10000 || got.CostDayCents != 9 ||
 		got.CostMonthCents != 90 || got.AllowedRanges != "10.0.0.0/8" {
 		t.Errorf("saved settings = %+v", got)
 	}

@@ -128,7 +128,8 @@ func jsonTags(typ reflect.Type) []string {
 // TestOutputSchemaIsOneDocument checks that the output schema is JSON and that its properties
 // equal the json tags of Output, Entry and Cites, read by reflection, so a field added to a Go
 // type and not to the schema, or the reverse, fails. It also pins which fields are required:
-// all of them, except superseded_by, which may be absent or null. The verdict list and the reason
+// all of them, except superseded_by, which may be absent or null; for a directive proposal, all
+// except role, and directive_proposals itself is optional. The verdict list and the reason
 // length are checked against core in internal/core, which this package cannot import.
 func TestOutputSchemaIsOneDocument(t *testing.T) {
 	// object is the part of a schema object this test reads. Properties stay raw so that a
@@ -140,7 +141,8 @@ func TestOutputSchemaIsOneDocument(t *testing.T) {
 	var top struct {
 		object
 		Defs struct {
-			Entry object `json:"entry"`
+			Entry    object `json:"entry"`
+			Proposal object `json:"proposal"`
 		} `json:"$defs"`
 	}
 	if err := json.Unmarshal([]byte(OutputSchema), &top); err != nil {
@@ -149,6 +151,10 @@ func TestOutputSchemaIsOneDocument(t *testing.T) {
 	var cites object
 	if err := json.Unmarshal(top.Defs.Entry.Properties["cites"], &cites); err != nil {
 		t.Fatalf("the entry's cites property is not a schema object: %v", err)
+	}
+	var evidence object
+	if err := json.Unmarshal(top.Defs.Proposal.Properties["evidence"], &evidence); err != nil {
+		t.Fatalf("the proposal's evidence property is not a schema object: %v", err)
 	}
 	check := func(what string, o object, typ reflect.Type, wantRequired []string) {
 		t.Helper()
@@ -168,6 +174,49 @@ func TestOutputSchemaIsOneDocument(t *testing.T) {
 	check("output", top.object, reflect.TypeOf(Output{}), []string{"entries"})
 	check("entry", top.Defs.Entry, reflect.TypeOf(Entry{}), []string{"cites", "learning_id", "reason", "verdict"})
 	check("cites", cites, reflect.TypeOf(Cites{}), []string{"directives", "learnings", "tasks"})
+	check("proposal", top.Defs.Proposal, reflect.TypeOf(Proposal{}),
+		[]string{"applies_when", "evidence", "rationale", "reviewer_check", "rule", "scope", "title"})
+	check("proposal evidence", evidence, reflect.TypeOf(ProposalEvidence{}), []string{"learnings", "tasks"})
+}
+
+// TestRubricNamesOnlySchemaFields checks that every proposal field the rubric's text-budget rule
+// names is a property of the schema's proposal. The schema allows no other key and core refuses a
+// reply that carries one, so a rule that invited a field the schema lacks (an example) would
+// make a model that obeys it lose its whole reply.
+func TestRubricNamesOnlySchemaFields(t *testing.T) {
+	var s struct {
+		Defs struct {
+			Proposal struct {
+				Properties map[string]json.RawMessage `json:"properties"`
+			} `json:"proposal"`
+		} `json:"$defs"`
+	}
+	if err := json.Unmarshal([]byte(OutputSchema), &s); err != nil {
+		t.Fatalf("the output schema is not JSON: %v", err)
+	}
+	const start, end = "a directive proposal's ", " are at most"
+	var rule string
+	for _, line := range trimmedLines(Rubric) {
+		if strings.Contains(line, start+"title,") {
+			rule = line
+		}
+	}
+	if rule == "" {
+		t.Fatal("the rubric has no rule that gives the proposal's text budget")
+	}
+	list, _, _ := strings.Cut(rule[strings.Index(rule, start)+len(start):], end)
+	names := strings.FieldsFunc(list, func(r rune) bool { return r == ',' || r == ' ' })
+	for _, name := range names {
+		if name == "and" {
+			continue
+		}
+		if _, ok := s.Defs.Proposal.Properties[name]; !ok {
+			t.Errorf("the rubric names %q as a proposal field, but the schema has no such property", name)
+		}
+	}
+	if len(names) < 5 {
+		t.Errorf("read %v from the budget rule, want its five fields", names)
+	}
 }
 
 // TestNewRequestCarriesTheRubricAndSchema checks that a request holds the embedded rubric and
