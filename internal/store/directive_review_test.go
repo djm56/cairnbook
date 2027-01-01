@@ -304,10 +304,64 @@ func (f *answeredFixture) decideOn(t *testing.T, name, project, agent, verdict, 
 	}
 }
 
+// decideAgain inserts a further decision on the learning and the suggestion that decideOn recorded under name.
+func (f *answeredFixture) decideAgain(t *testing.T, name, status, note string, at time.Time) {
+	t.Helper()
+	ctx := context.Background()
+	rec := f.rec[name]
+	if err := f.s.WithTx(ctx, func(q Querier) error {
+		var err error
+		f.decided[name], err = InsertLearningDecision(ctx, q, LearningDecisionRow{
+			LearningID: f.learn[name], Status: status, Note: note, DecidedBy: "ops", DecidedAt: at, RecommendationID: &rec,
+		})
+		return err
+	}); err != nil {
+		t.Fatalf("seed again %s: %v", name, err)
+	}
+}
+
+// TestListAnsweredDecisionsCountsOnlyTheFinalDecision: a deferral is not a decision, a decision that a later one on
+// the same suggestion replaced is not counted, and a suggestion only deferred is not in the list; so a suggestion
+// is at most one row and uses one place of the limit.
+func TestListAnsweredDecisionsCountsOnlyTheFinalDecision(t *testing.T) {
+	s := openTemp(t)
+	ctx := context.Background()
+	seedProjects(t, s, "acme-api")
+	f := &answeredFixture{s: s, rec: map[string]int64{}, learn: map[string]int64{}, decided: map[string]int64{}}
+	now := t0.AddDate(0, 6, 0)
+	day := func(n int) time.Time { return now.AddDate(0, 0, -n) }
+
+	// A deferral and then a rejection of an accept: one row, the rejection.
+	f.decideOn(t, "defer-then-reject", "acme-api", "ai-review", "accept", "deferred", "later", day(5))
+	f.decideAgain(t, "defer-then-reject", "rejected", "no", day(4))
+	// A deferral of an accept and nothing after: not in the list, though it is not what the verdict names.
+	f.decideOn(t, "defer-only", "acme-api", "ai-review", "accept", "deferred", "later", day(3))
+	// A deferral and then the decision the verdict names: an agreement, so out.
+	f.decideOn(t, "defer-then-agree", "acme-api", "ai-review", "accept", "deferred", "later", day(3))
+	f.decideAgain(t, "defer-then-agree", "accepted", "", day(2))
+	// An override and then a later decision that agrees: the later one is final, so out.
+	f.decideOn(t, "override-then-agree", "acme-api", "ai-review", "accept", "retired", "", day(3))
+	f.decideAgain(t, "override-then-agree", "accepted", "", day(2))
+	// An agreement and then a later override: the later one is final, so in.
+	f.decideOn(t, "agree-then-override", "acme-api", "ai-review", "accept", "accepted", "", day(3))
+	f.decideAgain(t, "agree-then-override", "retired", "changed", day(1))
+
+	got, err := ListAnsweredDecisions(ctx, s, "acme-api", "ai-review", now.AddDate(0, 0, -90), 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].DecisionID != f.decided["agree-then-override"] || got[1].DecisionID != f.decided["defer-then-reject"] {
+		t.Fatalf("list = %+v, want the later override, then the rejection after a deferral", got)
+	}
+	if got[1].Status != "rejected" || got[1].Note != "no" {
+		t.Errorf("the deferred-then-rejected row = %+v, want the rejection and its note, not the deferral", got[1])
+	}
+}
+
 // TestListAnsweredDecisions: only decisions of the project's learnings that answered a suggestion of the agent asked
-// for, within the window, that were a rejection or an override come back, newest first, up to the limit, with the
-// ids and verdicts; an agreement that is not a rejection, a decision with no suggestion, another agent's, another
-// project's and an older one are left out; a redacted note comes back empty and the decision stays.
+// for, within the window, that overrode it come back, newest first, up to the limit, with the ids and verdicts; an
+// agreement (a rejection of a suggestion to reject included), a decision with no suggestion, another agent's,
+// another project's and an older one are left out; a redacted note comes back empty and the decision stays.
 func TestListAnsweredDecisions(t *testing.T) {
 	s := openTemp(t)
 	ctx := context.Background()
@@ -316,15 +370,15 @@ func TestListAnsweredDecisions(t *testing.T) {
 	now := t0.AddDate(0, 6, 0)
 	day := func(n int) time.Time { return now.AddDate(0, 0, -n) }
 
-	// In: a rejection that agrees with a reject, a rejection that overrides an accept, an override of a reject,
-	// an override of a defer, an accept answered by a retire, and one with a note that was redacted.
-	f.decideOn(t, "reject-agreed", "acme-api", "ai-review", "reject", "rejected", "not useful", day(1))
+	// In: a rejection that overrides an accept, an override of a reject, an override of a defer, an accept
+	// answered by a retire, and one with a note that was redacted.
 	f.decideOn(t, "accept-rejected", "acme-api", "ai-review", "accept", "rejected", "wrong", day(2))
 	f.decideOn(t, "reject-accepted", "acme-api", "ai-review", "reject", "accepted", "", day(3))
 	f.decideOn(t, "defer-applied", "acme-api", "ai-review", "defer", "applied", "", day(4))
 	f.decideOn(t, "accept-retired", "acme-api", "ai-review", "accept", "retired", "gone", day(5))
 	f.decideOn(t, "redacted", "acme-api", "ai-review", "accept", "rejected", "a secret", day(6))
-	// Out: agreements that are not rejections, no suggestion, another agent's suggestion, another project, too old.
+	// Out: agreements (the rejection of a reject too), no suggestion, another agent's suggestion, another project, too old.
+	f.decideOn(t, "reject-agreed", "acme-api", "ai-review", "reject", "rejected", "not useful", day(1))
 	f.decideOn(t, "accept-accepted", "acme-api", "ai-review", "accept", "accepted", "yes", day(1))
 	f.decideOn(t, "accept-applied", "acme-api", "ai-review", "accept", "applied", "yes", day(1))
 	f.decideOn(t, "defer-deferred", "acme-api", "ai-review", "defer", "deferred", "later", day(1))
@@ -340,13 +394,13 @@ func TestListAnsweredDecisions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantOrder := []string{"reject-agreed", "accept-rejected", "reject-accepted", "defer-applied", "accept-retired", "redacted"}
+	wantOrder := []string{"accept-rejected", "reject-accepted", "defer-applied", "accept-retired", "redacted"}
 	if len(got) != len(wantOrder) {
 		t.Fatalf("%d decisions, want %d: %+v", len(got), len(wantOrder), got)
 	}
 	type flags struct{ rejected, overridden bool }
 	wantFlags := map[string]flags{
-		"reject-agreed": {true, false}, "accept-rejected": {true, true}, "reject-accepted": {false, true},
+		"accept-rejected": {true, true}, "reject-accepted": {false, true},
 		"defer-applied": {false, true}, "accept-retired": {false, true}, "redacted": {true, true},
 	}
 	for i, name := range wantOrder {
@@ -358,25 +412,25 @@ func TestListAnsweredDecisions(t *testing.T) {
 			t.Errorf("%s: rejected %v overridden %v, want %v", name, g.Rejected, g.Overridden, w)
 		}
 	}
-	if got[0].Verdict != "reject" || got[0].Status != "rejected" || got[0].Note != "not useful" || !got[0].DecidedAt.Equal(day(1)) {
-		t.Errorf("first row = %+v, want verdict reject, status rejected, its note and time", got[0])
+	if got[0].Verdict != "accept" || got[0].Status != "rejected" || got[0].Note != "wrong" || !got[0].DecidedAt.Equal(day(2)) {
+		t.Errorf("first row = %+v, want verdict accept, status rejected, its note and time", got[0])
 	}
-	if got[5].Note != "" || got[5].DecisionID != f.decided["redacted"] {
-		t.Errorf("the redacted decision = %+v, want its note empty and the decision kept", got[5])
+	if got[4].Note != "" || got[4].DecisionID != f.decided["redacted"] {
+		t.Errorf("the redacted decision = %+v, want its note empty and the decision kept", got[4])
 	}
 
 	// The limit keeps the newest.
 	if two, err := ListAnsweredDecisions(ctx, s, "acme-api", "ai-review", now.AddDate(0, 0, -90), 2); err != nil || len(two) != 2 ||
-		two[0].DecisionID != f.decided["reject-agreed"] || two[1].DecisionID != f.decided["accept-rejected"] {
+		two[0].DecisionID != f.decided["accept-rejected"] || two[1].DecisionID != f.decided["reject-accepted"] {
 		t.Errorf("with a limit of 2: %+v, %v; want the two newest", two, err)
 	}
 	// A shorter window leaves the older ones out; a longer one brings in nothing that is not there (the 91-day row is
 	// reached only by a window past it).
-	if short, _ := ListAnsweredDecisions(ctx, s, "acme-api", "ai-review", day(3).Add(-time.Second), 20); len(short) != 3 {
-		t.Errorf("a window of 3 days gives %d decisions, want 3", len(short))
+	if short, _ := ListAnsweredDecisions(ctx, s, "acme-api", "ai-review", day(3).Add(-time.Second), 20); len(short) != 2 {
+		t.Errorf("a window of 3 days gives %d decisions, want 2", len(short))
 	}
-	if long, _ := ListAnsweredDecisions(ctx, s, "acme-api", "ai-review", now.AddDate(0, 0, -100), 20); len(long) != 7 {
-		t.Errorf("a window of 100 days gives %d decisions, want 7 (the 91-day one is back)", len(long))
+	if long, _ := ListAnsweredDecisions(ctx, s, "acme-api", "ai-review", now.AddDate(0, 0, -100), 20); len(long) != 6 {
+		t.Errorf("a window of 100 days gives %d decisions, want 6 (the 91-day one is back)", len(long))
 	}
 	// The other agent's suggestion is read when that agent is asked for, and the other project's by its name.
 	if m, _ := ListAnsweredDecisions(ctx, s, "acme-api", "main", now.AddDate(0, 0, -90), 20); len(m) != 1 || m[0].DecisionID != f.decided["agent-suggestion"] {

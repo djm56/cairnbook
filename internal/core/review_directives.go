@@ -168,10 +168,10 @@ const (
 	ReviewDecisionLimit = 20
 )
 
-// ReviewDecision is one decision of the operator that rejected or overrode a suggestion of the AI review, as
-// the review reads it (item 9). Decision is the status the operator chose and Verdict what the review had
-// suggested. Rejected is true for a rejection, and Overridden when the decision is not the one the verdict
-// names. Note is the operator's note, empty when there was none or when it was redacted (the decision is kept
+// ReviewDecision is one decision of the operator that overrode a suggestion of the AI review, as the review
+// reads it (item 9). Decision is the status the operator chose and Verdict what the review had suggested.
+// Rejected is true for a rejection, and Overridden when the decision is not the one the verdict names (every
+// entry of the history is one, since an agreement is left out). Note is the operator's note, empty when there was none or when it was redacted (the decision is kept
 // and the note is not). It is the operator's own text: a caller that sends it on screens it first.
 type ReviewDecision struct {
 	DecisionID       int64
@@ -186,10 +186,13 @@ type ReviewDecision struct {
 }
 
 // ReviewDecisionHistory returns the operator's decisions of the last ReviewDecisionDays days on learnings of
-// project that answered a suggestion of the AI review (ReviewAgent) and were a rejection or an override, newest
-// first, at most ReviewDecisionLimit of them. A decision that agreed with the suggestion and was not a
-// rejection, one that answered no suggestion, one that answered another agent's, and one on a learning of
-// another project are not in it. The history is read once for the whole run of a project, as a document of its
+// project that answered a suggestion of the AI review (ReviewAgent) and overrode it, newest first, at most
+// ReviewDecisionLimit of them. Only the final decision on a suggestion counts: a deferral is not a decision
+// for the history, and a decision that a later one on the same suggestion replaced is not in it, so a suggestion
+// is at most one entry. A decision that agreed with the suggestion (a rejection of a suggestion to reject
+// included, since it corrects nothing), one that answered no suggestion, one that answered another agent's, and
+// one on a learning of another project are not in it. A note that is redacted or matches a secret pattern
+// (secrets.Contains, as for every text the run sends) comes back empty and the decision stays. The history is read once for the whole run of a project, as a document of its
 // own, and is not part of any one learning's input: a new decision does not change a learning's input hash, so
 // it does not send an unchanged learning to the model again.
 //
@@ -211,11 +214,13 @@ func (l *Local) ReviewDecisionHistory(ctx context.Context, project string) ([]Re
 		return nil, err
 	}
 	out := make([]ReviewDecision, 0, len(rows))
+	var scr screen // the run's own screen (review_evidence.go): the count is not used here
 	for _, r := range rows {
 		out = append(out, ReviewDecision{
 			DecisionID: r.DecisionID, LearningID: r.LearningID, RecommendationID: r.RecommendationID,
 			Decision: LearningStatus(r.Status), Verdict: Suggestion(r.Verdict),
-			Rejected: r.Rejected, Overridden: r.Overridden, Note: r.Note, At: r.DecidedAt,
+			// A note that matches a secret pattern is dropped and the decision kept, as for a redacted note.
+			Rejected: r.Rejected, Overridden: r.Overridden, Note: scr.field(r.Note), At: r.DecidedAt,
 		})
 	}
 	return out, nil

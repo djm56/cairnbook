@@ -131,10 +131,15 @@ const answeredAgrees = `CASE r.verdict
 	ELSE 0 END`
 
 // ListAnsweredDecisions returns the decisions of project's learnings that answered a suggestion of
-// agent, decided at or after since, that were a rejection or an override, newest first, at most limit
-// of them (migration 0020, PLAN M6.8 item 9). A decision that agreed with the suggestion and was not a
-// rejection is left out, and so is a decision that answered no suggestion or one of another agent. limit
-// must be at least 1.
+// agent, decided at or after since, that overrode it (the decision is not the one the verdict names), newest
+// first, at most limit of them (migration 0020, PLAN M6.8 item 9). Three things are left out:
+//   - a decision that agreed with the suggestion, a rejection of a suggestion to reject included: it is no
+//     correction of the model, so a rejection is in only when the suggestion was another verdict;
+//   - a deferral: it is not a decision for the history, so a suggestion that was only deferred is not in it;
+//   - a decision that a later one on the same suggestion replaced (a deferral and then a decision, or two
+//     decisions), so one suggestion is at most one row and uses at most one of the limit's places.
+//
+// A decision that answered no suggestion or one of another agent is left out too. limit must be at least 1.
 //
 // A note that a redact replaced with RedactMarker is returned as empty: the decision is kept and the
 // note is not. The learning's own text is not read.
@@ -150,7 +155,9 @@ func ListAnsweredDecisions(ctx context.Context, q Querier, project, agent string
 		JOIN learnings l ON l.id = d.learning_id
 		JOIN learning_recommendations r ON r.id = d.recommendation_id
 		WHERE d.recommendation_id IS NOT NULL AND d.decided_at >= ? AND l.project = ? AND r.agent = ?
-		  AND (d.status = 'rejected' OR NOT (`+answeredAgrees+`))
+		  AND d.status <> 'deferred' AND NOT (`+answeredAgrees+`)
+			  AND NOT EXISTS (SELECT 1 FROM learning_decisions d2
+				WHERE d2.recommendation_id = d.recommendation_id AND d2.status <> 'deferred' AND d2.id > d.id)
 		ORDER BY d.decided_at DESC, d.id DESC LIMIT ?`, formatTime(since), project, agent, limit)
 	if err != nil {
 		return nil, fmt.Errorf("store: answered decisions of project %s: %w", project, err)

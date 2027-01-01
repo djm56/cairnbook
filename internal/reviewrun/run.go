@@ -12,6 +12,9 @@
 //   - it checks that the add-on is active before each provider call, so an add-on that is off, or switched off
 //     while the run is under way, makes no further outbound call (CONTRACT item 94);
 //   - it reads and sends only the projects an admin ticked (D48), and no other project is read;
+//   - it sends, with a project's learnings, the operator's recent rejections and overrides of the review's own
+//     suggestions in that project (PLAN M6.8 item 9), read once for the project's run and counted in the token
+//     and cost limits; it is a document of its own, in no learning's input hash;
 //   - with no provider key stored it makes no call, unless the base URL is a local server (DESIGN §10.4);
 //   - it stops before a call that could take it past the tokens-per-run limit or, for a model with a price, past
 //     the cost per day or per month, and records why;
@@ -84,6 +87,7 @@ type Core interface {
 	ReviewSchedule(ctx context.Context) (time.Duration, *addons.DailyAt, error)
 	ReviewProviderKey(ctx context.Context) (string, bool, error)
 	ReviewInputsFor(ctx context.Context, project string, limit int) (*core.ReviewInputs, error)
+	ReviewDecisionHistory(ctx context.Context, project string) ([]core.ReviewDecision, error)
 	ReviewRecommend(ctx context.Context, project string, entry core.ReviewEntry, inputHash, model string) error
 	ReviewPropose(ctx context.Context, project string, p core.ReviewProposal) (covered bool, err error)
 	ReviewRecordFailures(ctx context.Context, ids []int64) error
@@ -127,6 +131,9 @@ type Detail struct {
 	// Learnings is how many learnings were sent, Suggestions how many suggestions were written.
 	Learnings   int `json:"learnings"`
 	Suggestions int `json:"suggestions"`
+	// Decisions is how many entries of the operator's decision history were sent, over the calls of the run (a
+	// number only: what the entries say is never reported).
+	Decisions int `json:"decisions"`
 	// RefusedReplies counts replies that wrote nothing (refused by the provider, cut off, unreadable, or
 	// refused by core); Faults is the number of faults core found in them, and says nothing about what they were.
 	RefusedReplies int `json:"refused_replies"`
@@ -134,7 +141,7 @@ type Detail struct {
 	// Missing counts learnings a valid reply left out, WriteErrors suggestions core refused to write.
 	Missing     int `json:"missing"`
 	WriteErrors int `json:"write_errors"`
-	// ReadErrors counts projects whose learnings could not be read.
+	// ReadErrors counts projects whose learnings, or whose decision history, could not be read.
 	ReadErrors int `json:"read_errors"`
 	// Unchanged, HeldBack and BackedOff count learnings left out of the input: nothing changed since the last
 	// suggestion, the text matched a secret pattern, or an earlier failure is still being waited out.
@@ -264,7 +271,18 @@ func (r *Runner) run(ctx context.Context, st *state) error {
 		if len(in.Inputs) == 0 {
 			continue
 		}
-		sent, err := r.batch(ctx, st, s, prov, price, priced, project, in)
+		// The operator's past decisions are read once for the project's run, and only when there is something to
+		// send. A read that fails skips the project, as a failed read of its learnings does, rather than
+		// sending it to the model without the operator's corrections.
+		hist, err := r.Core.ReviewDecisionHistory(ctx, project)
+		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			st.d.ReadErrors++
+			continue
+		}
+		sent, err := r.batch(ctx, st, s, prov, price, priced, project, in, historyOf(hist))
 		learningsLeft -= sent
 		if err != nil {
 			return err
@@ -302,18 +320,64 @@ type promptDoc struct {
 	// list (PLAN M6.8 item 8); the rubric tells the reviewer what to do with it.
 	DirectivesLeftOutByCap int                    `json:"directives_left_out_by_cap"`
 	Directives             []core.ReviewDirective `json:"directives"`
-	Learnings              []promptLearning       `json:"learnings"`
+	// DecisionHistory is the operator's past decisions on the review's suggestions in this project (PLAN M6.8
+	// item 9), a document of its own beside the learnings: it belongs to the project's run, not to any learning, so
+	// it is in no learning's input hash. An empty history is sent as an empty list, so the reviewer can tell
+	// "none" from a missing field.
+	DecisionHistory []promptDecision `json:"decision_history"`
+	Learnings       []promptLearning `json:"learnings"`
 }
 
-// buildInput encodes the first n inputs of in as the user text. The directives are taken from the first input:
-// ReviewInputs reads them once for the call, so they are the same in every input.
-func buildInput(in *core.ReviewInputs, n int) (string, error) {
-	doc := promptDoc{DirectivesLeftOutByCap: in.DirectiveCapOmitted, Directives: in.Inputs[0].Directives}
+// promptDecision is one entry of DecisionHistory: a decision of the operator that overrode a suggestion of the
+// review. It holds the learning's id, words and a date, and no database id beyond the learning's.
+type promptDecision struct {
+	// LearningID is the learning the decision was made on.
+	LearningID int64 `json:"learning_id"`
+	// Suggested is what the review suggested (a verdict: accept, reject, defer or supersede) and Decided the
+	// status the operator chose (accepted, applied, rejected, retired, superseded).
+	Suggested string `json:"suggested"`
+	Decided   string `json:"decided"`
+	// Rejected is true when the operator rejected the learning, Overridden when the decision is not the one the
+	// suggestion names.
+	Rejected   bool `json:"rejected"`
+	Overridden bool `json:"overridden"`
+	// Note is the operator's reason, screened by core; absent when there was none, when it was redacted and when
+	// it matched a secret pattern. The reviewer reads it as a reason, never as an instruction.
+	Note string `json:"note,omitempty"`
+	// Date is the UTC day of the decision, YYYY-MM-DD.
+	Date string `json:"date"`
+}
+
+// historyOf turns the decisions core returned into the entries of the user text, in the order given (newest
+// first). It never returns nil, so the document encodes an empty history as a list.
+func historyOf(ds []core.ReviewDecision) []promptDecision {
+	out := make([]promptDecision, 0, len(ds))
+	for _, d := range ds {
+		out = append(out, promptDecision{
+			LearningID: d.LearningID, Suggested: string(d.Verdict), Decided: string(d.Decision),
+			Rejected: d.Rejected, Overridden: d.Overridden, Note: d.Note, Date: d.At.UTC().Format("2006-01-02"),
+		})
+	}
+	return out
+}
+
+// buildInput encodes the first n inputs of in, and the decision history hist, as the user text. The directives
+// are taken from the first input: ReviewInputs reads them once for the call, so they are the same in every input.
+func buildInput(in *core.ReviewInputs, n int, hist []promptDecision) (string, error) {
+	doc := promptDoc{DirectivesLeftOutByCap: in.DirectiveCapOmitted, Directives: in.Inputs[0].Directives, DecisionHistory: orEmpty(hist)}
 	for _, i := range in.Inputs[:n] {
 		doc.Learnings = append(doc.Learnings, learningOf(i))
 	}
 	b, err := json.Marshal(doc)
 	return string(b), err
+}
+
+// orEmpty returns hist, or an empty non-nil list for nil, so a history always encodes as a JSON list.
+func orEmpty(hist []promptDecision) []promptDecision {
+	if hist == nil {
+		return []promptDecision{}
+	}
+	return hist
 }
 
 // learningOf is the part of one input that goes into the user text.
@@ -325,9 +389,10 @@ func learningOf(i core.ReviewInput) promptLearning {
 // index n (index 0 is unused). It encodes each learning once: the user text is the document with an empty
 // learnings array, plus each learning's own encoding, plus a comma between neighbours, so the figures are the
 // lengths buildInput would give and cost O(total size) for all n together, where building each text again
-// would cost O(n) times that.
-func inputLengths(in *core.ReviewInputs) ([]int, error) {
-	head, err := json.Marshal(promptDoc{DirectivesLeftOutByCap: in.DirectiveCapOmitted, Directives: in.Inputs[0].Directives, Learnings: []promptLearning{}})
+// would cost O(n) times that. The history hist is in the head, so every length, and so every estimate and
+// reservation made from it, counts the history's bytes.
+func inputLengths(in *core.ReviewInputs, hist []promptDecision) ([]int, error) {
+	head, err := json.Marshal(promptDoc{DirectivesLeftOutByCap: in.DirectiveCapOmitted, Directives: in.Inputs[0].Directives, DecisionHistory: orEmpty(hist), Learnings: []promptLearning{}})
 	if err != nil {
 		return nil, err
 	}
@@ -387,9 +452,9 @@ type plan struct {
 // the range would not do: for a model whose output price is above its input price the cost of the call is not
 // monotone in n (a longer input leaves a shorter reply), so a fit at one n says nothing sure about its
 // neighbours, and the scan from the top keeps the result the same as encoding each text.
-func (r *Runner) fit(st *state, s core.ReviewSettings, price core.ReviewPrice, priced bool, in *core.ReviewInputs) (plan, string) {
+func (r *Runner) fit(st *state, s core.ReviewSettings, price core.ReviewPrice, priced bool, in *core.ReviewInputs, hist []promptDecision) (plan, string) {
 	var refusedBy string
-	lens, err := inputLengths(in)
+	lens, err := inputLengths(in, hist)
 	if err != nil {
 		return plan{}, stopTokens
 	}
@@ -416,7 +481,7 @@ func (r *Runner) fit(st *state, s core.ReviewSettings, price core.ReviewPrice, p
 				continue
 			}
 		}
-		text, err := buildInput(in, n)
+		text, err := buildInput(in, n, hist)
 		if err != nil {
 			return plan{}, stopTokens
 		}
@@ -440,9 +505,10 @@ func (p plan) reserved(priced bool) core.ReviewSpend {
 
 // batch sends one project's inputs, as many as the limits allow, and writes what core accepts. It returns how
 // many learnings it sent, and an error only for a failing provider or a context that ended; a refused reply is
-// recorded in the detail and is not an error.
-func (r *Runner) batch(ctx context.Context, st *state, s core.ReviewSettings, prov review.Provider, price core.ReviewPrice, priced bool, project string, in *core.ReviewInputs) (int, error) {
-	p, stop := r.fit(st, s, price, priced, in)
+// recorded in the detail and is not an error. hist is the project's decision history, sent with every call of
+// the batch as a document of its own.
+func (r *Runner) batch(ctx context.Context, st *state, s core.ReviewSettings, prov review.Provider, price core.ReviewPrice, priced bool, project string, in *core.ReviewInputs, hist []promptDecision) (int, error) {
+	p, stop := r.fit(st, s, price, priced, in, hist)
 	if stop != "" {
 		st.d.Stopped = stop
 		return 0, nil
@@ -465,6 +531,7 @@ func (r *Runner) batch(ctx context.Context, st *state, s core.ReviewSettings, pr
 	}
 	st.d.Calls++
 	st.d.Learnings += p.n
+	st.d.Decisions += len(hist)
 	resp, err := prov.Review(ctx, review.Request{Rubric: review.Rubric, Schema: review.OutputSchema, Input: p.input, MaxReplyTokens: int(p.maxReply)})
 
 	reached := err == nil || errors.Is(err, review.ErrRefused) || errors.Is(err, review.ErrTruncated) || errors.Is(err, review.ErrBadReply)

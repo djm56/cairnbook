@@ -155,10 +155,12 @@ func TestRatifyProposalRecordsTheSuggestionItAnswered(t *testing.T) {
 	}
 }
 
-// TestReviewDecisionHistory: the history holds the decisions of the project's learnings that rejected or overrode
-// a suggestion of the AI review, newest first, with the suggestion id and verdict and the note; it leaves out an
-// agreement, a decision on another agent's suggestion or none, another project's, one past 90 days, and a note
-// that was redacted comes back empty with the decision kept; it holds at most 20; a bad project is refused.
+// TestReviewDecisionHistory: the history holds the final decisions of the project's learnings that overrode a
+// suggestion of the AI review, newest first, with the suggestion id and verdict and the note; it leaves out an
+// agreement (a rejection of a suggestion to reject too), a suggestion only deferred, a decision on another
+// agent's suggestion or none, another project's, one past 90 days; a deferral followed by a decision is one entry;
+// a note that was redacted or matches a secret pattern comes back empty with the decision kept; it holds at most
+// 20; a bad project is refused.
 func TestReviewDecisionHistory(t *testing.T) {
 	ctx := context.Background()
 	s, st := reviewLocal(t)
@@ -172,7 +174,7 @@ func TestReviewDecisionHistory(t *testing.T) {
 		decide(t, s, l.ID, status, note)
 		return *l, rec
 	}
-	refusal, refusalRec := suggestAndDecide(projA, "refusal", core.SuggestReject, core.LearningRejected, "already covered")
+	suggestAndDecide(projA, "refusal", core.SuggestReject, core.LearningRejected, "already covered")
 	override, overrideRec := suggestAndDecide(projA, "override", core.SuggestAccept, core.LearningRetired, "too narrow")
 	suggestAndDecide(projA, "agreement", core.SuggestAccept, core.LearningAccepted, "")
 	suggestAndDecide(projB, "elsewhere", core.SuggestAccept, core.LearningRejected, "")
@@ -185,6 +187,14 @@ func TestReviewDecisionHistory(t *testing.T) {
 	if _, err := st.ExecContext(ctx, `UPDATE learning_decisions SET note = ? WHERE learning_id = ?`, store.RedactMarker, redacted.ID); err != nil {
 		t.Fatal(err)
 	}
+	// A note that matches a secret pattern is dropped like a redacted one, and the decision stays.
+	leaky, _ := suggestAndDecide(projA, "leaky note", core.SuggestAccept, core.LearningRejected, "the key is "+fakeToken("d"))
+	// A deferral is no decision: a suggestion only deferred is out, and one deferred and then rejected is in once.
+	suggestAndDecide(projA, "deferred only", core.SuggestAccept, core.LearningDeferred, "later")
+	deferred := addLearning(t, s, as(projA, "main"), "deferred then rejected", "b", "")
+	deferredRec := reviewSuggests(t, s, st, projA, deferred.ID, core.SuggestAccept)
+	decide(t, s, deferred.ID, core.LearningDeferred, "later")
+	decide(t, s, deferred.ID, core.LearningRejected, "not now")
 	// A decision from 100 days ago, written straight to the store since core stamps decisions with its own clock.
 	old := addLearning(t, s, mainCtx(), "old", "b", "")
 	oldRec := reviewSuggests(t, s, st, projA, old.ID, core.SuggestAccept)
@@ -202,20 +212,24 @@ func TestReviewDecisionHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 3 {
-		t.Fatalf("history = %+v, want the refusal, the override and the redacted one", got)
+	// Left out: the refusal agreed with a suggestion to reject (it corrects nothing), and the suggestion that was
+	// only deferred.
+	if len(got) != 4 {
+		t.Fatalf("history = %+v, want the deferred-then-rejected, the leaky-note, the redacted and the override decisions", got)
 	}
-	// Newest first: the redacted decision was made last.
-	if got[0].LearningID != redacted.ID || got[0].Note != "" || got[0].RecommendationID != redactedRec || !got[0].Rejected || !got[0].Overridden {
-		t.Errorf("first = %+v, want the redacted decision with no note, its suggestion and both flags", got[0])
+	// Newest first.
+	if g := got[0]; g.LearningID != deferred.ID || g.RecommendationID != deferredRec || g.Decision != core.LearningRejected || g.Note != "not now" {
+		t.Errorf("first = %+v, want the rejection that followed the deferral, not the deferral", g)
 	}
-	if g := got[1]; g.LearningID != override.ID || g.RecommendationID != overrideRec || g.Decision != core.LearningRetired ||
+	if g := got[1]; g.LearningID != leaky.ID || g.Note != "" || !g.Rejected || !g.Overridden {
+		t.Errorf("second = %+v, want the decision whose note matched a secret pattern, with no note", g)
+	}
+	if got[2].LearningID != redacted.ID || got[2].Note != "" || got[2].RecommendationID != redactedRec || !got[2].Rejected || !got[2].Overridden {
+		t.Errorf("third = %+v, want the redacted decision with no note, its suggestion and both flags", got[2])
+	}
+	if g := got[3]; g.LearningID != override.ID || g.RecommendationID != overrideRec || g.Decision != core.LearningRetired ||
 		g.Verdict != core.SuggestAccept || g.Rejected || !g.Overridden || g.Note != "too narrow" || g.DecisionID == 0 || g.At.IsZero() {
-		t.Errorf("second = %+v, want the override of an accept by a retire, with its note", g)
-	}
-	if g := got[2]; g.LearningID != refusal.ID || g.RecommendationID != refusalRec || g.Decision != core.LearningRejected ||
-		g.Verdict != core.SuggestReject || !g.Rejected || g.Overridden || g.Note != "already covered" {
-		t.Errorf("third = %+v, want the agreed rejection of a reject, with its note", g)
+		t.Errorf("fourth = %+v, want the override of an accept by a retire, with its note", g)
 	}
 
 	// The limit: more than 20 rejections give 20, the newest.
@@ -227,7 +241,7 @@ func TestReviewDecisionHistory(t *testing.T) {
 		t.Fatalf("history of a busy project = %d, %v; want %d", len(got), err, core.ReviewDecisionLimit)
 	}
 	for _, g := range got {
-		if g.LearningID == refusal.ID {
+		if g.LearningID == override.ID {
 			t.Error("the oldest decision is still in a full page: the newest should be kept")
 		}
 	}
@@ -239,6 +253,30 @@ func TestReviewDecisionHistory(t *testing.T) {
 	}
 	if got, err := s.ReviewDecisionHistory(ctx, "no-such-project"); err != nil || len(got) != 0 {
 		t.Errorf("history of a project with nothing = %v, %v; want empty", got, err)
+	}
+}
+
+// TestDecisionHistoryIsInNoLearningsInputHash: a new decision that enters the history changes the history and
+// changes no other learning's input hash, so an unchanged learning is not sent to the model again because of it
+// (item 9: the history is a document of the run, not part of a learning's input).
+func TestDecisionHistoryIsInNoLearningsInputHash(t *testing.T) {
+	ctx := context.Background()
+	s, st := reviewLocal(t)
+	seedProject(t, st, projA)
+	watched := addLearning(t, s, as(projA, "main"), "retry with exponential back-off", "a body", "")
+	other := addLearning(t, s, as(projA, "main"), "pin the container base image", "another body", "")
+
+	before := inputFor(t, must(s.ReviewInputs(ctx, projA))(t), watched.ID).Hash
+	historyBefore := must(s.ReviewDecisionHistory(ctx, projA))(t)
+
+	reviewSuggests(t, s, st, projA, other.ID, core.SuggestAccept)
+	decide(t, s, other.ID, core.LearningRejected, "not for us")
+
+	if history := must(s.ReviewDecisionHistory(ctx, projA))(t); len(history) != len(historyBefore)+1 {
+		t.Fatalf("history = %+v, want the new decision in it", history)
+	}
+	if after := inputFor(t, must(s.ReviewInputs(ctx, projA))(t), watched.ID).Hash; after != before {
+		t.Errorf("a learning's input hash changed from %s to %s when a decision entered the history", before, after)
 	}
 }
 

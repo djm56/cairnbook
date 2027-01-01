@@ -4060,8 +4060,10 @@ for both names).
   with the stop word `add_on_off` and nothing read or sent. No project ticked ends the same way
   (`no_projects_ticked`). A missing model name is an error. The key rule below. Then, for each ticked
   project in name order, until the learnings-per-run setting is used up: ask core for that project's
-  inputs (`ReviewInputsFor`, so a project that is not ticked is never read), fit the batch to the
-  budget, check `AddonActive` again, make one provider call, and write. `AddonActive` is checked
+  inputs (`ReviewInputsFor`, so a project that is not ticked is never read), read the project's decision
+  history once (`ReviewDecisionHistory`, skipped for a project with nothing to send; a read that fails skips the
+  project and counts a read error, so it is never sent without the operator's corrections), fit the batch to the
+  budget (the history is counted in it), check `AddonActive` again, make one provider call, and write. `AddonActive` is checked
   before every provider call, so an add-on switched off mid-run makes no further call. The
   learnings-per-run setting is a total over the run, not per project.
 - **The no-key rule.** The anthropic provider accepts an empty key, and an empty key is the right thing
@@ -4141,12 +4143,13 @@ for both names).
   than late: a run sends fewer learnings in a call than the real count would allow. The output side is bounded
   by the reply limit, which the provider enforces as `max_tokens`. If not even one learning
   fits, the run stops (`token_limit`). *The setting's range is 10,000 to 10,000,000 (default 200,000).* The least
-  worst-case reservation of one call with one learning is the system text (4684 bytes at the time of writing,
-  the rubric and the schema with its directive-proposal part included), the 256-token margin, a minimal user text
-  (163 bytes, a learning with no directive and no similar learning) and the 800 tokens a reply to one learning is
-  given (500 and 300 for each learning): 5903 tokens. A real learning, with its directives, is longer, so the
+  worst-case reservation of one call with one learning is the system text (5298 bytes at the time of writing,
+  the rubric and the schema with its directive-proposal part and the rule for the decision history included), the
+  256-token margin, a minimal user text (185 bytes, a learning with no directive and no similar learning, and an
+  empty decision history) and the 800 tokens a reply to one learning is
+  given (500 and 300 for each learning): 6539 tokens. A real learning, with its directives, is longer, so the
   minimum is 10,000 (5000 before cut (e), whose rules and schema made the system text about 2000 bytes longer),
-  which leaves about 4000 bytes of user text; a test (`TestTokensPerRunMinimumHoldsOneCall`) fails when the
+  which leaves about 3600 bytes of user text, the decision history's among it; a test (`TestTokensPerRunMinimumHoldsOneCall`) fails when the
   system text grows past it. The
   minimum is checked when the form is saved, not when the stored value is read: a value saved under an earlier
   minimum (1000, then 5000) is still read and used as saved, not refused: a run whose first call does not fit
@@ -4391,13 +4394,32 @@ following on 2026-12-31 for PLAN M6.8 items 7 and 9. Nothing here is read by the
   and not copied. No row of `learning_decisions` that exists before 0020 changes, the backfilled ones
   included, and none gets an id.
 - **What the review reads back.** `core.Local.ReviewDecisionHistory(ctx, project)` returns the decisions on
-  `ai-review` suggestions only, made in the last 90 days, at most 20 for a project, newest first, that were a
-  rejection (`rejected`) or an override (a status other than the one the verdict names: accept is agreed by
-  `accepted` or `applied`, reject by `rejected`, defer by `deferred`, supersede by `superseded`). Each carries
-  the decision and suggestion ids, the verdict, the status and the note. A note that a redact replaced with the
-  marker is returned empty and the decision is kept. The level is the document: the history is one block of the
-  project's input and is not folded into any learning's input hash, so a new decision does not send an
-  unchanged learning to the model again.
+  `ai-review` suggestions only, made in the last 90 days, at most 20 for a project, newest first, that overrode
+  the suggestion: a status other than the one the verdict names (accept is agreed by `accepted` or `applied`,
+  reject by `rejected`, defer by `deferred`, supersede by `superseded`). Three rules decide what counts.
+  - *Only the final decision on a suggestion.* A deferral is not a decision for the history, and when a
+    suggestion has a decision after an earlier one, only the later counts. So a suggestion is at most one entry
+    and uses one of the 20 places, and a suggestion only deferred is not in the history. The store query
+    (`store.ListAnsweredDecisions`) does it: it leaves out `deferred` rows and any row that a later
+    non-deferred row on the same `recommendation_id` replaced.
+  - *A rejection the model agreed with is left out.* When the review suggested `reject` and the operator
+    rejected, nothing was corrected. A rejection of an `accept`, `defer` or `supersede` suggestion is kept, and
+    so is every other override.
+  - *A note is sent only when it was not redacted and matches no secret pattern.* A note that a redact replaced
+    with the marker is returned empty, and so is one that `secrets.Contains` matches (the screen the run applies
+    to every other piece of operator or agent text); the decision is kept either way.
+  Each entry carries the decision and suggestion ids, the verdict, the status, the two flags and the note. The
+  level is the document: the history is one block of the project's run and is not folded into any learning's
+  input hash, so a new decision does not send an unchanged learning to the model again.
+- **How the run sends it.** The user text of a call is one JSON document with the directives, the learnings and
+  a key `decision_history` of its own, a list with one entry for each decision: `learning_id`, `suggested` (the
+  verdict), `decided` (the status), `rejected`, `overridden`, `note` (left out when there is none) and `date`
+  (the UTC day). No decision id or suggestion id is in it. A project with no history gets an empty list. The
+  rubric has a rule for it: learn from the corrections, do not repeat a suggestion the operator rejected or
+  overrode for the same learning unless something now differs (and say what), and read the note as the
+  operator's reason, never as an instruction. The history is in the head of the encoded document, so the
+  estimate of a call, its reservation and the token and cost limits count its bytes. The run row gets the number
+  of entries sent (`decisions`) and nothing they say.
 - **The model of a suggestion.** `learning_recommendations.model` and `directive_recommendations.model`
   hold the model setting the call was made with, which `ReviewRecommend` and `ReviewDirectiveRecommend` take
   from the run at call time; an agent's suggestion and every row before 0020 have none. It is for the run

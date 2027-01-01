@@ -1117,8 +1117,11 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
    90 days and at most 20 for a project, that only rejections and overrides count, that the level is the document
    (no change to any learning's input hash), and that a redacted note is dropped and the decision kept. The first
    step is built: migration 0020 (one way), the id written by `LearningDecide`, `core.Local.ReviewDecisionHistory` and
-   the model stored on an AI review suggestion (DESIGN §10.5). Putting the history into the prompt and the rubric,
-   and the declined directive proposals, are not built.*
+   the model stored on an AI review suggestion (DESIGN §10.5). The learning-decision history is now read: the run
+   sends it to the model as a document of its own, with a rule in the rubric, counted in the token and cost limits.
+   Three further rules of 2027-01-01 hold: only the final decision on a suggestion counts (a deferral is not one),
+   a rejection of a suggestion to reject is left out, and a note is sent only when it was not redacted and matches
+   no secret pattern. The declined directive proposals are not built.*
 10. **Settings, limits and cost.** The add-on's settings in Admin > Add-ons > AI
     review: enabled (off by default); provider type (`anthropic` Messages API or
     `openai-compatible` Chat Completions, which also covers gateways and local
