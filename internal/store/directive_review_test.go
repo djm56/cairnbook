@@ -272,9 +272,15 @@ func TestRecommendationModel(t *testing.T) {
 // ListAnsweredDecisions.
 type answeredFixture struct {
 	s       *Store
-	rec     map[string]int64 // suggestion ids by name
-	learn   map[string]int64 // learning ids by name
-	decided map[string]int64 // decision ids by learning name
+	rec     map[string]int64  // suggestion ids by name
+	learn   map[string]int64  // learning ids by name
+	decided map[string]int64  // decision ids by learning name
+	last    map[string]string // the status of each learning's latest decision so far
+}
+
+// newAnsweredFixture returns an empty fixture on s.
+func newAnsweredFixture(s *Store) *answeredFixture {
+	return &answeredFixture{s: s, rec: map[string]int64{}, learn: map[string]int64{}, decided: map[string]int64{}, last: map[string]string{}}
 }
 
 // decideOn inserts a learning of project, an optional suggestion on it (agent, verdict; "" agent for none) and a decision
@@ -302,32 +308,40 @@ func (f *answeredFixture) decideOn(t *testing.T, name, project, agent, verdict, 
 	}); err != nil {
 		t.Fatalf("seed %s: %v", name, err)
 	}
+	f.last[name] = status
 }
 
-// decideAgain inserts a further decision on the learning and the suggestion that decideOn recorded under name.
+// decideAgain inserts a further decision on the learning that decideOn recorded under name, as core's
+// LearningDecide writes it: the decision after a deferral answers the suggestion again (the learning was still
+// proposed), and a re-decision of a decided learning carries no suggestion id. The fuller cases, through
+// LearningDecide itself, are in core's TestReviewDecisionHistoryCountsTheLearningsFinalDecision.
 func (f *answeredFixture) decideAgain(t *testing.T, name, status, note string, at time.Time) {
 	t.Helper()
 	ctx := context.Background()
-	rec := f.rec[name]
+	d := LearningDecisionRow{LearningID: f.learn[name], Status: status, Note: note, DecidedBy: "ops", DecidedAt: at}
+	if f.last[name] == "deferred" {
+		rec := f.rec[name]
+		d.RecommendationID = &rec
+	}
 	if err := f.s.WithTx(ctx, func(q Querier) error {
 		var err error
-		f.decided[name], err = InsertLearningDecision(ctx, q, LearningDecisionRow{
-			LearningID: f.learn[name], Status: status, Note: note, DecidedBy: "ops", DecidedAt: at, RecommendationID: &rec,
-		})
+		f.decided[name], err = InsertLearningDecision(ctx, q, d)
 		return err
 	}); err != nil {
 		t.Fatalf("seed again %s: %v", name, err)
 	}
+	f.last[name] = status
 }
 
-// TestListAnsweredDecisionsCountsOnlyTheFinalDecision: a deferral is not a decision, a decision that a later one on
-// the same suggestion replaced is not counted, and a suggestion only deferred is not in the list; so a suggestion
-// is at most one row and uses one place of the limit.
+// TestListAnsweredDecisionsCountsOnlyTheFinalDecision: a deferral is not a decision, a learning's later decision
+// replaces its earlier one whether or not the later one carries a suggestion id (a re-decision carries none, as
+// LearningDecide writes it), and a learning only deferred is not in the list; so a learning is at most one row and
+// uses one place of the limit, and the window is on the final decision.
 func TestListAnsweredDecisionsCountsOnlyTheFinalDecision(t *testing.T) {
 	s := openTemp(t)
 	ctx := context.Background()
 	seedProjects(t, s, "acme-api")
-	f := &answeredFixture{s: s, rec: map[string]int64{}, learn: map[string]int64{}, decided: map[string]int64{}}
+	f := newAnsweredFixture(s)
 	now := t0.AddDate(0, 6, 0)
 	day := func(n int) time.Time { return now.AddDate(0, 0, -n) }
 
@@ -345,16 +359,37 @@ func TestListAnsweredDecisionsCountsOnlyTheFinalDecision(t *testing.T) {
 	// An agreement and then a later override: the later one is final, so in.
 	f.decideOn(t, "agree-then-override", "acme-api", "ai-review", "accept", "accepted", "", day(3))
 	f.decideAgain(t, "agree-then-override", "retired", "changed", day(1))
+	// A rejection and then the accept the verdict names, as a re-decision: out (the accept is final).
+	f.decideOn(t, "reject-then-reaccept", "acme-api", "ai-review", "accept", "rejected", "no", day(3))
+	f.decideAgain(t, "reject-then-reaccept", "accepted", "I was wrong", day(2))
+	// An agreement and then a rejection of the accept, as a re-decision: in, as a rejection of an accept.
+	f.decideOn(t, "agree-then-reject", "acme-api", "ai-review", "accept", "accepted", "", day(4))
+	f.decideAgain(t, "agree-then-reject", "rejected", "no longer holds", day(1).Add(-time.Hour))
+	// An agreement long before the window and an override inside it: the window is on the final decision, so in.
+	f.decideOn(t, "old-agree-new-override", "acme-api", "ai-review", "accept", "accepted", "", day(120))
+	f.decideAgain(t, "old-agree-new-override", "retired", "gone", day(10))
+	// A final decision past the window is out, though an earlier one of the learning was inside it.
+	f.decideOn(t, "override-then-old-agree", "acme-api", "ai-review", "accept", "rejected", "no", day(95))
+	f.decideAgain(t, "override-then-old-agree", "retired", "later", day(91))
 
 	got, err := ListAnsweredDecisions(ctx, s, "acme-api", "ai-review", now.AddDate(0, 0, -90), 20)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 2 || got[0].DecisionID != f.decided["agree-then-override"] || got[1].DecisionID != f.decided["defer-then-reject"] {
-		t.Fatalf("list = %+v, want the later override, then the rejection after a deferral", got)
+	want := []string{"agree-then-override", "agree-then-reject", "defer-then-reject", "old-agree-new-override"}
+	if len(got) != len(want) {
+		t.Fatalf("list = %+v, want %v", got, want)
 	}
-	if got[1].Status != "rejected" || got[1].Note != "no" {
-		t.Errorf("the deferred-then-rejected row = %+v, want the rejection and its note, not the deferral", got[1])
+	for i, name := range want {
+		if got[i].DecisionID != f.decided[name] || got[i].LearningID != f.learn[name] || got[i].RecommendationID != f.rec[name] {
+			t.Errorf("row %d = %+v, want the final decision of %s and its suggestion %d", i, got[i], name, f.rec[name])
+		}
+	}
+	if g := got[2]; g.Status != "rejected" || g.Note != "no" {
+		t.Errorf("the deferred-then-rejected row = %+v, want the rejection and its note, not the deferral", g)
+	}
+	if g := got[1]; g.Status != "rejected" || g.Verdict != "accept" || !g.Rejected || !g.Overridden || g.Note != "no longer holds" {
+		t.Errorf("the agreement re-decided into a rejection = %+v, want a rejection of an accept with the later note", g)
 	}
 }
 
@@ -366,7 +401,7 @@ func TestListAnsweredDecisions(t *testing.T) {
 	s := openTemp(t)
 	ctx := context.Background()
 	seedProjects(t, s, "acme-api", "other")
-	f := &answeredFixture{s: s, rec: map[string]int64{}, learn: map[string]int64{}, decided: map[string]int64{}}
+	f := newAnsweredFixture(s)
 	now := t0.AddDate(0, 6, 0)
 	day := func(n int) time.Time { return now.AddDate(0, 0, -n) }
 
@@ -450,7 +485,7 @@ func TestListAnsweredDecisions(t *testing.T) {
 func TestLearningDecisionRecommendationID(t *testing.T) {
 	s := openTemp(t)
 	ctx := context.Background()
-	f := &answeredFixture{s: s, rec: map[string]int64{}, learn: map[string]int64{}, decided: map[string]int64{}}
+	f := newAnsweredFixture(s)
 	seedProjects(t, s, "acme-api")
 	f.decideOn(t, "answered", "acme-api", "ai-review", "accept", "accepted", "n", t0)
 	f.decideOn(t, "plain", "acme-api", "", "", "accepted", "n", t0)

@@ -61,10 +61,12 @@ ALTER TABLE learning_recommendations ADD COLUMN model TEXT;
 -- suggestion it was is read through the recommendation's agent, not copied here.
 ALTER TABLE learning_decisions ADD COLUMN recommendation_id INTEGER REFERENCES learning_recommendations(id);
 
--- The decisions that answered a suggestion, by time: the review reads the last 90 days of a project's
--- decisions, and the project is a join away (learnings.project), so the time is the index that bounds the read.
--- A partial index: the rows with no suggestion behind them are never read this way.
-CREATE INDEX idx_learning_decisions_answered ON learning_decisions (decided_at, id) WHERE recommendation_id IS NOT NULL;
+-- The decisions by time: the review reads the last 90 days of a project's decisions, and the project is a join
+-- away (learnings.project), so the time is the index that bounds the read. Not a partial index on
+-- recommendation_id: the review reads each learning's final decision, and a re-decision carries no suggestion id.
+-- The per-learning lookups of that read (the newest decision with a suggestion id, the newest that is not a
+-- deferral) use idx_learning_decisions_learning of migration 0010.
+CREATE INDEX idx_learning_decisions_decided ON learning_decisions (decided_at, id);
 
 -- learning_decisions stays append-only, with the one exception of migration 0013 (a redact may replace a
 -- note with the marker). That trigger names every column, so the new one is added to it: without that, a

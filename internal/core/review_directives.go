@@ -187,11 +187,15 @@ type ReviewDecision struct {
 
 // ReviewDecisionHistory returns the operator's decisions of the last ReviewDecisionDays days on learnings of
 // project that answered a suggestion of the AI review (ReviewAgent) and overrode it, newest first, at most
-// ReviewDecisionLimit of them. Only the final decision on a suggestion counts: a deferral is not a decision
-// for the history, and a decision that a later one on the same suggestion replaced is not in it, so a suggestion
-// is at most one entry. A decision that agreed with the suggestion (a rejection of a suggestion to reject
-// included, since it corrects nothing), one that answered no suggestion, one that answered another agent's, and
-// one on a learning of another project are not in it. A note that is redacted or matches a secret pattern
+// ReviewDecisionLimit of them. Only a learning's final decision counts: its newest decision that is not a
+// deferral, whether or not that decision carries a suggestion id (a re-decision made through LearningDecide
+// carries none, and it is still the final one), judged against the suggestion that the learning's first decision,
+// or a deferral, answered. A deferral is not a decision for the history, so a learning that was only deferred is
+// not in it, and a learning is at most one entry. So a rejection that was re-decided into the verdict's own
+// status is out, and an agreement that was re-decided into an override is in. A final decision that agreed
+// with the suggestion (a rejection of a suggestion to reject included, since it corrects nothing), one that
+// answered no suggestion, one that answered another agent's, and one on a learning of another project are not
+// in it. The window and the limit are on the final decision's time. A note that is redacted or matches a secret pattern
 // (secrets.Contains, as for every text the run sends) comes back empty and the decision stays. The history is read once for the whole run of a project, as a document of its
 // own, and is not part of any one learning's input: a new decision does not change a learning's input hash, so
 // it does not send an unchanged learning to the model again.

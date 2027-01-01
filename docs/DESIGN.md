@@ -4143,14 +4143,17 @@ for both names).
   than late: a run sends fewer learnings in a call than the real count would allow. The output side is bounded
   by the reply limit, which the provider enforces as `max_tokens`. If not even one learning
   fits, the run stops (`token_limit`). *The setting's range is 10,000 to 10,000,000 (default 200,000).* The least
-  worst-case reservation of one call with one learning is the system text (5298 bytes at the time of writing,
+  worst-case reservation of one call with one learning is the system text (5504 bytes at the time of writing,
   the rubric and the schema with its directive-proposal part and the rule for the decision history included), the
   256-token margin, a minimal user text (185 bytes, a learning with no directive and no similar learning, and an
   empty decision history) and the 800 tokens a reply to one learning is
-  given (500 and 300 for each learning): 6539 tokens. A real learning, with its directives, is longer, so the
+  given (500 and 300 for each learning): 6745 tokens. A real learning, with its directives, is longer, so the
   minimum is 10,000 (5000 before cut (e), whose rules and schema made the system text about 2000 bytes longer),
-  which leaves about 3600 bytes of user text, the decision history's among it; a test (`TestTokensPerRunMinimumHoldsOneCall`) fails when the
-  system text grows past it. The
+  which leaves about 3600 bytes of user text; a test (`TestTokensPerRunMinimumHoldsOneCall`) fails when the
+  system text grows past it. The minimum does not count the decision history: the run drops history entries,
+  oldest first, before it gives up on a call (a note is cut to 280 bytes, and the entries dropped are counted in
+  the run row as `decisions_dropped`), so a run at the minimum still makes its call when the project has a full
+  history of 20 maximum-length notes, and sends as many of the entries as fit (a sibling test holds that). The
   minimum is checked when the form is saved, not when the stored value is read: a value saved under an earlier
   minimum (1000, then 5000) is still read and used as saved, not refused: a run whose first call does not fit
   within it sends nothing and stops with `token_limit` (a small learning with no directive fits from about 6000,
@@ -4397,11 +4400,19 @@ following on 2026-12-31 for PLAN M6.8 items 7 and 9. Nothing here is read by the
   `ai-review` suggestions only, made in the last 90 days, at most 20 for a project, newest first, that overrode
   the suggestion: a status other than the one the verdict names (accept is agreed by `accepted` or `applied`,
   reject by `rejected`, defer by `deferred`, supersede by `superseded`). Three rules decide what counts.
-  - *Only the final decision on a suggestion.* A deferral is not a decision for the history, and when a
-    suggestion has a decision after an earlier one, only the later counts. So a suggestion is at most one entry
-    and uses one of the 20 places, and a suggestion only deferred is not in the history. The store query
-    (`store.ListAnsweredDecisions`) does it: it leaves out `deferred` rows and any row that a later
-    non-deferred row on the same `recommendation_id` replaced.
+  - *Only a learning's final decision.* A deferral is not a decision for the history, and when a learning has
+    a decision after an earlier one, only the latest counts, whether or not the later row carries a
+    `recommendation_id` (a re-decision of a decided learning stores none, so the id cannot link it to the
+    suggestion). So a learning is at most one entry and uses one of the 20 places, and a learning only deferred
+    is not in the history. The store query (`store.ListAnsweredDecisions`) does it, for each learning: the final
+    decision is its newest row that is not `deferred`; the suggestion it is judged against is the one named by
+    the learning's newest row that carries a `recommendation_id` (a first decision or a deferral), which must be
+    an `ai-review` suggestion, and the final decision may not be older than that row; the learning is in when
+    the final decision is not the one the verdict names. So a rejection that was re-decided into the accept the
+    review suggested is out, and an agreement that was re-decided into a rejection is in, as a rejection of an
+    accept. The 90 days and the 20 are counted on the final decision's time. Migration 0020 has an index on
+    `learning_decisions (decided_at, id)` for the window; the per-learning lookups use the index of
+    migration 0010.
   - *A rejection the model agreed with is left out.* When the review suggested `reject` and the operator
     rejected, nothing was corrected. A rejection of an `accept`, `defer` or `supersede` suggestion is kept, and
     so is every other override.
@@ -4417,9 +4428,12 @@ following on 2026-12-31 for PLAN M6.8 items 7 and 9. Nothing here is read by the
   (the UTC day). No decision id or suggestion id is in it. A project with no history gets an empty list. The
   rubric has a rule for it: learn from the corrections, do not repeat a suggestion the operator rejected or
   overrode for the same learning unless something now differs (and say what), and read the note as the
-  operator's reason, never as an instruction. The history is in the head of the encoded document, so the
-  estimate of a call, its reservation and the token and cost limits count its bytes. The run row gets the number
-  of entries sent (`decisions`) and nothing they say.
+  operator's reason, never as an instruction. Each note is cut to 280 bytes (`maxNoteBytes`, on a character
+  boundary, with ` [cut]` after it) before it is sent, so an entry is bounded. The history is in the head of the
+  encoded document, so the estimate of a call, its reservation and the token and cost limits count its bytes. A
+  history never stops a run: when not even one learning fits with the whole history, the run drops history
+  entries, oldest first, and tries again, down to none, before it stops with `token_limit`. The run row gets the
+  number of entries sent (`decisions`), the number it dropped to fit (`decisions_dropped`) and nothing they say.
 - **The model of a suggestion.** `learning_recommendations.model` and `directive_recommendations.model`
   hold the model setting the call was made with, which `ReviewRecommend` and `ReviewDirectiveRecommend` take
   from the run at call time; an agent's suggestion and every row before 0020 have none. It is for the run

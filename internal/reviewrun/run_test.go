@@ -12,6 +12,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/djm56/cairnbook/internal/addons"
 	"github.com/djm56/cairnbook/internal/core"
@@ -629,7 +630,7 @@ func fitByEncodingEach(r *Runner, st *state, s core.ReviewSettings, price core.R
 				continue
 			}
 		}
-		return plan{n: n, input: text, maxReply: maxReply, estimate: est, worstNano: worst}, ""
+		return plan{n: n, keep: len(hist), input: text, maxReply: maxReply, estimate: est, worstNano: worst}, ""
 	}
 	return plan{}, refusedBy
 }
@@ -1376,8 +1377,8 @@ func TestRunCountsTheHistoryInTheTokenLimitAndTheReservation(t *testing.T) {
 		t.Fatal(err)
 	}
 	extra := int64(len(with.prov.reqs[0].Input) - len(plain.prov.reqs[0].Input))
-	if extra < 600 {
-		t.Fatalf("the history adds %d bytes to the request, want its note at least", extra)
+	if extra < maxNoteBytes { // the note of 600 bytes is cut to maxNoteBytes
+		t.Fatalf("the history adds %d bytes to the request, want its cut note at least", extra)
 	}
 	if got := with.fc.reserves[0].InputTokens - plain.fc.reserves[0].InputTokens; got != extra {
 		t.Errorf("the reserved input tokens grew by %d, want the %d bytes of the history", got, extra)
@@ -1390,10 +1391,117 @@ func TestRunCountsTheHistoryInTheTokenLimitAndTheReservation(t *testing.T) {
 	if err, d := r.do(); err != nil || r.prov.calls != 1 || d.Stopped != "" {
 		t.Fatalf("at the exact limit with no history: err %v, %d calls, stopped %q; want the call made", err, r.prov.calls, d.Stopped)
 	}
+	// With the history the call does not fit, and the history is dropped to make it fit: it is never the reason a
+	// run stops.
 	r = newRig(t, tight, inputs, nil)
 	r.fc.history = map[string][]core.ReviewDecision{"alpha": hist}
+	if err, d := r.do(); err != nil || r.prov.calls != 1 || d.Stopped != "" || d.Decisions != 0 || d.DecisionsDropped != 1 {
+		t.Errorf("at the same limit with the history: err %v, %d calls, detail %+v; want the call made with the history dropped", err, r.prov.calls, d)
+	}
+	if strings.Contains(r.prov.reqs[0].Input, "a long reason") {
+		t.Errorf("the dropped history is in the request: %s", r.prov.reqs[0].Input)
+	}
+	// With nothing that fits even without the history, the stop is still the token limit.
+	none := goodSettings("alpha")
+	none.TokensPerRun = int(plain.fc.reserves[0].InputTokens) // less than the reply room needs
+	r = newRig(t, none, inputs, nil)
+	r.fc.history = map[string][]core.ReviewDecision{"alpha": hist}
 	if err, d := r.do(); err != nil || r.prov.calls != 0 || d.Stopped != stopTokens {
-		t.Errorf("at the same limit with the history: err %v, %d calls, stopped %q; want no call and %s", err, r.prov.calls, d.Stopped, stopTokens)
+		t.Errorf("a limit that holds no call: err %v, %d calls, stopped %q; want no call and %s", err, r.prov.calls, d.Stopped, stopTokens)
+	}
+}
+
+// TestCapNoteCutsOnACharacterBoundary: a note of at most maxNoteBytes is sent as it is, and a longer one is cut
+// at a character boundary at or before maxNoteBytes with the marker after it, whatever the characters' width.
+func TestCapNoteCutsOnACharacterBoundary(t *testing.T) {
+	short := strings.Repeat("a", maxNoteBytes)
+	if got := capNote(short); got != short {
+		t.Errorf("a note of %d bytes was changed to %d bytes", len(short), len(got))
+	}
+	for name, unit := range map[string]string{"ascii": "a", "two-byte": "é", "three-byte": "語", "four-byte": "😀"} {
+		note := strings.Repeat(unit, maxNoteBytes+1) // longer than the cap for every width
+		got := capNote(note)
+		body, ok := strings.CutSuffix(got, noteCutMarker)
+		if !ok || len(body) > maxNoteBytes || len(body) < maxNoteBytes-len(unit) || !utf8.ValidString(got) || !strings.HasPrefix(note, body) {
+			t.Errorf("%s: cut to %d bytes (%q ...), want a valid prefix of up to %d bytes and the marker", name, len(got), got[:min(len(got), 12)], maxNoteBytes)
+		}
+	}
+	if got := capNote(short + "b"); got != short+noteCutMarker {
+		t.Errorf("a note one byte over the cap = %d bytes, want the cap and the marker", len(got))
+	}
+}
+
+// fullHistory is a history of core.ReviewDecisionLimit entries, each with a note of more than maxNoteBytes of
+// characters that JSON escapes at six bytes each (the worst case of an entry), newest first.
+func fullHistory() []core.ReviewDecision {
+	note := strings.Repeat("<", 2*maxNoteBytes)
+	out := make([]core.ReviewDecision, 0, core.ReviewDecisionLimit)
+	for i := 0; i < core.ReviewDecisionLimit; i++ {
+		out = append(out, historyFor(int64(100+i), core.SuggestAccept, core.LearningRejected, note, 20-i%15))
+	}
+	return out
+}
+
+// TestFullHistoryDoesNotStopARunAtTheMinimum: a project with a full history of 20 entries with notes of the
+// greatest length sent never stops a run at the setting's Min: fit drops the oldest entries until the call fits,
+// and the run makes its call, counting the entries dropped; it is the same through fit, with the plan's keep
+// below the length of the history.
+func TestFullHistoryDoesNotStopARunAtTheMinimum(t *testing.T) {
+	var floor int64
+	for _, s := range addons.AIReview().Settings {
+		if s.Key == addons.SettingTokensPerRun {
+			floor = int64(s.Min)
+		}
+	}
+	hist := historyOf(fullHistory())
+	if len(hist) != core.ReviewDecisionLimit {
+		t.Fatalf("history of %d entries, want %d", len(hist), core.ReviewDecisionLimit)
+	}
+	for _, h := range hist {
+		if !strings.HasSuffix(h.Note, noteCutMarker) || len(h.Note) > maxNoteBytes+len(noteCutMarker) {
+			t.Fatalf("a note of %d bytes in the history: %q ...", len(h.Note), h.Note[:10])
+		}
+	}
+
+	// The whole history is bigger than the room at the Min, so fit has to drop entries.
+	in := &core.ReviewInputs{Inputs: inputsFor(1)}
+	in.Inputs[0].Directives = nil
+	p, stop := (&Runner{}).fit(&state{tokensLeft: floor}, goodSettings("alpha"), core.ReviewPrice{}, false, in, hist)
+	if stop != "" || p.n != 1 || p.keep >= len(hist) {
+		t.Fatalf("fit at the Min with a full history: stop %q, n %d, keep %d of %d; want one learning and fewer entries", stop, p.n, p.keep, len(hist))
+	}
+	var doc promptDoc
+	if err := json.Unmarshal([]byte(p.input), &doc); err != nil || len(doc.DecisionHistory) != p.keep {
+		t.Fatalf("the text has %d history entries, %v; want keep %d", len(doc.DecisionHistory), err, p.keep)
+	}
+	// The entries kept are the newest: the oldest were dropped.
+	if !slices.Equal(doc.DecisionHistory, hist[:p.keep]) {
+		t.Error("the history kept is not the newest entries in order")
+	}
+	// One more entry would not have fitted.
+	if p.keep < len(hist) {
+		if more, _ := (&Runner{}).fit(&state{tokensLeft: floor}, goodSettings("alpha"), core.ReviewPrice{}, false, in, hist[:p.keep+1]); more.keep != p.keep {
+			t.Errorf("with %d entries offered fit kept %d, want %d (the most that fit)", p.keep+1, more.keep, p.keep)
+		}
+	}
+
+	// The run itself, at the Min.
+	s := goodSettings("alpha")
+	s.TokensPerRun = int(floor)
+	ins := inputsFor(1)
+	ins[0].Directives = nil
+	r := newRig(t, s, map[string][]core.ReviewInput{"alpha": ins}, nil)
+	r.fc.history = map[string][]core.ReviewDecision{"alpha": fullHistory()}
+	err, d := r.do()
+	if err != nil || r.prov.calls != 1 || d.Stopped != "" {
+		t.Fatalf("a run at the Min with a full history: err %v, calls %d, detail %+v; want one call and no stop", err, r.prov.calls, d)
+	}
+	if d.Decisions+d.DecisionsDropped != core.ReviewDecisionLimit || d.DecisionsDropped < 1 {
+		t.Errorf("detail %+v: want the entries sent and dropped to add up to %d, with some dropped", d, core.ReviewDecisionLimit)
+	}
+	b, _ := json.Marshal(d)
+	if strings.Contains(string(b), "cut") {
+		t.Errorf("the run row holds text: %s", b)
 	}
 }
 

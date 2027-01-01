@@ -476,6 +476,27 @@ func TestValidateReviewOutputRefusesAReplyWithOneBadProposal(t *testing.T) {
 	}
 }
 
+// TestValidateReviewOutputRefusesACiteOfAHistoryOnlyLearning: the decision history names learnings that are in
+// none of the input's evidence (a decided learning is not put to the review again), and the rubric tells the model
+// they are context only. A cite of one, in an entry or in a directive proposal, is outside the supplied evidence, so
+// the whole reply is refused with nothing accepted; this is the rule that the rubric's sentence on history ids
+// rests on.
+func TestValidateReviewOutputRefusesACiteOfAHistoryOnlyLearning(t *testing.T) {
+	const historyOnly = 55 // a learning id that reviewTargets does not have in any evidence
+	entry := goodEntry()
+	entry.Cites.Learnings = []int64{historyOnly}
+	res := core.ValidateReviewOutput(reviewTargets(), reviewJSON(t, entry))
+	if res.OK() || len(res.Entries) != 0 || len(res.Faults) != 1 || !strings.Contains(res.Faults[0].Message, "learning 55") {
+		t.Errorf("an entry citing a history-only learning: %+v, want the whole reply refused with one fault on learning 55", res)
+	}
+	p := goodProposal()
+	p.Evidence.Learnings = []int64{1, historyOnly}
+	res = core.ValidateReviewOutput(reviewTargets(), proposalReply(t, p))
+	if res.OK() || len(res.Entries) != 0 || len(res.Proposals) != 0 || len(res.Faults) != 1 || !strings.Contains(res.Faults[0].Message, "learning 55") {
+		t.Errorf("a proposal citing a history-only learning: %+v, want the whole reply refused with one fault on learning 55", res)
+	}
+}
+
 // TestValidateReviewOutputRefusesMissingProposalFields checks the schema's required fields of a proposal: each
 // key, and each list of evidence, absent or null, is a fault. role is optional.
 func TestValidateReviewOutputRefusesMissingProposalFields(t *testing.T) {

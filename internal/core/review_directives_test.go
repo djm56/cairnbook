@@ -256,6 +256,83 @@ func TestReviewDecisionHistory(t *testing.T) {
 	}
 }
 
+// TestReviewDecisionHistoryCountsTheLearningsFinalDecision: every decision is made through LearningDecide, as in
+// production, where a re-decision of a decided learning stores no suggestion id. The learning's latest decision
+// that is not a deferral is the one that counts, judged against the suggestion its first decision (or a deferral)
+// answered: a rejection that was re-decided into the accept the review suggested is out, an agreement that was
+// re-decided into a rejection is in (as a rejection of an accept), a deferral and then a rejection is in, a
+// deferral only is out, a rejection of a suggestion to reject is out, and a learning is one entry whatever its
+// number of decisions.
+func TestReviewDecisionHistoryCountsTheLearningsFinalDecision(t *testing.T) {
+	ctx := context.Background()
+	s, st := reviewLocal(t)
+	seedProject(t, st, projA)
+
+	type step struct {
+		status core.LearningStatus
+		note   string
+	}
+	cases := []struct {
+		name    string
+		verdict core.Suggestion
+		steps   []step
+		wantIn  bool
+		want    core.LearningStatus // the status of the entry, when it is in
+	}{
+		{"reject then re-accept", core.SuggestAccept, []step{{core.LearningRejected, "no"}, {core.LearningAccepted, "I was wrong"}}, false, ""},
+		{"accept agreed then re-reject", core.SuggestAccept, []step{{core.LearningAccepted, ""}, {core.LearningRejected, "it no longer holds"}}, true, core.LearningRejected},
+		{"defer then reject", core.SuggestAccept, []step{{core.LearningDeferred, "later"}, {core.LearningRejected, "not now"}}, true, core.LearningRejected},
+		{"defer only", core.SuggestAccept, []step{{core.LearningDeferred, "later"}}, false, ""},
+		{"reject of reject", core.SuggestReject, []step{{core.LearningRejected, "not useful"}}, false, ""},
+		{"override then a different override", core.SuggestAccept, []step{{core.LearningRejected, "no"}, {core.LearningRetired, "gone"}}, true, core.LearningRetired},
+		{"reject of reject, re-accepted", core.SuggestReject, []step{{core.LearningRejected, "no"}, {core.LearningAccepted, "changed my mind"}}, true, core.LearningAccepted},
+		{"override re-decided into the agreement", core.SuggestReject, []step{{core.LearningAccepted, ""}, {core.LearningRejected, "after all"}}, false, ""},
+		{"defer, accept agreed, then re-reject", core.SuggestAccept, []step{{core.LearningDeferred, "later"}, {core.LearningAccepted, ""}, {core.LearningRejected, "undone"}}, true, core.LearningRejected},
+	}
+	type made struct{ learning, rec int64 }
+	ids := map[string]made{}
+	for _, c := range cases {
+		l := addLearning(t, s, as(projA, "main"), c.name, "b", "")
+		rec := reviewSuggests(t, s, st, projA, l.ID, c.verdict)
+		for _, stp := range c.steps {
+			decide(t, s, l.ID, stp.status, stp.note)
+		}
+		ids[c.name] = made{l.ID, rec}
+	}
+
+	got, err := s.ReviewDecisionHistory(ctx, projA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byLearning := map[int64]core.ReviewDecision{}
+	for _, g := range got {
+		if _, dup := byLearning[g.LearningID]; dup {
+			t.Errorf("learning %d is in the history twice: %+v", g.LearningID, got)
+		}
+		byLearning[g.LearningID] = g
+	}
+	in := 0
+	for _, c := range cases {
+		m := ids[c.name]
+		g, ok := byLearning[m.learning]
+		if ok != c.wantIn {
+			t.Errorf("%s: in the history = %v, want %v (%+v)", c.name, ok, c.wantIn, g)
+			continue
+		}
+		if !ok {
+			continue
+		}
+		in++
+		last := c.steps[len(c.steps)-1]
+		if g.Decision != c.want || g.Note != last.note || g.RecommendationID != m.rec || g.Verdict != c.verdict || !g.Overridden || g.Rejected != (c.want == core.LearningRejected) {
+			t.Errorf("%s: entry = %+v, want %s with the note %q, the suggestion %d and verdict %s", c.name, g, c.want, last.note, m.rec, c.verdict)
+		}
+	}
+	if len(got) != in {
+		t.Errorf("history has %d entries, want the %d that are in: %+v", len(got), in, got)
+	}
+}
+
 // TestDecisionHistoryIsInNoLearningsInputHash: a new decision that enters the history changes the history and
 // changes no other learning's input hash, so an unchanged learning is not sent to the model again because of it
 // (item 9: the history is a document of the run, not part of a learning's input).

@@ -130,16 +130,25 @@ const answeredAgrees = `CASE r.verdict
 	WHEN 'supersede' THEN d.status = 'superseded'
 	ELSE 0 END`
 
-// ListAnsweredDecisions returns the decisions of project's learnings that answered a suggestion of
-// agent, decided at or after since, that overrode it (the decision is not the one the verdict names), newest
-// first, at most limit of them (migration 0020, PLAN M6.8 item 9). Three things are left out:
-//   - a decision that agreed with the suggestion, a rejection of a suggestion to reject included: it is no
-//     correction of the model, so a rejection is in only when the suggestion was another verdict;
-//   - a deferral: it is not a decision for the history, so a suggestion that was only deferred is not in it;
-//   - a decision that a later one on the same suggestion replaced (a deferral and then a decision, or two
-//     decisions), so one suggestion is at most one row and uses at most one of the limit's places.
+// ListAnsweredDecisions returns, for each learning of project whose decisions answered a suggestion of agent,
+// the learning's final decision when it overrode that suggestion (the decision is not the one the verdict
+// names), decided at or after since, newest first, at most limit of them (migration 0020, PLAN M6.8 item 9).
 //
-// A decision that answered no suggestion or one of another agent is left out too. limit must be at least 1.
+// The rule is per learning, whether or not the later decisions carry a suggestion id (LearningDecide writes none
+// on a re-decision, so the id alone cannot link a re-decision to the suggestion):
+//   - the final decision is the learning's newest decision that is not a deferral (a deferral is not a decision
+//     for the history, so a learning that was only deferred is not in it);
+//   - the suggestion it is judged against is the one named by the learning's newest decision row that carries a
+//     suggestion id (a first decision or a deferral, which is where LearningDecide sets it); that suggestion
+//     must be one of agent, and the final decision must not be older than that row;
+//   - the learning is in when the final decision is not the one the verdict names, and out when it is: a
+//     rejection of a suggestion to reject agrees, so it is no correction of the model. So an override that was
+//     re-decided into an agreement is out, and an agreement re-decided into an override is in;
+//   - the window (since) and the limit apply to the final decision's decided_at, and a learning is one row and
+//     uses at most one of the limit's places.
+//
+// A learning whose decisions answered no suggestion, or one of another agent, is left out. limit must be at
+// least 1. The row carries the final decision's id, status, note and time, and the id of the suggestion.
 //
 // A note that a redact replaced with RedactMarker is returned as empty: the decision is kept and the
 // note is not. The learning's own text is not read.
@@ -149,15 +158,21 @@ func ListAnsweredDecisions(ctx context.Context, q Querier, project, agent string
 	if limit < 1 {
 		return nil, fmt.Errorf("store: list answered decisions: limit %d is below 1", limit)
 	}
-	rows, err := q.QueryContext(ctx, `SELECT d.id, d.learning_id, d.recommendation_id, d.status, r.verdict,
+	// d is the final decision, a the newest row of the learning that carries a suggestion id, and r that
+	// suggestion. The window is on d.decided_at, so idx_learning_decisions_decided (migration 0020) bounds the
+	// read; the two correlated lookups use idx_learning_decisions_learning (learning_id, id).
+	rows, err := q.QueryContext(ctx, `SELECT d.id, d.learning_id, a.recommendation_id, d.status, r.verdict,
 			(d.status = 'rejected'), NOT (`+answeredAgrees+`), d.note, d.decided_at
 		FROM learning_decisions d
 		JOIN learnings l ON l.id = d.learning_id
-		JOIN learning_recommendations r ON r.id = d.recommendation_id
-		WHERE d.recommendation_id IS NOT NULL AND d.decided_at >= ? AND l.project = ? AND r.agent = ?
-		  AND d.status <> 'deferred' AND NOT (`+answeredAgrees+`)
-			  AND NOT EXISTS (SELECT 1 FROM learning_decisions d2
-				WHERE d2.recommendation_id = d.recommendation_id AND d2.status <> 'deferred' AND d2.id > d.id)
+		JOIN learning_decisions a ON a.id = (SELECT MAX(a2.id) FROM learning_decisions a2
+			WHERE a2.learning_id = d.learning_id AND a2.recommendation_id IS NOT NULL)
+		JOIN learning_recommendations r ON r.id = a.recommendation_id
+		WHERE d.decided_at >= ? AND l.project = ? AND r.agent = ?
+		  AND d.status <> 'deferred' AND d.id >= a.id
+		  AND d.id = (SELECT MAX(d2.id) FROM learning_decisions d2
+			WHERE d2.learning_id = d.learning_id AND d2.status <> 'deferred')
+		  AND NOT (`+answeredAgrees+`)
 		ORDER BY d.decided_at DESC, d.id DESC LIMIT ?`, formatTime(since), project, agent, limit)
 	if err != nil {
 		return nil, fmt.Errorf("store: answered decisions of project %s: %w", project, err)

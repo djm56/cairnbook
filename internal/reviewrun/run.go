@@ -34,6 +34,7 @@ import (
 	"net/netip"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/djm56/cairnbook/internal/addons"
 	"github.com/djm56/cairnbook/internal/core"
@@ -134,6 +135,9 @@ type Detail struct {
 	// Decisions is how many entries of the operator's decision history were sent, over the calls of the run (a
 	// number only: what the entries say is never reported).
 	Decisions int `json:"decisions"`
+	// DecisionsDropped is how many history entries were left out of the calls to make them fit the run's limits
+	// (oldest first; a number only).
+	DecisionsDropped int `json:"decisions_dropped"`
 	// RefusedReplies counts replies that wrote nothing (refused by the provider, cut off, unreadable, or
 	// refused by core); Faults is the number of faults core found in them, and says nothing about what they were.
 	RefusedReplies int `json:"refused_replies"`
@@ -348,14 +352,35 @@ type promptDecision struct {
 	Date string `json:"date"`
 }
 
+// maxNoteBytes is the most bytes of an operator's note that go to the model (before JSON escaping). Core puts no
+// length limit on a decision note, so without a cap one long note could make a history too large for any call.
+// A longer note is cut on a character boundary and noteCutMarker is put after it.
+const maxNoteBytes = 280
+
+// noteCutMarker follows a note that capNote cut, so the model can tell a cut note from a short one.
+const noteCutMarker = " [cut]"
+
+// capNote returns note when it is at most maxNoteBytes long, and otherwise its first bytes up to the last
+// character boundary at or before maxNoteBytes, followed by noteCutMarker. It never cuts a UTF-8 character.
+func capNote(note string) string {
+	if len(note) <= maxNoteBytes {
+		return note
+	}
+	cut := maxNoteBytes
+	for cut > 0 && !utf8.RuneStart(note[cut]) {
+		cut--
+	}
+	return note[:cut] + noteCutMarker
+}
+
 // historyOf turns the decisions core returned into the entries of the user text, in the order given (newest
-// first). It never returns nil, so the document encodes an empty history as a list.
+// first), each note cut by capNote. It never returns nil, so the document encodes an empty history as a list.
 func historyOf(ds []core.ReviewDecision) []promptDecision {
 	out := make([]promptDecision, 0, len(ds))
 	for _, d := range ds {
 		out = append(out, promptDecision{
 			LearningID: d.LearningID, Suggested: string(d.Verdict), Decided: string(d.Decision),
-			Rejected: d.Rejected, Overridden: d.Overridden, Note: d.Note, Date: d.At.UTC().Format("2006-01-02"),
+			Rejected: d.Rejected, Overridden: d.Overridden, Note: capNote(d.Note), Date: d.At.UTC().Format("2006-01-02"),
 		})
 	}
 	return out
@@ -436,6 +461,7 @@ func replyNeed(n int) int64 { return min(replyTokenCap, replyBaseTokens+int64(n)
 // plan is a call that fits the run's limits.
 type plan struct {
 	n         int    // how many of the inputs it sends
+	keep      int    // how many entries of the history it sends (the newest; fit drops the oldest to make the call fit)
 	input     string // the user text
 	maxReply  int64
 	estimate  int64 // the estimated input tokens
@@ -452,40 +478,55 @@ type plan struct {
 // the range would not do: for a model whose output price is above its input price the cost of the call is not
 // monotone in n (a longer input leaves a shorter reply), so a fit at one n says nothing sure about its
 // neighbours, and the scan from the top keeps the result the same as encoding each text.
+//
+// The decision history never stops a run. The scan is made first with the whole history hist; when not even one
+// learning fits with it, the oldest entry of the history is dropped (hist is newest first) and the scan is made
+// again, down to no history at all, so the stop word is returned only when nothing fits without the history
+// either (the word is then the limit that refused that last scan). plan.keep is how many entries the chosen call
+// sends. The history's bytes are added to the lengths of the learnings alone, which are computed once.
 func (r *Runner) fit(st *state, s core.ReviewSettings, price core.ReviewPrice, priced bool, in *core.ReviewInputs, hist []promptDecision) (plan, string) {
 	var refusedBy string
-	lens, err := inputLengths(in, hist)
+	lens, err := inputLengths(in, nil)
 	if err != nil {
 		return plan{}, stopTokens
 	}
 	// The system text does not depend on the input, so its estimate is the same for every n.
 	sys, _ := review.Prompt(review.NewRequest(""))
 	sysTokens := estimateTokens(sys) + framingTokens
-	for n := len(in.Inputs); n >= 1; n-- {
-		est := sysTokens + estimateTokensOfLen(lens[n])
-		need := replyNeed(n)
-		if est+need > st.tokensLeft {
-			refusedBy = stopTokens
-			continue
-		}
-		maxReply := min(replyTokenCap, st.tokensLeft-est)
-		worst := int64(0)
-		if priced {
-			worst = est*price.InputNano + maxReply*price.OutputNano
-			if dayLeft := int64(s.CostDayCents)*nanoPerCent - st.day.CostNano - st.costNano; worst > dayLeft {
-				refusedBy = stopDayCost
-				continue
-			}
-			if monthLeft := int64(s.CostMonthCents)*nanoPerCent - st.month.CostNano - st.costNano; worst > monthLeft {
-				refusedBy = stopMonthCost
-				continue
-			}
-		}
-		text, err := buildInput(in, n, hist)
+	for keep := len(hist); keep >= 0; keep-- {
+		// An empty history encodes as "[]"; the rest is what the kept entries add to every length.
+		hb, err := json.Marshal(orEmpty(hist[:keep]))
 		if err != nil {
 			return plan{}, stopTokens
 		}
-		return plan{n: n, input: text, maxReply: maxReply, estimate: est, worstNano: worst}, ""
+		extra := len(hb) - len("[]")
+		refusedBy = "" // the stop word of the last scan, the one with the least history, is the one returned
+		for n := len(in.Inputs); n >= 1; n-- {
+			est := sysTokens + estimateTokensOfLen(lens[n]+extra)
+			need := replyNeed(n)
+			if est+need > st.tokensLeft {
+				refusedBy = stopTokens
+				continue
+			}
+			maxReply := min(replyTokenCap, st.tokensLeft-est)
+			worst := int64(0)
+			if priced {
+				worst = est*price.InputNano + maxReply*price.OutputNano
+				if dayLeft := int64(s.CostDayCents)*nanoPerCent - st.day.CostNano - st.costNano; worst > dayLeft {
+					refusedBy = stopDayCost
+					continue
+				}
+				if monthLeft := int64(s.CostMonthCents)*nanoPerCent - st.month.CostNano - st.costNano; worst > monthLeft {
+					refusedBy = stopMonthCost
+					continue
+				}
+			}
+			text, err := buildInput(in, n, hist[:keep])
+			if err != nil {
+				return plan{}, stopTokens
+			}
+			return plan{n: n, keep: keep, input: text, maxReply: maxReply, estimate: est, worstNano: worst}, ""
+		}
 	}
 	return plan{}, refusedBy
 }
@@ -531,7 +572,8 @@ func (r *Runner) batch(ctx context.Context, st *state, s core.ReviewSettings, pr
 	}
 	st.d.Calls++
 	st.d.Learnings += p.n
-	st.d.Decisions += len(hist)
+	st.d.Decisions += p.keep
+	st.d.DecisionsDropped += len(hist) - p.keep
 	resp, err := prov.Review(ctx, review.Request{Rubric: review.Rubric, Schema: review.OutputSchema, Input: p.input, MaxReplyTokens: int(p.maxReply)})
 
 	reached := err == nil || errors.Is(err, review.ErrRefused) || errors.Is(err, review.ErrTruncated) || errors.Is(err, review.ErrBadReply)
