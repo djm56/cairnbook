@@ -1154,6 +1154,8 @@ var tablePillValues = map[string]string{
 	`{{template "stamp" .}}`:      "a date: only its day is kept whole",
 	`{{template "scope" .Scope}}`: "a directive's scope: the name is in a span.name that breaks anywhere",
 	`templates/task.html: {{.}}`:  "a criterion's .Result, met or unmet",
+	// directiveSuggestionView.Verdict (pages.go): core.DirectiveSuggestions, reaffirm, retire, merge or reword.
+	`templates/directives.html: {{.Verdict}}`: "an AI review suggestion's verdict, one of four fixed words of at most eight characters",
 	// reviewResultText (admin_review_runs.go) holds the words: running, completed, failed, canceled, abandoned, unknown.
 	`templates/admin_review_runs.html: {{.Result}}`: "a run's outcome, one of six fixed words of at most nine characters",
 }

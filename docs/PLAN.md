@@ -807,7 +807,7 @@ and grade stay in Later.
     (a test).
   - In a live run on `cairnbook-test`, the operator works through one night's
     suggestions and records how many they agreed with.
-- **Next action.** Items 2(c), 6(b), 6(d) and 10 first cut (#403, #401, #408 and #404) are merged, with the follow-up to 6(d) (#415). Item 6 cut (e) is merged in #420; cut (f), the run history page and the label, is built in draft PR #419. Build items 7 and 9 and the rest of item 10 (its daily schedule is built and merged, PR #411; "Test connection" is built and merged in PR #418; the run history is built in draft PR #419; "Run now" is not),
+- **Next action.** Items 2(c), 6(b), 6(d) and 10 first cut (#403, #401, #408 and #404) are merged, with the follow-up to 6(d) (#415). Item 6 cut (e) is merged in #420; cut (f), the run history page and the label, is built in draft PR #419. Build items 7 and 9 and the rest of item 10 (its daily schedule is built and merged, PR #411; "Test connection" is built and merged in PR #418; the run history is built in draft PR #419; "Run now" is not; item 7's run, rubric and Directives page are built in draft PR #421),
   and last item 11. The questions that blocked them are answered
   (outside provider: yes, opt-in per project; key location: a file outside the database,
   0600, or a systemd credential; budget: $1 a day and $10 a month to start).
@@ -1090,7 +1090,16 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
    each project, even with no learnings, and one run-wide call for the global directives), directives skipped when
    their input hash is unchanged, and at most 5 directive suggestions a run. The first step is built: migration 0020
    (one way) with the table, `core.Local.ReviewDirectiveRecommend` and the store calls, described in DESIGN §10.5. The
-   run's pass over directives, the prompt and rubric, the Directives page and the CONTRACT item are not built.*
+   run's pass over directives is now built in the same PR: a call for the global and agent directives once for the run
+   and a call for each ticked project's own directives (`core.Local.ReviewDirectiveInputs` picks the due ones and
+   hashes their input), a prompt, rubric and output schema of their own (`internal/review/directive_rubric.md` and
+   `directive_output_schema.json`, server only: the plugin has no tool that records a directive suggestion, so the
+   plugin command is unchanged), an output check (`core.ValidateReviewDirectiveOutput`, CONTRACT item 97), and the
+   newest suggestion as a read-only aside on the Directives list and the directive page (`directive_browse` carries it
+   as `recommendation`). Not built: the reviewer's reading of newer accepted learnings and close records against a
+   directive (the directive call is given the directives in force only), a back-off for a directive whose reply was
+   refused, and the directive counts on the run history page. No CONTRACT number is added: `directive_browse`
+   (§8.1) and items 95 and 97 now name the suggestion and its check.*
 8. **The 12-directive cap.** Calls return at most 12 directives, ranked agent,
    then project, then global, newest first (`internal/core/local_directives.go:78-95,
    137-140`; D16). The count of omitted directives already exists

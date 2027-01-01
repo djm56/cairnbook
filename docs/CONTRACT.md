@@ -684,8 +684,12 @@ sent with a `cursor`. `not_found` when `project` names no row.
 **Out:** `directives`, and `next`. Each directive has the fields `directive_list`
 gives it, and `retired_at` when retired. An active directive that is expired (item 46)
 carries `expired: true`. That is a flag on the directive, not a
-count. Ordering: `active` by `review_by` ascending, then `code`; `retired` by
-`retired_at` descending, then `code`.
+count. An active directive carries `recommendation` when the AI review has a suggestion on it
+(M6.8 item 7): the newest one, with `verdict` (`reaffirm`, `retire`, `merge` or `reword`), `merge_into`
+(the code of the directive it would merge into, for `merge`), `reason`, `cites` (`directives`), `agent`,
+`model` (left out when none was stored) and `at`. It is read only: it changes no directive, and an
+operator reaffirms or retires with the calls that already exist. Ordering: `active` by `review_by`
+ascending, then `code`; `retired` by `retired_at` descending, then `code`.
 Unlike `directive_list`, nothing is capped and nothing is left out. Every
 directive of the state is listed, expired ones included.
 **Cap view.** A request with `include_cap` set, for the first page of the `active` list (no `cursor`),
@@ -1713,8 +1717,8 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     of a run each leave the record empty from then on.
 95. **The AI review never changes a status.** *Adopted 2026-12-24; built for the learning suggestions in M6.8 item 6 cut (d) (PR #408, merged 2026-12-31): the run writes only through `core.Local.ReviewRecommend`, its `Core` interface has no call that decides a learning or ratifies a directive, and a test scans its sources for both names; the directive proposals this item also names are built in cut (e) (PR #420), which adds `core.Local.ReviewPropose` as a second write and no call that ratifies one, under the same scan. See PLAN D47.*
     A run of the AI review writes suggestions only (for example `LearningRecommend` and `DirectivePropose`, under the reserved name of item
-    96; the directive review of DESIGN §10.5 would add a directive-suggestion call, not yet defined, and it is also a
-    suggestion path). It never decides a learning and never ratifies a directive: after any run, every learning has the status it had
+    96; the directive review of DESIGN §10.5 writes through `core.Local.ReviewDirectiveRecommend`, built in M6.8 item 7, under
+    the same scan, and it is also a suggestion path). It never decides a learning and never ratifies a directive: after any run, every learning has the status it had
     before, and no directive's status was changed by it. No code path of the review reaches `LearningDecide`
     or `DirectiveRatify`. Checked by a run with a fake provider over learnings and directives of each status, and by a
     test that fails if the review's package can call either.
@@ -1739,6 +1743,10 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     runes (the `LearningRecommend` cap, `maxReasonRunes`) is refused, and nothing from that output is written: no
     suggestion, no proposal, no status change. Checked with a fake provider that returns each fault in turn, and one
     that returns valid output for the same input, which writes one suggestion for each eligible learning.
+    *The directive review (M6.8 item 7) is held to the same rule by `core.ValidateReviewDirectiveOutput`: an unknown or
+    repeated code, a verdict outside reaffirm, retire, merge and reword, a blank reason or one over 2000 runes, a cite
+    outside the directives supplied, or a merge target that is missing, is the directive itself or is outside the supplied
+    directives (or a target given with another verdict) refuses the whole reply, and nothing is written.*
 98. **A project's AI review is off until enabled, and enabling it records the admin.** *Adopted 2026-12-24; built in part in PR #404 (merged as 14c33c8). Built there: a project is off until an admin ticks it, a project made later starts off, a tick is kept when the add-on is turned off and on again (`AddonSet` changes only the switch), and a change to the project list writes an `addon.settings` audit row that names the admin and the settings changed and never a value. Built in cut (d), PR #408 (merged 2026-12-31): the review skipping a project that is off (it asks core for a ticked project's inputs only) and a run check over three ticked projects and a fourth that is not ticked (`internal/server`). Not built: the record of the admin who accepted the notice for each project (it needs a migration; the audit row names the admin and the time of each change to the list, not which project). See PLAN D48.*
     A project is off until an admin ticks it, and a new project starts off. A project's tick is kept when the add-on is
     turned off and on again: turning the add-on on does not reset any project to off. The review sends

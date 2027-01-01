@@ -69,7 +69,8 @@ func TestStopWordsAreTheOnesTheRunHistoryReads(t *testing.T) {
 // TestRunHistoryReadsEveryCountOfDetail: a Detail with every count non-zero (each a distinct value), marshaled as
 // the run reports it, comes out of core's decoder with each count the history shows: the learning counts, the
 // tokens and cost, and the directive proposals written and refused. The counts the history does not show (Faults,
-// Unchanged, HeldBack, BackedOff, ProposalsLimit, ProposalsProposed, ProposalsDropped and ProposalsCovered) are
+// Unchanged, HeldBack, BackedOff, ProposalsLimit, ProposalsProposed, ProposalsDropped and ProposalsCovered, and the
+// eight counts of the directive review, which the Directives page answers for and the history does not show) are
 // filled in too and must not leak into any field. A JSON tag changed on one side only would give a zero here
 // instead of a silently blank column on the page.
 func TestRunHistoryReadsEveryCountOfDetail(t *testing.T) {
@@ -80,6 +81,8 @@ func TestRunHistoryReadsEveryCountOfDetail(t *testing.T) {
 		InputTokens: 14, OutputTokens: 15, CostNano: 16, CostLimits: "priced",
 		ProposalsLimit: 17, ProposalsProposed: 18, ProposalsWritten: 19, ProposalsDropped: 20, ProposalsCovered: 21,
 		ProposalErrors: 22,
+		DirectiveCalls: 23, DirectivesSent: 24, DirectiveSuggestions: 25, DirectivesUnchanged: 26, DirectivesHeldBack: 27,
+		DirectivesCapped: 28, DirectivesMissing: 29, DirectiveWriteErrors: 30,
 	}
 	b, err := json.Marshal(d)
 	if err != nil {

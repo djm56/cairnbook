@@ -224,10 +224,27 @@ func (l *Local) DirectiveBrowse(ctx context.Context, req DirectiveBrowseRequest)
 		if err != nil {
 			return err
 		}
+		// The newest suggestion of each active directive is read in the same transaction; a retired directive
+		// is no longer reviewed, so its list carries none.
+		var recs map[int64]store.DirectiveRecommendationRow
+		if state == DirectiveActive {
+			ids := make([]int64, len(rows))
+			for i, r := range rows {
+				ids[i] = r.ID
+			}
+			if recs, err = store.LatestDirectiveRecommendations(ctx, q, ids); err != nil {
+				return err
+			}
+		}
 		for _, r := range rows {
 			d := directiveFromRow(r)
 			b := BrowsedDirective{Directive: d}
 			b.Expired = state == DirectiveActive && d.ReviewBy != nil && d.ReviewBy.Before(now)
+			if rec, ok := recs[r.ID]; ok {
+				if b.Recommendation, err = directiveRecommendationOf(ctx, q, rec); err != nil {
+					return err
+				}
+			}
 			out.Directives = append(out.Directives, b)
 		}
 		if more && len(rows) > 0 {

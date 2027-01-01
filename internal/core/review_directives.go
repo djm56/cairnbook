@@ -161,6 +161,29 @@ func (l *Local) ReviewDirectiveRecommend(ctx context.Context, project string, en
 	})
 }
 
+// directiveRecommendationOf converts a stored suggestion to the form directive_browse carries. The merge target
+// is looked up by its row id so the suggestion can name its code; a target that cannot be found is left unnamed
+// rather than failing the read. Cites that do not decode are left empty for the same reason: the row was written
+// by ReviewDirectiveRecommend, which writes them from a Cites value.
+//
+// Read function: call it inside a transaction.
+func directiveRecommendationOf(ctx context.Context, q store.Querier, r store.DirectiveRecommendationRow) (*DirectiveRecommendation, error) {
+	out := &DirectiveRecommendation{
+		Verdict: DirectiveSuggestion(r.Verdict), Reason: r.Reason, Agent: r.Agent, Model: r.Model, At: r.CreatedAt,
+	}
+	_ = json.Unmarshal([]byte(r.Cites), &out.Cites)
+	if r.MergeInto != nil {
+		target, err := store.GetDirectiveByID(ctx, q, *r.MergeInto)
+		switch {
+		case err == nil:
+			out.MergeInto = target.Code
+		case !errors.Is(err, store.ErrNotFound):
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
 // The window and the size of what ReviewDecisionHistory returns (PLAN M6.8 item 9): the decisions of the last
 // ReviewDecisionDays days, at most ReviewDecisionLimit of them for a project.
 const (

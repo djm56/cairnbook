@@ -462,10 +462,12 @@ button.large { width: 100%; min-height: 3rem; }
 .suggestion-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cb-space-1) var(--cb-space-2); margin: 0 0 var(--cb-space-2); font-size: var(--cb-size-14); color: var(--cb-graphite); }
 .suggestion .pre { margin: 0; }
 .cites { margin: var(--cb-space-2) 0 0; font-size: var(--cb-size-14); color: var(--cb-graphite); }
-.pill-suggest-accept { background: var(--cb-carbon-wash); color: var(--cb-carbon-deep); }
-.pill-suggest-reject { background: var(--cb-margin-wash); color: var(--cb-margin-deep); }
-.pill-suggest-defer, .pill-deferred, .pill-held { background: var(--cb-peach-wash); color: var(--cb-peach-ink); }
-.pill-suggest-supersede { background: var(--cb-paper-sunk); color: var(--cb-ink-soft); }
+/* The AI review's suggestion on a directive (M6.8 item 7) takes the colours of the learning verdict it resembles:
+   reaffirm like accept, retire like reject, reword like defer, merge like supersede. */
+.pill-suggest-accept, .pill-suggest-reaffirm { background: var(--cb-carbon-wash); color: var(--cb-carbon-deep); }
+.pill-suggest-reject, .pill-suggest-retire { background: var(--cb-margin-wash); color: var(--cb-margin-deep); }
+.pill-suggest-defer, .pill-suggest-reword, .pill-deferred, .pill-held { background: var(--cb-peach-wash); color: var(--cb-peach-ink); }
+.pill-suggest-supersede, .pill-suggest-merge { background: var(--cb-paper-sunk); color: var(--cb-ink-soft); }
 a.pill-category, .pill-category { background: var(--cb-surface); color: var(--cb-carbon); box-shadow: inset 0 0 0 1px var(--cb-line); text-decoration: none; }
 a.pill-category:hover { background: var(--cb-carbon-wash); color: var(--cb-carbon-deep); }
 

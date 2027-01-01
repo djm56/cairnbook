@@ -36,6 +36,14 @@ type proposed struct {
 	p       core.ReviewProposal
 }
 
+// recordedDirective is one suggestion on a directive the fake Core was asked to write.
+type recordedDirective struct {
+	project string
+	entry   core.ReviewDirectiveEntry
+	hash    string
+	model   string
+}
+
 // fakeCore is a Core held in memory. The fields are what the test sets; the slices are what the run did.
 type fakeCore struct {
 	mu sync.Mutex
@@ -62,6 +70,15 @@ type fakeCore struct {
 	failWrite  map[int64]bool
 	// refuseProposal and coveredProposal name, by title, the proposals ReviewPropose refuses and reports covered.
 	refuseProposal, coveredProposal map[string]bool
+
+	// dirInputs holds the directive inputs of each reach ("" is the global and agent one); a reach not in it has
+	// none due. dirErr, when set, fails every read of them. dirReads lists the reaches asked for, dirRecs the
+	// directive suggestions written and dirFailWrite the codes ReviewDirectiveRecommend refuses.
+	dirInputs    map[string]*core.ReviewDirectiveInputs
+	dirErr       error
+	dirReads     []string
+	dirRecs      []recordedDirective
+	dirFailWrite map[string]bool
 
 	read     []string   // the projects ReviewInputsFor was asked for
 	limits   []int      // the limit of each ReviewInputsFor
@@ -139,6 +156,35 @@ func (f *fakeCore) ReviewRecommend(_ context.Context, project string, e core.Rev
 	}
 	f.models = append(f.models, model)
 	f.recs = append(f.recs, recorded{project, e, hash})
+	return nil
+}
+
+// ReviewDirectiveInputs returns the reach's directive inputs (a copy, so the run cannot change the test's), and
+// records the call.
+func (f *fakeCore) ReviewDirectiveInputs(_ context.Context, project string) (*core.ReviewDirectiveInputs, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.dirReads = append(f.dirReads, project)
+	if f.dirErr != nil {
+		return nil, f.dirErr
+	}
+	in, ok := f.dirInputs[project]
+	if !ok {
+		return &core.ReviewDirectiveInputs{InForce: []core.ReviewDirectiveDoc{}}, nil
+	}
+	cp := *in
+	cp.Due = append([]core.ReviewDirectiveDue(nil), in.Due...)
+	return &cp, nil
+}
+
+// ReviewDirectiveRecommend records the suggestion, or refuses it when the test says so.
+func (f *fakeCore) ReviewDirectiveRecommend(_ context.Context, project string, e core.ReviewDirectiveEntry, hash, model string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.dirFailWrite[e.Code] {
+		return core.Refused("the test refuses directive %s", e.Code)
+	}
+	f.dirRecs = append(f.dirRecs, recordedDirective{project, e, hash, model})
 	return nil
 }
 

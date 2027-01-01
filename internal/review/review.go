@@ -24,3 +24,11 @@ import _ "embed"
 //
 //go:embed rubric.md
 var Rubric string
+
+// DirectiveRubric is the rule text the reviewer judges a directive in force by (PLAN M6.8 item 7): one line for
+// each verdict (reaffirm, retire, merge, reword), as a Markdown list, then a blank line and the "- Rule: "
+// lines. The source is directive_rubric.md in this folder. Unlike Rubric it has no copy in the plugin: the
+// plugin has no tool that records a suggestion on a directive, so only the server's review reads it.
+//
+//go:embed directive_rubric.md
+var DirectiveRubric string

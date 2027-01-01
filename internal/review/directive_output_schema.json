@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AI directive review output",
+  "description": "One entry for each directive code in to_review. merge_into may be left out or null unless the verdict is merge. Core validates every field itself and does not rely on this schema being enforced by the provider.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["entries"],
+  "properties": {
+    "entries": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/entry" }
+    }
+  },
+  "$defs": {
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "verdict", "reason", "cites"],
+      "properties": {
+        "code": { "type": "string", "pattern": "^D-[0-9]{4,}$" },
+        "verdict": { "type": "string", "enum": ["reaffirm", "retire", "merge", "reword"] },
+        "merge_into": { "type": ["string", "null"], "pattern": "^D-[0-9]{4,}$" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "cites": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["directives"],
+          "properties": {
+            "directives": { "type": "array", "maxItems": 20, "items": { "type": "string" } }
+          }
+        }
+      }
+    }
+  }
+}

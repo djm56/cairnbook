@@ -1023,7 +1023,13 @@ of 8 tokens and, when a key is stored, the key in its auth header, and no learni
    **Select all projects and save** ticks every project that is not archived and saves the form. Read the notice on
    the page first. When a project is opted in, the review would send that project's **learnings** (title, body,
    target, rationale and example) and the **close records** of its tasks, with the directives in force and similar
-   learnings it finds, to the provider you set. It never sends the provider key. A learning that looks as if it
+   learnings it finds, to the provider you set. **The run also sends the text of the directives that are due for
+   review** (the rule, when it applies, the rationale, the reviewer check, the example, the scope and the review
+   date), with every other active directive of the same reach as context to merge into: one call for the global
+   and agent directives, and one call for each ticked project's own directives, even a project with no learning to
+   send. A directive is due when its review date has passed or is within 14 days, and one whose text, or whose
+   neighbours' text, has not changed since its last suggestion is not sent again. A directive that looks as if it holds a
+   secret is held back like a learning. It never sends the provider key. A learning that looks as if it
    holds a secret is held back (M6.8 item 5), but that check misses secrets with no fixed shape. A project for work
    needs your employer's approval first, or a local model through an `openai-compatible` address.
 
@@ -1044,6 +1050,17 @@ learning text and nothing the model wrote. The server keeps the newest 100 runs 
 old, so older runs drop off the list. A suggestion written by the review carries an "AI review" label on the
 Learnings page and on a learning's page; the label does not name the model, since the suggestion does not record it. No
 migration: a binary swap is enough.
+
+**The AI review also suggests on directives (M6.8 item 7).** Each run reviews the directives in force that are due:
+the global and agent directives once for the run, and each ticked project's own directives in a call of their own. It
+writes at most 5 such suggestions a run, the most overdue first, and only as suggestions: a suggestion is `reaffirm`,
+`retire`, `merge` (into another directive it names) or `reword` (with what is wrong in the reason), and it changes
+no directive. The newest suggestion is on the **Directives** page, in the row and in the directive's own view, read
+only for every reader and labelled "AI review", with the model it was made with. You reaffirm or retire with the
+forms that were already there, and reword by hand. These calls count in the same token limit and cost limits as the
+learning calls, and a run with no project ticked still makes no call. The run history shows no directive counts in
+this version; they are in the run's stored detail. The suggestions need the tables of migration 0020, which is in
+the same release.
 
 **The server now runs a job scheduler, with nothing scheduled.** `cairnbook serve` starts one background
 scheduler, which wakes every 30 seconds, looks for an active add-on that has a job, and starts it when it is

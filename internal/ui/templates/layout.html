@@ -132,7 +132,9 @@ directive carries no warning text. A page draws it for an operator only, and onc
 app.js copies into the page's one dialog. It holds no id, so the copies cannot clash. The caller
 draws the title above it. The reaffirm and retire forms are drawn for an operator only (Actions),
 and post from=directive, so an action returns to the directive's page. A viewer's copy has no form
-and no csrf field (D24). */}}
+and no csrf field (D24). The AI review's newest suggestion, when there is one, is drawn for every reader as
+a read-only aside with no form or button: the operator acts with the reaffirm and retire forms below it
+(M6.8 item 7). */}}
 {{define "directive-detail"}}<p class="meta"><span class="id">{{.Code}}</span><span class="pill pill-{{.State}}">{{.State}}</span><span class="pill pill-kind">{{template "scope" .Scope}}</span></p>
 <div class="pre rule">{{.Rule}}</div>
 <dl class="facts">
@@ -146,6 +148,11 @@ and no csrf field (D24). */}}
 {{with .ReviewBy}}<dt>Review by</dt><dd class="id">{{template "stamp" .}}</dd>{{end}}
 {{with .RetiredAt}}<dt>Retired</dt><dd class="id">{{template "stamp" .}}</dd>{{end}}
 </dl>
+{{with .Suggestion}}<aside class="suggestion" aria-label="Suggestion on this directive">
+<p class="suggestion-head"><span class="pill pill-suggest-{{.Verdict}}">suggests {{.Verdict}}</span>{{if .AIReview}} <span class="pill pill-kind">AI review</span>{{end}}{{if .MergeInto}} into {{if .MergeHref}}<a class="id" href="{{.MergeHref}}">{{.MergeInto}}</a>{{else}}<span class="id">{{.MergeInto}}</span>{{end}}{{end}} · <span class="id">{{.Agent}}</span>{{with .Model}} · <span class="id">{{.}}</span>{{end}} · <span class="id">{{template "stamp" .At}}</span></p>
+<div class="pre">{{.Reason}}</div>
+{{with .Cites}}<p class="cites">Cites {{range $i, $c := .}}{{if $i}}, {{end}}{{if $c.Href}}<a class="id" href="{{$c.Href}}">{{$c.Label}}</a>{{else}}<span class="id">{{$c.Label}}</span>{{end}}{{end}}</p>{{end}}
+</aside>{{end}}
 {{if .Actions}}<div class="dir-actions">
 <form method="post" action="/ui/directives/{{.Code}}/reaffirm" class="inline-form">
 <input type="hidden" name="csrf" value="{{.CSRF}}">

@@ -21,6 +21,12 @@
 //   - a reply that core refuses writes nothing, and the learnings it covered are held back for a while;
 //   - it writes at most the setting for new directive proposals per run, over the whole run, and counts the
 //     proposals it did not write (dropped by the limit, covered by a waiting proposal, refused by core);
+//   - it also reviews the directives in force that are due (PLAN M6.8 item 7, DESIGN §10.5): the global and agent
+//     directives in one call for the run, and for each ticked project, even one with no learning to send, one call
+//     for that project's own directives. A directive is due when its review_by has passed or is within 14 days, and
+//     one whose input is unchanged since its last suggestion is skipped. The run writes at most
+//     directiveSuggestionsPerRun such suggestions, over every call, and only as suggestions: the operator acts on
+//     them with the directive forms. These calls count against the same token and cost limits and reservations;
 //   - the run row it leaves holds counts and fixed words only: no prompt, no reply, no key and no text from the
 //     provider or from an error.
 package reviewrun
@@ -56,6 +62,10 @@ const (
 	callTimeout = 5 * time.Minute
 	// nanoPerCent is how many nano-US dollars (the unit of model_prices) make one US cent.
 	nanoPerCent int64 = 10_000_000
+	// directiveSuggestionsPerRun is the most suggestions on directives a run writes, over every call and project
+	// (DESIGN §10.5). A directive call sends at most what is left of it, so a reply never holds more than can be
+	// written. It is not a setting: the operator's decision fixed it at 5.
+	directiveSuggestionsPerRun = 5
 )
 
 // The fixed words of Detail.Stopped: why a run ended before it had gone through every project, or did nothing.
@@ -90,6 +100,8 @@ type Core interface {
 	ReviewInputsFor(ctx context.Context, project string, limit int) (*core.ReviewInputs, error)
 	ReviewDecisionHistory(ctx context.Context, project string) ([]core.ReviewDecision, error)
 	ReviewRecommend(ctx context.Context, project string, entry core.ReviewEntry, inputHash, model string) error
+	ReviewDirectiveInputs(ctx context.Context, project string) (*core.ReviewDirectiveInputs, error)
+	ReviewDirectiveRecommend(ctx context.Context, project string, entry core.ReviewDirectiveEntry, inputHash, model string) error
 	ReviewPropose(ctx context.Context, project string, p core.ReviewProposal) (covered bool, err error)
 	ReviewRecordFailures(ctx context.Context, ids []int64) error
 	ReviewSpendTotals(ctx context.Context) (day, month core.ReviewSpend, err error)
@@ -126,7 +138,8 @@ type Detail struct {
 	// Stopped says why the run ended early or did nothing: one of the stop words above, or "" for a run that
 	// went through the projects it was given.
 	Stopped string `json:"stopped,omitempty"`
-	// Projects is how many ticked projects were read, Calls the provider calls made.
+	// Projects is how many ticked projects had their learnings read, Calls the provider calls made (the directive
+	// calls included).
 	Projects int `json:"projects"`
 	Calls    int `json:"calls"`
 	// Learnings is how many learnings were sent, Suggestions how many suggestions were written.
@@ -145,7 +158,8 @@ type Detail struct {
 	// Missing counts learnings a valid reply left out, WriteErrors suggestions core refused to write.
 	Missing     int `json:"missing"`
 	WriteErrors int `json:"write_errors"`
-	// ReadErrors counts projects whose learnings, or whose decision history, could not be read.
+	// ReadErrors counts reads that failed: a project's learnings, its decision history, or the directives of a
+	// call (a project's, or the run-wide one).
 	ReadErrors int `json:"read_errors"`
 	// Unchanged, HeldBack and BackedOff count learnings left out of the input: nothing changed since the last
 	// suggestion, the text matched a secret pattern, or an earlier failure is still being waited out.
@@ -172,6 +186,21 @@ type Detail struct {
 	ProposalsDropped  int `json:"proposals_dropped"`
 	ProposalsCovered  int `json:"proposals_covered"`
 	ProposalErrors    int `json:"proposal_errors"`
+	// The directive review (PLAN M6.8 item 7). DirectiveCalls is how many of Calls reviewed directives, and
+	// DirectivesSent how many directives they sent. DirectiveSuggestions is how many suggestions were written,
+	// never more than directiveSuggestionsPerRun. DirectivesUnchanged, DirectivesHeldBack and DirectivesCapped
+	// count due directives left out: nothing changed since the last suggestion, the text matched a secret
+	// pattern, or the per-run limit was already reached. DirectivesMissing counts sent directives a valid reply
+	// left out, and DirectiveWriteErrors suggestions core refused to write. A refused reply is counted in
+	// RefusedReplies and Faults with the learning replies. All are numbers: no directive text or code is kept.
+	DirectiveCalls       int `json:"directive_calls"`
+	DirectivesSent       int `json:"directives_sent"`
+	DirectiveSuggestions int `json:"directive_suggestions"`
+	DirectivesUnchanged  int `json:"directives_unchanged"`
+	DirectivesHeldBack   int `json:"directives_held_back"`
+	DirectivesCapped     int `json:"directives_capped"`
+	DirectivesMissing    int `json:"directives_missing"`
+	DirectiveWriteErrors int `json:"directive_write_errors"`
 }
 
 // state is a run's working figures.
@@ -180,6 +209,8 @@ type state struct {
 	tokensLeft int64
 	costNano   int64 // the cost of this run so far, priced calls only
 	day, month core.ReviewSpend
+	// dirsLeft is how many more directive suggestions the run may write.
+	dirsLeft int
 }
 
 // Run does one run of the AI review. It is the job the scheduler calls (addons.Job.Run). It returns nil when
@@ -252,47 +283,76 @@ func (r *Runner) run(ctx context.Context, st *state) error {
 		return errProvider
 	}
 
+	// The global and agent directives belong to no project, so they are reviewed once for the run, before the
+	// projects: they are the ones every project shares, and the per-run limit should not be spent on a
+	// project's own directives before them. Only a run with a ticked project gets here (see above).
+	st.dirsLeft = directiveSuggestionsPerRun
+	if err := r.reviewDirectives(ctx, st, s, prov, price, priced, ""); err != nil {
+		return err
+	}
+
 	learningsLeft := s.LearningsPerRun
 	for _, project := range s.Projects {
-		if learningsLeft <= 0 || st.d.Stopped != "" {
+		if st.d.Stopped != "" {
 			break
 		}
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		in, err := r.Core.ReviewInputsFor(ctx, project, learningsLeft)
-		if err != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			st.d.ReadErrors++
-			continue
+		if err := r.reviewLearnings(ctx, st, s, prov, price, priced, project, &learningsLeft); err != nil {
+			return err
 		}
-		st.d.Projects++
-		st.d.Unchanged += len(in.Unchanged)
-		st.d.HeldBack += len(in.HeldBack)
-		st.d.BackedOff += len(in.BackedOff)
-		if len(in.Inputs) == 0 {
-			continue
+		if st.d.Stopped != "" {
+			break
 		}
-		// The operator's past decisions are read once for the project's run, and only when there is something to
-		// send. A read that fails skips the project, as a failed read of its learnings does, rather than
-		// sending it to the model without the operator's corrections.
-		hist, err := r.Core.ReviewDecisionHistory(ctx, project)
-		if err != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			st.d.ReadErrors++
-			continue
-		}
-		sent, err := r.batch(ctx, st, s, prov, price, priced, project, in, historyOf(hist))
-		learningsLeft -= sent
-		if err != nil {
+		// A project's own directives are reviewed whether or not it has a learning to send, and whether or not
+		// its learnings could be read: the two reviews do not depend on each other.
+		if err := r.reviewDirectives(ctx, st, s, prov, price, priced, project); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// reviewLearnings reads one project's proposed learnings and, when there are some to send, its decision history,
+// and sends them in one call (batch). It reduces *learningsLeft by what it sent, and counts the project in
+// Detail.Projects once its learnings are read. It returns an error only for a failing provider or a context that
+// ended. With no learnings left in the run's setting it reads nothing. A failed read of the learnings, or of the
+// decision history, is counted in the detail (ReadErrors) and skips the learning call only: the project's
+// directive review goes on.
+func (r *Runner) reviewLearnings(ctx context.Context, st *state, s core.ReviewSettings, prov review.Provider, price core.ReviewPrice, priced bool, project string, learningsLeft *int) error {
+	if *learningsLeft <= 0 {
+		return nil
+	}
+	in, err := r.Core.ReviewInputsFor(ctx, project, *learningsLeft)
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		st.d.ReadErrors++
+		return nil
+	}
+	st.d.Projects++
+	st.d.Unchanged += len(in.Unchanged)
+	st.d.HeldBack += len(in.HeldBack)
+	st.d.BackedOff += len(in.BackedOff)
+	if len(in.Inputs) == 0 {
+		return nil
+	}
+	// The operator's past decisions are read once for the project's run, and only when there is something to
+	// send. A read that fails skips the learning call, rather than sending the learnings to the model without
+	// the operator's corrections.
+	hist, err := r.Core.ReviewDecisionHistory(ctx, project)
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		st.d.ReadErrors++
+		return nil
+	}
+	sent, err := r.batch(ctx, st, s, prov, price, priced, project, in, historyOf(hist))
+	*learningsLeft -= sent
+	return err
 }
 
 // active reports whether the add-on is on now, and records the stop when it is not. A read that fails is
@@ -389,12 +449,22 @@ func historyOf(ds []core.ReviewDecision) []promptDecision {
 // buildInput encodes the first n inputs of in, and the decision history hist, as the user text. The directives
 // are taken from the first input: ReviewInputs reads them once for the call, so they are the same in every input.
 func buildInput(in *core.ReviewInputs, n int, hist []promptDecision) (string, error) {
-	doc := promptDoc{DirectivesLeftOutByCap: in.DirectiveCapOmitted, Directives: in.Inputs[0].Directives, DecisionHistory: orEmpty(hist)}
-	for _, i := range in.Inputs[:n] {
+	doc := promptDoc{DirectivesLeftOutByCap: in.DirectiveCapOmitted, Directives: directivesOf(in), DecisionHistory: orEmpty(hist)}
+	for _, i := range in.Inputs[:min(n, len(in.Inputs))] {
 		doc.Learnings = append(doc.Learnings, learningOf(i))
 	}
 	b, err := json.Marshal(doc)
 	return string(b), err
+}
+
+// directivesOf returns the directives in force that go into the user text: those of the first input, which are
+// the same in every input of a call. An empty in has no input to read them from and gives an empty list, so
+// neither buildInput nor inputLengths can index an empty Inputs.
+func directivesOf(in *core.ReviewInputs) []core.ReviewDirective {
+	if len(in.Inputs) == 0 {
+		return []core.ReviewDirective{}
+	}
+	return in.Inputs[0].Directives
 }
 
 // orEmpty returns hist, or an empty non-nil list for nil, so a history always encodes as a JSON list.
@@ -417,7 +487,7 @@ func learningOf(i core.ReviewInput) promptLearning {
 // would cost O(n) times that. The history hist is in the head, so every length, and so every estimate and
 // reservation made from it, counts the history's bytes.
 func inputLengths(in *core.ReviewInputs, hist []promptDecision) ([]int, error) {
-	head, err := json.Marshal(promptDoc{DirectivesLeftOutByCap: in.DirectiveCapOmitted, Directives: in.Inputs[0].Directives, DecisionHistory: orEmpty(hist), Learnings: []promptLearning{}})
+	head, err := json.Marshal(promptDoc{DirectivesLeftOutByCap: in.DirectiveCapOmitted, Directives: directivesOf(in), DecisionHistory: orEmpty(hist), Learnings: []promptLearning{}})
 	if err != nil {
 		return nil, err
 	}
@@ -457,6 +527,28 @@ func estimateTokensOfLen(size int) int64 { return int64(size) }
 
 // replyNeed is the room a reply to n learnings is given.
 func replyNeed(n int) int64 { return min(replyTokenCap, replyBaseTokens+int64(n)*replyPerLearning) }
+
+// admit says whether a call whose input is estimated at est tokens, and whose reply needs need tokens, fits what is
+// left of the run's limits: the tokens per run and, for a priced model, the cost per day and per month with the
+// call's worst case (the whole reply limit priced) added. It returns the reply limit for the call and its worst-case
+// cost, or, when it does not fit, the stop word of the limit that refused it. Every call of a run, learning or
+// directive, is admitted here, so the two are held to the same limits.
+func (st *state) admit(s core.ReviewSettings, price core.ReviewPrice, priced bool, est, need int64) (maxReply, worst int64, stop string) {
+	if est+need > st.tokensLeft {
+		return 0, 0, stopTokens
+	}
+	maxReply = min(replyTokenCap, st.tokensLeft-est)
+	if priced {
+		worst = est*price.InputNano + maxReply*price.OutputNano
+		if dayLeft := int64(s.CostDayCents)*nanoPerCent - st.day.CostNano - st.costNano; worst > dayLeft {
+			return 0, 0, stopDayCost
+		}
+		if monthLeft := int64(s.CostMonthCents)*nanoPerCent - st.month.CostNano - st.costNano; worst > monthLeft {
+			return 0, 0, stopMonthCost
+		}
+	}
+	return maxReply, worst, ""
+}
 
 // plan is a call that fits the run's limits.
 type plan struct {
@@ -503,23 +595,10 @@ func (r *Runner) fit(st *state, s core.ReviewSettings, price core.ReviewPrice, p
 		refusedBy = "" // the stop word of the last scan, the one with the least history, is the one returned
 		for n := len(in.Inputs); n >= 1; n-- {
 			est := sysTokens + estimateTokensOfLen(lens[n]+extra)
-			need := replyNeed(n)
-			if est+need > st.tokensLeft {
-				refusedBy = stopTokens
+			maxReply, worst, stop := st.admit(s, price, priced, est, replyNeed(n))
+			if stop != "" {
+				refusedBy = stop
 				continue
-			}
-			maxReply := min(replyTokenCap, st.tokensLeft-est)
-			worst := int64(0)
-			if priced {
-				worst = est*price.InputNano + maxReply*price.OutputNano
-				if dayLeft := int64(s.CostDayCents)*nanoPerCent - st.day.CostNano - st.costNano; worst > dayLeft {
-					refusedBy = stopDayCost
-					continue
-				}
-				if monthLeft := int64(s.CostMonthCents)*nanoPerCent - st.month.CostNano - st.costNano; worst > monthLeft {
-					refusedBy = stopMonthCost
-					continue
-				}
 			}
 			text, err := buildInput(in, n, hist[:keep])
 			if err != nil {
@@ -574,22 +653,14 @@ func (r *Runner) batch(ctx context.Context, st *state, s core.ReviewSettings, pr
 	st.d.Learnings += p.n
 	st.d.Decisions += p.keep
 	st.d.DecisionsDropped += len(hist) - p.keep
-	resp, err := prov.Review(ctx, review.Request{Rubric: review.Rubric, Schema: review.OutputSchema, Input: p.input, MaxReplyTokens: int(p.maxReply)})
-
-	reached := err == nil || errors.Is(err, review.ErrRefused) || errors.Is(err, review.ErrTruncated) || errors.Is(err, review.ErrBadReply)
-	if err := r.count(ctx, st, price, priced, p, resv, resp, reached); err != nil {
+	resp, refused, err := r.call(ctx, st, prov, price, priced, p, resv, review.Request{Rubric: review.Rubric, Schema: review.OutputSchema, Input: p.input, MaxReplyTokens: int(p.maxReply)})
+	if err != nil {
 		return p.n, err
 	}
-	if err != nil {
-		if ctx.Err() != nil {
-			return p.n, ctx.Err()
-		}
-		if reached {
-			// The provider answered, and the answer is no use: held against the learnings it covered.
-			st.d.RefusedReplies++
-			return p.n, r.fail(ctx, sent)
-		}
-		return p.n, jobError(err)
+	if refused {
+		// The provider answered, and the answer is no use: held against the learnings it covered.
+		st.d.RefusedReplies++
+		return p.n, r.fail(ctx, sent)
 	}
 
 	res := core.ValidateReviewOutput(inputTargets(sent), []byte(unfence(resp.Text)))
@@ -624,6 +695,28 @@ func (r *Runner) batch(ctx context.Context, st *state, s core.ReviewSettings, pr
 		return p.n, r.recordFailures(ctx, failed)
 	}
 	return p.n, nil
+}
+
+// call sends req through prov for the plan p, whose worst case is already reserved (resv), and counts what the call
+// used (count). refused is true when the provider answered and the answer is no use (a refusal, a cut-off or an
+// unreadable reply): the counts are settled and resp holds no text. err is set for a failed call (a fixed
+// sentence, jobError), a context that ended, or a spend that could not be settled; resp is then not to be used.
+func (r *Runner) call(ctx context.Context, st *state, prov review.Provider, price core.ReviewPrice, priced bool, p plan, resv reservation, req review.Request) (resp review.Response, refused bool, err error) {
+	resp, err = prov.Review(ctx, req)
+	reached := err == nil || errors.Is(err, review.ErrRefused) || errors.Is(err, review.ErrTruncated) || errors.Is(err, review.ErrBadReply)
+	if cerr := r.count(ctx, st, price, priced, p, resv, resp, reached); cerr != nil {
+		return resp, false, cerr
+	}
+	if err != nil {
+		if ctx.Err() != nil {
+			return resp, false, ctx.Err()
+		}
+		if reached {
+			return resp, true, nil
+		}
+		return resp, false, jobError(err)
+	}
+	return resp, false, nil
 }
 
 // writeProposals writes the directive proposals of a reply core accepted, as the review, until the run has written
@@ -831,5 +924,5 @@ func (r *Runner) logEnd(d Detail) {
 		return
 	}
 	r.Log.Info("AI review run ended", "stopped", d.Stopped, "projects", d.Projects, "calls", d.Calls, "learnings", d.Learnings,
-		"suggestions", d.Suggestions, "refused_replies", d.RefusedReplies, "input_tokens", d.InputTokens, "output_tokens", d.OutputTokens)
+		"suggestions", d.Suggestions, "directive_suggestions", d.DirectiveSuggestions, "refused_replies", d.RefusedReplies, "input_tokens", d.InputTokens, "output_tokens", d.OutputTokens)
 }
