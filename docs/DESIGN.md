@@ -3148,7 +3148,11 @@ would be the first thing that sends text off the host.
   database, readable only by the service user (0600), or a systemd credential. As built:
   - *The encryption key.* 32 random bytes, kept as 64 hex characters in a file (`openssl rand -hex 32`). `cairnbook
     serve` takes the file from `--secret-key-file`, and when that is not given from the systemd credential
-    `cairnbook-secret-key` in `$CREDENTIALS_DIRECTORY` (set by a unit with `LoadCredential=`; systemd's copy is mode 0440, which is accepted for the credential alone, mask 0027); with neither, no
+    `cairnbook-secret-key` in `$CREDENTIALS_DIRECTORY` (set by a unit with `LoadCredential=`). For the credential alone the mask is 0027, so the group-read bit is
+    accepted: systemd's copy is mode 0400 plus an ACL for the unit's user (`src/core/exec-credential.c`,
+    `write_credential`), and stat shows the ACL mask as 0440, which gives no access to the owning group. That
+    looser rule depends on the variable alone, so the group bit is accepted only when the server's effective user
+    or root owns the file; the ACL itself is not read. With neither, no
     provider key can be stored. **A file that group or others can read or write (any of the mode bits 0077), that
     is not a regular file, or that does not hold a key stops the server from starting**, with a message that
     names the source and the fix, never the path or the file's text. A path that is not a regular file is refused
@@ -4008,7 +4012,7 @@ token counts the provider reported (0 when it reports none, as a local server ma
 `review.NewProvider(completer, model, maxTokens)` adapts the one to the other (part 2). The `Provider`'s
 `Response` now carries the token counts too, and its `Request` a reply limit (`MaxReplyTokens`); the adapter
 returns the counts together with an error, so a run can count the spend of a reply it cannot use.
-`review.Prompt` builds the two texts: the system text is the rubric and the schema, the user text is the input. `review.NewCompleter(provider, baseURL, key, doer)` builds the client for the
+`review.Prompt` builds the two texts: the system text is the rubric and the schema, the user text is the input. `review.NewCompleter(provider, baseURL, key, doer, opts ...Option)` builds the client for the
 add-on's `provider` setting.
 - **What is sent, and where.** The system text, the user text, the model name and the token limit, and
   nothing else: no tools, no project or user name, no Cairnbook key. The user text is what part 2 builds from

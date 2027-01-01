@@ -123,8 +123,9 @@ func (b *Box) Open(sealed, purpose []byte) ([]byte, error) {
 // are wrapped errors the caller may treat as "no key yet". Anything else is a mistake in the setup and is
 // returned for the server to refuse to start on: a file that is not a regular file, one that group or others
 // can read or write (any of the 0077 bits; the check is skipped on Windows, which has no such bits; for the
-// systemd credential only the 0027 bits count, so systemd's own mode 0440 is accepted), one that
-// cannot be read, and one that is not 64 hex characters. The error names the source, never a path, and never
+// systemd credential only the 0027 bits count, so the 0440 that stat shows for systemd's copy, which is mode
+// 0400 plus an ACL for the unit's user, is accepted, but only when the effective user or root owns the file),
+// one that cannot be read, and one that is not 64 hex characters. The error names the source, never a path, and never
 // repeats anything read from the file.
 //
 // A pre-check refuses a non-regular path before any open, so a device, a socket or a FIFO is never opened. The
@@ -142,13 +143,15 @@ func Load(keyFile, credentialsDir string) (*Box, error) {
 		path, source = keyFile, "the encryption key file"
 	case credentialsDir != "":
 		path, source = filepath.Join(credentialsDir, CredentialName), "the "+CredentialName+" credential"
-		// A credential in $CREDENTIALS_DIRECTORY is the copy systemd makes for the unit (LoadCredential=), and
-		// on the operator's server that copy has mode 0440 (owner and group read). Group read is accepted
-		// here because systemd.exec(5), "Credentials", says the data "is only accessible to the user associated
-		// with the unit" (and the superuser), and that the directory is read-only: the mode bits are not what
-		// keeps other users out. The manual page does not state the 0440 mode or the directory's own mode, and this
-		// was not checked against systemd's source, so that part rests on what was seen on a real unit. Group
-		// write and every bit for others are still refused (mask 0027).
+		// A credential in $CREDENTIALS_DIRECTORY is the copy systemd makes for the unit (LoadCredential=). Per
+		// systemd's source (src/core/exec-credential.c, write_credential), the copy is set to mode 0400, and the
+		// unit's user is then given read access through an ACL entry (fd_add_uid_acl_permission); only when the
+		// file system has no ACLs does systemd chown the copy to that user instead. On a file with an ACL the
+		// group bits that stat shows are the ACL mask (r--), not the owning group's own rights, which stay none.
+		// So a mode of 0440 on this file is 0400 plus an ACL for the service user, and no group member can read
+		// it. That is why group read is accepted here. The ACL is not looked up: no portable way to read it
+		// without cgo was used, so the file's owner stands in for it (see below). Group write and every bit
+		// for others are still refused (mask 0027).
 		forbidden = 0o027
 	default:
 		return nil, ErrNotConfigured
@@ -170,10 +173,20 @@ func Load(keyFile, credentialsDir string) (*Box, error) {
 	if runtime.GOOS != "windows" && info.Mode().Perm()&forbidden != 0 {
 		if keyFile == "" {
 			return nil, fmt.Errorf("%s is writable by group or readable or writable by others (mode %04o): "+
-				"systemd's copy is mode 0440; a credential that group can write or others can reach is refused", source, info.Mode().Perm())
+				"a credential that group can write or others can reach is refused; "+
+				"for systemd's own copy, the group bits show an ACL mask (systemd sets mode 0400 and gives the unit's user an ACL)",
+				source, info.Mode().Perm())
 		}
 		return nil, fmt.Errorf("%s is readable or writable by group or others (mode %04o): "+
 			"set it to 0600 or 0400 and make the service user its owner", source, info.Mode().Perm())
+	}
+	// Group read on the credential is accepted only for a file the server's own user or root owns: that is
+	// what systemd's copy is (root with an ACL, or the unit's user after the chown fallback). Without this, any
+	// start with CREDENTIALS_DIRECTORY set (by hand, in a container, under another supervisor) would take a
+	// group-readable file that someone else owns.
+	if keyFile == "" && runtime.GOOS != "windows" && info.Mode().Perm()&0o050 != 0 && !ownedByUserOrRoot(info) {
+		return nil, fmt.Errorf("%s is readable by group and is not owned by the service user or root: "+
+			"a group-readable credential is accepted only when one of them owns it", source)
 	}
 	raw, err := io.ReadAll(io.LimitReader(f, maxKeyFileLen+1))
 	// The bytes of the file are the key in text form: clear them as soon as the key is parsed (or the read

@@ -105,7 +105,7 @@ func TestMissingHeaderFourHundredIsItsOwnSentence(t *testing.T) {
 	if res.Class != addons.ConnMissingHeader || res.OK() {
 		t.Fatalf("class %q, want %q", res.Class, addons.ConnMissingHeader)
 	}
-	want := "The provider refused the call because a required header is missing. For OpenCode Go, turn on the OpenCode session header setting and save."
+	want := "The provider refused the call because a required header is missing. For OpenCode Go, turn on the OpenCode session header setting, with the openai-compatible provider type, and save."
 	if res.Text() != want {
 		t.Errorf("text = %q", res.Text())
 	}

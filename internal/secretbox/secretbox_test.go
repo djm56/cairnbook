@@ -187,9 +187,11 @@ func TestLoadRefusesALooseFile(t *testing.T) {
 	}
 }
 
-// TestLoadCredentialModes: a systemd credential is accepted at 0440 (the mode systemd gives its copy), 0400 and
-// 0600, and refused when group can write it or others have any access. The same 0440 file is refused as a
-// --secret-key-file, which keeps the strict rule.
+// TestLoadCredentialModes: a systemd credential is accepted at 0440 (what stat shows for systemd's copy: mode
+// 0400 plus an ACL, whose mask is in the group bits), 0400 and 0600, when the test user owns it, and refused when
+// group can write it or others have any access. The same 0440 file is refused as a --secret-key-file, which
+// keeps the strict rule. That a group-readable file owned by someone else is refused is TestOwnedByUserOrRoot's
+// case (owner_unix_test.go): the test cannot chown to another user without being root.
 func TestLoadCredentialModes(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows has no group and other mode bits")

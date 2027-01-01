@@ -1006,14 +1006,17 @@ of 8 tokens and, when a key is stored, the key in its auth header, and no learni
    model name and the time it took, or one of these, in the server's own words: **unauthorised** (the provider
    answered 401 or 403), **not found or bad model** (400, 404 or 422: usually a wrong base URL or model name, but a
    400 can also mean a problem with the provider account, such as too little credit), **a required header is missing** (a
-   400 whose error names a missing header: for OpenCode Go, turn on the OpenCode session header setting, see
-   the OpenCode Go paragraph below step 6), **rate limited or unavailable** (429 or
+   400 whose error names a missing header: for OpenCode Go, turn on the OpenCode session header setting, with
+   the openai-compatible provider type, see the OpenCode Go paragraph below step 6), **rate limited or unavailable** (429 or
    503, with the wait the provider asked for when it sent one), **address refused** (the outbound rules did not
    let the server call that address: check the base URL and the allowed ranges), **no answer** (no connection,
    a timeout or a redirect), **bad reply**, or **the provider answered HTTP nnn**. With no key stored it makes no
    call and says so, unless the base URL is a local server (the same rule the run uses). It sends a fixed one-line
    prompt and asks for a reply of 8 tokens. Apart from the stored key in its auth header, the only saved setting that
-   goes in the call is the model name: **no learning, project data or other setting leaves the server**. The
+   goes in the call is the model name: **no learning, project data or other setting leaves the server**. The call
+   also sends two headers of the server's own: `User-Agent: cairnbook/<version>` and, only when the OpenCode
+   session header setting is on with the openai-compatible provider type, `x-opencode-session` with a random id
+   made for the test (see the OpenCode Go paragraph below step 6). The
    test is not added to the run's cost figures (it is a few tokens), and it is held to one at a time with about
    ten seconds between tests. The test gives up after 15 seconds, well inside the server's 30 second limit for a
    page, so a **no answer** result can still be shown. The answer is the page itself: if you reload it, the
@@ -1228,12 +1231,18 @@ user, so the file is not open to others in the moment between the second and the
    LoadCredential=cairnbook-secret-key:/etc/cairnbook/secret-key
    ```
 
-   systemd reads the source file as root and gives the service its own copy in `$CREDENTIALS_DIRECTORY`, with
-   **mode 0440** (owner and group can read), in a directory only the unit can reach: systemd's manual says the
-   credential data "is only accessible to the user associated with the unit" (and the superuser). **This version
-   accepts that mode for the credential** (group read only; any group write or any bit for others is still
-   refused). **Versions before this one refuse the 0440 copy** and the unit goes into a restart loop, so on an
-   older version use the flag (way 1) instead. The flag's file keeps the strict rule below.
+   systemd reads the source file as root and gives the service its own copy in `$CREDENTIALS_DIRECTORY`, in a
+   directory only the unit can reach. Per systemd's source (`src/core/exec-credential.c`, `write_credential`),
+   the copy is set to mode 0400 and the unit's user is given read access through an ACL; only on a file system
+   with no ACLs does systemd chown the copy to that user instead. On a file with an ACL, `ls -l` and `stat` show
+   the ACL **mask** in the group bits, so the copy looks like **mode 0440**, but that is 0400 plus an ACL for
+   the service user: the owning group has no access and no group member can read it. **This version accepts
+   that mode for the credential** (group read only; any group write or any bit for others is still refused).
+   The looser rule applies to anything started with `CREDENTIALS_DIRECTORY` set, not only to systemd, and only
+   to a file that the server's own user or root owns: a group-readable credential owned by anyone else is
+   refused. The server does not look up the ACL. **Versions before this one refuse the 0440 copy** and the unit
+   goes into a restart loop, so on an older version use the flag (way 1) instead. The flag's file keeps the
+   strict rule below.
    `LoadCredentialEncrypted=` works too, with a file made by `systemd-creds encrypt`; such a file is tied to the
    host, so on a new host it is made again from the key you kept (below).
 

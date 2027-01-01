@@ -881,7 +881,7 @@ func jobError(err error) error {
 	case errors.As(err, &status):
 		msg = fmt.Sprintf("the AI provider answered HTTP %d", status.Status)
 		if status.MissingHeader {
-			msg = "the AI provider refused the call because a required header is missing: for OpenCode Go, turn on the OpenCode session header setting"
+			msg = "the AI provider refused the call because a required header is missing: for OpenCode Go, turn on the OpenCode session header setting, with the openai-compatible provider type"
 		}
 	case errors.Is(err, outbound.ErrTimeout), errors.Is(err, context.DeadlineExceeded):
 		msg = "the call to the AI provider took too long"

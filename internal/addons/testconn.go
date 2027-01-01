@@ -77,7 +77,7 @@ func (r ConnectionResult) Text() string {
 	case ConnNotFound:
 		return "Not found or bad model: the provider rejected the address, the model name or the request (HTTP 400, 404 or 422). Check the base URL and the model name first; a 400 can also mean a problem with the provider account, such as too little credit."
 	case ConnMissingHeader:
-		return "The provider refused the call because a required header is missing. For OpenCode Go, turn on the OpenCode session header setting and save."
+		return "The provider refused the call because a required header is missing. For OpenCode Go, turn on the OpenCode session header setting, with the openai-compatible provider type, and save."
 	case ConnRateLimited:
 		if r.RetryAfter > 0 {
 			return fmt.Sprintf("Rate limited or unavailable: the provider asked for a wait of about %d seconds.", int64((r.RetryAfter+time.Second-1)/time.Second))
