@@ -232,6 +232,108 @@ func TestDirectiveBrowseCarriesTheNewestSuggestion(t *testing.T) {
 	}
 }
 
+// TestDirectiveBrowseHidesASuggestionOlderThanTheReaffirmation: once the operator reaffirms a directive, a suggestion
+// made before that is no longer carried (the list and the page would keep showing "suggests retire" for the
+// weeks until review_by comes round again); a suggestion made after the reaffirmation is carried; a directive
+// reaffirmed and never suggested on carries none; and another directive's suggestion is unaffected.
+func TestDirectiveBrowseHidesASuggestionOlderThanTheReaffirmation(t *testing.T) {
+	ctx := context.Background()
+	s, _ := dueFixture(t)
+	suggest := func(code string) {
+		t.Helper()
+		e := core.ReviewDirectiveEntry{Code: code, Verdict: core.SuggestRetire, Reason: "r"}
+		if err := s.ReviewDirectiveRecommend(ctx, "", e, "", "a-model"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	has := func(code string) bool {
+		t.Helper()
+		for _, b := range must(s.DirectiveBrowse(opCtx(), core.DirectiveBrowseRequest{State: core.DirectiveActive, Limit: 50}))(t).Directives {
+			if b.Code == code {
+				return b.Recommendation != nil
+			}
+		}
+		t.Fatalf("directive %s is not in the list", code)
+		return false
+	}
+	suggest("D-0001")
+	suggest("D-0002")
+	if !has("D-0001") || !has("D-0002") {
+		t.Fatal("a suggestion is not carried before any reaffirmation")
+	}
+	s.SetClock(func() time.Time { return reviewNow.Add(time.Hour) })
+	must(s.DirectiveReaffirm(opCtx(), core.DirectiveReaffirmRequest{Code: "D-0001", ReviewBy: "2027-06-01"}))(t)
+	must(s.DirectiveReaffirm(opCtx(), core.DirectiveReaffirmRequest{Code: "D-0003", ReviewBy: "2027-06-01"}))(t)
+	if has("D-0001") || !has("D-0002") || has("D-0003") {
+		t.Errorf("after a reaffirm of D-0001 and D-0003: D-0001 carries a suggestion %v, D-0002 %v, D-0003 %v; want false, true, false", has("D-0001"), has("D-0002"), has("D-0003"))
+	}
+	s.SetClock(func() time.Time { return reviewNow.Add(2 * time.Hour) })
+	suggest("D-0001")
+	if !has("D-0001") {
+		t.Error("a suggestion made after the reaffirmation is not carried")
+	}
+}
+
+// TestReviewDirectiveRecordFailuresBacksADirectiveOff: a failure leaves the directive out of Due and counts it in
+// BackedOff until the wait has passed; a second failure waits longer; a suggestion written for the directive ends it;
+// a code of no active directive, a retired one, and an empty list are not errors and write nothing; and a code
+// named twice counts once.
+func TestReviewDirectiveRecordFailuresBacksADirectiveOff(t *testing.T) {
+	ctx := context.Background()
+	s, st := dueFixture(t)
+	failures := func(code string) store.DirectiveFailureRow {
+		t.Helper()
+		d := must(store.GetDirectiveByCode(ctx, st, code))(t)
+		return must(store.DirectiveReviewFailures(ctx, st, []int64{d.ID}))(t)[d.ID]
+	}
+	if err := s.ReviewDirectiveRecordFailures(ctx, []string{"D-0001", "D-0001"}); err != nil {
+		t.Fatal(err)
+	}
+	first := failures("D-0001")
+	if first.Failures != 1 {
+		t.Fatalf("D-0001 failed twice in one call: %d failures recorded, want 1", first.Failures)
+	}
+	in := must(s.ReviewDirectiveInputs(ctx, ""))(t)
+	if want := []string{"D-0006", "D-0002", "D-0003"}; !slices.Equal(dueCodes(in), want) || in.BackedOff != 1 {
+		t.Errorf("after a failure: due %v, backed off %d; want %v and 1", dueCodes(in), in.BackedOff, want)
+	}
+	if !slices.Contains(in.Codes(), "D-0001") {
+		t.Error("a backed-off directive left the context: the others may still merge into it")
+	}
+
+	s.SetClock(func() time.Time { return reviewNow.AddDate(0, 0, 15) }) // past the longest wait, 14 days
+	if in := must(s.ReviewDirectiveInputs(ctx, ""))(t); !slices.Contains(dueCodes(in), "D-0001") || in.BackedOff != 0 {
+		t.Errorf("after the wait: due %v, backed off %d; want D-0001 due again", dueCodes(in), in.BackedOff)
+	}
+	if err := s.ReviewDirectiveRecordFailures(ctx, []string{"D-0001"}); err != nil {
+		t.Fatal(err)
+	}
+	second := failures("D-0001")
+	if second.Failures != 2 || second.RetryAfter.Sub(second.LastFailedAt) <= first.RetryAfter.Sub(first.LastFailedAt) {
+		t.Errorf("second failure: %+v after %+v; want a count of 2 and a longer wait", second, first)
+	}
+
+	// A suggestion ends the wait, in the same transaction that writes it.
+	e := core.ReviewDirectiveEntry{Code: "D-0001", Verdict: core.SuggestReaffirm, Reason: "r"}
+	if err := s.ReviewDirectiveRecommend(ctx, "", e, strings.Repeat("a", 64), "a-model"); err != nil {
+		t.Fatal(err)
+	}
+	if f := failures("D-0001"); f.Failures != 0 {
+		t.Errorf("a suggestion left the failure record: %+v", f)
+	}
+
+	// Nothing to record, or nothing active to record it for: no error and no row.
+	must(s.DirectiveRetire(opCtx(), core.DirectiveRetireRequest{Code: "D-0002"}))(t)
+	for _, codes := range [][]string{nil, {"D-9999"}, {"D-0002"}} {
+		if err := s.ReviewDirectiveRecordFailures(ctx, codes); err != nil {
+			t.Errorf("ReviewDirectiveRecordFailures(%v): %v", codes, err)
+		}
+	}
+	if f := failures("D-0002"); f.Failures != 0 {
+		t.Errorf("a retired directive got a failure record: %+v", f)
+	}
+}
+
 // directiveTargets is the targets the reply checks below are made against: D-0001 and D-0002 were put to the review,
 // with D-0001, D-0002 and D-0099 in the evidence.
 func directiveTargets() []core.ReviewDirectiveTarget {

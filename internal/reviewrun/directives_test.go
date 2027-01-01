@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -189,10 +190,10 @@ func TestDirectiveSuggestionsAreCappedOverTheWholeRun(t *testing.T) {
 func TestDirectiveCountsOfUnchangedAndHeldBackPassThrough(t *testing.T) {
 	r := newRig(t, goodSettings("alpha"), nil, routed(dirAnswers("reaffirm", nil)))
 	in := dirInputsOf()
-	in.Unchanged, in.HeldBack = 2, 1
+	in.Unchanged, in.HeldBack, in.BackedOff = 2, 1, 3
 	r.fc.dirInputs = map[string]*core.ReviewDirectiveInputs{"": in, "alpha": in}
 	err, d := r.do()
-	if err != nil || r.prov.calls != 0 || d.DirectivesUnchanged != 4 || d.DirectivesHeldBack != 2 {
+	if err != nil || r.prov.calls != 0 || d.DirectivesUnchanged != 4 || d.DirectivesHeldBack != 2 || d.DirectivesBackedOff != 6 {
 		t.Errorf("err %v, %d calls, detail %+v; want no call and the counts of both reaches added", err, r.prov.calls, d)
 	}
 }
@@ -348,7 +349,7 @@ func TestDirectivePathIsSafeWithNothingToSend(t *testing.T) {
 	}
 	none := &core.ReviewDirectiveInputs{}
 	text, err := buildDirectiveInput(none, 3)
-	if err != nil || text != `{"directives_in_force":[],"to_review":[]}` {
+	if err != nil || text != `{"directives_left_out_by_cap":0,"directives_in_force":[],"to_review":[]}` {
 		t.Errorf("buildDirectiveInput of nothing = %q, %v", text, err)
 	}
 	r := &Runner{}
@@ -365,7 +366,7 @@ func TestDirectivePathIsSafeWithNothingToSend(t *testing.T) {
 
 // TestDirectiveCallIsHeldToTheTokenAndCostLimits: the estimate and reservation of a directive call are those of a
 // learning call (the system text, the margin and the user text), a call that does not fit the token limit or the
-// day's cost is not made and stops the run with the fixed word, and the counts of a settled call are in the run's
+// day's cost is not made and is skipped without stopping the run, and the counts of a settled call are in the run's
 // totals.
 func TestDirectiveCallIsHeldToTheTokenAndCostLimits(t *testing.T) {
 	price := core.ReviewPrice{InputNano: 3000, OutputNano: 15000}
@@ -388,20 +389,20 @@ func TestDirectiveCallIsHeldToTheTokenAndCostLimits(t *testing.T) {
 		t.Errorf("detail %+v, ledger %+v; want the provider's counts priced and settled", d, r.fc.ledger)
 	}
 
-	// The token limit: one token too few for the reply room.
+	// The token limit: one token too few for the reply room. The call is skipped and the run is not stopped.
 	tight := goodSettings("alpha")
 	tight.TokensPerRun = int(r.fc.reserves[0].InputTokens + replyNeed(1) - 1)
 	r = newDirRig(tight)
-	if err, d := r.do(); err != nil || r.prov.calls != 0 || d.Stopped != stopTokens || len(r.fc.reserves) != 0 {
-		t.Errorf("at the token limit: err %v, %d calls, detail %+v; want no call and %s", err, r.prov.calls, d, stopTokens)
+	if err, d := r.do(); err != nil || r.prov.calls != 0 || d.Stopped != "" || d.DirectiveCallsSkipped != 1 || len(r.fc.reserves) != 0 {
+		t.Errorf("at the token limit: err %v, %d calls, detail %+v; want no call, the call counted as skipped and no stop word", err, r.prov.calls, d)
 	}
-	// The cost limit of the day.
+	// The cost limit of the day: the same.
 	day := goodSettings("alpha")
 	day.CostDayCents = 1
 	r = newDirRig(day)
 	r.fc.price, r.fc.priced = price, true
-	if err, d := r.do(); err != nil || r.prov.calls != 0 || d.Stopped != stopDayCost {
-		t.Errorf("at the day's limit: err %v, %d calls, detail %+v; want no call and %s", err, r.prov.calls, d, stopDayCost)
+	if err, d := r.do(); err != nil || r.prov.calls != 0 || d.Stopped != "" || d.DirectiveCallsSkipped != 1 {
+		t.Errorf("at the day's limit: err %v, %d calls, detail %+v; want no call, the call counted as skipped and no stop word", err, r.prov.calls, d)
 	}
 	// The add-on switched off before the directive call: no call.
 	r = newDirRig(goodSettings("alpha"))
@@ -457,5 +458,135 @@ func TestDirectiveReviewLeavesNoDirectiveTextInTheRowTheLogOrAnError(t *testing.
 				}
 			}
 		})
+	}
+}
+
+// TestDirectiveCallThatDoesNotFitNeverStopsTheLearningReview: a directive call too large for the run's token limit
+// is skipped and counted, for the run-wide reach and for a project's, and the project's learning call is made
+// and its suggestion written, with no stop word. This is the behaviour the learning review depends on: before it, the
+// first directive call that did not fit set the stop word and no learning was reviewed in any later run either.
+func TestDirectiveCallThatDoesNotFitNeverStopsTheLearningReview(t *testing.T) {
+	big := dirInputsOf("D-0001")
+	big.InForce[1].Rule = strings.Repeat("x", 30000)
+	s := goodSettings("alpha")
+	s.TokensPerRun = 12000 // room for one small learning call, not for 30000 bytes of directive
+	r := newRig(t, s, map[string][]core.ReviewInput{"alpha": inputsFor(1)}, routed(dirAnswers("reaffirm", nil)))
+	r.fc.dirInputs = map[string]*core.ReviewDirectiveInputs{"": big, "alpha": big}
+	err, d := r.do()
+	if err != nil || d.Stopped != "" || d.DirectiveCallsSkipped != 2 || d.DirectiveCalls != 0 || d.Suggestions != 1 || d.Calls != 1 {
+		t.Fatalf("err %v, detail %+v; want both directive calls skipped, the learning call made, one suggestion and no stop word", err, d)
+	}
+	if len(r.fc.recs) != 1 || len(r.fc.dirRecs) != 0 {
+		t.Errorf("written: %d learning suggestions and %d directive ones, want 1 and 0", len(r.fc.recs), len(r.fc.dirRecs))
+	}
+}
+
+// TestDirectiveContextIsCapped: a reach with 31 directives in force sends 12 of them: the two under review, whatever
+// their codes, then the others by their review_by day with the ones that have none last; the request says how many were
+// left out, the run row counts them, and a reply that cites or merges into a directive that was left out is refused.
+func TestDirectiveContextIsCapped(t *testing.T) {
+	newIn := func() *core.ReviewDirectiveInputs {
+		in := dirInputsOf("D-0090", "D-0091") // in force: D-0099 (2027-01-05) and the two due
+		for i := 0; i < 28; i++ {
+			d := dirDoc("D-" + strconv.Itoa(100+i))
+			d.ReviewBy = "2027-03-01"
+			if i >= 9 {
+				d.ReviewBy = ""
+			}
+			in.InForce = append(in.InForce, d)
+		}
+		return in
+	}
+	r := newRig(t, goodSettings("alpha"), nil, routed(dirAnswers("reaffirm", nil)))
+	r.fc.dirInputs = map[string]*core.ReviewDirectiveInputs{"": newIn()}
+	err, d := r.do()
+	if err != nil || d.DirectiveCalls != 1 || d.DirectiveSuggestions != 2 || d.DirectiveContextLeftOut != 19 {
+		t.Fatalf("err %v, detail %+v; want one call, two suggestions and 19 directives left out of 31", err, d)
+	}
+	var doc directivePromptDoc
+	if err := json.Unmarshal([]byte(directiveRequests(r)[0].Input), &doc); err != nil {
+		t.Fatal(err)
+	}
+	var codes []string
+	for _, f := range doc.DirectivesInForce {
+		codes = append(codes, f.Code)
+		if f.ReviewBy == "" {
+			t.Errorf("%s has no review_by and was sent while directives with one were left out", f.Code)
+		}
+	}
+	if len(codes) != directiveContextCap || doc.DirectivesLeftOutByCap != 19 || !slices.Contains(codes, "D-0090") || !slices.Contains(codes, "D-0091") || !slices.IsSorted(codes) {
+		t.Errorf("in force %v, left out %d; want %d sorted codes with both directives under review and 19 left out", codes, doc.DirectivesLeftOutByCap, directiveContextCap)
+	}
+
+	// A code the model was not shown is no evidence, cited or merged into.
+	for name, edit := range map[string]func(e map[string]any){
+		"a cite":       func(e map[string]any) { e["cites"] = map[string]any{"directives": []string{"D-0127"}} },
+		"a merge into": func(e map[string]any) { e["verdict"], e["merge_into"] = "merge", "D-0127" },
+	} {
+		r = newRig(t, goodSettings("alpha"), nil, routed(dirAnswers("reaffirm", edit)))
+		r.fc.dirInputs = map[string]*core.ReviewDirectiveInputs{"": newIn()}
+		if err, d := r.do(); err != nil || d.RefusedReplies != 1 || len(r.fc.dirRecs) != 0 {
+			t.Errorf("%s of a directive left out: err %v, detail %+v; want the reply refused", name, err, d)
+		}
+	}
+}
+
+// TestDirectiveFailuresAreRecordedForTheDirectivesOfAFailedReply: a reply core refuses, one the provider cut off,
+// the directive a valid reply leaves out, and a suggestion core refuses to write each record a failure for those
+// directives only, by code, through ReviewDirectiveRecordFailures and not through the learnings' call; a good reply
+// and a failing provider call record none.
+func TestDirectiveFailuresAreRecordedForTheDirectivesOfAFailedReply(t *testing.T) {
+	answerFirst := func(n int, req review.Request) (review.Response, error) {
+		resp, err := dirAnswers("reword", nil)(n, req)
+		var out struct {
+			Entries []json.RawMessage `json:"entries"`
+		}
+		_ = json.Unmarshal([]byte(resp.Text), &out)
+		b, _ := json.Marshal(map[string]any{"entries": out.Entries[:1]})
+		resp.Text = string(b)
+		return resp, err
+	}
+	cases := []struct {
+		name   string
+		reply  func(int, review.Request) (review.Response, error)
+		fail   map[string]bool
+		want   [][]string
+		failed bool
+	}{
+		{"a reply core refuses", dirAnswers("delete", nil), nil, [][]string{{"D-0001", "D-0002"}}, false},
+		{"a reply cut off", func(int, review.Request) (review.Response, error) { return review.Response{}, review.ErrTruncated }, nil, [][]string{{"D-0001", "D-0002"}}, false},
+		{"a directive left out", answerFirst, nil, [][]string{{"D-0002"}}, false},
+		{"a suggestion core refuses", dirAnswers("reaffirm", nil), map[string]bool{"D-0001": true}, [][]string{{"D-0001"}}, false},
+		{"a good reply", dirAnswers("reaffirm", nil), nil, nil, false},
+		{"a failing provider", func(int, review.Request) (review.Response, error) { return review.Response{}, errors.New("boom") }, nil, nil, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r := newRig(t, goodSettings("alpha"), nil, routed(c.reply))
+			r.fc.dirInputs = map[string]*core.ReviewDirectiveInputs{"": dirInputsOf("D-0001", "D-0002")}
+			r.fc.dirFailWrite = c.fail
+			err, _ := r.do()
+			if (err != nil) != c.failed {
+				t.Errorf("err %v, want failed = %v", err, c.failed)
+			}
+			if fmt.Sprint(r.fc.dirFailures) != fmt.Sprint(c.want) {
+				t.Errorf("failures recorded %v, want %v", r.fc.dirFailures, c.want)
+			}
+			if len(r.fc.failures) != 0 {
+				t.Errorf("learning failures recorded %v; a directive call records none", r.fc.failures)
+			}
+		})
+	}
+}
+
+// TestDirectiveFailureThatCannotBeRecordedFailsTheRunWithAFixedSentence: a write of the failure record that fails is
+// a database fault: the run ends with a fixed sentence that holds nothing of the error.
+func TestDirectiveFailureThatCannotBeRecordedFailsTheRunWithAFixedSentence(t *testing.T) {
+	r := newRig(t, goodSettings("alpha"), nil, routed(dirAnswers("delete", nil)))
+	r.fc.dirInputs = map[string]*core.ReviewDirectiveInputs{"": dirInputsOf("D-0001")}
+	r.fc.dirFailuresErr = errors.New("database said SECRETDBTEXT")
+	err, _ := r.do()
+	if !errors.Is(err, errSettings) || strings.Contains(err.Error(), "SECRETDBTEXT") {
+		t.Errorf("err %v, want the fixed sentence errSettings", err)
 	}
 }

@@ -120,6 +120,89 @@ func ListDirectiveRecommendations(ctx context.Context, q Querier, directiveID in
 	return out, nil
 }
 
+// DirectiveFailureRow is one row of directive_review_failures (migration 0020): a directive the AI review failed to
+// answer, how many runs in a row, when the latest failed, and the time before which a run leaves it out. It is
+// ReviewFailureRow's counterpart for directives.
+type DirectiveFailureRow struct {
+	DirectiveID  int64
+	Failures     int
+	LastFailedAt time.Time
+	RetryAfter   time.Time
+}
+
+// DirectiveReviewFailures returns the failure row of each directive in ids that has one, by directive id. A
+// directive with none is not in the map; an empty ids gives an empty map.
+//
+// Read function: call it on s, or inside a transaction.
+func DirectiveReviewFailures(ctx context.Context, q Querier, ids []int64) (map[int64]DirectiveFailureRow, error) {
+	out := map[int64]DirectiveFailureRow{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	rows, err := q.QueryContext(ctx, `SELECT directive_id, failures, last_failed_at, retry_after FROM directive_review_failures
+		WHERE directive_id IN (`+placeholders(len(ids))+`)`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("store: directive review failures: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var r DirectiveFailureRow
+		var last, retry string
+		if err := rows.Scan(&r.DirectiveID, &r.Failures, &last, &retry); err != nil {
+			return nil, fmt.Errorf("store: directive review failures: %w", err)
+		}
+		if r.LastFailedAt, err = parseTime(last); err != nil {
+			return nil, fmt.Errorf("store: directive review failure of directive %d last_failed_at: %w", r.DirectiveID, err)
+		}
+		if r.RetryAfter, err = parseTime(retry); err != nil {
+			return nil, fmt.Errorf("store: directive review failure of directive %d retry_after: %w", r.DirectiveID, err)
+		}
+		out[r.DirectiveID] = r
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: directive review failures: %w", err)
+	}
+	return out, nil
+}
+
+// SetDirectiveReviewFailure stores r as the failure record of its directive, replacing the row there. The directive
+// must exist (the foreign key is on) and Failures must be at least 1.
+//
+// Write function: call it through WithTx.
+func SetDirectiveReviewFailure(ctx context.Context, q Querier, r DirectiveFailureRow) error {
+	_, err := q.ExecContext(ctx, `INSERT INTO directive_review_failures (directive_id, failures, last_failed_at, retry_after)
+		VALUES (?, ?, ?, ?)
+		ON CONFLICT(directive_id) DO UPDATE SET failures = excluded.failures,
+			last_failed_at = excluded.last_failed_at, retry_after = excluded.retry_after`,
+		r.DirectiveID, r.Failures, formatTime(r.LastFailedAt), formatTime(r.RetryAfter))
+	if err != nil {
+		return fmt.Errorf("store: set directive review failure of directive %d: %w", r.DirectiveID, err)
+	}
+	return nil
+}
+
+// ClearDirectiveReviewFailures removes the failure record of each directive in ids. A directive with none is
+// skipped.
+//
+// Write function: call it through WithTx.
+func ClearDirectiveReviewFailures(ctx context.Context, q Querier, ids []int64) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	if _, err := q.ExecContext(ctx, `DELETE FROM directive_review_failures WHERE directive_id IN (`+placeholders(len(ids))+`)`, args...); err != nil {
+		return fmt.Errorf("store: clear directive review failures: %w", err)
+	}
+	return nil
+}
+
 // answeredAgrees is the SQL condition, over the aliases d (learning_decisions) and r
 // (learning_recommendations), that the decision is the one the suggestion's verdict names. A verdict
 // the CHECK of migration 0008 does not allow would give 0, so it reads as an override.

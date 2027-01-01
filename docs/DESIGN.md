@@ -291,6 +291,10 @@ directive_recommendations         (schema 20, M6.8 item 7; §10.5)
   merge_into INTEGER        the directive that takes over; set for merge only, never the directive itself
   reason, cites (JSON, as a learning suggestion's), model, input_hash (SHA-256, 64 hex), created_at
 
+directive_review_failures         (schema 20, M6.8 item 7; §10.5)
+  directive_id (primary key, references directives), failures (at least 1), last_failed_at, retry_after
+  the directive is left out of the AI review's calls before retry_after; ids, a count and times only
+
 directives
   id, code TEXT UNIQUE      D-0001
   scope    TEXT NOT NULL    global | project | agent
@@ -4135,7 +4139,9 @@ for both names).
   read the warning `DirectivePropose` returns for text that looks like one.
 - **Limits.** *Tokens:* the run stops before a call that could pass `tokens-per-run`. The batch is shrunk
   from its oldest end until the estimate of the input plus the allowance for the reply
-  fits, and the reply limit sent to the provider is what is left (at most 16000). *The estimate is an upper
+  fits, and the reply limit sent to the provider is what is left (at most 16000). *A directive call (§10.5) is
+  admitted by the same check but is skipped, not stopped at: one that does not fit is counted in
+  `directive_calls_skipped` and sets no stop word, so the learning calls of the run are never kept from running by it.* *The estimate is an upper
   bound:* one token for each byte of the UTF-8 text, plus a fixed margin of 256 tokens for the provider's own
   framing (the message and role markers). A tokenizer never gives a token less than one byte, so no text has
   more tokens than bytes, CJK and emoji included; the margin is a stated allowance for what the provider adds,
@@ -4155,9 +4161,11 @@ for both names).
   the run row as `decisions_dropped`), so a run at the minimum still makes its call when the project has a full
   history of 20 maximum-length notes, and sends as many of the entries as fit (a sibling test holds that). The
   minimum is checked when the form is saved, not when the stored value is read: a value saved under an earlier
-  minimum (1000, then 5000) is still read and used as saved, not refused: a run whose first call does not fit
-  within it sends nothing and stops with `token_limit` (a small learning with no directive fits from about 6000,
-  so a value of 6000 or more may still send calls), and the admin's next save of the form must raise it. Tokens the provider reports are used; where it reports none (a local
+  minimum (1000, then 5000) is still read and used as saved, not refused: a run whose first call for
+  learnings does not fit within it sends no learning and stops with `token_limit` (a small learning with no directive fits from about 6000,
+  so a value of 6000 or more may still send calls; a directive call that comes before it and does not fit is
+  skipped and does not stop the run, and one that does fit is made, so a run at this limit can make a directive
+  call and then no learning call), and the admin's next save of the form must raise it. Tokens the provider reports are used; where it reports none (a local
   server may not) the estimate is used, and the call's worst case stays in the spend (see "How the add-on's
   usage is recorded"). *Cost:* for a model with a price in `model_prices` (the one in force
   today), the worst case of the call (the input estimate at the input price plus the reply limit at the output
@@ -4441,18 +4449,19 @@ following on 2026-12-31 for PLAN M6.8 items 7 and 9. The run reads the history a
 - **The trigger.** The append-only trigger of `learning_decisions` (0013) names every column, so 0020 replaces it
   with one that also holds `recommendation_id`: without that, the update that redacts a note could change the
   id. `directive_recommendations` is in the redact list with `reason` covered.
-- **One way.** 0020 adds a table and two nullable columns and changes no existing row, but a v19 binary refuses a
-  v20 database, so going back means restoring the backup taken before the upgrade. It loses the suggestions and
-  the ids recorded since.
+- **One way.** 0020 adds two tables (`directive_recommendations` and `directive_review_failures`, the latter
+  described under the run's pass below) and two nullable columns and changes no existing row, but a v19 binary
+  refuses a v20 database, so going back means restoring the backup taken before the upgrade. It loses the
+  suggestions, the failure records and the ids recorded since.
 
 **The run's pass over directives (M6.8 item 7; draft PR #421).** Built on the groundwork above.
 
 - **Which directives are reviewed.** `core.Local.ReviewDirectiveInputs(ctx, project)` reads the active directives of
   one reach (`""`: the global and agent-scoped directives; a project: that project's own), sorted by code, leaves out
   any that `secrets.Contains` matches, and marks as due those with a `review_by` that has passed or is within 14
-  days (`ReviewDirectiveWindowDays`). Nothing else is reviewed. Every directive of the reach that is not held back
-  goes in `directives_in_force`, as context to cite and to merge into; the due ones go in `to_review`, most overdue
-  first.
+  days (`ReviewDirectiveWindowDays`). Nothing else is reviewed. The directives of the reach that are not held back
+  go in `directives_in_force`, as context to cite and to merge into, up to the cap of 12 below; the due ones go in
+  `to_review`, most overdue first.
 - **One call for each reach.** The run makes one call for the global and agent directives (the design above says
   one run-wide call for them: an agent-scoped directive has no project, so it goes with the globals, and a project's
   call never sees it), made first, and then one call for each ticked project's own directives, whether or not that
@@ -4462,14 +4471,39 @@ following on 2026-12-31 for PLAN M6.8 items 7 and 9. The run reads the history a
   since no plugin tool records a directive suggestion. The call gets no decision history (it is learning context
   only), and the directive pass never touches the run's `decisions` counts, so they are counted once.
 - **The skip.** A directive's input hash is the SHA-256 of a version string and the canonical JSON of the
-  directive's code and the whole `directives_in_force` list, so a change to any directive of the reach sends every
-  due directive of it again. A due directive whose newest `ai-review` suggestion holds the same hash is not sent
-  (`directives_unchanged`). A suggestion written by an agent does not stop a review, and a reply refused for a fault
-  writes nothing, so the directive is sent again next run: there is no back-off for directives yet, and only the token
-  and cost limits bound it.
+  directive's code and the whole list of the reach's directives in force, the whole list and not the capped one
+  below, so a change to any directive of the reach sends every due directive of it again. A due directive whose
+  newest `ai-review` suggestion holds the same hash is not sent (`directives_unchanged`). A suggestion written by an
+  agent does not stop a review.
+- **The failing directive (migration 0020, one way).** A reply core refuses, one the provider cut off or refused,
+  a directive a valid reply leaves out, and a suggestion core refuses to write each record a failure for those
+  directives (`core.Local.ReviewDirectiveRecordFailures`, by code). The table `directive_review_failures` holds,
+  as `review_failures` does for a learning, a count, the time of the last failure and a `retry_after`: two
+  intervals after the first failure, doubled for each next, at most 14 days, the interval being the Run every
+  setting or 24 hours for a daily schedule. `ReviewDirectiveInputs` leaves a directive that is backed off out of
+  `Due`, counts it in `BackedOff` (`directives_backed_off` on the run row), and keeps it in the context, so the
+  others may still merge into it. A suggestion written for the directive removes the row in the same transaction.
+  Without it a model that kept failing on the most overdue directives would be sent the same ones in every run, and
+  they would use the run's 5 suggestions each time, so the less overdue ones were never reached. A transport or
+  status error records nothing, as for a learning. The row holds ids, a count and times; a redact does not need
+  to reach it (it is listed as uncovered, with its reason).
 - **The cap.** At most 5 directive suggestions are written in a run (`directiveSuggestionsPerRun`), across every
   call; each call sends at most what is left, and the due directives it cannot send are counted in
   `directives_capped`.
+- **What a directive call puts in front of the model.** The directives in force of a call are capped at 12
+  (`directiveContextCap`, as the learning path gives an agent at most 12): the directives under review always, then
+  the others by `review_by` day, soonest first and those with none last, until the list holds 12, and the list is
+  then sorted by code. `directives_left_out_by_cap`, a key of the user text like the learning call's, says how many
+  were left out, and the rubric tells the reviewer it cannot cite or merge into them. The evidence a reply is
+  checked against is the listed codes only, so a cite of a directive that was left out refuses the reply. The run row
+  counts what was left out over the calls (`directive_context_left_out`). Without a cap, the call of an install with
+  many directives would grow with all of them, at every run.
+- **A call that does not fit is skipped.** A directive call is admitted by the same check as a learning call, but
+  when not even one directive fits what is left of the run's limits the call is skipped and counted
+  (`directive_calls_skipped`): it sets no stop word, so the learning calls of the run still run and stop the run
+  themselves, with `token_limit` or the cost word, when they do not fit either. The directive review is the extra
+  and never takes the learning review's place; before this rule an install with a low limit or many directives
+  stopped at the first call of every run, and nothing was written, so the learning review stopped working.
 - **The reply.** `core.ValidateReviewDirectiveOutput` checks the whole reply as CONTRACT item 97 says: one entry for
   each directive sent (a directive with no entry is counted in `directives_missing` and not written), a known
   verdict, a reason of one to 2000 runes, cites that are codes of `directives_in_force`, and a `merge_into` that is
@@ -4479,11 +4513,20 @@ following on 2026-12-31 for PLAN M6.8 items 7 and 9. The run reads the history a
 - **Limits.** The call is counted in the tokens per run, the day and month cost limits, and the run row's token
   figures, as a learning call is, and a reply too large to fit stops the run as a learning call does.
 - **The run row.** `directive_calls`, `directives_sent`, `directive_suggestions`, `directives_unchanged`,
-  `directives_held_back`, `directives_capped`, `directives_missing` and `directive_write_errors`: numbers only, and no
-  new stop word. A directive read that fails is counted in `read_errors` and skips that call only. The run history
-  page does not show the new counts in this version.
+  `directives_held_back`, `directives_capped`, `directives_missing`, `directive_write_errors`,
+  `directives_backed_off`, `directive_calls_skipped` and `directive_context_left_out`: numbers only, and no new stop
+  word. A directive read that fails is counted in `read_errors` and skips that call only. `calls` and
+  `refused_replies` include the directive calls, while `learnings`, `suggestions` and `missing` are learning counts
+  only. The run history page therefore shows the directive figures beside them and never inside them: "+ n
+  directives" after the learnings sent, "+ n directive suggestions" after the suggestions written, and the
+  directive suggestions core refused to write in Failed (`core.ReviewRunInfo` carries `DirectiveCalls`,
+  `DirectivesSent`, `DirectiveSuggestions` and `DirectiveWriteErrors`).
 - **The Directives page.** `directive_browse` gives an active directive its newest suggestion as `recommendation`
-  (CONTRACT §8.1). The list and the directive's own page show it as a read-only aside for every reader: the verdict
+  (CONTRACT §8.1), unless the operator has reaffirmed the directive since it was made: a reaffirm moves `review_by`
+  about 90 days out, so no new suggestion would replace the old one for weeks, and the page would go on saying
+  "AI review suggests retire" about a directive the operator had just kept. A suggestion made before the
+  directive's newest reaffirmation is left out, on the list and on the directive's own page (which read through the
+  same call); a newer suggestion shows again. The list and the directive's own page show it as a read-only aside for every reader: the verdict
   in a pill, the label "AI review" when the reserved agent wrote it, the directive it would merge into as a link,
   the reason, the directives it cites as links, the model when one is stored, and the time. It has no form or
   button: an operator retires or reaffirms with the forms already on the page and rewords by hand. A row of the list

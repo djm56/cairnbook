@@ -79,6 +79,9 @@ type fakeCore struct {
 	dirReads     []string
 	dirRecs      []recordedDirective
 	dirFailWrite map[string]bool
+	// dirFailures lists the codes of each ReviewDirectiveRecordFailures call; dirFailuresErr, when set, fails it.
+	dirFailures    [][]string
+	dirFailuresErr error
 
 	read     []string   // the projects ReviewInputsFor was asked for
 	limits   []int      // the limit of each ReviewInputsFor
@@ -186,6 +189,14 @@ func (f *fakeCore) ReviewDirectiveRecommend(_ context.Context, project string, e
 	}
 	f.dirRecs = append(f.dirRecs, recordedDirective{project, e, hash, model})
 	return nil
+}
+
+// ReviewDirectiveRecordFailures records the call, or fails it when the test says so.
+func (f *fakeCore) ReviewDirectiveRecordFailures(_ context.Context, codes []string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.dirFailures = append(f.dirFailures, append([]string(nil), codes...))
+	return f.dirFailuresErr
 }
 
 // ReviewPropose records the proposal, or says it is covered or refuses it when the test says so. The covered and

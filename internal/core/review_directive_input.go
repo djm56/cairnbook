@@ -53,13 +53,16 @@ type ReviewDirectiveInputs struct {
 	// InForce holds every active directive of the reach of the call whose text matches no secret pattern, expired
 	// ones included, by code. It is what the model reads, and the only codes a reply may cite or merge into.
 	InForce []ReviewDirectiveDoc
-	// Due holds the directives to review, the most overdue first, then by code: due, not held back and not
-	// unchanged. Each is also in InForce.
+	// Due holds the directives to review, the most overdue first, then by code: due, not held back, not
+	// unchanged and not backed off. Each is also in InForce.
 	Due []ReviewDirectiveDue
 	// Unchanged counts due directives left out because the review already made a suggestion from this same input.
 	Unchanged int
 	// HeldBack counts due directives left out because their own text matches a secret pattern.
 	HeldBack int
+	// BackedOff counts due directives left out because an earlier failure is still being waited out
+	// (ReviewDirectiveRecordFailures, migration 0020).
+	BackedOff int
 }
 
 // Codes returns the codes of InForce: the evidence a reply to this call may cite.
@@ -89,7 +92,8 @@ func (in ReviewDirectiveInputs) Codes() []string {
 // InForce list. So a change to any directive of the call gives every due directive a new hash and puts them to the
 // review again: the review reads the directives against each other (a merge, a contradiction), so a changed
 // neighbour is new input. A directive whose newest suggestion is the AI review's and carries the same hash is
-// Unchanged and left out.
+// Unchanged and left out. A due directive whose earlier reply failed (ReviewDirectiveRecordFailures) and whose
+// back-off has not passed is left out as well and counted in BackedOff, so it takes no place in the call.
 //
 // It checks no caller: it is for the server's own review run.
 //
@@ -144,10 +148,20 @@ func (l *Local) ReviewDirectiveInputs(ctx context.Context, project string) (*Rev
 		if err != nil {
 			return err
 		}
+		failures, err := store.DirectiveReviewFailures(ctx, q, ids)
+		if err != nil {
+			return err
+		}
 		for _, r := range due {
 			h := reviewDirectiveHash(r.Code, inForce)
 			if rec, ok := latest[r.ID]; ok && rec.Agent == ReviewAgent && rec.InputHash == h {
 				out.Unchanged++
+				continue
+			}
+			// A directive whose last reply failed waits out its back-off, whatever its input: it takes no place in
+			// the call, so the directives behind it are reached.
+			if f, ok := failures[r.ID]; ok && f.RetryAfter.After(now) {
+				out.BackedOff++
 				continue
 			}
 			out.Due = append(out.Due, ReviewDirectiveDue{Code: r.Code, ReviewBy: *r.ReviewBy, Hash: h})

@@ -1096,10 +1096,13 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
    `directive_output_schema.json`, server only: the plugin has no tool that records a directive suggestion, so the
    plugin command is unchanged), an output check (`core.ValidateReviewDirectiveOutput`, CONTRACT item 97), and the
    newest suggestion as a read-only aside on the Directives list and the directive page (`directive_browse` carries it
-   as `recommendation`). Not built: the reviewer's reading of newer accepted learnings and close records against a
-   directive (the directive call is given the directives in force only), a back-off for a directive whose reply was
-   refused, and the directive counts on the run history page. No CONTRACT number is added: `directive_browse`
-   (§8.1) and items 95 and 97 now name the suggestion and its check.*
+   as `recommendation`, and leaves out one made before the directive's newest reaffirmation). A directive call that
+   does not fit the run's limits is skipped and never stops the learning review, the directives in force in a call
+   are capped at 12, a directive whose reply failed is held back as a failing learning is (a second table in
+   migration 0020, `directive_review_failures`), and the run history page shows the directive counts beside the
+   learning ones. Not built: the reviewer's reading of newer accepted learnings and close records against a
+   directive (the directive call is given the directives in force only). No CONTRACT number is added:
+   `directive_browse` (§8.1) and items 95 and 97 now name the suggestion and its check.*
 8. **The 12-directive cap.** Calls return at most 12 directives, ranked agent,
    then project, then global, newest first (`internal/core/local_directives.go:78-95,
    137-140`; D16). The count of omitted directives already exists

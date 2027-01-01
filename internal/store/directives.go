@@ -204,6 +204,42 @@ func InsertDirectiveReaffirmation(ctx context.Context, q Querier, r Reaffirmatio
 	return nil
 }
 
+// LatestDirectiveReaffirmations returns, for each directive in ids that has been reaffirmed, the time of its
+// newest reaffirmation, by directive id. A directive never reaffirmed is not in the map; an empty ids gives an
+// empty map. The stored times have one fixed width, so the text maximum is the latest time.
+//
+// Read function: call it on s, or inside a transaction.
+func LatestDirectiveReaffirmations(ctx context.Context, q Querier, ids []int64) (map[int64]time.Time, error) {
+	out := map[int64]time.Time{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	rows, err := q.QueryContext(ctx, `SELECT directive_id, MAX(reaffirmed_at) FROM directive_reaffirmations
+		WHERE directive_id IN (`+placeholders(len(ids))+`) GROUP BY directive_id`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("store: latest directive reaffirmations: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var at string
+		if err := rows.Scan(&id, &at); err != nil {
+			return nil, fmt.Errorf("store: latest directive reaffirmations: %w", err)
+		}
+		if out[id], err = parseTime(at); err != nil {
+			return nil, fmt.Errorf("store: reaffirmation of directive %d reaffirmed_at: %w", id, err)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: latest directive reaffirmations: %w", err)
+	}
+	return out, nil
+}
+
 // UpdateDirectiveStatus sets the status and retired_at of the directive with
 // the given code. It is how a directive is retired (CONTRACT §8). It returns
 // ErrNotFound (wrapped) when no directive has the code.

@@ -432,7 +432,9 @@ type BrowsedDirective struct {
 	Directive
 	Expired bool `json:"expired,omitempty"`
 	// Recommendation is the newest decision the AI review suggested on an active directive, when it made one
-	// (PLAN M6.8 item 7). It changes nothing about the directive: only the operator's calls do.
+	// (PLAN M6.8 item 7), unless the operator has reaffirmed the directive since: a suggestion made before the
+	// directive's newest reaffirmation is not carried. It changes nothing about the directive: only the operator's
+	// calls do.
 	Recommendation *DirectiveRecommendation `json:"recommendation,omitempty"`
 }
 

@@ -45,7 +45,7 @@ func seedV19(t *testing.T, dir string, fill func(s *Store)) string {
 // TestMigration0020UpgradesACopyOfAV19Database: a v19 fixture file is copied and the copy opened by the current
 // store, which runs 0020, once for an empty database and once for one with a project, a learning with a
 // recommendation, a decision on it and a directive. Each copy ends at the newest version with an empty
-// directive_recommendations table, every row it had, the new columns NULL on those rows, and the original file
+// directive_recommendations and directive_review_failures tables, every row it had, the new columns NULL on those rows, and the original file
 // still at 19. The upgrade is one way, so this is what it is checked for.
 func TestMigration0020UpgradesACopyOfAV19Database(t *testing.T) {
 	ctx := context.Background()
@@ -82,11 +82,13 @@ func TestMigration0020UpgradesACopyOfAV19Database(t *testing.T) {
 				t.Fatalf("version of the copy = %d, %v; want %d", v, err, len(list))
 			}
 			var n int
-			if !tableExists(t, up.db, "directive_recommendations") {
-				t.Fatal("the directive_recommendations table is missing after 0020")
-			}
-			if err := up.db.QueryRow(`SELECT COUNT(*) FROM directive_recommendations`).Scan(&n); err != nil || n != 0 {
-				t.Errorf("directive_recommendations after the upgrade holds %d rows, %v; want none", n, err)
+			for _, table := range []string{"directive_recommendations", "directive_review_failures"} {
+				if !tableExists(t, up.db, table) {
+					t.Fatalf("the %s table is missing after 0020", table)
+				}
+				if err := up.db.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&n); err != nil || n != 0 {
+					t.Errorf("%s after the upgrade holds %d rows, %v; want none", table, n, err)
+				}
 			}
 			for _, col := range [][2]string{{"learning_recommendations", "model"}, {"learning_decisions", "recommendation_id"}} {
 				if err := up.db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?`, col[0], col[1]).Scan(&n); err != nil || n != 1 {
@@ -121,6 +123,76 @@ func TestMigration0020UpgradesACopyOfAV19Database(t *testing.T) {
 				t.Errorf("the fixture file is at version %d, %v; the upgrade ran on the copy, so it must stay at 19", v, err)
 			}
 		})
+	}
+}
+
+// TestDirectiveReviewFailuresTable: a failure row is stored and read back by directive id, a second write replaces
+// it, a directive with none is absent, a clear removes the rows asked for and no other, and the table refuses a
+// zero count and a directive that does not exist.
+func TestDirectiveReviewFailuresTable(t *testing.T) {
+	s := openTemp(t)
+	ctx := context.Background()
+	ids := seedDirectives(t, s, 2)
+	d1, d2 := ids[0], ids[1]
+	set := func(id int64, n int) error {
+		return s.WithTx(ctx, func(q Querier) error {
+			return SetDirectiveReviewFailure(ctx, q, DirectiveFailureRow{DirectiveID: id, Failures: n, LastFailedAt: t0, RetryAfter: t0.Add(time.Duration(n) * time.Hour)})
+		})
+	}
+	for _, c := range []struct {
+		id int64
+		n  int
+	}{{d1, 1}, {d1, 2}, {d2, 1}} {
+		if err := set(c.id, c.n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := DirectiveReviewFailures(ctx, s, []int64{d1, d2, 9999})
+	if err != nil || len(got) != 2 || got[d1].Failures != 2 || !got[d1].RetryAfter.Equal(t0.Add(2*time.Hour)) || !got[d1].LastFailedAt.Equal(t0) {
+		t.Fatalf("DirectiveReviewFailures = %+v, %v; want two rows, directive %d at 2 failures retrying after two hours", got, err, d1)
+	}
+	if err := s.WithTx(ctx, func(q Querier) error { return ClearDirectiveReviewFailures(ctx, q, []int64{d1}) }); err != nil {
+		t.Fatal(err)
+	}
+	got, err = DirectiveReviewFailures(ctx, s, []int64{d1, d2})
+	if err != nil || len(got) != 1 || got[d2].Failures != 1 {
+		t.Errorf("after a clear of directive %d, DirectiveReviewFailures = %+v, %v; want only directive %d", d1, got, err, d2)
+	}
+	if got, err := DirectiveReviewFailures(ctx, s, nil); err != nil || len(got) != 0 {
+		t.Errorf("DirectiveReviewFailures(nil) = %v, %v; want an empty map", got, err)
+	}
+	if err := s.WithTx(ctx, func(q Querier) error { return ClearDirectiveReviewFailures(ctx, q, nil) }); err != nil {
+		t.Errorf("a clear of no ids: %v", err)
+	}
+	if err := set(d2, 0); err == nil {
+		t.Error("a failure count of 0 was accepted")
+	}
+	if err := set(9999, 1); err == nil {
+		t.Error("a failure row for a directive that does not exist was accepted")
+	}
+}
+
+// TestLatestDirectiveReaffirmations: the newest reaffirmation time of each directive asked for is returned, a
+// directive never reaffirmed is absent, and an empty list of ids gives an empty map.
+func TestLatestDirectiveReaffirmations(t *testing.T) {
+	s := openTemp(t)
+	ctx := context.Background()
+	ids := seedDirectives(t, s, 3)
+	for _, at := range []time.Time{t0.Add(48 * time.Hour), t0.Add(24 * time.Hour)} {
+		if err := s.WithTx(ctx, func(q Querier) error {
+			return InsertDirectiveReaffirmation(ctx, q, ReaffirmationRow{
+				DirectiveID: ids[0], PreviousReviewBy: t0, ReviewBy: t0.AddDate(0, 3, 0), ReaffirmedBy: "ops", ReaffirmedAt: at,
+			})
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := LatestDirectiveReaffirmations(ctx, s, ids)
+	if err != nil || len(got) != 1 || !got[ids[0]].Equal(t0.Add(48*time.Hour)) {
+		t.Errorf("LatestDirectiveReaffirmations = %v, %v; want only directive %d at the later of its two times", got, err, ids[0])
+	}
+	if got, err := LatestDirectiveReaffirmations(ctx, s, nil); err != nil || len(got) != 0 {
+		t.Errorf("LatestDirectiveReaffirmations(nil) = %v, %v; want an empty map", got, err)
 	}
 }
 

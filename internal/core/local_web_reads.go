@@ -227,6 +227,7 @@ func (l *Local) DirectiveBrowse(ctx context.Context, req DirectiveBrowseRequest)
 		// The newest suggestion of each active directive is read in the same transaction; a retired directive
 		// is no longer reviewed, so its list carries none.
 		var recs map[int64]store.DirectiveRecommendationRow
+		var reaffirmed map[int64]time.Time
 		if state == DirectiveActive {
 			ids := make([]int64, len(rows))
 			for i, r := range rows {
@@ -235,12 +236,18 @@ func (l *Local) DirectiveBrowse(ctx context.Context, req DirectiveBrowseRequest)
 			if recs, err = store.LatestDirectiveRecommendations(ctx, q, ids); err != nil {
 				return err
 			}
+			if reaffirmed, err = store.LatestDirectiveReaffirmations(ctx, q, ids); err != nil {
+				return err
+			}
 		}
 		for _, r := range rows {
 			d := directiveFromRow(r)
 			b := BrowsedDirective{Directive: d}
 			b.Expired = state == DirectiveActive && d.ReviewBy != nil && d.ReviewBy.Before(now)
-			if rec, ok := recs[r.ID]; ok {
+			// A suggestion older than the directive's newest reaffirmation is one the operator has acted on: the
+			// reaffirm moved review_by out, so no new suggestion replaces it for weeks and it would show all that
+			// time. It is left out, as the learning flow leaves out a suggestion once the learning is decided.
+			if rec, ok := recs[r.ID]; ok && !rec.CreatedAt.Before(reaffirmed[r.ID]) {
 				if b.Recommendation, err = directiveRecommendationOf(ctx, q, rec); err != nil {
 					return err
 				}

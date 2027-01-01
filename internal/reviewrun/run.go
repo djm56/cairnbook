@@ -26,7 +26,9 @@
 //     for that project's own directives. A directive is due when its review_by has passed or is within 14 days, and
 //     one whose input is unchanged since its last suggestion is skipped. The run writes at most
 //     directiveSuggestionsPerRun such suggestions, over every call, and only as suggestions: the operator acts on
-//     them with the directive forms. These calls count against the same token and cost limits and reservations;
+//     them with the directive forms. These calls count against the same token and cost limits and reservations,
+//     but one that does not fit them is skipped and never stops the run, so the learning review goes on; a
+//     directive whose reply failed is held back for a while, as a failing learning is;
 //   - the run row it leaves holds counts and fixed words only: no prompt, no reply, no key and no text from the
 //     provider or from an error.
 package reviewrun
@@ -102,6 +104,7 @@ type Core interface {
 	ReviewRecommend(ctx context.Context, project string, entry core.ReviewEntry, inputHash, model string) error
 	ReviewDirectiveInputs(ctx context.Context, project string) (*core.ReviewDirectiveInputs, error)
 	ReviewDirectiveRecommend(ctx context.Context, project string, entry core.ReviewDirectiveEntry, inputHash, model string) error
+	ReviewDirectiveRecordFailures(ctx context.Context, codes []string) error
 	ReviewPropose(ctx context.Context, project string, p core.ReviewProposal) (covered bool, err error)
 	ReviewRecordFailures(ctx context.Context, ids []int64) error
 	ReviewSpendTotals(ctx context.Context) (day, month core.ReviewSpend, err error)
@@ -201,6 +204,13 @@ type Detail struct {
 	DirectivesCapped     int `json:"directives_capped"`
 	DirectivesMissing    int `json:"directives_missing"`
 	DirectiveWriteErrors int `json:"directive_write_errors"`
+	// DirectivesBackedOff counts due directives left out because an earlier failure is still being waited out.
+	// DirectiveCallsSkipped counts directive calls that did not fit what was left of the run's limits and were
+	// skipped: they set no stop word, and the learning calls went on. DirectiveContextLeftOut counts the directives
+	// in force that directiveContextCap left out of the lists the directive calls sent, summed over the calls.
+	DirectivesBackedOff     int `json:"directives_backed_off"`
+	DirectiveCallsSkipped   int `json:"directive_calls_skipped"`
+	DirectiveContextLeftOut int `json:"directive_context_left_out"`
 }
 
 // state is a run's working figures.
@@ -285,7 +295,8 @@ func (r *Runner) run(ctx context.Context, st *state) error {
 
 	// The global and agent directives belong to no project, so they are reviewed once for the run, before the
 	// projects: they are the ones every project shares, and the per-run limit should not be spent on a
-	// project's own directives before them. Only a run with a ticked project gets here (see above).
+	// project's own directives before them. Only a run with a ticked project gets here (see above). A call that
+	// does not fit the limits is skipped and sets no stop word, so it can never keep the learning calls from running.
 	st.dirsLeft = directiveSuggestionsPerRun
 	if err := r.reviewDirectives(ctx, st, s, prov, price, priced, ""); err != nil {
 		return err

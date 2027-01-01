@@ -2,11 +2,11 @@
 -- and 9; DESIGN §10.4 and §10.5). Applied once, in its own transaction. Released migrations are never edited;
 -- a change is a new numbered file.
 --
--- It adds one table, two nullable columns on existing tables, one nullable column on a table of its own, two
+-- It adds two tables, two nullable columns on existing tables, one nullable column on a table of its own, two
 -- indexes, and replaces one trigger. No existing row is changed. The upgrade is one way all the same: a v19
 -- binary refuses a v20 database (it is newer than that build), so going back means restoring the backup taken
--- before the upgrade, which loses what was stored here (the directive suggestions and the models and
--- recommendation ids recorded since).
+-- before the upgrade, which loses what was stored here (the directive suggestions, the directive failure
+-- records, and the models and recommendation ids recorded since).
 
 -- directive_recommendations: the AI review's suggested decision on an active directive, with its reason and
 -- what it cites. It mirrors learning_recommendations (migration 0008): a newer row replaces an older one as
@@ -47,6 +47,27 @@ CREATE TABLE directive_recommendations (
 
 -- The suggestions of one directive, newest last: the Directives page and the run read the highest id.
 CREATE INDEX idx_directive_recommendations_directive ON directive_recommendations (directive_id, id);
+
+-- directive_review_failures: the per-directive failure record, the counterpart of review_failures (migration
+-- 0019). Without it a directive whose reply was refused, cut off or left out kept its place at the front of the
+-- due list (the most overdue first) and was sent again in every run, taking the run's few suggestion places
+-- every time, so the less overdue directives behind it were never reached. A row here holds a directive back
+-- until retry_after. The run records one when a reply that covered the directive was refused, was cut off, left
+-- it out or could not be written, and removes it when a suggestion is written for the directive (the same
+-- transaction as the suggestion). A directive that is retired keeps a stale row, which is harmless: the review
+-- reads a row only for an active directive. (Nothing deletes a directive, and the foreign key would refuse it
+-- while this row stood.)
+--   directive_id    the directive; one row each.
+--   failures        how many runs in a row failed to give the directive a suggestion; at least 1.
+--   last_failed_at  when the latest one failed, in the stored form of the other times.
+--   retry_after     the directive is left out of a run before this time (the back-off).
+-- It holds ids, a count and times. No text of an agent, a prompt or a reply.
+CREATE TABLE directive_review_failures (
+    directive_id   INTEGER PRIMARY KEY REFERENCES directives(id),
+    failures       INTEGER NOT NULL CHECK (failures >= 1),
+    last_failed_at TEXT NOT NULL,
+    retry_after    TEXT NOT NULL
+);
 
 -- learning_recommendations.model: the model that wrote an AI review suggestion, so the run history can say
 -- which one made it. NULL on every row that exists now, and on every suggestion an agent makes.

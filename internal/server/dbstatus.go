@@ -31,6 +31,7 @@ var statusTimeColumns = map[string]string{
 	"directive_proposals":       "created_at",
 	"directive_reaffirmations":  "reaffirmed_at",
 	"directive_recommendations": "created_at",
+	"directive_review_failures": "", // a row is replaced on each new failure: no creation time is kept
 	"directives":                "",
 	"events":                    "occurred_at",
 	"job_runs":                  "started_at",

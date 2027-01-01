@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 	"unicode/utf8"
 
@@ -81,7 +82,8 @@ func reviewReaches(d store.DirectiveRow, project string) bool {
 // or a global or agent one (a project's directive may merge into a global directive that says the same). For
 // every other verdict it must be empty. inputHash, when not empty, is stored on the row as the digest of the
 // input the suggestion was made from, so a later run can skip an unchanged directive (64 lower-case hex
-// characters, invalid otherwise). model is stored as ReviewRecommend stores it.
+// characters, invalid otherwise). model is stored as ReviewRecommend stores it. The directive's failure record
+// (ReviewDirectiveRecordFailures), if it has one, is removed in the same transaction.
 //
 // It checks no caller; the run is the only caller. entry must come from the review's output check: this does
 // not re-check that its cites were in the evidence, only their form.
@@ -156,8 +158,60 @@ func (l *Local) ReviewDirectiveRecommend(ctx context.Context, project string, en
 			}
 			row.MergeInto = &target.ID
 		}
-		_, err = store.InsertDirectiveRecommendation(ctx, q, row)
+		if _, err = store.InsertDirectiveRecommendation(ctx, q, row); err != nil {
+			return err
+		}
+		// A suggestion ends the directive's back-off, as it does for a learning.
+		return store.ClearDirectiveReviewFailures(ctx, q, []int64{d.ID})
+	})
+}
+
+// ReviewDirectiveRecordFailures records that a run failed to answer each directive in codes (a reply that was
+// refused, was cut off, left the directive out, or a suggestion that could not be written): its failure count goes
+// up by one and it is held back from the next runs for reviewBackoff, the wait a failing learning gets. A
+// transport failure is not recorded, since it says nothing of the directive. A code that names no active
+// directive is skipped: the directive may have been retired since the call was made. An empty list writes
+// nothing. It is the counterpart of ReviewRecordFailures.
+//
+// It checks no caller: it is for the server's own review run. Write function: it opens its own transaction.
+func (l *Local) ReviewDirectiveRecordFailures(ctx context.Context, codes []string) error {
+	if len(codes) == 0 {
+		return nil
+	}
+	s, err := l.ReviewSettings(ctx)
+	if err != nil {
 		return err
+	}
+	every := s.BackoffBase()
+	return l.st.WithTx(ctx, func(q store.Querier) error {
+		now := l.now()
+		var ids []int64
+		for _, code := range codes {
+			d, err := store.GetDirectiveByCode(ctx, q, code)
+			if errors.Is(err, store.ErrNotFound) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			// A code named twice counts once.
+			if DirectiveStatus(d.Status) == DirectiveActive && !slices.Contains(ids, d.ID) {
+				ids = append(ids, d.ID)
+			}
+		}
+		old, err := store.DirectiveReviewFailures(ctx, q, ids)
+		if err != nil {
+			return err
+		}
+		for _, id := range ids {
+			n := old[id].Failures + 1
+			if err := store.SetDirectiveReviewFailure(ctx, q, store.DirectiveFailureRow{
+				DirectiveID: id, Failures: n, LastFailedAt: now, RetryAfter: now.Add(reviewBackoff(n, every)),
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 
