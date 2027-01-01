@@ -70,6 +70,12 @@ type fakeAdmin struct {
 	pausedErr   error
 	pausedReads int
 	jobResumes  []core.AddonJobResumeRequest
+
+	// The AI review's run history: what the call answers (an empty first page when none is set), its error, and
+	// each page asked for.
+	reviewRuns    *core.ReviewRunPage
+	reviewRunsErr error
+	reviewRunReqs []core.ReviewRunListRequest
 }
 
 // calls is how many calls of any kind reached the fake.
@@ -77,7 +83,7 @@ func (f *fakeAdmin) calls() int {
 	return f.reads + len(f.creates) + len(f.roles) + len(f.disables) + len(f.enables) + len(f.resets) +
 		len(f.revokes) + len(f.reassigns) + len(f.eventReqs) + len(f.finds) + len(f.applies) + f.checkpoints +
 		len(f.archives) + len(f.unarchives) + len(f.addonSets) + len(f.addonSetting) + len(f.addonKeys) + len(f.addonClears) +
-		f.pausedReads + len(f.jobResumes)
+		f.pausedReads + len(f.jobResumes) + len(f.reviewRunReqs)
 }
 
 // writes is how many calls that change something reached the fake.
@@ -114,6 +120,16 @@ func (f *fakeAdmin) AddonJobResume(ctx context.Context, req core.AddonJobResumeR
 	f.jobResumes = append(f.jobResumes, req)
 	f.note(ctx)
 	return f.err
+}
+
+// ReviewRunList records req and answers as set: an empty first page when none is set.
+func (f *fakeAdmin) ReviewRunList(ctx context.Context, req core.ReviewRunListRequest) (*core.ReviewRunPage, error) {
+	f.reviewRunReqs = append(f.reviewRunReqs, req)
+	f.note(ctx)
+	if f.reviewRuns == nil && f.reviewRunsErr == nil {
+		return &core.ReviewRunPage{Page: max(req.Page, 1), PerPage: core.ReviewRunsPerPage}, nil
+	}
+	return f.reviewRuns, f.reviewRunsErr
 }
 
 // AddonList answers as set: an empty list when none is set, which is a build with no add-on.
@@ -356,9 +372,10 @@ func TestEveryAdminRouteIsForAnAdminSessionOnly(t *testing.T) {
 	routes := adminRoutes(hr)
 	// The three users pages, the make route, four actions, the keys page and two actions, the trail,
 	// the redact page with its find, apply and checkpoint, the projects page with its two actions, the
-	// Add-ons page with its on, off, settings, key, key-clear and resume-job forms, and the System page.
-	if len(routes) != 27 {
-		t.Fatalf("the route table has %d /ui/admin routes, want 27: %+v", len(routes), routes)
+	// Add-ons page with its on, off, settings, key, key-clear, resume-job and test forms, the System page and the
+	// AI review's run history.
+	if len(routes) != 29 {
+		t.Fatalf("the route table has %d /ui/admin routes, want 29: %+v", len(routes), routes)
 	}
 	fill := strings.NewReplacer("{id}", "2", "{project}", "demo", "{key}", "demo-addon")
 	do := func(r route, cookie *http.Cookie, form url.Values, hdr map[string]string) *recorder {
@@ -462,8 +479,8 @@ func TestEveryAdminPostChecksOriginAndCSRF(t *testing.T) {
 			}
 		}
 	}
-	if posts != 18 {
-		t.Fatalf("the route table has %d admin POST routes, want 18", posts)
+	if posts != 19 {
+		t.Fatalf("the route table has %d admin POST routes, want 19", posts)
 	}
 	if fa.calls() != 0 {
 		t.Errorf("a refused form reached the admin calls %d times", fa.calls())

@@ -956,14 +956,16 @@ and the run is recorded as `canceled`, not as a failure).
 **One add-on is built in: the AI review.** The page lists it, off. In this version it is the switch, its
 settings and its provider key, and **a background job, "Review run", that calls the AI provider once for each
 opted-in project every N hours while the add-on is on and active** (see the paragraph on the AI review's run
-below). It only suggests; it changes no learning's status. "Test connection" and "Run now" come in later
-versions of M6.8. Migration 0015 (the `addons` table) came with the registry, and like the migrations after it,
+below). It only suggests; it changes no learning's status. Its card has a **Test connection** button (see step 5
+of the set-up below); "Run now" comes in a later version of M6.8. Migration 0015 (the `addons` table) came with the registry, and like the migrations after it,
 it cannot be undone by running the old binary: going back means restoring the backup taken before the upgrade
 ([Upgrade](#upgrade)). A build with no add-on shows "No add-ons are built in yet".
 
-**Set up the AI review.** Do these in order. **Nothing is sent until the add-on is on, a project is ticked, a
-model is named and, for a provider that is not on this machine or an allowed range, a key is stored.** Switch the
-add-on on last.
+**Set up the AI review.** Do these in order. **No learning or project data is sent until the add-on is on,
+a project is ticked, a model is named and, for a provider that is not on this machine or an allowed range, a key is
+stored.** Test the connection with no project ticked, and tick projects last: a run with no project ticked makes no
+call. The only call you can cause before then is the test call, which carries a fixed short prompt, the model name, a reply limit
+of 8 tokens and, when a key is stored, the key in its auth header, and no learning, project data or other setting.
 
 1. **Make the encryption key file first** ([Provider key](#provider-key)). Without it the page cannot store a
    provider key and says so.
@@ -978,31 +980,52 @@ add-on on last.
    database, written Area/Location, or `UTC`; the server carries its own copy, so it needs no zoneinfo files on
    the host. A daily time that a clock change skips runs once, when the clock jumps, and one that the clock shows twice
    runs once. The review run reads the saved schedule each time the scheduler decides when to run next. The limits default to 50 learnings, 3 new
-   directive proposals and 200,000 tokens a run (the least the form takes is 5,000: one call with one learning needs
-   about 4,000 counted at its worst case, and a run whose limit is lower sends nothing and stops with `token_limit`;
-   a value of 1,000 saved under an earlier build is still used as saved, and the form refuses it until you raise
-   it), and **100 cents a day and 1,000 cents a month** ($1 and $10, in
+   directive proposals and 200,000 tokens a run (the least the form takes is 10,000; the range is 10,000 to 10,000,000. One call with one
+   learning needs about 5,900 counted at its worst case, and a run whose limit is too low for its first call sends
+   nothing and stops with `token_limit`. A value saved under an earlier build, 1,000 and then 5,000, is still used as
+   saved, not refused when it is read: a small learning with no directive fits from about 6,000, so a value of 6,000
+   or more may still send calls, and the form refuses the old value on your next save until you raise it), and **100 cents a day and 1,000 cents a month** ($1 and $10, in
    US cents). **Allowed private address ranges** are empty by default; add one only for a provider on your own
    network, each inside 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10 or fc00::/7, separated by commas
    (link-local and cloud-metadata addresses are never reachable, whatever is listed). Every value is checked by the
    server when you save; a refused form saves nothing. **Save the base URL (and the allowed ranges it depends
    on) before you store the key:** changing the base URL later removes the stored key (see below), so the key
    would have to be entered again.
-3. **Choose the projects.** Each project is off until you tick it, and a project made later starts off.
+3. **Store the provider key.** On the AI review card, under **Provider key**, type the key into the
+   password field and press **Store key**. The page then shows `set` and the last four characters (for a key of
+   16 characters or more), and never the key. **Replace key** stores a new one; **Remove key** deletes it. If you
+   change the base URL afterwards, the stored key is removed and you must enter it again. The state `needs_key`
+   means a key is stored that this server cannot open (the encryption key is missing or not the one it was
+   sealed under): the add-on shows "on, not active: needs key" until you store the key again.
+4. Turn the add-on on with **Turn on**, with **no project ticked yet**. The card shows **on, active** when it may
+   run. It shows **on, not active: needs key** when the stored key cannot be opened. With no project ticked a run
+   makes no call, so turning it on here sends nothing.
+5. **Press Test connection** (on the card, once the add-on is on and active; the test makes no call while it is
+   off, as for a run, so it cannot be pressed before this step). The server makes one small call to
+   the provider with the saved provider type, base URL, model and stored key, and the card shows **ok** with the
+   model name and the time it took, or one of these, in the server's own words: **unauthorised** (the provider
+   answered 401 or 403), **not found or bad model** (400, 404 or 422: usually a wrong base URL or model name, but a
+   400 can also mean a problem with the provider account, such as too little credit), **rate limited or unavailable** (429 or
+   503, with the wait the provider asked for when it sent one), **address refused** (the outbound rules did not
+   let the server call that address: check the base URL and the allowed ranges), **no answer** (no connection,
+   a timeout or a redirect), **bad reply**, or **the provider answered HTTP nnn**. With no key stored it makes no
+   call and says so, unless the base URL is a local server (the same rule the run uses). It sends a fixed one-line
+   prompt and asks for a reply of 8 tokens. Apart from the stored key in its auth header, the only saved setting that
+   goes in the call is the model name: **no learning, project data or other setting leaves the server**. The
+   test is not added to the run's cost figures (it is a few tokens), and it is held to one at a time with about
+   ten seconds between tests. The test gives up after 15 seconds, well inside the server's 30 second limit for a
+   page, so a **no answer** result can still be shown. The answer is the page itself: if you reload it, the
+   browser asks before it sends the test again, and a second call goes out only once the ten seconds have passed.
+   The provider's own error text is never shown, and neither is the key; the
+   server log gets one line with the add-on, the result and the time taken. An add-on that is off, or forced
+   off, makes no call, as for a run.
+6. **Choose the projects, last.** Each project is off until you tick it, and a project made later starts off.
    **Select all projects and save** ticks every project that is not archived and saves the form. Read the notice on
    the page first. When a project is opted in, the review would send that project's **learnings** (title, body,
    target, rationale and example) and the **close records** of its tasks, with the directives in force and similar
    learnings it finds, to the provider you set. It never sends the provider key. A learning that looks as if it
    holds a secret is held back (M6.8 item 5), but that check misses secrets with no fixed shape. A project for work
    needs your employer's approval first, or a local model through an `openai-compatible` address.
-4. **Store the provider key, last.** On the AI review card, under **Provider key**, type the key into the
-   password field and press **Store key**. The page then shows `set` and the last four characters (for a key of
-   16 characters or more), and never the key. **Replace key** stores a new one; **Remove key** deletes it. If you
-   change the base URL afterwards, the stored key is removed and you must enter it again. The state `needs_key`
-   means a key is stored that this server cannot open (the encryption key is missing or not the one it was
-   sealed under): the add-on shows "on, not active: needs key" until you store the key again.
-5. Turn the add-on on with **Turn on**. The card shows **on, active** when it may run. It shows **on, not active:
-   needs key** when the stored key cannot be opened. Nothing runs in this version either way.
 
 Each change is a row in the audit trail: `addon.settings` names the settings changed and never a value (so
 the project list and the key are not in it), `addon.key_set` and `addon.key_clear` name the add-on only. **The
@@ -1011,6 +1034,16 @@ row does not say which project changed.** A record of the accepting admin for ea
 version (it needs a migration). **Changing the base URL removes the stored key** in the same save, and writes an
 `addon.key_clear` row: the card then shows the key as "not stored" (state `not_set`), and you store the key again for the new host.
 Saving the same URL, or any other setting, keeps the key.
+
+**The AI review's run history.** The AI review card has a **Run history** link, to `/ui/admin/ai-review/runs`
+(an admin signed in with a password; an API key cannot open it). It lists the add-on's runs, newest first, 20 to a
+page, with the start and length of each run, how it ended, and counts: learnings sent, suggestions written (followed
+by "+ n proposals" when the run also saved proposed directive changes), refused replies, other failures (including
+proposals that could not be saved), tokens and, for a model with a price, the cost. It shows counts only: no error text, no
+learning text and nothing the model wrote. The server keeps the newest 100 runs of the job and those under 90 days
+old, so older runs drop off the list. A suggestion written by the review carries an "AI review" label on the
+Learnings page and on a learning's page; the label does not name the model, since the suggestion does not record it. No
+migration: a binary swap is enough.
 
 **The server now runs a job scheduler, with nothing scheduled.** `cairnbook serve` starts one background
 scheduler, which wakes every 30 seconds, looks for an active add-on that has a job, and starts it when it is

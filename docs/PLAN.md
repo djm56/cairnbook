@@ -807,7 +807,7 @@ and grade stay in Later.
     (a test).
   - In a live run on `cairnbook-test`, the operator works through one night's
     suggestions and records how many they agreed with.
-- **Next action.** Items 2(c), 6(b), 6(d) and 10 first cut (#403, #401, #408 and #404) are merged, with the follow-up to 6(d) (#415). Build the rest of item 6 (cuts (e) and (f)), items 7 and 9, the rest of item 10 (its daily schedule is built and merged, PR #411; "Test connection", "Run now" and the run history are not),
+- **Next action.** Items 2(c), 6(b), 6(d) and 10 first cut (#403, #401, #408 and #404) are merged, with the follow-up to 6(d) (#415). Item 6 cut (e) is merged in #420; cut (f), the run history page and the label, is built in draft PR #419. Build items 7 and 9 and the rest of item 10 (its daily schedule is built and merged, PR #411; "Test connection" is built and merged in PR #418; the run history is built in draft PR #419; "Run now" is not),
   and last item 11. The questions that blocked them are answered
   (outside provider: yes, opt-in per project; key location: a file outside the database,
   0600, or a systemd credential; budget: $1 a day and $10 a month to start).
@@ -1054,11 +1054,19 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
    0019 `review_run`, **one way**: `review_failures`, and `review_spend` for the add-on's spend by UTC day, which
    is where its usage is recorded and not in `token_usage`). Tokens per run and, for a priced model, cost per day
    and per month stop the run; a model with no price has the token limit alone, and the run row says so. The
-   run row holds counts only. **Not built, and not buildable here:** the limit on new directive proposals per run
-   is carried to the run row but cannot be enforced, since the output schema has no proposal until cut (e);
-   this is a gap between item 8's wording and the schema, not a conflict with the code, and cut (e) closes it.
+   run row holds counts only. **Was not built, and not buildable at this cut:** the limit on new directive proposals
+   per run was carried to the run row but could not be enforced, since the output schema had no proposal until cut
+   (e); this was a gap between item 8's wording and the schema, not a conflict with the code, and cut (e), merged
+   in PR #420, closed it.
    DESIGN §10.4, "The run", describes it all.*
-   *Cut (e) is built, in draft PR #420 (no migration, plugin 0.7.3): the output schema has an optional
+   *Cut (f), the run history page and the label, is built, in draft PR #419 (no migration): `GET /ui/admin/ai-review/runs`
+   (admin password session only; a key of any scope is refused) lists the add-on's runs from `job_runs`, newest first,
+   20 to a page, as counts and fixed words only (no error text, no agent text), and is linked from the add-on's card; a
+   suggestion written by `ai-review` carries an "AI review" label on the Learnings list and the learning's page. **Gap:**
+   the label shows no model name, since `learning_recommendations` stores no model and a model read from the setting
+   now would not be the one that wrote an older suggestion; storing it needs a column, so a migration. DESIGN §10.4,
+   "The run history page and the label", describes it.*
+   *Cut (e) is built and merged in PR #420 (no migration, plugin 0.7.3): the output schema has an optional
    `directive_proposals` list (the fields of `DirectivePropose`, no example); `core.ValidateReviewOutput` refuses the
    whole reply when a proposal cites a learning or task that was not in the input, holds more than 800 characters in
    its text fields, or breaks `DirectivePropose`'s limits (CONTRACT item 97's rule, no new item); the run writes
@@ -1096,7 +1104,7 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
    `directives_left_out_by_cap` (`ReviewInputs.DirectiveCapOmitted`, the count over every role), and `rubric.md`
    and the plugin command (0.7.2) have a rule to prefer merging or retiring to adding when it is above 0. The
    per-run proposal limit is read and shown on the run row, and is enforced by cut (e) of item 6, which adds
-   proposals to the output (built, in draft PR #420: the run writes no more proposals than the limit, and the run row
+   proposals to the output (built and merged in PR #420: the run writes no more proposals than the limit, and the run row
    counts those it dropped).*
 9. **Learn from the operator's decisions.** Give the reviewer the operator's
    recent rejections and overrides for the same project, with their notes, so it does
@@ -1133,9 +1141,12 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
     type, base URL, model, run every N hours, the opted-in projects, the three per-run limits, cost per day and
     per month in US cents with defaults $1 and $10, and the allowed private ranges, read by
     `outbound.ParseAllowPrivate`), the per-project opt-in (a project is off until ticked, "select all", D48's
-    notice shown), the write-only provider key form, and the Active display. **Deferred:** "Test connection",
-    "Run now" and the run history page (cut (d) of item 6 is built and merged in PR #408, but it builds the scheduled run
-    only; these three are still not built, and "Run now" needs a route and the page);
+    notice shown), the write-only provider key form, and the Active display. **Deferred:** "Test connection" is built
+    and merged in PR #418 (`POST /ui/admin/addons/ai-review/test`, one minimal call through the run's client, a class
+    for the answer and never the provider's text, one test at a time with a 10-second cooldown, not counted in the
+    run's spend; no migration; DESIGN §10.4); "Run now" is not built (cut (d) of item 6 is
+    built and merged in PR #408, but it builds the scheduled run only, and "Run now" needs a route). The run history
+    page, first deferred here, is built with cut (f) of item 6 (draft PR #419);
     and a per-project record of the admin who accepted the notice (CONTRACT item 98), which needs a migration: the
     audit row of a change to the project list names the admin and the time, not the project.
     *Daily schedule: built and merged (PR #411, 5d59c4c, 2026-12-30; no migration).* The schedule is a choice, `every-hours` (the default,

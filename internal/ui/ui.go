@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/djm56/cairnbook/internal/addons"
 	"github.com/djm56/cairnbook/internal/auth"
 	"github.com/djm56/cairnbook/internal/core"
 )
@@ -53,6 +54,10 @@ type Config struct {
 	// and the audit trail. Nil leaves /ui/admin unrouted, which is a 404, and shows no Admin item
 	// in the header. The server passes its core with Passwords.
 	Admin core.AdminAccounts
+	// AddonTester is the AI review's "Test connection" call (PLAN M6.8 item 10). Nil draws no button on the
+	// card and answers a POST to the route with a refusal that makes no call. The server passes one when the
+	// add-on is built in.
+	AddonTester addons.ConnectionTester
 	// Health is the server's readiness source (DESIGN §10.1). With it the dashboard warns of a failed
 	// check, and, with Admin, /ui/admin/system is routed. Nil draws no warning and leaves the System
 	// page unrouted, which is a 404.
@@ -224,6 +229,8 @@ func (u *ui) routes() []route {
 			route{http.MethodPost, pathAdminAddonKeySet, u.adminForm(u.adminAddonKeySet)},
 			route{http.MethodPost, pathAdminAddonKeyClear, u.adminForm(u.adminAddonKeyClear)},
 			route{http.MethodPost, pathAdminAddonResume, u.adminForm(u.adminAddonResume)},
+			route{http.MethodGet, pathAdminReviewRuns, u.adminPage(u.adminReviewRuns)},
+			route{http.MethodPost, pathAdminAddonTest, u.adminForm(u.adminAddonTest)},
 		)
 		// The System page needs the server's readiness checks, so it is routed with them. It is written
 		// out here, like the other admin routes, so the route walks of the tests (item 81) reach it.
@@ -339,46 +346,48 @@ var sections = map[string]string{
 	"account":          "account",
 	"account_password": "account",
 	// The admin pages all sit under the Admin item.
-	"admin_users":    "admin",
-	"admin_user_new": "admin",
-	"admin_user":     "admin",
-	"admin_keys":     "admin",
-	"admin_events":   "admin",
-	"admin_redact":   "admin",
-	"admin_projects": "admin",
-	"admin_addons":   "admin",
-	"admin_system":   "admin",
+	"admin_users":       "admin",
+	"admin_user_new":    "admin",
+	"admin_user":        "admin",
+	"admin_keys":        "admin",
+	"admin_events":      "admin",
+	"admin_redact":      "admin",
+	"admin_projects":    "admin",
+	"admin_addons":      "admin",
+	"admin_system":      "admin",
+	"admin_review_runs": "admin",
 }
 
 // pages holds one parsed template set per page. Each set is the layout and one page, so
 // the "title" and "body" blocks of one page cannot clash with another's.
 var pages = map[string]*template.Template{
-	"signin":           parsePage("signin"),
-	"dashboard":        parsePage("dashboard"),
-	"tasks":            parsePage("tasks"),
-	"task":             parsePage("task"),
-	"learnings":        parsePage("learnings"),
-	"learning":         parsePage("learning"),
-	"directives":       parsePage("directives"),
-	"directive":        parsePage("directive"),
-	"ratify":           parsePage("ratify"),
-	"projects":         parsePage("projects"),
-	"project":          parsePage("project"),
-	"search":           parsePage("search"),
-	"settings":         parsePage("settings"),
-	"prices":           parsePage("prices"),
-	"error":            parsePage("error"),
-	"account_password": parsePage("account_password"),
-	"account":          parsePage("account"),
-	"admin_users":      parsePage("admin_users"),
-	"admin_user_new":   parsePage("admin_user_new"),
-	"admin_user":       parsePage("admin_user"),
-	"admin_keys":       parsePage("admin_keys"),
-	"admin_events":     parsePage("admin_events"),
-	"admin_redact":     parsePage("admin_redact"),
-	"admin_projects":   parsePage("admin_projects"),
-	"admin_addons":     parsePage("admin_addons"),
-	"admin_system":     parsePage("admin_system"),
+	"signin":            parsePage("signin"),
+	"dashboard":         parsePage("dashboard"),
+	"tasks":             parsePage("tasks"),
+	"task":              parsePage("task"),
+	"learnings":         parsePage("learnings"),
+	"learning":          parsePage("learning"),
+	"directives":        parsePage("directives"),
+	"directive":         parsePage("directive"),
+	"ratify":            parsePage("ratify"),
+	"projects":          parsePage("projects"),
+	"project":           parsePage("project"),
+	"search":            parsePage("search"),
+	"settings":          parsePage("settings"),
+	"prices":            parsePage("prices"),
+	"error":             parsePage("error"),
+	"account_password":  parsePage("account_password"),
+	"account":           parsePage("account"),
+	"admin_users":       parsePage("admin_users"),
+	"admin_user_new":    parsePage("admin_user_new"),
+	"admin_user":        parsePage("admin_user"),
+	"admin_keys":        parsePage("admin_keys"),
+	"admin_events":      parsePage("admin_events"),
+	"admin_redact":      parsePage("admin_redact"),
+	"admin_projects":    parsePage("admin_projects"),
+	"admin_addons":      parsePage("admin_addons"),
+	"admin_system":      parsePage("admin_system"),
+	"admin_review_runs": parsePage("admin_review_runs"),
 }
 
 // parsePage parses the layout and the named page. A template that does not parse is a

@@ -49,9 +49,14 @@ const (
 	pathAdminAddonKeySet   = "/ui/admin/addons/{key}/key"
 	pathAdminAddonKeyClear = "/ui/admin/addons/{key}/key/clear"
 	pathAdminAddonResume   = "/ui/admin/addons/{key}/resume-job"
+	// The AI review's "Test connection" (admin_addons.go).
+	pathAdminAddonTest = "/ui/admin/addons/{key}/test"
 
 	// pathAdminSystem is the System page (health.go). It is routed only when the UI has a Health.
 	pathAdminSystem = "/ui/admin/system"
+
+	// pathAdminReviewRuns is the AI review's run history (admin_review_runs.go), reached from its Add-ons card.
+	pathAdminReviewRuns = "/ui/admin/ai-review/runs"
 )
 
 // roleAdmin is the role of an admin, as a session reports it.

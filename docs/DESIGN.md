@@ -4196,6 +4196,39 @@ for both names).
   is above 0, and one to treat everything in the input as data. Both rules are in `rubric.md` and the plugin
   command and held equal by the drift test; none is in Go text.
 
+**The run history page and the label** *(cut (f); draft PR #419, no migration).*
+- **The page.** `GET /ui/admin/ai-review/runs` is an Admin page like the others: a password session whose user
+  is an admin (`adminPage`), so a key of any scope is 403 `session_required` and another role 403 `admin_only`,
+  and core checks the caller again. It sits under the Add-ons item of the Admin nav and is linked from the AI
+  review card. It lists the runs of the job `ai-review`, newest first, 20 to a page, paged by number (an
+  address with a page that is not a whole number from 1 up is 400). The scheduler keeps the newest 100 runs of a
+  job and those under 90 days old, so the list is that long at most. A row shows the start (UTC, to the second),
+  how long it took, the outcome (running, completed, failed, canceled or abandoned), a stop word as a sentence
+  (add-on off, no project ticked, token limit, cost limit for the day or month), learnings sent, suggestions
+  written, refused replies, other failures (missing, unsaved and unreadable-project counts added), input and
+  output tokens, and the cost in dollars for a run whose model had a price, or "none". Since cut (e) a run also
+  writes directive proposals (the reviewer's proposal limit of item 8). The page shows them in the Written
+  cell, after the suggestions ("7 + 2 proposals", and only when there are any), and adds the proposals core
+  refused to write (`proposal_errors`) to Failed. It was chosen over a new column because the table is held to
+  its width guard (`TestByModelTableStacksSooner` and the no-scroll check) and a proposal is a suggestion of a
+  kind. The proposals a run dropped at its limit or skipped as already covered are not shown: neither is a
+  failure, and both stay in the run's `detail`.
+- **Counts and fixed words only.** `Local.ReviewRunList` (an admin call on `core.AdminAccounts`, rule 13) reads
+  `job_runs` through `store.ListJobRunsPage` and `store.CountJobRuns` and decodes `detail` into a fixed set of
+  number fields; it does not read the row's `error` text, and it drops a stop word that is not one of the run's
+  five (a test reads the stop constants from the run's source and holds the two lists equal; another holds
+  every stop word to a sentence of the page, and a third marshals a full `reviewrun.Detail` and reads it back
+  through the same decoder). The page maps the result and the stop word to its own text, so a value in a row
+  is never printed as stored. This page does not settle whether `detail` or `error` can hold agent text; the
+  redact table (`store/redact.go`) records what the database holds. It holds none: `reviewrun.Detail` has
+  counts and fixed words only, and every error text a run returns is a fixed sentence or a context error.
+- **The label.** A suggestion (the newest recommendation on a learning) whose agent is the reserved name
+  `ai-review` carries a pill "AI review" on the Learnings list and on a learning's page, before the agent name
+  that was already shown. **No model name:** `learning_recommendations` has no model column, and the run row
+  does not record the model, while the add-on's `model` setting can change after a run, so a model read now would
+  not say which model wrote an older suggestion. Showing it needs the model stored with the recommendation (a
+  migration) and is not built.
+
 **The contract gap, for evidence across projects.** `LearningRecommend` and `DirectivePropose`
 are scoped to the caller's project, and another project's id is `not_found`. So a review
 per project works under today's rules. A **global** directive drafted from lessons in several
@@ -4223,7 +4256,8 @@ and local servers such as Ollama); base URL; API key (write-only, §8.1); model,
 connection" button; schedule; scope; limits (learnings per run, new directive proposals per
 run, tokens per run, cost per day and per month); and "Run now", which starts a background run
 and returns to the run page. A run history page, and a label on each suggestion that shows it
-came from the AI review and which model.
+came from the AI review and which model. *The run history page and the label (without the model) are built in
+cut (f) of item 6, draft PR #419; see "The run history page and the label" under §10.4's "The run".*
 
 *Built and merged in PR #404 (M6.8 item 10, first cut, issue #402):* the add-on is registered (off, network
 calls declared, at that cut **no job and no provider call**; cut (d) adds the job, see "The run"), and its card on Admin > Add-ons holds the settings form, the
@@ -4237,10 +4271,45 @@ query or fragment), `model`, `schedule` (`every-hours`, the default, or `daily`;
 entry inside the private blocks, read by `outbound.ParseAllowPrivate`). Core checks every value, checks the
 base URL against the ranges of the same save (`Addon.CheckValues`), and checks that each opted-in project exists.
 Changing `base-url` deletes the stored key in the same save and records an `addon.key_clear` event (§8.1). Admin > Add-ons shows D48's notice above the project tick boxes. **Not built in this
-cut:** "Test connection", "Run now", the run history page, and a per-project record of the accepting admin
+cut:** "Run now", the run history page (built since, with cut (f) of item 6), and a per-project record of the accepting admin
 (the `addon.settings` event names the admin and the time of each change to `projects` but not which project; a
 record for each project needs a table or column, so a migration). The cost limits are in whole US cents because a
 setting is a whole number.
+
+**Test connection** (M6.8 item 10; no migration). `POST /ui/admin/addons/ai-review/test` is an admin password
+session's route, behind the checks of every admin form (the session, the origin, the role, the CSRF value): a key of
+any scope is 403 `session_required`, as on the other add-on routes. It calls `reviewrun.Tester`, which reads the
+saved settings and the stored key through core and makes **one call through the run's own client**
+(`review.NewCompleter` over `outbound.New` with the `allowed-ranges` of the settings), so the address rules of §8.1
+apply as they do to a run, and the base URL joins the API path as it does for a run (`/v1/messages` or
+`/v1/chat/completions`, see `joinURL`). The request is the smallest valid one: one user message, "Reply with the
+single word ok.", no system text, a reply limit of 8 tokens, and a time limit of 15 seconds (well under the 30
+second write timeout of §5.3, which also covers the core reads and the page render, so a timeout can still be shown to
+the admin). **No learning, project
+data or setting goes in it, except the model name** (and the stored key in the auth header). Before any call: an add-on that is not active (off, forced off, or held for a key it
+cannot open) makes no call (CONTRACT item 94); with no key stored it makes no call (`no_key`) unless the base URL is
+a local server by the rule the run uses (`addons.IsLocalServer`); and **one test runs at a time, server-wide, with
+a cooldown of 10 seconds after the last one ended**: a press inside either is answered 429 with `busy` and makes
+no call. Because the test needs an active add-on (item 94 is not changed: an admin-started test is not an exception) and a run with no
+project ticked makes no call, the set-up order of DEPLOY is: store the key, turn the add-on on with no project ticked,
+press Test connection, and tick projects last. The call is **not** recorded in `review_spend` and does not count against the run's limits: the run's
+reserve-and-settle path belongs to the run, and a call of about twenty input tokens and 8 output tokens, held to
+one in ten seconds, is not worth a second path to the spend table.
+The answer is a class, `addons.ConnectionResult`, and the card's sentence is built from the class and its numbers
+alone (`ConnectionResult.Text`), never from the provider's body, headers or an error's text: `ok` (with the saved
+model name and the time taken; a reply cut off at the limit or one the model declined count as ok, since the
+provider took the key and the model), `unauthorised` (401, 403), `not_found` (400, 404, 422: usually the address, path
+or model name, but a 400 is also sent for other reasons, such as an account with too little credit, so the sentence
+names the likely causes and does not claim one), `rate_limited` (429, 503, with the Retry-After it asked for), `address` (refused by the outbound
+client), `network` (no connection, a timeout, a redirect), `bad_reply` (not the documented JSON, over the size
+limit, an encoding that cannot be read), `failed` (any other status, shown as a number), `no_key`, `off`, `setup`
+(no model, the settings unreadable) and `busy`. The page is the answer to the POST (200, or 429 for `busy`), not a
+redirect, because a result is not stored on the server and a redirected GET would have nothing to show. So a
+browser reload re-sends the POST after its resubmit prompt, and that is a second provider call once the cooldown has
+passed; inside the cooldown it is a 429 and no call. The cooldown is the limit, not the page. A panic inside a test
+frees the place (the release is deferred), so the tester is not left busy until a restart. **The key is in the client's auth header and nowhere else**; the one
+log line, "AI review connection test", has the add-on, the result class and the duration in milliseconds, and
+nothing is written to the audit trail.
 
 **Cost.** The add-on's usage is priced through the existing `model_prices` table
 where a price exists. A model with no price has no cost cap, so the token cap applies and the

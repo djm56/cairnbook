@@ -95,6 +95,10 @@ var accountCalls = []accountCall{
 	{"AddonJobResume", true, func(r *siRig, ctx context.Context, _, _ int64) error {
 		return r.l.AddonJobResume(ctx, AddonJobResumeRequest{Key: "no-such-addon"})
 	}},
+	{"ReviewRunList", true, func(r *siRig, ctx context.Context, _, _ int64) error {
+		_, err := r.l.ReviewRunList(ctx, ReviewRunListRequest{})
+		return err
+	}},
 	{"AddonKeySet", true, func(r *siRig, ctx context.Context, _, _ int64) error {
 		_, err := r.l.AddonKeySet(ctx, AddonKeySetRequest{Key: "no-such-addon", Secret: "fake-provider-key-0000"})
 		return err

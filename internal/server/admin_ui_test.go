@@ -198,7 +198,7 @@ type adminRoute struct{ method, pattern string }
 // package, so the test reads its source: each `route{http.MethodX, pathAdminY, ...}` line, with the
 // pathAdminY constant resolved from internal/ui/admin.go. It fails when it finds none or when a
 // route names a constant it cannot resolve, so a change in the table's shape cannot make the walk
-// quietly empty. The UI's own TestEveryAdminRouteIsForAnAdminSessionOnly pins the count at 26.
+// quietly empty. The UI's own TestEveryAdminRouteIsForAnAdminSessionOnly pins the count at 29.
 func uiAdminRoutes(t *testing.T) []adminRoute {
 	t.Helper()
 	consts := map[string]string{}
@@ -221,8 +221,8 @@ func uiAdminRoutes(t *testing.T) []adminRoute {
 		}
 		out = append(out, adminRoute{strings.ToUpper(m[1]), pattern})
 	}
-	if len(out) != 27 {
-		t.Fatalf("read %d /ui/admin routes from the UI's route table, want 27: a route was added or removed, or the table changed shape", len(out))
+	if len(out) != 29 {
+		t.Fatalf("read %d /ui/admin routes from the UI's route table, want 29: a route was added or removed, or the table changed shape", len(out))
 	}
 	return out
 }

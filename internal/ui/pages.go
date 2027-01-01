@@ -1021,11 +1021,15 @@ func preselect(d *decideForm, decide string) {
 }
 
 // suggestionView is an agent's suggested decision on a learning, as the page shows it (#305).
-// Decision is the operator's decision it maps to: accepted, rejected, deferred or superseded.
+// Decision is the operator's decision it maps to: accepted, rejected, deferred or superseded. AIReview is set
+// for a suggestion written by the reserved agent ai-review (PLAN M6.8 item 6 cut (f)), and the page then labels
+// it. The model that wrote it is not shown: the recommendation row stores no model, and the add-on's model
+// setting can change after a run, so a model read from the setting now would not be the one that made it.
 type suggestionView struct {
 	Verdict, Decision, Agent, At, Reason string
 	SupersededBy, SupersededHref         string
 	Cites                                []citeLink
+	AIReview                             bool
 }
 
 // citeLink is one thing a suggestion cites: a directive, a learning or a task. Href is "" when
@@ -1559,7 +1563,7 @@ func suggestionOf(l core.Learning) *suggestionView {
 	}
 	v := &suggestionView{
 		Verdict: string(r.Verdict), Decision: decisionOf(r.Verdict),
-		Agent: r.Agent, At: stamp(r.At), Reason: r.Reason,
+		Agent: r.Agent, At: stamp(r.At), Reason: r.Reason, AIReview: r.Agent == core.ReviewAgent,
 	}
 	if r.SupersededBy != nil {
 		v.SupersededBy = "#" + strconv.FormatInt(*r.SupersededBy, 10)
