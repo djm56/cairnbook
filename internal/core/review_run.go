@@ -36,6 +36,9 @@ import (
 type ReviewSettings struct {
 	// Provider is addons.ProviderAnthropic or addons.ProviderOpenAICompatible; BaseURL and Model are as typed.
 	Provider, BaseURL, Model string
+	// OpenCodeSession is the OpenCode session header setting: when true, an openai-compatible client sends
+	// x-opencode-session (review.WithSession).
+	OpenCodeSession bool
 	// EveryHours is the stored Run every setting, in hours. It is read by the job only when the schedule is
 	// every-hours: Every and Daily hold the schedule as the job reads it.
 	EveryHours int
@@ -81,6 +84,7 @@ func (l *Local) ReviewSettings(ctx context.Context) (ReviewSettings, error) {
 	out := ReviewSettings{
 		Provider: text[addons.SettingProvider], BaseURL: text[addons.SettingBaseURL], Model: text[addons.SettingModel],
 		Projects: addons.ProjectNames(text[addons.SettingProjectsOptedIn]), AllowedRanges: text[addons.SettingAllowedRanges],
+		OpenCodeSession: text[addons.SettingOpenCodeSession] == "true",
 	}
 	for key, dst := range map[string]*int{
 		addons.SettingEveryHours: &out.EveryHours, addons.SettingLearningsPerRun: &out.LearningsPerRun,

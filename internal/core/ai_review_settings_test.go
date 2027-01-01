@@ -320,6 +320,30 @@ func TestAIReviewBaseURLChangeClearsTheKey(t *testing.T) {
 	}
 }
 
+// TestAIReviewOpenCodeSessionKeepsTheKey: the OpenCode session header setting is off until saved, turning it on
+// and off again is read by ReviewSettings, and neither save deletes the stored key or writes a key_clear event.
+func TestAIReviewOpenCodeSessionKeepsTheKey(t *testing.T) {
+	r := aiRig(t)
+	if s, err := r.l.ReviewSettings(r.ctx); err != nil || s.OpenCodeSession {
+		t.Fatalf("default: %+v, %v; want off", s, err)
+	}
+	if _, err := r.l.AddonKeySet(r.ctx, AddonKeySetRequest{Key: "ai-review", Secret: fakeProviderKey}); err != nil {
+		t.Fatal(err)
+	}
+	for _, on := range []string{"true", "false"} {
+		if err := r.saveAI(map[string]string{"provider": "openai-compatible", "opencode-session": on}); err != nil {
+			t.Fatal(err)
+		}
+		s, err := r.l.ReviewSettings(r.ctx)
+		if err != nil || s.OpenCodeSession != (on == "true") {
+			t.Fatalf("saved %s: %+v, %v", on, s, err)
+		}
+		if a := r.addon("ai-review"); a.KeyState != KeySet || r.secretRows() != 1 || len(r.acctEvents("addon.key_clear")) != 0 {
+			t.Fatalf("saved %s: the key is %+v with %d rows and %d clear events, want it kept", on, a, r.secretRows(), len(r.acctEvents("addon.key_clear")))
+		}
+	}
+}
+
 // TestAIReviewClearTextToAPrivateAddress: http is saved for a literal private address that is inside the
 // allowed ranges of the same request, and for loopback; it is refused for a private address outside them, for a
 // public address with or without ranges, and for a private host given by name (a name is not looked up at save

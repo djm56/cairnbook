@@ -19,6 +19,7 @@ const (
 	SettingProvider        = "provider"
 	SettingBaseURL         = "base-url"
 	SettingModel           = "model"
+	SettingOpenCodeSession = "opencode-session"
 	SettingSchedule        = "schedule"
 	SettingEveryHours      = "every-hours"
 	SettingDailyTime       = "daily-time"
@@ -66,6 +67,8 @@ func AIReview() Addon {
 				Help: "https only, except to this machine (localhost, 127.0.0.1 or ::1) or to an address written as numbers that is inside the allowed ranges below. No user name, query or fragment. Changing it clears the stored key."},
 			{Key: SettingModel, Label: "Model", Kind: SettingText, MaxLen: 100,
 				Help: "The model name the provider expects. Left empty until you choose one."},
+			{Key: SettingOpenCodeSession, Label: "OpenCode session header", Kind: SettingBool,
+				Help: "Off by default. Turn it on for OpenCode Go (opencode.ai), which refuses a call that has no x-opencode-session header. Used only with the openai-compatible provider type. The value is a random id made for each run or test, and holds no host, user, project or key. Changing it does not clear the stored key."},
 			{Key: SettingSchedule, Label: "Schedule", Kind: SettingChoice,
 				Options: []string{ScheduleEveryHours, ScheduleDaily},
 				Help:    "every-hours runs the review the number of hours below after the last run ended. daily runs it once a day at the time and in the time zone below. A change that makes the next run sooner applies within a minute; one that makes it later applies after the run already due."},

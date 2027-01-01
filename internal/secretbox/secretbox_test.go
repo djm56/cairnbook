@@ -187,6 +187,45 @@ func TestLoadRefusesALooseFile(t *testing.T) {
 	}
 }
 
+// TestLoadCredentialModes: a systemd credential is accepted at 0440 (the mode systemd gives its copy), 0400 and
+// 0600, and refused when group can write it or others have any access. The same 0440 file is refused as a
+// --secret-key-file, which keeps the strict rule.
+func TestLoadCredentialModes(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no group and other mode bits")
+	}
+	credAt := func(mode os.FileMode) string {
+		dir := t.TempDir()
+		p := filepath.Join(dir, CredentialName)
+		if err := os.WriteFile(p, []byte(fakeKeyHex), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(p, mode); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	for _, mode := range []os.FileMode{0o440, 0o400, 0o600, 0o640} {
+		if _, err := Load("", credAt(mode)); err != nil {
+			t.Errorf("credential mode %04o was refused: %v", mode, err)
+		}
+	}
+	for _, mode := range []os.FileMode{0o460, 0o420, 0o444, 0o404, 0o644, 0o602, 0o666} {
+		_, err := Load("", credAt(mode))
+		if err == nil || errors.Is(err, ErrKeyFileMissing) || errors.Is(err, ErrNotConfigured) {
+			t.Errorf("credential mode %04o: err = %v, want a hard refusal", mode, err)
+			continue
+		}
+		if strings.Contains(err.Error(), "1111") {
+			t.Errorf("credential mode %04o: the message repeats the key: %v", mode, err)
+		}
+	}
+	// The flag path stays strict: the mode that is fine for the credential is not fine for a named file.
+	if _, err := Load(writeKeyFile(t, fakeKeyHex, 0o440), ""); err == nil {
+		t.Error("a key file at 0440 was accepted: only the systemd credential may be group-readable")
+	}
+}
+
 // TestLoadRefusesACharacterDeviceBeforeOpeningIt: a path that holds a character device (/dev/null) is refused
 // as "not a regular file", by the pre-check, and is not a soft "no key yet" error.
 func TestLoadRefusesACharacterDeviceBeforeOpeningIt(t *testing.T) {

@@ -3,6 +3,8 @@ package review
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +13,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/djm56/cairnbook/internal/addons"
@@ -48,6 +51,78 @@ const anthropicVersion = "2023-06-01"
 // (server.DefaultMaxRetryAfter), and a cap here keeps a hostile value from overflowing a Duration.
 const maxRetryAfter = 24 * time.Hour
 
+// maxErrorBodyCheck is how much of a 400 answer's body is searched for a missingHeaderTokens entry. The body
+// is already capped at MaxProviderBody by the outbound client; this keeps the search small.
+const maxErrorBodyCheck = 4096
+
+// missingHeaderTokens are the fixed strings that mark a 400 as "a required header is missing". OpenCode Go's
+// error type is MissingSessionID and its message names x-opencode-session. The body is only searched for
+// these; nothing of it is copied anywhere.
+var missingHeaderTokens = [][]byte{[]byte("MissingSessionID"), []byte("x-opencode-session")}
+
+// userAgentBase is the product name of the User-Agent every provider request carries.
+const userAgentBase = "cairnbook"
+
+// clientVersion is the build version put in the User-Agent. It is set once at server start
+// (SetClientVersion) and read per request, so it is atomic.
+var clientVersion atomic.Value
+
+// SetClientVersion sets the build version that the User-Agent of provider requests carries ("cairnbook/<v>").
+// A value with a character outside letters, digits and . _ + - , or an empty one, is stored as "dev", so a
+// version string can never put a header line break or other text into a request.
+func SetClientVersion(v string) {
+	if v == "" || len(v) > 64 {
+		v = "dev"
+	}
+	for i := 0; i < len(v); i++ {
+		c := v[i]
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '.' || c == '_' || c == '+' || c == '-') {
+			v = "dev"
+			break
+		}
+	}
+	clientVersion.Store(v)
+}
+
+// UserAgent returns the User-Agent value of provider requests: "cairnbook/<version>", or "cairnbook/dev" when
+// no version was set.
+func UserAgent() string {
+	v, _ := clientVersion.Load().(string)
+	if v == "" {
+		v = "dev"
+	}
+	return userAgentBase + "/" + v
+}
+
+// NewSessionID returns a value for the x-opencode-session header: "cairnbook-" and 16 random hex characters,
+// made once for a run or a connection test and used for every call in it. It is random, so it holds no host
+// name, user, project or key material, and it identifies nothing. It returns an error only if the system's
+// random source fails.
+func NewSessionID() (string, error) {
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", errors.New("review: a session id could not be made")
+	}
+	return "cairnbook-" + hex.EncodeToString(b[:]), nil
+}
+
+// Option changes how NewCompleter builds a client.
+type Option func(*base)
+
+// WithSession makes an OpenAI-compatible client send "x-opencode-session: id" on every request, as OpenCode Go
+// requires. The Anthropic client ignores it. An id that is empty or holds a character outside printable ASCII
+// is ignored, so no header is sent with it.
+func WithSession(id string) Option {
+	return func(b *base) {
+		for i := 0; i < len(id); i++ {
+			if id[i] <= 0x20 || id[i] >= 0x7f {
+				return
+			}
+		}
+		b.session = id
+	}
+}
+
 // Errors a Completer returns, matched with errors.Is. None holds a key, a request body or a response body.
 var (
 	// ErrBadReply is a reply that is not the JSON the provider's API documents, or holds no text.
@@ -67,6 +142,10 @@ type StatusError struct {
 	Provider string
 	// Status is the HTTP status code.
 	Status int
+	// MissingHeader is true for a 400 whose body holds one of the fixed tokens in missingHeaderTokens (OpenCode
+	// Go answers a call with no x-opencode-session header that way). It is a fact read from the body, a
+	// boolean; no text of the body is kept.
+	MissingHeader bool
 }
 
 // Error names the provider and the status.
@@ -161,8 +240,9 @@ func (secret) MarshalJSON() ([]byte, error) { return []byte("null"), nil }
 // that calls baseURL with key through doer. baseURL is the setting's value; see joinURL for how the API path
 // is added to it. key may be empty only for a server that needs none (a local one); then no auth header is
 // sent. It returns an error for an unknown provider, a nil doer, a base URL that is not an absolute http or
-// https URL, or a key with a space or a control character. The error never holds the key.
-func NewCompleter(provider, baseURL, key string, doer outbound.Doer) (Completer, error) {
+// https URL, or a key with a space or a control character. The error never holds the key. opts change the
+// client: see WithSession.
+func NewCompleter(provider, baseURL, key string, doer outbound.Doer, opts ...Option) (Completer, error) {
 	if doer == nil {
 		return nil, errors.New("review: a provider client needs an outbound client")
 	}
@@ -177,13 +257,22 @@ func NewCompleter(provider, baseURL, key string, doer outbound.Doer) (Completer,
 		if err != nil {
 			return nil, err
 		}
-		return &anthropicClient{base: base{doer: doer, endpoint: endpoint, key: secret(key), provider: provider}}, nil
+		b := base{doer: doer, endpoint: endpoint, key: secret(key), provider: provider}
+		for _, o := range opts {
+			o(&b)
+		}
+		b.session = "" // the session header is an OpenCode Go matter; this API is sent none
+		return &anthropicClient{base: b}, nil
 	case addons.ProviderOpenAICompatible:
 		endpoint, err := joinURL(baseURL, "chat/completions")
 		if err != nil {
 			return nil, err
 		}
-		return &openAIClient{base: base{doer: doer, endpoint: endpoint, key: secret(key), provider: provider}}, nil
+		b := base{doer: doer, endpoint: endpoint, key: secret(key), provider: provider}
+		for _, o := range opts {
+			o(&b)
+		}
+		return &openAIClient{base: b}, nil
 	}
 	return nil, fmt.Errorf("review: unknown provider type %q", provider)
 }
@@ -218,6 +307,8 @@ type base struct {
 	endpoint string
 	key      secret
 	provider string
+	// session is the value of the x-opencode-session header, or "" for none.
+	session string
 }
 
 // Format prints the provider type and nothing else, under every verb. fmt cannot call a method of an
@@ -235,10 +326,16 @@ func (b base) fail(sentinel error) error {
 // post sends body as JSON to the endpoint with the extra headers and returns the response body of a 2xx
 // answer. A transport error is wrapped with the provider's name (the outbound error names the host, never the
 // request). A non-2xx is a *StatusError, wrapped with addons.RetryAfter for a 429 or 503 that has a usable
-// Retry-After. A body over MaxProviderBody is ErrReplyTooLarge. Nothing from either body is put in an error.
+// Retry-After. A body over MaxProviderBody is ErrReplyTooLarge. Nothing from either body is put in an error:
+// the only thing read from an error body is whether a 400 holds a missingHeaderTokens entry, kept as a boolean.
+// Every request carries the User-Agent, and the session header when one is set.
 func (b base) post(ctx context.Context, header http.Header, body []byte) ([]byte, error) {
 	header.Set("Content-Type", "application/json")
 	header.Set("Accept", "application/json")
+	header.Set("User-Agent", UserAgent())
+	if b.session != "" {
+		header.Set("x-opencode-session", b.session)
+	}
 	resp, err := b.doer.Do(ctx, outbound.Request{Method: http.MethodPost, URL: b.endpoint, Header: header, Body: body})
 	if err != nil {
 		if errors.Is(err, outbound.ErrTooLarge) {
@@ -247,7 +344,11 @@ func (b base) post(ctx context.Context, header http.Header, body []byte) ([]byte
 		return nil, fmt.Errorf("review: provider %s call failed: %w", b.provider, err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		var out error = &StatusError{Provider: b.provider, Status: resp.StatusCode}
+		se := &StatusError{Provider: b.provider, Status: resp.StatusCode}
+		if resp.StatusCode == http.StatusBadRequest {
+			se.MissingHeader = namesMissingHeader(resp.Body)
+		}
+		var out error = se
 		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusServiceUnavailable {
 			if d, ok := parseRetryAfter(resp.Header.Get("Retry-After"), time.Now()); ok {
 				out = addons.RetryAfter(d, out)
@@ -259,6 +360,20 @@ func (b base) post(ctx context.Context, header http.Header, body []byte) ([]byte
 		return nil, b.fail(ErrReplyTooLarge)
 	}
 	return resp.Body, nil
+}
+
+// namesMissingHeader reports whether the first maxErrorBodyCheck bytes of an error body hold one of the
+// missingHeaderTokens. It returns a boolean only: no part of the body leaves this function.
+func namesMissingHeader(body []byte) bool {
+	if len(body) > maxErrorBodyCheck {
+		body = body[:maxErrorBodyCheck]
+	}
+	for _, t := range missingHeaderTokens {
+		if bytes.Contains(body, t) {
+			return true
+		}
+	}
+	return false
 }
 
 // parseRetryAfter reads a Retry-After value: a whole number of seconds, or an HTTP date. A past date is 0. It

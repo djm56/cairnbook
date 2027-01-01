@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/djm56/cairnbook/internal/addons"
+	"github.com/djm56/cairnbook/internal/review"
 	"github.com/djm56/cairnbook/internal/secretbox"
 	"github.com/djm56/cairnbook/internal/store"
 )
@@ -148,6 +149,8 @@ func Run(ctx context.Context, o Options) error {
 	})
 	setup := addonSetup(o.AddonsEnv, logger)
 	setup.SecretBox = box
+	// The build version goes into the User-Agent of the AI review's provider requests.
+	review.SetClientVersion(o.Version)
 	h, stopSignIn := productionHandler(st, logger, transport, ready, setup)
 	// Deferred after st.Close, so it runs first: the sign-in timer's last write and the scheduler's record
 	// of a canceled run need the store.

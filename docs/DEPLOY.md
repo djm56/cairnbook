@@ -1005,7 +1005,9 @@ of 8 tokens and, when a key is stored, the key in its auth header, and no learni
    the provider with the saved provider type, base URL, model and stored key, and the card shows **ok** with the
    model name and the time it took, or one of these, in the server's own words: **unauthorised** (the provider
    answered 401 or 403), **not found or bad model** (400, 404 or 422: usually a wrong base URL or model name, but a
-   400 can also mean a problem with the provider account, such as too little credit), **rate limited or unavailable** (429 or
+   400 can also mean a problem with the provider account, such as too little credit), **a required header is missing** (a
+   400 whose error names a missing header: for OpenCode Go, turn on the OpenCode session header setting, see
+   the OpenCode Go paragraph below step 6), **rate limited or unavailable** (429 or
    503, with the wait the provider asked for when it sent one), **address refused** (the outbound rules did not
    let the server call that address: check the base URL and the allowed ranges), **no answer** (no connection,
    a timeout or a redirect), **bad reply**, or **the provider answered HTTP nnn**. With no key stored it makes no
@@ -1036,6 +1038,26 @@ of 8 tokens and, when a key is stored, the key in its auth header, and no learni
    secret is held back like a learning. It never sends the provider key. A learning that looks as if it
    holds a secret is held back (M6.8 item 5), but that check misses secrets with no fixed shape. A project for work
    needs your employer's approval first, or a local model through an `openai-compatible` address.
+
+**OpenCode Go.** OpenCode Go (opencode.ai) is an OpenAI-compatible service, so the AI review can use it. Steps 1 to 6
+above apply; these are the values. (Cairnbook's calls to it were tried against one operator's account; its terms,
+limits and prices are yours to check with OpenCode.)
+
+- **Provider type:** `openai-compatible`.
+- **Base URL:** `https://opencode.ai/inference/go/openai/v1`. (`https://opencode.ai/inference/go/v1` also routes.)
+- **Model:** the model id shown on the API tab of the OpenCode Console, for example `deepseek-v4.1-flash`.
+- **Provider key:** the key from the OpenCode Console, stored in step 3. It is sent as `Authorization: Bearer <key>`.
+- **OpenCode session header:** turn this setting **on** and save. OpenCode Go refuses a call with no
+  `x-opencode-session` header (HTTP 400, `MissingSessionID`), and **Test connection** then says "a required header is
+  missing". With the setting on, every call of a run, and the test, sends `x-opencode-session: cairnbook-<16 random hex
+  characters>`: a new random id for each run and for each test, the same for every call inside one. It holds no host,
+  user or project name and no key material. Saving this setting does **not** remove the stored key (only a changed base
+  URL does). Every provider call, for either provider type, also sends `User-Agent: cairnbook/<version>`.
+- **A price** on **/ui/prices** for the model, so the cost limits work; without one only the token limit applies.
+- **Schedule outside the double-price hours.** OpenCode Go doubles the price of some models during certain UTC
+  weekday hours (for the model above, on Monday to Friday between 01:00 and 04:00 and between 06:00 and 10:00 UTC, at
+  the time of writing). Cairnbook does not know this, so choose a schedule that runs outside them, and check OpenCode's
+  current list. Because the cost limits use the price you entered, a doubled price can spend the day's limit faster.
 
 Each change is a row in the audit trail: `addon.settings` names the settings changed and never a value (so
 the project list and the key are not in it), `addon.key_set` and `addon.key_clear` name the add-on only. **The
@@ -1206,7 +1228,12 @@ user, so the file is not open to others in the moment between the second and the
    LoadCredential=cairnbook-secret-key:/etc/cairnbook/secret-key
    ```
 
-   systemd reads the source file as root and gives the service a copy that only the service user can read.
+   systemd reads the source file as root and gives the service its own copy in `$CREDENTIALS_DIRECTORY`, with
+   **mode 0440** (owner and group can read), in a directory only the unit can reach: systemd's manual says the
+   credential data "is only accessible to the user associated with the unit" (and the superuser). **This version
+   accepts that mode for the credential** (group read only; any group write or any bit for others is still
+   refused). **Versions before this one refuse the 0440 copy** and the unit goes into a restart loop, so on an
+   older version use the flag (way 1) instead. The flag's file keeps the strict rule below.
    `LoadCredentialEncrypted=` works too, with a file made by `systemd-creds encrypt`; such a file is tied to the
    host, so on a new host it is made again from the key you kept (below).
 
@@ -1217,7 +1244,8 @@ provider key, the server does log one warning at start for each such add-on, wha
 
 **The server refuses to start** when the key file can be read or written by group or others (any of the mode bits
 `0077`), when it is not a regular file, or when it does not hold a key (it must be exactly 64 hex characters, with a
-newline allowed). The message names the problem and the fix and never prints the path or what the file holds.
+newline allowed). For a **systemd credential** the mode rule is narrower: group read is allowed, and the server
+refuses when group can write it or others have any access to it (the bits `0027`). The message names the problem and the fix and never prints the path or what the file holds.
 Fix the mode (`chmod 0600`) and start again. A file that is **named and does not exist** does not stop the
 server: it starts, logs one warning, and any add-on that holds a provider key stays off (below). The check
 reads the mode from the open file. It is skipped on Windows, which has no such bits.

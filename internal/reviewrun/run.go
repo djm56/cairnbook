@@ -880,6 +880,9 @@ func jobError(err error) error {
 	switch {
 	case errors.As(err, &status):
 		msg = fmt.Sprintf("the AI provider answered HTTP %d", status.Status)
+		if status.MissingHeader {
+			msg = "the AI provider refused the call because a required header is missing: for OpenCode Go, turn on the OpenCode session header setting"
+		}
 	case errors.Is(err, outbound.ErrTimeout), errors.Is(err, context.DeadlineExceeded):
 		msg = "the call to the AI provider took too long"
 	case errors.Is(err, outbound.ErrRedirect):
@@ -909,11 +912,30 @@ func (r *Runner) newProvider(s core.ReviewSettings, key string, doer outbound.Do
 	if r.NewProvider != nil {
 		return r.NewProvider(s, key, doer)
 	}
-	c, err := review.NewCompleter(s.Provider, s.BaseURL, key, doer)
+	// One session id for the whole run: this is called once per run.
+	opts, err := completerOptions(s)
+	if err != nil {
+		return nil, err
+	}
+	c, err := review.NewCompleter(s.Provider, s.BaseURL, key, doer, opts...)
 	if err != nil {
 		return nil, err
 	}
 	return review.NewProvider(c, s.Model, replyTokenCap)
+}
+
+// completerOptions turns the settings into the client options: with the OpenCode session setting on and the
+// openai-compatible provider type, a fresh random session id (review.NewSessionID), made once by the caller for
+// a run or a test. Otherwise none. The id is not a setting and is never stored or logged.
+func completerOptions(s core.ReviewSettings) ([]review.Option, error) {
+	if !s.OpenCodeSession || s.Provider != addons.ProviderOpenAICompatible {
+		return nil, nil
+	}
+	id, err := review.NewSessionID()
+	if err != nil {
+		return nil, err
+	}
+	return []review.Option{review.WithSession(id)}, nil
 }
 
 // report sends d to the run row.

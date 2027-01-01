@@ -3148,7 +3148,7 @@ would be the first thing that sends text off the host.
   database, readable only by the service user (0600), or a systemd credential. As built:
   - *The encryption key.* 32 random bytes, kept as 64 hex characters in a file (`openssl rand -hex 32`). `cairnbook
     serve` takes the file from `--secret-key-file`, and when that is not given from the systemd credential
-    `cairnbook-secret-key` in `$CREDENTIALS_DIRECTORY` (set by a unit with `LoadCredential=`); with neither, no
+    `cairnbook-secret-key` in `$CREDENTIALS_DIRECTORY` (set by a unit with `LoadCredential=`; systemd's copy is mode 0440, which is accepted for the credential alone, mask 0027); with neither, no
     provider key can be stored. **A file that group or others can read or write (any of the mode bits 0077), that
     is not a regular file, or that does not hold a key stops the server from starting**, with a message that
     names the source and the fix, never the path or the file's text. A path that is not a regular file is refused
@@ -4017,6 +4017,19 @@ add-on's `provider` setting.
   `system` and one `user` message. `openai-compatible`: `POST {base}/v1/chat/completions`, header
   `Authorization: Bearer <key>`, body `model`, `max_tokens` and a `system` and a `user` message. The key is
   sent in that one header only. With no key stored (a local server that needs none) no auth header is sent.
+  **Two headers are added by the client.** Every request, for both providers, carries `User-Agent:
+  cairnbook/<version>` (the build version, set at server start by `review.SetClientVersion`; a version with a
+  character outside letters, digits and `. _ + -` is sent as `dev`). An `openai-compatible` client made with
+  `review.WithSession` also sends `x-opencode-session: <id>`, which OpenCode Go requires (without it Go answers HTTP
+  400, `MissingSessionID`). The id is `review.NewSessionID()`: `cairnbook-` and 16 random hex characters, made once
+  for a run (`newProvider`) or for one connection test and used for every call in it. It is random, so it holds no host,
+  user, project or key material, and it is never stored or logged. `WithSession` is used only when the
+  `opencode-session` setting is on and the type is `openai-compatible`.
+- **A 400 that names a missing header.** On a 400 the client searches the first 4096 bytes of the body for one of
+  two fixed tokens (`MissingSessionID`, `x-opencode-session`) and sets `StatusError.MissingHeader`, a boolean. No
+  text of the body is kept, echoed or logged. Test connection turns it into the class `missing_header` and a fixed
+  sentence ("a required header is missing ... turn on the OpenCode session header setting"); the run's
+  `jobError` into a fixed sentence too. Any other 400 keeps `not_found`.
 - **The path.** The setting is a base URL and the client adds the path: trailing slashes are dropped from the
   base, and if its path then ends in `/v1` only `messages` or `chat/completions` is added, otherwise `/v1/`
   and that. So `https://api.anthropic.com` (the setting's default), `https://api.anthropic.com/`,
@@ -4279,7 +4292,7 @@ write-only key form and the Active display. Settings (keys in the stored JSON): 
 `openai-compatible`), `base-url` (https, or http to localhost, a loopback address, or a literal private address inside the
 `allowed-ranges` saved in the same request, which is the outbound client's own rule for clear text, §8.1; a
 private host given by name is refused over http, because a name is not looked up at save time; no user name,
-query or fragment), `model`, `schedule` (`every-hours`, the default, or `daily`; PR #411), `every-hours` (1 to 720, default 24), `daily-time` (`HH:MM`, default `03:00`) and `time-zone` (default `UTC`; the last two are read only when the schedule is `daily`, §10.3), `projects` (the opted-in set; a new project is not in it),
+query or fragment), `model`, `opencode-session` (a switch, off by default: send `x-opencode-session` on `openai-compatible` calls, for OpenCode Go; changing it does not delete the stored key, only `base-url` does), `schedule` (`every-hours`, the default, or `daily`; PR #411), `every-hours` (1 to 720, default 24), `daily-time` (`HH:MM`, default `03:00`) and `time-zone` (default `UTC`; the last two are read only when the schedule is `daily`, §10.3), `projects` (the opted-in set; a new project is not in it),
 `learnings-per-run` (default 50), `proposals-per-run` (default 3), `tokens-per-run` (default 200000),
 `cost-per-day-cents` (default 100) and `cost-per-month-cents` (default 1000), and `allowed-ranges` (empty; each
 entry inside the private blocks, read by `outbound.ParseAllowPrivate`). Core checks every value, checks the

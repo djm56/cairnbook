@@ -26,7 +26,7 @@ func TestBuiltinHoldsOnlyTheAIReview(t *testing.T) {
 		t.Errorf("the AI review's job = %+v, want declared with no Run and no Schedule: the server binds them", a.Job)
 	}
 	want := map[string]string{
-		SettingProvider: "anthropic", SettingBaseURL: "https://api.anthropic.com", SettingModel: "",
+		SettingProvider: "anthropic", SettingBaseURL: "https://api.anthropic.com", SettingModel: "", SettingOpenCodeSession: "false",
 		SettingSchedule: "every-hours", SettingEveryHours: "24", SettingDailyTime: "03:00", SettingTimeZone: "UTC",
 		SettingProjectsOptedIn: "", SettingLearningsPerRun: "50", SettingProposalsPerRun: "3",
 		SettingTokensPerRun: "200000", SettingCostDayCents: "100", SettingCostMonthCents: "1000", SettingAllowedRanges: "",

@@ -122,7 +122,8 @@ func (b *Box) Open(sealed, purpose []byte) ([]byte, error) {
 // It returns ErrNotConfigured when neither is given and ErrKeyFileMissing when the file does not exist; both
 // are wrapped errors the caller may treat as "no key yet". Anything else is a mistake in the setup and is
 // returned for the server to refuse to start on: a file that is not a regular file, one that group or others
-// can read or write (any of the 0077 bits; the check is skipped on Windows, which has no such bits), one that
+// can read or write (any of the 0077 bits; the check is skipped on Windows, which has no such bits; for the
+// systemd credential only the 0027 bits count, so systemd's own mode 0440 is accepted), one that
 // cannot be read, and one that is not 64 hex characters. The error names the source, never a path, and never
 // repeats anything read from the file.
 //
@@ -133,11 +134,22 @@ func (b *Box) Open(sealed, purpose []byte) ([]byte, error) {
 // is refused and not read. The bytes read from the file are cleared once the key is parsed.
 func Load(keyFile, credentialsDir string) (*Box, error) {
 	var path, source string
+	// forbidden is the set of mode bits that make a key file unacceptable. The default refuses every bit for group
+	// and others (0077): for a file named by --secret-key-file, nothing else vouches for who can reach it.
+	forbidden := fs.FileMode(0o077)
 	switch {
 	case keyFile != "":
 		path, source = keyFile, "the encryption key file"
 	case credentialsDir != "":
 		path, source = filepath.Join(credentialsDir, CredentialName), "the "+CredentialName+" credential"
+		// A credential in $CREDENTIALS_DIRECTORY is the copy systemd makes for the unit (LoadCredential=), and
+		// on the operator's server that copy has mode 0440 (owner and group read). Group read is accepted
+		// here because systemd.exec(5), "Credentials", says the data "is only accessible to the user associated
+		// with the unit" (and the superuser), and that the directory is read-only: the mode bits are not what
+		// keeps other users out. The manual page does not state the 0440 mode or the directory's own mode, and this
+		// was not checked against systemd's source, so that part rests on what was seen on a real unit. Group
+		// write and every bit for others are still refused (mask 0027).
+		forbidden = 0o027
 	default:
 		return nil, ErrNotConfigured
 	}
@@ -155,7 +167,11 @@ func Load(keyFile, credentialsDir string) (*Box, error) {
 	if !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("%s is not a regular file", source)
 	}
-	if runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
+	if runtime.GOOS != "windows" && info.Mode().Perm()&forbidden != 0 {
+		if keyFile == "" {
+			return nil, fmt.Errorf("%s is writable by group or readable or writable by others (mode %04o): "+
+				"systemd's copy is mode 0440; a credential that group can write or others can reach is refused", source, info.Mode().Perm())
+		}
 		return nil, fmt.Errorf("%s is readable or writable by group or others (mode %04o): "+
 			"set it to 0600 or 0400 and make the service user its owner", source, info.Mode().Perm())
 	}
