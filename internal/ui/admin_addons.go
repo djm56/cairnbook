@@ -77,6 +77,17 @@ type addonCard struct {
 	Paused                 bool
 	PausedAt, PausedError  string
 	PausedFailures         int
+	// CanTest draws the "Test connection" button: the add-on has a connection test and the server has one to run.
+	// Test is the result of the test just made, nil for none; it is set only on the answer to that POST.
+	CanTest bool
+	Test    *connTest
+}
+
+// connTest is the result of a connection test as the card shows it. Text is built by addons.ConnectionResult.Text
+// from the result's class, so it holds nothing a provider sent; OK picks the style.
+type connTest struct {
+	OK   bool
+	Text string
 }
 
 // addonUnknownRow is a stored row that no add-on of this build owns.
@@ -104,6 +115,12 @@ func (u *ui) adminAddons(w http.ResponseWriter, r *http.Request, s signedIn) {
 // renderAdminAddons writes the Add-ons page with status. notice is a failure's message and done a good
 // change's, both fixed text. A failed read is adminFail's.
 func (u *ui) renderAdminAddons(w http.ResponseWriter, r *http.Request, s signedIn, status int, notice, done string) {
+	u.renderAdminAddonsTest(w, r, s, status, notice, done, "", nil)
+}
+
+// renderAdminAddonsTest is renderAdminAddons with the result of a connection test shown on the card of the
+// add-on testKey. A nil test shows none.
+func (u *ui) renderAdminAddonsTest(w http.ResponseWriter, r *http.Request, s signedIn, status int, notice, done, testKey string, test *connTest) {
 	ctx := readerCtx(r, s, "")
 	list, err := u.cfg.Admin.AddonList(ctx)
 	if err != nil {
@@ -132,6 +149,10 @@ func (u *ui) renderAdminAddons(w http.ResponseWriter, r *http.Request, s signedI
 			Updated: stampPtr(a.UpdatedAt), UpdatedBy: a.UpdatedBy, KeyState: a.KeyState, KeyLast4: a.KeyLast4,
 		}
 		card.WhyInactive = whyInactive(a, list.ForcedOff)
+		card.CanTest = a.Key == addons.AIReviewKey && u.cfg.AddonTester != nil
+		if a.Key == testKey {
+			card.Test = test
+		}
 		if p, ok := pausedBy[a.Key]; ok {
 			card.Paused, card.PausedAt, card.PausedFailures, card.PausedError = true, stamp(p.PausedAt), p.Failures, p.LastError
 		}
@@ -329,6 +350,28 @@ func (u *ui) adminAddonResume(w http.ResponseWriter, r *http.Request, s signedIn
 		Key: r.PathValue("key"), RemoteAddr: u.clientAddr(r),
 	})
 	u.addonAnswered(w, r, s, err, "resume")
+}
+
+// adminAddonTest is POST /ui/admin/addons/{key}/test, after adminForm's checks (an admin's password session, the
+// origin and the CSRF value; a key of any scope never gets here). It runs the AI review's connection test and
+// shows the result on the card, with a 200 (a failed test is a result, not a failed page) or a 429 when the test
+// was held back by its one-at-a-time rule. The page is the answer, not a redirect, because a result is not
+// stored on the server: there is nothing for a redirected GET to show. The cost is that a browser reload sends
+// the POST again after its resubmit prompt, and that is a second provider call once the cooldown has passed (one
+// inside it is answered 429 and makes none); the cooldown is what limits it, and the page does not prevent it.
+// An add-on with no test, or a server with no tester, is a 409 and no call.
+func (u *ui) adminAddonTest(w http.ResponseWriter, r *http.Request, s signedIn) {
+	key := r.PathValue("key")
+	if key != addons.AIReviewKey || u.cfg.AddonTester == nil {
+		u.renderAdminAddons(w, r, s, http.StatusConflict, "This add-on has no connection test.", "")
+		return
+	}
+	res := u.cfg.AddonTester.TestConnection(r.Context())
+	status := http.StatusOK
+	if res.Class == addons.ConnBusy {
+		status = http.StatusTooManyRequests
+	}
+	u.renderAdminAddonsTest(w, r, s, status, "", "", key, &connTest{OK: res.OK(), Text: res.Text()})
 }
 
 // addonAnswered answers the result of a change: a 303 on success, 400 for an invalid one and 409 for a

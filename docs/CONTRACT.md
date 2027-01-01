@@ -1690,12 +1690,17 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     own is proposed in the pull request of item 3, not decided here.
     *Amended 2026-12-29 in PR #404 (merged as 14c33c8):* two more `/ui/admin` routes carry the provider-key form, `POST
     /ui/admin/addons/{key}/key` (`AddonKeySet`) and `POST /ui/admin/addons/{key}/key/clear` (`AddonKeyClear`), so
-    there are seven `/ui/admin` add-on routes in all, counting the resume-job route of PR #403 below (the page, enable,
+    there are seven `/ui/admin` add-on routes in all at that time, counting the resume-job route of PR #403 below (the page, enable,
     disable, settings, key, key/clear and resume-job); both sit behind the same admin password-session check as the other routes.
     *Amended 2026-12-29 in PR #403 (merged as a74f5cd):* the paused-job calls of PLAN M6.8 item 2, `AddonJobsPaused` and
     `AddonJobResume` (DESIGN §10.3), are add-on calls in this sense and are in the same table of item 81. They are built
     with one more `/ui/admin` route, `POST /ui/admin/addons/{key}/resume-job`; the resume writes an `account_events` row,
     `addon.job_resume`, which names the add-on and the job and nothing else.
+    *Amended 2026-12-31 in PR #418 (M6.8 item 10; wording only, no change to the rule):* one more `/ui/admin` route,
+    `POST /ui/admin/addons/{key}/test` (DESIGN §10.4), runs the AI review's "Test connection". It sits behind the same
+    admin password-session check as the other routes (a key of any scope is `session_required`, a password session that is not an
+    admin's is `admin_only`), so there are eight `/ui/admin` add-on routes in all (the page, enable, disable, settings,
+    key, key/clear, resume-job and test). It makes no outbound call while the add-on is not active (item 94).
 94. **An add-on that is off makes no outbound call.** *Adopted 2026-12-24; the scheduler half is built (PR #385: the scheduler starts a job only while its add-on is active and cancels a run at its next tick after the turn-off); the check before each outbound call is built in the review's job (M6.8 item 6 cut (d), PR #408, merged 2026-12-31: `AddonActive` is read before every provider call), and is tested in two places: in `internal/reviewrun` with a fake core and provider (add-on off at the start, and off after the first call, no further call) and, in `internal/server`, over the real core, store and scheduler with the real provider client over a recording outbound client: the add-on is switched off while the first request is under way, and no second request reaches the client, then or at later ticks. See PLAN D47 and D49.*
     An add-on is off until an admin turns it on. While it is off, the server makes no outbound network call for it, its
     job does not run, and its data is kept. The AI review is one such add-on. Checked with a fake outbound client that
