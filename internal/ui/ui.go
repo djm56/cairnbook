@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/djm56/cairnbook/internal/addons"
 	"github.com/djm56/cairnbook/internal/auth"
 	"github.com/djm56/cairnbook/internal/core"
 )
@@ -53,6 +54,10 @@ type Config struct {
 	// and the audit trail. Nil leaves /ui/admin unrouted, which is a 404, and shows no Admin item
 	// in the header. The server passes its core with Passwords.
 	Admin core.AdminAccounts
+	// AddonTester is the AI review's "Test connection" call (PLAN M6.8 item 10). Nil draws no button on the
+	// card and answers a POST to the route with a refusal that makes no call. The server passes one when the
+	// add-on is built in.
+	AddonTester addons.ConnectionTester
 	// Health is the server's readiness source (DESIGN §10.1). With it the dashboard warns of a failed
 	// check, and, with Admin, /ui/admin/system is routed. Nil draws no warning and leaves the System
 	// page unrouted, which is a 404.
@@ -225,6 +230,7 @@ func (u *ui) routes() []route {
 			route{http.MethodPost, pathAdminAddonKeyClear, u.adminForm(u.adminAddonKeyClear)},
 			route{http.MethodPost, pathAdminAddonResume, u.adminForm(u.adminAddonResume)},
 			route{http.MethodGet, pathAdminReviewRuns, u.adminPage(u.adminReviewRuns)},
+			route{http.MethodPost, pathAdminAddonTest, u.adminForm(u.adminAddonTest)},
 		)
 		// The System page needs the server's readiness checks, so it is routed with them. It is written
 		// out here, like the other admin routes, so the route walks of the tests (item 81) reach it.

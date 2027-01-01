@@ -47,7 +47,14 @@
 <input type="hidden" name="csrf" value="{{$.Page.CSRF}}">
 <button type="submit" class="quiet"{{if $.Page.ForcedOff}} disabled{{end}}>Remove key<span class="visually-hidden"> of {{$a.Name}}</span></button>
 </form>
-{{end}}{{end}}{{if $a.Fields}}<h3 class="addon-part">Settings</h3>
+{{end}}{{end}}{{if $a.CanTest}}<h3 class="addon-part" id="test-{{$a.Key}}-title">Test connection</h3>
+<p class="hint">Makes one small call to the provider with the saved settings and the stored key, and shows whether it answered. Save the settings first. The add-on must be on. The key is never shown.</p>
+{{with $a.Test}}<p role="status"><span class="pill {{if .OK}}pill-on{{else}}pill-blocked{{end}}">{{if .OK}}ok{{else}}failed{{end}}</span> {{.Text}}</p>
+{{end}}<form method="post" action="/ui/admin/addons/{{$a.Key}}/test" class="inline-form">
+<input type="hidden" name="csrf" value="{{$.Page.CSRF}}">
+<button type="submit"{{if $.Page.ForcedOff}} disabled{{end}}>Test connection<span class="visually-hidden"> of {{$a.Name}}</span></button>
+</form>
+{{end}}{{if $a.Fields}}<h3 class="addon-part">Settings</h3>
 <form method="post" action="/ui/admin/addons/{{$a.Key}}/settings" id="settings-{{$a.Key}}">
 <input type="hidden" name="csrf" value="{{$.Page.CSRF}}">
 {{range $a.Fields}}{{if eq .Kind "projects"}}<fieldset class="tick-group"><legend>{{.Label}}</legend>
