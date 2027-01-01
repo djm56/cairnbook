@@ -105,12 +105,42 @@ func GetJob(ctx context.Context, q Querier, key string) (JobRow, error) {
 //
 // Read function: call it on s, or on q in a transaction.
 func ListJobRuns(ctx context.Context, q Querier, key string, limit int) ([]JobRunRow, error) {
+	return listJobRuns(ctx, q, key, limit, 0)
+}
+
+// ListJobRunsPage returns up to limit runs of the job with key, newest first, after skipping the newest
+// offset of them: one page of a numbered list. A limit of 0 or less returns none (a page has a size), and a
+// negative offset is read as 0.
+//
+// Read function: call it on s, or on q in a transaction.
+func ListJobRunsPage(ctx context.Context, q Querier, key string, limit, offset int) ([]JobRunRow, error) {
+	if limit <= 0 {
+		return nil, nil
+	}
+	return listJobRuns(ctx, q, key, limit, max(offset, 0))
+}
+
+// CountJobRuns returns how many run rows the job with key holds (the scheduler keeps the newest 100 of a job
+// and those under 90 days old, see PruneJobRuns).
+//
+// Read function: call it on s, or on q in a transaction.
+func CountJobRuns(ctx context.Context, q Querier, key string) (int, error) {
+	var n int
+	if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM job_runs WHERE job_key = ?`, key).Scan(&n); err != nil {
+		return 0, fmt.Errorf("store: count runs of job %s: %w", key, err)
+	}
+	return n, nil
+}
+
+// listJobRuns is the body of ListJobRuns and ListJobRunsPage. A limit of 0 or less has no LIMIT clause, and
+// then offset is not used.
+func listJobRuns(ctx context.Context, q Querier, key string, limit, offset int) ([]JobRunRow, error) {
 	query := `SELECT id, job_key, started_at, finished_at, result, error, duration_ms, run_by, detail
 		FROM job_runs WHERE job_key = ? ORDER BY id DESC`
 	args := []any{key}
 	if limit > 0 {
-		query += ` LIMIT ?`
-		args = append(args, limit)
+		query += ` LIMIT ? OFFSET ?`
+		args = append(args, limit, offset)
 	}
 	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {

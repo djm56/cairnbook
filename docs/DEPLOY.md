@@ -1035,6 +1035,16 @@ version (it needs a migration). **Changing the base URL removes the stored key**
 `addon.key_clear` row: the card then shows the key as "not stored" (state `not_set`), and you store the key again for the new host.
 Saving the same URL, or any other setting, keeps the key.
 
+**The AI review's run history.** The AI review card has a **Run history** link, to `/ui/admin/ai-review/runs`
+(an admin signed in with a password; an API key cannot open it). It lists the add-on's runs, newest first, 20 to a
+page, with the start and length of each run, how it ended, and counts: learnings sent, suggestions written (followed
+by "+ n proposals" when the run also saved proposed directive changes), refused replies, other failures (including
+proposals that could not be saved), tokens and, for a model with a price, the cost. It shows counts only: no error text, no
+learning text and nothing the model wrote. The server keeps the newest 100 runs of the job and those under 90 days
+old, so older runs drop off the list. A suggestion written by the review carries an "AI review" label on the
+Learnings page and on a learning's page; the label does not name the model, since the suggestion does not record it. No
+migration: a binary swap is enough.
+
 **The server now runs a job scheduler, with nothing scheduled.** `cairnbook serve` starts one background
 scheduler, which wakes every 30 seconds, looks for an active add-on that has a job, and starts it when it is
 due. When this was added no add-on had a job; since the AI review's "Review run" job (migration 0019, below), the AI review has one, and it runs only while that add-on is on. An upgrade to this

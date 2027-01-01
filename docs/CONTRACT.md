@@ -1701,6 +1701,11 @@ rendering rule today, so it is proposed in `docs/WEB-UI-DESIGN.md`.
     admin password-session check as the other routes (a key of any scope is `session_required`, a password session that is not an
     admin's is `admin_only`), so there are eight `/ui/admin` add-on routes in all (the page, enable, disable, settings,
     key, key/clear, resume-job and test). It makes no outbound call while the add-on is not active (item 94).
+    *Amended 2026-12-31 in PR #419 (M6.8 item 6, cut (f); wording only, no change to the rule):* one more `/ui/admin`
+    route, `GET /ui/admin/ai-review/runs` (DESIGN §10.4), is the AI review's run history page. It sits behind the same
+    admin password-session check (a key of any scope is `session_required`, a password session that is not an admin's is
+    `admin_only`), so there are nine `/ui/admin` routes for add-ons in all, the eight above and this one, and 29 routes
+    in the `/ui/admin` table with the System page.
 94. **An add-on that is off makes no outbound call.** *Adopted 2026-12-24; the scheduler half is built (PR #385: the scheduler starts a job only while its add-on is active and cancels a run at its next tick after the turn-off); the check before each outbound call is built in the review's job (M6.8 item 6 cut (d), PR #408, merged 2026-12-31: `AddonActive` is read before every provider call), and is tested in two places: in `internal/reviewrun` with a fake core and provider (add-on off at the start, and off after the first call, no further call) and, in `internal/server`, over the real core, store and scheduler with the real provider client over a recording outbound client: the add-on is switched off while the first request is under way, and no second request reaches the client, then or at later ticks. See PLAN D47 and D49.*
     An add-on is off until an admin turns it on. While it is off, the server makes no outbound network call for it, its
     job does not run, and its data is kept. The AI review is one such add-on. Checked with a fake outbound client that

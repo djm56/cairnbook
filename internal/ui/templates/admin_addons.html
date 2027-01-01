@@ -15,7 +15,8 @@
 <dt>Background job</dt><dd>{{if $a.Job}}{{$a.Job}} <span class="muted">{{$a.JobText}}</span>{{else}}none{{end}}</dd>
 <dt>Last changed</dt><dd>{{if $a.Updated}}{{template "stamp" $a.Updated}}{{if $a.UpdatedBy}} <span class="muted">by {{$a.UpdatedBy}}</span>{{end}}{{else}}never{{end}}</dd>
 </dl>
-{{if $a.Paused}}<div class="card blocked" role="note">
+{{with $a.RunsHref}}<p><a href="{{.}}">Run history</a> <span class="muted">the runs of this add-on, with their counts</span></p>
+{{end}}{{if $a.Paused}}<div class="card blocked" role="note">
 <p><strong>The {{$a.Job}} job is paused.</strong> It failed {{$a.PausedFailures}} times in a row and was paused {{template "stamp" $a.PausedAt}}. It will not start again until it is resumed.</p>
 {{with $a.PausedError}}<p class="muted">Last error: {{.}}</p>
 {{end}}<form method="post" action="/ui/admin/addons/{{$a.Key}}/resume-job" class="inline-form">

@@ -77,6 +77,8 @@ type addonCard struct {
 	Paused                 bool
 	PausedAt, PausedError  string
 	PausedFailures         int
+	// RunsHref is the link to the add-on's run history page, "" for an add-on that has none (only the AI review).
+	RunsHref string
 	// CanTest draws the "Test connection" button: the add-on has a connection test and the server has one to run.
 	// Test is the result of the test just made, nil for none; it is set only on the answer to that POST.
 	CanTest bool
@@ -149,6 +151,9 @@ func (u *ui) renderAdminAddonsTest(w http.ResponseWriter, r *http.Request, s sig
 			Updated: stampPtr(a.UpdatedAt), UpdatedBy: a.UpdatedBy, KeyState: a.KeyState, KeyLast4: a.KeyLast4,
 		}
 		card.WhyInactive = whyInactive(a, list.ForcedOff)
+		if a.Key == addons.AIReviewKey {
+			card.RunsHref = pathAdminReviewRuns
+		}
 		card.CanTest = a.Key == addons.AIReviewKey && u.cfg.AddonTester != nil
 		if a.Key == testKey {
 			card.Test = test
