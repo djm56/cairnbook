@@ -51,7 +51,9 @@ type ReviewDirectiveDue struct {
 // ReviewDirectiveInputs is what ReviewDirectiveInputs found for one call of the directive review.
 type ReviewDirectiveInputs struct {
 	// InForce holds every active directive of the reach of the call whose text matches no secret pattern, expired
-	// ones included, by code. It is what the model reads, and the only codes a reply may cite or merge into.
+	// ones included, by code. It is what the run can choose from, not what the model is given: the run sends the
+	// directives under review and then the others, at most 12 in all, so the model is given a subset of InForce,
+	// and the codes of that subset are the only ones a reply may cite or merge into.
 	InForce []ReviewDirectiveDoc
 	// Due holds the directives to review, the most overdue first, then by code: due, not held back, not
 	// unchanged and not backed off. Each is also in InForce.
@@ -65,7 +67,8 @@ type ReviewDirectiveInputs struct {
 	BackedOff int
 }
 
-// Codes returns the codes of InForce: the evidence a reply to this call may cite.
+// Codes returns the codes of InForce. They are not the evidence of a call: the run sends at most 12 directives in
+// force, and a reply may cite only those it sent (the run builds each target's Evidence from them).
 func (in ReviewDirectiveInputs) Codes() []string {
 	out := make([]string, len(in.InForce))
 	for i, d := range in.InForce {

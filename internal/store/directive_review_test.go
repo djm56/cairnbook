@@ -440,9 +440,11 @@ func TestListAnsweredDecisionsCountsOnlyTheFinalDecision(t *testing.T) {
 	// An agreement long before the window and an override inside it: the window is on the final decision, so in.
 	f.decideOn(t, "old-agree-new-override", "acme-api", "ai-review", "accept", "accepted", "", day(120))
 	f.decideAgain(t, "old-agree-new-override", "retired", "gone", day(10))
-	// A final decision past the window is out, though an earlier one of the learning was inside it.
-	f.decideOn(t, "override-then-old-agree", "acme-api", "ai-review", "accept", "rejected", "no", day(95))
-	f.decideAgain(t, "override-then-old-agree", "retired", "later", day(91))
+	// A learning whose final decision is past the window is out (its earlier decision is older still: a later
+	// decision cannot come before an earlier one, so no earlier decision can be inside the window while the final
+	// one is outside it).
+	f.decideOn(t, "override-then-old-override", "acme-api", "ai-review", "accept", "rejected", "no", day(95))
+	f.decideAgain(t, "override-then-old-override", "retired", "later", day(91))
 
 	got, err := ListAnsweredDecisions(ctx, s, "acme-api", "ai-review", now.AddDate(0, 0, -90), 20)
 	if err != nil {
@@ -462,6 +464,58 @@ func TestListAnsweredDecisionsCountsOnlyTheFinalDecision(t *testing.T) {
 	}
 	if g := got[1]; g.Status != "rejected" || g.Verdict != "accept" || !g.Rejected || !g.Overridden || g.Note != "no longer holds" {
 		t.Errorf("the agreement re-decided into a rejection = %+v, want a rejection of an accept with the later note", g)
+	}
+}
+
+// TestListAnsweredDecisionsLeavesOutALearningWhoseNewestSuggestionIsAnotherAgents: a learning is judged against the
+// suggestion named by its newest decision that carries one. When that suggestion is another agent's, the learning is
+// left out, although an earlier decision of it answered the review's suggestion; with the review's suggestion newest,
+// the same learning is in. It pins the choice of reading the newest id-bearing row, not any row.
+func TestListAnsweredDecisionsLeavesOutALearningWhoseNewestSuggestionIsAnotherAgents(t *testing.T) {
+	s := openTemp(t)
+	ctx := context.Background()
+	seedProjects(t, s, "acme-api")
+	now := t0.AddDate(0, 6, 0)
+	day := func(n int) time.Time { return now.AddDate(0, 0, -n) }
+
+	// seed makes a learning with a deferral that answered the review's suggestion (accept), then a rejection that
+	// answered the suggestion of newestAgent, made after it.
+	seed := func(title, newestAgent string) int64 {
+		t.Helper()
+		var learning int64
+		if err := s.WithTx(ctx, func(q Querier) error {
+			l, err := InsertLearning(ctx, q, LearningRow{Project: "acme-api", Agent: "main", Kind: "finding", Title: title, Body: "b", Status: "proposed", CreatedAt: day(9)})
+			if err != nil {
+				return err
+			}
+			learning = l
+			first, err := InsertRecommendation(ctx, q, RecommendationRow{LearningID: l, Agent: "ai-review", Verdict: "accept", Reason: "r", Cites: "{}", CreatedAt: day(8)})
+			if err != nil {
+				return err
+			}
+			if _, err = InsertLearningDecision(ctx, q, LearningDecisionRow{LearningID: l, Status: "deferred", DecidedBy: "ops", DecidedAt: day(6), RecommendationID: &first}); err != nil {
+				return err
+			}
+			newest, err := InsertRecommendation(ctx, q, RecommendationRow{LearningID: l, Agent: newestAgent, Verdict: "accept", Reason: "r", Cites: "{}", CreatedAt: day(5)})
+			if err != nil {
+				return err
+			}
+			_, err = InsertLearningDecision(ctx, q, LearningDecisionRow{LearningID: l, Status: "rejected", Note: "no", DecidedBy: "ops", DecidedAt: day(4), RecommendationID: &newest})
+			return err
+		}); err != nil {
+			t.Fatalf("seed %s: %v", title, err)
+		}
+		return learning
+	}
+	other := seed("newest-is-main", "main")
+	mine := seed("newest-is-review", "ai-review")
+
+	got, err := ListAnsweredDecisions(ctx, s, "acme-api", "ai-review", now.AddDate(0, 0, -90), 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].LearningID != mine {
+		t.Errorf("list = %+v, want only the learning (%d) whose newest suggestion is the review's, not %d", got, mine, other)
 	}
 }
 

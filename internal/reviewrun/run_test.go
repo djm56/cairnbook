@@ -89,6 +89,8 @@ type fakeCore struct {
 	models   []string   // the model each suggestion was written with, in the order of recs
 	props    []proposed // directive proposals written
 	failures [][]int64  // each ReviewRecordFailures call
+	// failuresErr, when set, fails every ReviewRecordFailures call.
+	failuresErr error
 	// ledger is the spend as the database would hold it: every reservation, adjusted by every settle. A later
 	// ReviewSpendTotals adds it to day and month, as a later run reads what an earlier one left.
 	ledger    core.ReviewSpend
@@ -219,7 +221,7 @@ func (f *fakeCore) ReviewRecordFailures(_ context.Context, ids []int64) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.failures = append(f.failures, append([]int64(nil), ids...))
-	return nil
+	return f.failuresErr
 }
 
 // addSpend returns a plus b.

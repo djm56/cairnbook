@@ -187,15 +187,20 @@ func TestLoadRefusesALooseFile(t *testing.T) {
 	}
 }
 
-// TestLoadCredentialModes: a systemd credential is accepted at 0440 (what stat shows for systemd's copy: mode
-// 0400 plus an ACL, whose mask is in the group bits), 0400 and 0600, when the test user owns it, and refused when
-// group can write it or others have any access. The same 0440 file is refused as a --secret-key-file, which
-// keeps the strict rule. That a group-readable file owned by someone else is refused is TestOwnedByUserOrRoot's
-// case (owner_unix_test.go): the test cannot chown to another user without being root.
+// TestLoadCredentialModes: a systemd credential owned by the test user is accepted at 0400 and 0600 (systemd's copy
+// chowned to the unit's user is 0400), and refused when it has any group bit (a group-readable credential is
+// accepted only when root owns it: systemd's copy with an ACL, mode 0400 plus an ACL whose mask is in the group
+// bits), when group can write or execute it, or when others have any access. The group-read refusal names the
+// owner rule. The accepted case of a root-owned 0440 file cannot be made without root; the owner check itself is
+// TestOwnedByRoot's (owner_unix_test.go). The same 0440 file is refused as a --secret-key-file, which keeps the
+// strict rule.
 func TestLoadCredentialModes(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows has no group and other mode bits")
 	}
+	// A file made by root is root's, and group read is accepted for it, so only the owner-dependent group-read
+	// cases below are left out under root; the bit cases and the flag path still run.
+	isRoot := os.Geteuid() == 0
 	credAt := func(mode os.FileMode) string {
 		dir := t.TempDir()
 		p := filepath.Join(dir, CredentialName)
@@ -207,9 +212,26 @@ func TestLoadCredentialModes(t *testing.T) {
 		}
 		return dir
 	}
-	for _, mode := range []os.FileMode{0o440, 0o400, 0o600, 0o640} {
+	for _, mode := range []os.FileMode{0o400, 0o600} {
 		if _, err := Load("", credAt(mode)); err != nil {
 			t.Errorf("credential mode %04o was refused: %v", mode, err)
+		}
+	}
+	// Group read on a file the test user owns: refused for its owner, not for its bits.
+	for _, mode := range []os.FileMode{0o440, 0o640} {
+		if isRoot {
+			break
+		}
+		_, err := Load("", credAt(mode))
+		if err == nil || !strings.Contains(err.Error(), "not owned by root") || strings.Contains(err.Error(), "1111") {
+			t.Errorf("credential mode %04o owned by the test user: err = %v, want the refusal that names root as the owner", mode, err)
+		}
+	}
+	// Group execute is refused by its bits, with or without group read, whoever owns the file.
+	for _, mode := range []os.FileMode{0o410, 0o450, 0o510} {
+		_, err := Load("", credAt(mode))
+		if err == nil || !strings.Contains(err.Error(), "executable by group") {
+			t.Errorf("credential mode %04o: err = %v, want a refusal for group execute", mode, err)
 		}
 	}
 	for _, mode := range []os.FileMode{0o460, 0o420, 0o444, 0o404, 0o644, 0o602, 0o666} {

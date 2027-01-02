@@ -467,6 +467,12 @@ func (s *Scheduler) start(ctx context.Context, a addons.Addon) {
 	now := s.cfg.Clock()
 	// Read before the transaction, as in deferIdle.
 	cadence := a.Job.CadenceNow(ctx)
+	// As in deferIdle: a read that failed because the server is stopping (ctx cancelled part way through the tick)
+	// says nothing about the add-on's settings, so log nothing and start nothing. Without this guard the failed
+	// read would be logged as an unread schedule at every shutdown.
+	if ctx.Err() != nil {
+		return
+	}
 	s.noteSchedule(a.Key, cadence.Unread, "a tick with the add-on on")
 	if cadence.Unread {
 		return

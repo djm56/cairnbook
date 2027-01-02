@@ -87,8 +87,11 @@ var (
 	errSettings   = errors.New("the AI review's settings could not be read, so no call was made")
 	errActiveRead = errors.New("the AI review could not tell whether it is switched on, so no call was made")
 	errProvider   = errors.New("the AI review's provider client could not be set up, so no call was made")
-	errSpend      = errors.New("the AI review could not record what a call cost, so the run stopped")
-	errReserve    = errors.New("the AI review could not reserve the cost of a call, so no call was made")
+	// errRecordFailure is the run's error when the write that holds failed learnings or directives back from the
+	// next runs fails. It is not errSettings: the settings were read, and calls may already have been made.
+	errRecordFailure = errors.New("the AI review could not record which items to hold back after a failed reply, so the run stopped")
+	errSpend         = errors.New("the AI review could not record what a call cost, so the run stopped")
+	errReserve       = errors.New("the AI review could not reserve the cost of a call, so no call was made")
 )
 
 // Core is what a run asks of core. *core.Local is one. It holds the reads and writes the run needs and no call
@@ -211,6 +214,16 @@ type Detail struct {
 	DirectivesBackedOff     int `json:"directives_backed_off"`
 	DirectiveCallsSkipped   int `json:"directive_calls_skipped"`
 	DirectiveContextLeftOut int `json:"directive_context_left_out"`
+	// DirectivesLeftOutByFit counts due directives that did not fit what was left of the run's limits: those a
+	// skipped call would have sent, and those fitting dropped from the end of a call that was made. They are put to
+	// the review again in a later run. A number only.
+	DirectivesLeftOutByFit int `json:"directives_left_out_by_fit"`
+	// DirectiveCallsNotReached is 1 when a token or cost limit stopped the run in the learning calls, so the
+	// directive review was never reached: no directive call was made, and the directives were not even read, so
+	// they are not counted, only the phase. It is 0 for a run that reached the directive review and for one the
+	// add-on's own switch stopped. Any project's learning call that does not fit causes it, not only the first.
+	// A number only.
+	DirectiveCallsNotReached int `json:"directive_calls_not_reached"`
 }
 
 // state is a run's working figures.
@@ -293,15 +306,11 @@ func (r *Runner) run(ctx context.Context, st *state) error {
 		return errProvider
 	}
 
-	// The global and agent directives belong to no project, so they are reviewed once for the run, before the
-	// projects: they are the ones every project shares, and the per-run limit should not be spent on a
-	// project's own directives before them. Only a run with a ticked project gets here (see above). A call that
-	// does not fit the limits is skipped and sets no stop word, so it can never keep the learning calls from running.
-	st.dirsLeft = directiveSuggestionsPerRun
-	if err := r.reviewDirectives(ctx, st, s, prov, price, priced, ""); err != nil {
-		return err
-	}
-
+	// The learning review comes first, for every ticked project, and the directive review takes what the run's
+	// token and cost limits have left. A directive call that fits still spends tokens (and cost), so it must not
+	// run before a learning call that has yet to fit: at a low token setting it could leave too little for the
+	// first learning call, which would stop the run. The learning calls never lose budget to the directive calls;
+	// a directive call that does not fit what is left is skipped and counted (directive_calls_skipped).
 	learningsLeft := s.LearningsPerRun
 	for _, project := range s.Projects {
 		if st.d.Stopped != "" {
@@ -313,11 +322,34 @@ func (r *Runner) run(ctx context.Context, st *state) error {
 		if err := r.reviewLearnings(ctx, st, s, prov, price, priced, project, &learningsLeft); err != nil {
 			return err
 		}
+	}
+	// A run that stopped (a limit reached, or the add-on switched off) makes no directive call: the limit that
+	// stopped it would refuse one too, and an add-on that is off must not be called at all. A limit stop is made
+	// visible (directive_calls_not_reached), since otherwise a learning backlog that keeps hitting the limit would
+	// starve the directive review with nothing on the run row to show it. The switch being off is no starvation.
+	if st.d.Stopped != "" {
+		if st.d.Stopped != stopOff {
+			st.d.DirectiveCallsNotReached = 1
+		}
+		return nil
+	}
+
+	// The global and agent directives belong to no project, so they are reviewed once for the run, before the
+	// projects' own: they are the ones every project shares, and the per-run limit of suggestions should not be
+	// spent on a project's own directives before them. Only a run with a ticked project gets here (see above).
+	// A project's own directives are reviewed whether or not it has a learning to send: the two reviews do not
+	// depend on each other.
+	st.dirsLeft = directiveSuggestionsPerRun
+	if err := r.reviewDirectives(ctx, st, s, prov, price, priced, ""); err != nil {
+		return err
+	}
+	for _, project := range s.Projects {
 		if st.d.Stopped != "" {
 			break
 		}
-		// A project's own directives are reviewed whether or not it has a learning to send, and whether or not
-		// its learnings could be read: the two reviews do not depend on each other.
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if err := r.reviewDirectives(ctx, st, s, prov, price, priced, project); err != nil {
 			return err
 		}
@@ -774,7 +806,7 @@ func (r *Runner) recordFailures(ctx context.Context, ids []int64) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		return errSettings
+		return errRecordFailure
 	}
 	return nil
 }

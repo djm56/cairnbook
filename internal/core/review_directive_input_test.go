@@ -272,6 +272,15 @@ func TestDirectiveBrowseHidesASuggestionOlderThanTheReaffirmation(t *testing.T) 
 	if !has("D-0001") {
 		t.Error("a suggestion made after the reaffirmation is not carried")
 	}
+
+	// A suggestion made at the very instant of the reaffirmation is carried: only a suggestion strictly older than the
+	// reaffirmation is one the operator has acted on (the comparison in DirectiveBrowse is "not before").
+	s.SetClock(func() time.Time { return reviewNow.Add(3 * time.Hour) })
+	must(s.DirectiveReaffirm(opCtx(), core.DirectiveReaffirmRequest{Code: "D-0006", ReviewBy: "2027-06-01"}))(t)
+	suggest("D-0006")
+	if !has("D-0006") {
+		t.Error("a suggestion made at the same instant as the reaffirmation is not carried")
+	}
 }
 
 // TestReviewDirectiveRecordFailuresBacksADirectiveOff: a failure leaves the directive out of Due and counts it in

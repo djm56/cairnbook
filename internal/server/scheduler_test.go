@@ -679,33 +679,43 @@ func TestSchedulerSharesTheUnreadableStateAcrossAnAddonOnAndOff(t *testing.T) {
 	}
 }
 
-// TestSchedulerLogsNothingWhenTheReadFailsBecauseTheServerIsStopping: with the add-on off, a schedule read that
-// fails because the tick's context was cancelled part way (as at shutdown) is not an unreadable schedule: it
-// logs no Warn and leaves the job row as it was. The same failure with a live context still warns (the test
-// above), so the warning stays a real signal.
+// TestSchedulerLogsNothingWhenTheReadFailsBecauseTheServerIsStopping: a schedule read that fails because the
+// tick's context was cancelled part way (as at shutdown) is not an unreadable schedule, whether the add-on is off
+// (deferIdle) or on (start): the tick logs no Warn, and no job is called. It checks the log and the job's calls,
+// not the job row (a row that was never made cannot be read back). The same failure with a live context still
+// warns (TestSchedulerWarnsOnceAnHourWhileAScheduleStaysUnreadable), so the warning stays a real signal.
 func TestSchedulerLogsNothingWhenTheReadFailsBecauseTheServerIsStopping(t *testing.T) {
-	r := newSchedRig(t)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	r.reg = addons.NewRegistry()
-	if err := r.reg.Register(addons.Addon{
-		Key: "fake", Name: "Fake", Description: "A test add-on whose schedule read is cut off by a shutdown.", Network: true,
-		Job: &addons.Job{Name: "fake", Description: "Counts its calls.", Every: time.Hour, Run: r.job.Run,
-			Schedule: func(context.Context) (time.Duration, *addons.DailyAt, error) {
-				cancel() // the server stops while the settings are being read
-				return 0, nil, context.Canceled
-			}},
-	}); err != nil {
-		t.Fatal(err)
-	}
-	r.local.SetAddons(r.reg, false)
-	s := r.scheduler("a", nil)
-	r.setAddon(false)
+	for _, on := range []bool{false, true} {
+		name := "the add-on off"
+		if on {
+			name = "the add-on on"
+		}
+		t.Run(name, func(t *testing.T) {
+			r := newSchedRig(t)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			r.reg = addons.NewRegistry()
+			if err := r.reg.Register(addons.Addon{
+				Key: "fake", Name: "Fake", Description: "A test add-on whose schedule read is cut off by a shutdown.", Network: true,
+				Job: &addons.Job{Name: "fake", Description: "Counts its calls.", Every: time.Hour, Run: r.job.Run,
+					Schedule: func(context.Context) (time.Duration, *addons.DailyAt, error) {
+						cancel() // the server stops while the settings are being read
+						return 0, nil, context.Canceled
+					}},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			r.local.SetAddons(r.reg, false)
+			s := r.scheduler("a", nil)
+			r.setAddon(on)
 
-	s.tick(ctx)
-	s.wg.Wait()
-	if strings.Contains(r.log.String(), "level=WARN") || strings.Contains(r.log.String(), "could not be read") {
-		t.Fatalf("a read cut off by shutdown logged a warning:\n%s", r.log.String())
+			s.tick(ctx)
+			s.wg.Wait()
+			if strings.Contains(r.log.String(), "level=WARN") || strings.Contains(r.log.String(), "could not be read") {
+				t.Fatalf("a read cut off by shutdown logged a warning:\n%s", r.log.String())
+			}
+			r.wantCalls(0, "a tick whose read was cut off by shutdown")
+		})
 	}
 }
 

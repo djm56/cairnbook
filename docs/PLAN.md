@@ -211,7 +211,7 @@ the only thing that moves the status line (§9).
 | M6.6 Accounts | New (#330, D44, operator-approved 2026-12-15) | **Operator-approved 2026-12-15 (D44); phase B built (#341, merged as #348), phase C built (#342, merged as #349), phase D built (#343, merged as #350) and phase E built (#351, merged 2026-12-22 as 0dce707). M6.6 is closed by operator decision on 2026-12-22; the exit check was not fully met: step 7 (the upgrade and rollback of a copy of a real database) was not run, the JavaScript-on page checks were run by an agent QA pass, not the operator, JavaScript off was a shortened set, no `200` was recorded for 3.3 (the agent key against the old server) or for 6.5 (the agent key after the rollback), and 4.12 was not run (row E has the record).** Users with passwords, an admin role, keys each owned by a person, and self-service keys, in five phases A to E, detailed under Accounts milestone below: A design and sign-off, B store and core, C UI sign-in and self-service keys, D admin pages, E migration and operator check. API-key sign-in stays for a transition and is retired at M8. Phase A may run alongside M6.5's build | Each phase's exit check passes (below): the design signed off in writing; users, roles, owned keys and the audit trail in the store; sign-in, session and self-service keys in the UI, with CSRF and origin checks on every form; admin pages; an API key of any scope refused on every admin route; the upgrade run on a copy of a real database and rolled back from the backup; and the operator's own run of the check guide, with JavaScript on and off |
 | M6.6b UI fit and finish | New (D45, D46; **operator-approved 2026-12-22; items 1 to 5 built, exit check met with operator decisions on 2026-12-23: items 1, 2, 3 and 5 merged (PR #357, e4684ca, and PR #359, 634556a, both 2026-12-23), item 4 merged in PR #361 (merge eeb305e, issue #360); the evidence and the operator's decisions are in the M6.6b section below; M6.6b closed 2026-12-23**) | Form spacing, Admin pages in cards with a section nav, the M6.6 QA follow-ups, and no horizontal scrolling on any page. Detail: M6.6b section below | At 1440, 1024, 768 and 320 px, with long real data, no page under `/ui` has a sideways scroll bar; the gap from the last field to its button is at least `--cb-space-4`; every Admin page's content is in a card; the current Admin section is visible |
 | M6.7 Database care | New (D46; **order adopted 2026-12-22; items 1 to 6 are built and merged, and M6.7 was closed by the operator on 2026-12-30 with the exit check not met: the warnings bullet has no evidence, the redact bullet has only Go tests behind it, and the prune-and-restore bullet lacks a prune run with `--apply` and a pasted restore of the newest copy, and these checks are still unrun after the close; the off-site copy and restore drill (item 6) were deferred by the operator on 2026-12-24 and are not part of the exit check; the record is in the M6.7 section below**; D50, D51 and D53 adopted 2026-12-23; item 1, `backup prune`, is merged (PR #364); item 2, `db status`, is merged (PR #366); item 3, redact and archive, is merged (PR #371; issue #370); items 4 and 5 are merged (PR #372; issue #369); item 6 is merged (PR #368; issue #367)) | Backup rotation, `db status`, redact and archive, a readiness check with dashboard warnings, Admin > System, and an off-site backup and restore drill. Detail: M6.7 section below | Backup prune leaves exactly the expected set in a fixture folder and a restore of the newest copy works; a redacted secret is found by no page, search, export or API call; a stopped backup job, a full disk and an unreadable database each raise a warning |
-| M6.8 Add-ons and AI review | New (D46; **order adopted 2026-12-22; D47 to D49 adopted 2026-12-24; items 1, 2(a), 2(b), 2(c), 3, 4, 5, 6(a), 6(b), 6(c), 6(d), 10 (first cut and the daily schedule) and the Directives page part of 8 are merged (PRs #375, #384, #385, #403, #394, #383, #380, #401, #395, #408, #404, #411 and #388; main c83967b, schema 19, 2026-12-31); the follow-up to item 6(d) is merged (PR #415, c83967b, 2026-12-31, no migration); the review clean-up is merged (PR #396, 55ea85d); the licence is MIT again (D55, PR #398, 48e22f7; D54's FSL-1.1-ALv2 of PR #377 is superseded); the rest of items 2 to 11 are not built**) | A built-in add-on registry switched on in Admin; the scheduled per-project AI review of learnings and directives as its first add-on, suggestions only. Detail: M6.8 section below | With a fake provider in CI, a run over three projects gives every eligible learning one valid suggestion and changes no status; with the add-on off no outbound call is made; an API key of any scope is refused on every add-on route; a live run on `cairnbook-test` that the operator works through |
+| M6.8 Add-ons and AI review | New (D46; **order adopted 2026-12-22; D47 to D49 adopted 2026-12-24; items 1, 2(a), 2(b), 2(c), 3, 4, 5, 6(a) to 6(f), 7, 9, 10 (first cut, the daily schedule and Test connection) and the Directives page part of 8 are merged (PRs #375, #384, #385, #403, #394, #383, #380, #401, #395, #408, #420, #419, #421, #404, #411, #418 and #388; main 83ea662, schema 20, 2027-01-02); the follow-up to item 6(d) is merged (PR #415, c83967b, 2026-12-31, no migration); the review clean-up is merged (PR #396, 55ea85d); the licence is MIT again (D55, PR #398, 48e22f7; D54's FSL-1.1-ALv2 of PR #377 is superseded); the rest of items 8 and 10 (Run now) and item 11 are not built; the exit check is not met yet**) | A built-in add-on registry switched on in Admin; the scheduled per-project AI review of learnings and directives as its first add-on, suggestions only. Detail: M6.8 section below | With a fake provider in CI, a run over three projects gives every eligible learning one valid suggestion and changes no status; with the add-on off no outbound call is made; an API key of any scope is refused on every add-on route; a live run on `cairnbook-test` that the operator works through |
 | M7 Pilot | New | One pilot project, two developers, one operator; daily review of findings; weekly look at the dashboard with a teammate | Two weeks of real tasks; every finding decided within 48 hours; five directives ratified; a teammate can answer 'what is running' from the dashboard alone |
 | M8 Roll-out | Cut-over (§5.3) | `.cairnbook.toml` in every active project; operator keys to the people who rule on findings, viewer keys to the people who only read; harnesses move between tasks; bishop-memory read-only, then archived, with its history left there (D42) | No harness writes to bishop-memory; backups verified by a restore to a scratch server |
 | After the pilot | New (D46, D51; *Proposed 2026-12-22, awaiting the operator; not built; its place is open question 7*) | Compaction, retention rules, global directives drawn from several projects, optional key expiry. Recommended as a small milestone after M8, not part of M8. Detail: After the pilot section below | On a copy of the live database, prune reports what it would remove and changes nothing without the apply flag; after an applied run conformance passes, task and cost totals are unchanged, search finds no deleted row and the file is smaller |
@@ -807,7 +807,7 @@ and grade stay in Later.
     (a test).
   - In a live run on `cairnbook-test`, the operator works through one night's
     suggestions and records how many they agreed with.
-- **Next action.** Items 2(c), 6(b), 6(d) and 10 first cut (#403, #401, #408 and #404) are merged, with the follow-up to 6(d) (#415). Item 6 cut (e) is merged in #420; cut (f), the run history page and the label, is built in draft PR #419. Build items 7 and 9 and the rest of item 10 (its daily schedule is built and merged, PR #411; "Test connection" is built and merged in PR #418; the run history is built in draft PR #419; "Run now" is not; item 7's run, rubric and Directives page are built in draft PR #421),
+- **Next action.** Items 2(c), 6(b), 6(d) and 10 first cut (#403, #401, #408 and #404) are merged, with the follow-up to 6(d) (#415). Item 6 cut (e) is merged in #420; cut (f), the run history page and the label, is merged in #419, and items 7 and 9 (the directive review in the run, its rubric and the Directives page; the decision history) are merged in #421 with the OpenCode Go session header. Build the rest of item 10 (its daily schedule is merged, PR #411; "Test connection" is merged in PR #418; the run history is merged in PR #419; "Run now" is not built),
   and last item 11. The questions that blocked them are answered
   (outside provider: yes, opt-in per project; key location: a file outside the database,
   0600, or a systemd credential; budget: $1 a day and $10 a month to start).
@@ -1059,12 +1059,13 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
    (e); this was a gap between item 8's wording and the schema, not a conflict with the code, and cut (e), merged
    in PR #420, closed it.
    DESIGN §10.4, "The run", describes it all.*
-   *Cut (f), the run history page and the label, is built, in draft PR #419 (no migration): `GET /ui/admin/ai-review/runs`
+   *Cut (f), the run history page and the label, is built and merged in PR #419 (no migration): `GET /ui/admin/ai-review/runs`
    (admin password session only; a key of any scope is refused) lists the add-on's runs from `job_runs`, newest first,
    20 to a page, as counts and fixed words only (no error text, no agent text), and is linked from the add-on's card; a
    suggestion written by `ai-review` carries an "AI review" label on the Learnings list and the learning's page. **Gap:**
-   the label shows no model name, since `learning_recommendations` stores no model and a model read from the setting
-   now would not be the one that wrote an older suggestion; storing it needs a column, so a migration. DESIGN §10.4,
+   the label shows no model name: at this cut `learning_recommendations` stored no model, and a model read from the
+   setting now would not be the one that wrote an older suggestion. Migration 0020 (PR #421) since added the column
+   and new suggestions store their model, but the label does not show it yet. DESIGN §10.4,
    "The run history page and the label", describes it.*
    *Cut (e) is built and merged in PR #420 (no migration, plugin 0.7.3): the output schema has an optional
    `directive_proposals` list (the fields of `DirectivePropose`, no example); `core.ValidateReviewOutput` refuses the
@@ -1084,20 +1085,22 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
    suggestion record for directives today (the tables are `learning_recommendations`,
    `directive_proposals`, `directive_reaffirmations` and `learning_decisions`), so
    this needs a new table, a core call, a CONTRACT item and a place on the
-   Directives page. *In progress (draft PR #421): the operator's scope decisions of 2026-12-31 are suggestions only
+   Directives page. *Built and merged in PR #421 (83ea662, 2027-01-02): the operator's scope decisions of 2026-12-31 are suggestions only
    (the operator retires and ratifies by hand), a table `directive_recommendations` that mirrors
    `learning_recommendations`, a review of expired directives and those within 14 days of `review_by` (one call for
    each project, even with no learnings, and one run-wide call for the global directives), directives skipped when
-   their input hash is unchanged, and at most 5 directive suggestions a run. The first step is built: migration 0020
+   their input hash is unchanged, and at most 5 directive suggestions a run. The schema step is built: migration 0020
    (one way) with the table, `core.Local.ReviewDirectiveRecommend` and the store calls, described in DESIGN §10.5. The
-   run's pass over directives is now built in the same PR: a call for the global and agent directives once for the run
+   run's pass over directives is built in the same PR: a call for the global and agent directives once for the run
    and a call for each ticked project's own directives (`core.Local.ReviewDirectiveInputs` picks the due ones and
    hashes their input), a prompt, rubric and output schema of their own (`internal/review/directive_rubric.md` and
    `directive_output_schema.json`, server only: the plugin has no tool that records a directive suggestion, so the
    plugin command is unchanged), an output check (`core.ValidateReviewDirectiveOutput`, CONTRACT item 97), and the
    newest suggestion as a read-only aside on the Directives list and the directive page (`directive_browse` carries it
-   as `recommendation`, and leaves out one made before the directive's newest reaffirmation). A directive call that
-   does not fit the run's limits is skipped and never stops the learning review, the directives in force in a call
+   as `recommendation`, and leaves out one made before the directive's newest reaffirmation). The directive calls
+   come after the learning calls of every ticked project, on what the run's limits have left, so they never take
+   budget from a learning call; a directive call that does not fit is skipped and never stops the learning review (a
+   follow-up PR made this order), the directives in force in a call
    are capped at 12, a directive whose reply failed is held back as a failing learning is (a second table in
    migration 0020, `directive_review_failures`), and the run history page shows the directive counts beside the
    learning ones. Not built: the reviewer's reading of newer accepted learnings and close records against a
@@ -1123,17 +1126,17 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
    not repeat refused suggestions. Record agree or override for each suggestion from
    the first run; the build checks what `learning_decisions` already records. It should
    cover declined directive proposals as well as learning decisions, so a group the
-   operator declined is not drafted again (DESIGN §10.4 records the limitation). *In progress (draft PR #421): the
-   operator's scope decisions of 2026-12-31 are that a decision stores the exact suggestion it answered
+   operator declined is not drafted again (DESIGN §10.4 records the limitation). *Built and merged in PR #421 (83ea662,
+   2027-01-02), except the declined directive proposals: the operator's scope decisions of 2026-12-31 are that a decision stores the exact suggestion it answered
    (`learning_decisions.recommendation_id`), that only decisions on `ai-review` suggestions are used, from the last
    90 days and at most 20 for a project, that only rejections and overrides count, that the level is the document
-   (no change to any learning's input hash), and that a redacted note is dropped and the decision kept. The first
-   step is built: migration 0020 (one way), the id written by `LearningDecide`, `core.Local.ReviewDecisionHistory` and
-   the model stored on an AI review suggestion (DESIGN §10.5). The learning-decision history is now read: the run
-   sends it to the model as a document of its own, with a rule in the rubric, counted in the token and cost limits.
-   Three further rules of 2027-01-01 hold: only the final decision on a suggestion counts (a deferral is not one),
-   a rejection of a suggestion to reject is left out, and a note is sent only when it was not redacted and matches
-   no secret pattern. The declined directive proposals are not built.*
+   (no change to any learning's input hash), and that a redacted note is dropped and the decision kept. Built:
+   migration 0020 (one way), the id written by `LearningDecide`, `core.Local.ReviewDecisionHistory` and the model
+   stored on an AI review suggestion (DESIGN §10.5). The run reads the decision history and sends it to the model as
+   a document of its own, with a rule in the rubric, counted in the token and cost limits. Three further rules of
+   2027-01-01 hold: only a learning's final decision counts (its newest decision that is not a deferral), a
+   rejection of a suggestion to reject is left out, and a note is sent only when it was not redacted and matches no
+   secret pattern. The declined directive proposals are not built.*
 10. **Settings, limits and cost.** The add-on's settings in Admin > Add-ons > AI
     review: enabled (off by default); provider type (`anthropic` Messages API or
     `openai-compatible` Chat Completions, which also covers gateways and local
@@ -1161,7 +1164,7 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
     for the answer and never the provider's text, one test at a time with a 10-second cooldown, not counted in the
     run's spend; no migration; DESIGN §10.4); "Run now" is not built (cut (d) of item 6 is
     built and merged in PR #408, but it builds the scheduled run only, and "Run now" needs a route). The run history
-    page, first deferred here, is built with cut (f) of item 6 (draft PR #419);
+    page, first deferred here, is built and merged with cut (f) of item 6 (PR #419);
     and a per-project record of the admin who accepted the notice (CONTRACT item 98), which needs a migration: the
     audit row of a change to the project list names the admin and the time, not the project.
     *Daily schedule: built and merged (PR #411, 5d59c4c, 2026-12-30; no migration).* The schedule is a choice, `every-hours` (the default,

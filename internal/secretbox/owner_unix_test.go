@@ -25,9 +25,10 @@ func (s statInfo) Sys() any {
 	return s.st
 }
 
-// TestOwnedByUserOrRoot: a file owned by the effective user or by root passes, one owned by anyone else does not,
-// and an info with no Stat_t does not. A file the test makes is owned by the test user, so it passes.
-func TestOwnedByUserOrRoot(t *testing.T) {
+// TestOwnedByRoot: a file owned by root passes, one owned by anyone else does not (the effective user included:
+// systemd's copy that the unit's user owns is mode 0400 and has no group bits to accept), and an info with no
+// Stat_t does not. A file the test makes is owned by the test user, so it passes only when the test runs as root.
+func TestOwnedByRoot(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "f")
 	if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
@@ -36,18 +37,20 @@ func TestOwnedByUserOrRoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !ownedByUserOrRoot(info) {
-		t.Error("a file made by the test user was not accepted as owned by them")
+	if got, want := ownedByRoot(info), os.Geteuid() == 0; got != want {
+		t.Errorf("a file made by the test user (euid %d): ownedByRoot = %v, want %v", os.Geteuid(), got, want)
 	}
-	euid := uint32(os.Geteuid())
-	if !ownedByUserOrRoot(statInfo{info, &syscall.Stat_t{Uid: euid}}) || !ownedByUserOrRoot(statInfo{info, &syscall.Stat_t{Uid: 0}}) {
-		t.Error("the effective user or root was not accepted as the owner")
+	if !ownedByRoot(statInfo{info, &syscall.Stat_t{Uid: 0}}) {
+		t.Error("root was not accepted as the owner")
 	}
-	// euid+1 is neither the effective user nor root, whoever runs the test.
-	if ownedByUserOrRoot(statInfo{info, &syscall.Stat_t{Uid: euid + 1}}) {
+	// The effective user is not accepted unless it is root, whoever runs the test; and uid 1 is never root.
+	if euid := uint32(os.Geteuid()); euid != 0 && ownedByRoot(statInfo{info, &syscall.Stat_t{Uid: euid}}) {
+		t.Error("a file owned by the effective user was accepted as root's")
+	}
+	if ownedByRoot(statInfo{info, &syscall.Stat_t{Uid: 1}}) {
 		t.Error("a file owned by another user was accepted")
 	}
-	if ownedByUserOrRoot(statInfo{info, nil}) {
+	if ownedByRoot(statInfo{info, nil}) {
 		t.Error("an info with no Stat_t was accepted")
 	}
 }

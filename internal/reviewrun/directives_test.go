@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/djm56/cairnbook/internal/addons"
 	"github.com/djm56/cairnbook/internal/core"
 	"github.com/djm56/cairnbook/internal/review"
 )
@@ -473,11 +474,110 @@ func TestDirectiveCallThatDoesNotFitNeverStopsTheLearningReview(t *testing.T) {
 	r := newRig(t, s, map[string][]core.ReviewInput{"alpha": inputsFor(1)}, routed(dirAnswers("reaffirm", nil)))
 	r.fc.dirInputs = map[string]*core.ReviewDirectiveInputs{"": big, "alpha": big}
 	err, d := r.do()
-	if err != nil || d.Stopped != "" || d.DirectiveCallsSkipped != 2 || d.DirectiveCalls != 0 || d.Suggestions != 1 || d.Calls != 1 {
-		t.Fatalf("err %v, detail %+v; want both directive calls skipped, the learning call made, one suggestion and no stop word", err, d)
+	if err != nil || d.Stopped != "" || d.DirectiveCallsSkipped != 2 || d.DirectiveCalls != 0 || d.Suggestions != 1 || d.Calls != 1 || d.DirectivesLeftOutByFit != 2 || d.DirectiveCallsNotReached != 0 {
+		t.Fatalf("err %v, detail %+v; want both directive calls skipped (2 directives left out by fit), the learning call made, one suggestion and no stop word", err, d)
 	}
 	if len(r.fc.recs) != 1 || len(r.fc.dirRecs) != 0 {
 		t.Errorf("written: %d learning suggestions and %d directive ones, want 1 and 0", len(r.fc.recs), len(r.fc.dirRecs))
+	}
+}
+
+// TestDirectivesFittingDropsAreCounted: when fitting drops directives from the end of a call that is still made,
+// the run row counts them (directives_left_out_by_fit), so they are not silently missing from the run's figures.
+func TestDirectivesFittingDropsAreCounted(t *testing.T) {
+	in := dirInputsOf("D-0001", "D-0002")
+	s := goodSettings("alpha")
+	p1, stop := (&Runner{}).fitDirectives(&state{tokensLeft: 1 << 40}, s, core.ReviewPrice{}, false, in, 1)
+	if stop != "" || p1.n != 1 {
+		t.Fatalf("fit for one directive: stop %q, n %d", stop, p1.n)
+	}
+	// Room for the call with one directive and its reply, and for no more: the second directive is dropped.
+	s.TokensPerRun = int(p1.estimate + replyNeed(1) + 10)
+	r := newRig(t, s, nil, routed(dirAnswers("reaffirm", nil)))
+	r.fc.dirInputs = map[string]*core.ReviewDirectiveInputs{"": in}
+	err, d := r.do()
+	if err != nil || d.DirectiveCalls != 1 || d.DirectivesSent != 1 || d.DirectivesLeftOutByFit != 1 || d.DirectiveCallsSkipped != 0 {
+		t.Errorf("err %v, detail %+v; want one call sending one directive and one directive left out by fit", err, d)
+	}
+}
+
+// minTokensPerRun returns the least the Tokens per run setting allows.
+func minTokensPerRun() int {
+	for _, s := range addons.AIReview().Settings {
+		if s.Key == addons.SettingTokensPerRun {
+			return s.Min
+		}
+	}
+	return 0
+}
+
+// TestLearningCallsAreNotCrowdedOutByDirectiveCalls: at the least the Tokens per run setting allows, with directives
+// due, the learning call is made first and the run is not stopped, even when a directive call that fits would use
+// (as the provider reports it) enough tokens to leave too little for the learning call had it come first. A directive
+// call that does not fit what the learning call left is skipped and counted, and sets no stop word.
+func TestLearningCallsAreNotCrowdedOutByDirectiveCalls(t *testing.T) {
+	floor := minTokensPerRun()
+	ins := func() map[string][]core.ReviewInput {
+		in := inputsFor(1)
+		in[0].Directives = nil
+		return map[string][]core.ReviewInput{"alpha": in}
+	}
+	s := goodSettings("alpha")
+	s.TokensPerRun = floor
+
+	// A directive call that fits and reports a large use (5000 input tokens): with the old order the learning call
+	// that followed would have had 10000-5100 tokens and not fit; now it comes first.
+	heavyDirective := func(n int, req review.Request) (review.Response, error) {
+		resp, err := routed(dirAnswers("reaffirm", nil))(n, req)
+		if req.Directives {
+			resp.InputTokens = 5000
+		}
+		return resp, err
+	}
+	r := newRig(t, s, ins(), heavyDirective)
+	r.fc.dirInputs = map[string]*core.ReviewDirectiveInputs{"alpha": dirInputsOf("D-0002")}
+	err, d := r.do()
+	if err != nil || d.Stopped != "" || d.Suggestions != 1 || d.DirectiveSuggestions != 1 || d.DirectiveCallsSkipped != 0 || r.prov.calls != 2 {
+		t.Fatalf("err %v, %d calls, detail %+v; want the learning call and the directive call made, and no stop word", err, r.prov.calls, d)
+	}
+	if r.prov.reqs[0].Directives || !r.prov.reqs[1].Directives {
+		t.Error("the directive call was made before the learning call")
+	}
+
+	// A learning call that uses most of the run (6000 input tokens) leaves no room for the directive call: the
+	// directive call is skipped and counted, the learning suggestion is kept, and no stop word is set.
+	heavyLearning := func(n int, req review.Request) (review.Response, error) {
+		resp, err := routed(dirAnswers("reaffirm", nil))(n, req)
+		if !req.Directives {
+			resp.InputTokens = 6000
+		}
+		return resp, err
+	}
+	r = newRig(t, s, ins(), heavyLearning)
+	r.fc.dirInputs = map[string]*core.ReviewDirectiveInputs{"": dirInputsOf("D-0001"), "alpha": dirInputsOf("D-0002")}
+	err, d = r.do()
+	if err != nil || d.Stopped != "" || d.Suggestions != 1 || d.DirectiveCalls != 0 || d.DirectiveCallsSkipped != 2 || r.prov.calls != 1 || len(r.fc.dirRecs) != 0 {
+		t.Fatalf("err %v, %d calls, detail %+v; want one learning call, both directive calls skipped and counted, and no stop word", err, r.prov.calls, d)
+	}
+}
+
+// TestARunThatStoppedMakesNoDirectiveCall: a run that a limit stopped in the learning calls reads and sends no
+// directive, and the run row says the directive review was not reached (directive_calls_not_reached, 1), so a
+// learning backlog that keeps hitting the limit cannot starve the directive review unseen. A run that reached the
+// directive review, even one that skipped its calls, reports 0.
+func TestARunThatStoppedMakesNoDirectiveCall(t *testing.T) {
+	s := goodSettings("alpha")
+	s.TokensPerRun = 1000 // below the setting's Min, as an earlier saved value may be: no learning call fits
+	in := inputsFor(1)
+	in[0].Directives = nil
+	r := newRig(t, s, map[string][]core.ReviewInput{"alpha": in}, routed(dirAnswers("reaffirm", nil)))
+	r.fc.dirInputs = map[string]*core.ReviewDirectiveInputs{"": dirInputsOf("D-0001"), "alpha": dirInputsOf("D-0002")}
+	err, d := r.do()
+	if err != nil || d.Stopped != stopTokens || r.prov.calls != 0 || len(r.fc.dirReads) != 0 {
+		t.Errorf("err %v, %d calls, reads %v, detail %+v; want the stop %s, no call and no directive read", err, r.prov.calls, r.fc.dirReads, d, stopTokens)
+	}
+	if d.DirectiveCallsNotReached != 1 || d.DirectiveCallsSkipped != 0 || d.DirectivesLeftOutByFit != 0 {
+		t.Errorf("detail %+v; want directive_calls_not_reached 1 and no other directive count", d)
 	}
 }
 
@@ -579,14 +679,26 @@ func TestDirectiveFailuresAreRecordedForTheDirectivesOfAFailedReply(t *testing.T
 	}
 }
 
-// TestDirectiveFailureThatCannotBeRecordedFailsTheRunWithAFixedSentence: a write of the failure record that fails is
-// a database fault: the run ends with a fixed sentence that holds nothing of the error.
-func TestDirectiveFailureThatCannotBeRecordedFailsTheRunWithAFixedSentence(t *testing.T) {
+// TestFailureThatCannotBeRecordedFailsTheRunWithAFixedSentence: a write of the failure record that fails, for a
+// directive reply or for a learning reply, is a database fault: the run ends with errRecordFailure, a fixed sentence
+// that holds nothing of the error and is not the settings sentence (the settings were read).
+func TestFailureThatCannotBeRecordedFailsTheRunWithAFixedSentence(t *testing.T) {
+	check := func(name string, err error) {
+		t.Helper()
+		if !errors.Is(err, errRecordFailure) || errors.Is(err, errSettings) || strings.Contains(err.Error(), "SECRETDBTEXT") || strings.Contains(err.Error(), "settings") {
+			t.Errorf("%s: err %v, want the fixed sentence errRecordFailure and not the settings one", name, err)
+		}
+	}
 	r := newRig(t, goodSettings("alpha"), nil, routed(dirAnswers("delete", nil)))
 	r.fc.dirInputs = map[string]*core.ReviewDirectiveInputs{"": dirInputsOf("D-0001")}
 	r.fc.dirFailuresErr = errors.New("database said SECRETDBTEXT")
 	err, _ := r.do()
-	if !errors.Is(err, errSettings) || strings.Contains(err.Error(), "SECRETDBTEXT") {
-		t.Errorf("err %v, want the fixed sentence errSettings", err)
-	}
+	check("a directive reply", err)
+
+	r = newRig(t, goodSettings("alpha"), map[string][]core.ReviewInput{"alpha": inputsFor(1)}, func(int, review.Request) (review.Response, error) {
+		return review.Response{Text: "not json", InputTokens: 10, OutputTokens: 5}, nil
+	})
+	r.fc.failuresErr = errors.New("database said SECRETDBTEXT")
+	err, _ = r.do()
+	check("a learning reply", err)
 }

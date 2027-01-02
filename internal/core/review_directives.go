@@ -86,7 +86,9 @@ func reviewReaches(d store.DirectiveRow, project string) bool {
 // (ReviewDirectiveRecordFailures), if it has one, is removed in the same transaction.
 //
 // It checks no caller; the run is the only caller. entry must come from the review's output check: this does
-// not re-check that its cites were in the evidence, only their form.
+// not re-check that its cites were in the evidence, only their form. What the output check cannot know it does
+// re-check, inside the transaction: that the directive is in the call's reach and active, and that merge_into
+// exists, is in the reach (or is a global or agent directive) and is active.
 //
 // Write function: it opens its own transaction.
 func (l *Local) ReviewDirectiveRecommend(ctx context.Context, project string, entry ReviewDirectiveEntry, inputHash, model string) error {
@@ -248,8 +250,9 @@ const (
 // ReviewDecision is one decision of the operator that overrode a suggestion of the AI review, as the review
 // reads it (item 9). Decision is the status the operator chose and Verdict what the review had suggested.
 // Rejected is true for a rejection, and Overridden when the decision is not the one the verdict names (every
-// entry of the history is one, since an agreement is left out). Note is the operator's note, empty when there was none or when it was redacted (the decision is kept
-// and the note is not). It is the operator's own text: a caller that sends it on screens it first.
+// entry of the history is one, since an agreement is left out). Note is the operator's note, empty when there was
+// none or when it was redacted (the decision is kept and the note is not). It is the operator's own text: a caller
+// that sends it on screens it first.
 type ReviewDecision struct {
 	DecisionID       int64
 	LearningID       int64
@@ -266,14 +269,16 @@ type ReviewDecision struct {
 // project that answered a suggestion of the AI review (ReviewAgent) and overrode it, newest first, at most
 // ReviewDecisionLimit of them. Only a learning's final decision counts: its newest decision that is not a
 // deferral, whether or not that decision carries a suggestion id (a re-decision made through LearningDecide
-// carries none, and it is still the final one), judged against the suggestion that the learning's first decision,
-// or a deferral, answered. A deferral is not a decision for the history, so a learning that was only deferred is
-// not in it, and a learning is at most one entry. So a rejection that was re-decided into the verdict's own
-// status is out, and an agreement that was re-decided into an override is in. A final decision that agreed
-// with the suggestion (a rejection of a suggestion to reject included, since it corrects nothing), one that
-// answered no suggestion, one that answered another agent's, and one on a learning of another project are not
-// in it. The window and the limit are on the final decision's time. A note that is redacted or matches a secret pattern
-// (secrets.Contains, as for every text the run sends) comes back empty and the decision stays. The history is read once for the whole run of a project, as a document of its
+// carries none, and it is still the final one), judged against the suggestion named by the learning's newest
+// decision that carries a suggestion id (a first decision, or one made after a deferral). A deferral is not a
+// decision for the history, so a learning that was only deferred is not in it, and a learning is at most one
+// entry. So a rejection that was re-decided into the verdict's own status is out, and an agreement that was
+// re-decided into an override is in. A final decision that agreed with the suggestion (a rejection of a
+// suggestion to reject included, since it corrects nothing), one that answered no suggestion, one that answered
+// another agent's (including a learning whose newest suggestion id names another agent's suggestion), and one on
+// a learning of another project are not in it. The window and the limit are on the final decision's time. A note
+// that is redacted or matches a secret pattern (secrets.Contains, as for every text the run sends) comes back
+// empty and the decision stays. The history is read once for the whole run of a project, as a document of its
 // own, and is not part of any one learning's input: a new decision does not change a learning's input hash, so
 // it does not send an unchanged learning to the model again.
 //

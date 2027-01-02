@@ -12,8 +12,8 @@ import (
 )
 
 // ReviewDirectiveTarget is one directive put to the directive review, with the evidence supplied for it: the
-// codes of the directives the model was given (ReviewDirectiveInputs.Codes). A reply may cite, and merge into,
-// only those.
+// codes of the directives in force that the model was given in this call (at most 12 of ReviewDirectiveInputs.InForce,
+// chosen by the run; not necessarily all of them). A reply may cite, and merge into, only those.
 type ReviewDirectiveTarget struct {
 	Code     string
 	Evidence []string
