@@ -981,10 +981,11 @@ of 8 tokens and, when a key is stored, the key in its auth header, and no learni
    the host. A daily time that a clock change skips runs once, when the clock jumps, and one that the clock shows twice
    runs once. The review run reads the saved schedule each time the scheduler decides when to run next. The limits default to 50 learnings, 3 new
    directive proposals and 200,000 tokens a run (the least the form takes is 10,000; the range is 10,000 to 10,000,000. One call with one
-   learning needs about 5,900 counted at its worst case, and a run whose limit is too low for its first call sends
-   nothing and stops with `token_limit`. A value saved under an earlier build, 1,000 and then 5,000, is still used as
-   saved, not refused when it is read: a small learning with no directive fits from about 6,000, so a value of 6,000
-   or more may still send calls, and the form refuses the old value on your next save until you raise it), and **100 cents a day and 1,000 cents a month** ($1 and $10, in
+   learning needs about 6,750 counted at its worst case, and a run whose limit is too low for its first call sends
+   nothing and stops with `token_limit`. A value saved under an earlier build's minimum (1,000, and then 5,000) is
+   still used as saved, not refused when it is read: the least call, a small learning with no directive, needs 6,745
+   tokens, so a saved value of about 6,800 or more may still send calls, and the form refuses the old value on your
+   next save until you raise it to the current minimum), and **100 cents a day and 1,000 cents a month** ($1 and $10, in
    US cents). **Allowed private address ranges** are empty by default; add one only for a provider on your own
    network, each inside 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10 or fc00::/7, separated by commas
    (link-local and cloud-metadata addresses are never reachable, whatever is listed). Every value is checked by the
@@ -1043,8 +1044,8 @@ of 8 tokens and, when a key is stored, the key in its auth header, and no learni
    needs your employer's approval first, or a local model through an `openai-compatible` address.
 
 **OpenCode Go.** OpenCode Go (opencode.ai) is an OpenAI-compatible service, so the AI review can use it. Steps 1 to 6
-above apply; these are the values. (Cairnbook's calls to it were tried against one operator's account; its terms,
-limits and prices are yours to check with OpenCode.)
+above apply; these are the values. (Tested with OpenCode Go in January 2027; its terms, limits and prices are yours
+to check with OpenCode.)
 
 - **Provider type:** `openai-compatible`.
 - **Base URL:** `https://opencode.ai/inference/go/openai/v1`. (`https://opencode.ai/inference/go/v1` also routes.)
@@ -1075,7 +1076,7 @@ Saving the same URL, or any other setting, keeps the key.
 page, with the start and length of each run, how it ended, and counts: learnings sent (followed by "+ n directives"
 when the run also sent directives for review), suggestions written (followed by "+ n directive suggestions" for those
 written on directives, and by "+ n proposals" when the run also saved proposed directive changes), refused replies
-(learning and directive replies together), other failures (including suggestions and proposals that could not be
+(learning and directive replies together), other failures (including directives a valid reply left out, and suggestions and proposals that could not be
 saved), tokens and, for a model with a price, the cost. It shows counts only: no error text, no
 learning text and nothing the model wrote. The server keeps the newest 100 runs of the job and those under 90 days
 old, so older runs drop off the list. A suggestion written by the review carries an "AI review" label on the
@@ -1089,9 +1090,11 @@ writes at most 5 such suggestions a run, the most overdue first, and only as sug
 no directive. The newest suggestion is on the **Directives** page, in the row and in the directive's own view, read
 only for every reader and labelled "AI review", with the model it was made with. You reaffirm or retire with the
 forms that were already there, and reword by hand. These calls count in the same token limit and cost limits as the
-learning calls, and a run with no project ticked still makes no call. **A directive call that does not fit what is left
-of the run's limits is skipped, and never stops the run**, so the learning review goes on whatever the directives
-need; the run's stored detail counts the skipped calls (`directive_calls_skipped`). A directive whose reply the
+learning calls, and a run with no project ticked still makes no call. **The learning calls come first, for every ticked
+project, and the directive calls take what the run's limits have left**, so a directive call never takes tokens or
+cost from a learning call. A directive call that does not fit what is left is skipped and does not stop the run; the
+run's stored detail counts the skipped calls (`directive_calls_skipped`). A run that a limit already stopped during the
+learning calls makes no directive call. A directive whose reply the
 model got wrong (refused, cut off, or left out) is left out of the next runs for a while, two run intervals after the
 first failure and then longer, up to 14 days, as a failing learning is, so the same directives are not sent every
 run. A suggestion on the Directives page is no longer shown once you have reaffirmed that directive. The run
@@ -1233,14 +1236,16 @@ user, so the file is not open to others in the moment between the second and the
 
    systemd reads the source file as root and gives the service its own copy in `$CREDENTIALS_DIRECTORY`, in a
    directory only the unit can reach. Per systemd's source (`src/core/exec-credential.c`, `write_credential`),
-   the copy is set to mode 0400 and the unit's user is given read access through an ACL; only on a file system
-   with no ACLs does systemd chown the copy to that user instead. On a file with an ACL, `ls -l` and `stat` show
-   the ACL **mask** in the group bits, so the copy looks like **mode 0440**, but that is 0400 plus an ACL for
-   the service user: the owning group has no access and no group member can read it. **This version accepts
-   that mode for the credential** (group read only; any group write or any bit for others is still refused).
-   The looser rule applies to anything started with `CREDENTIALS_DIRECTORY` set, not only to systemd, and only
-   to a file that the server's own user or root owns: a group-readable credential owned by anyone else is
-   refused. The server does not look up the ACL. **Versions before this one refuse the 0440 copy** and the unit
+   the copy is set to mode 0400 first, and then the unit's user is given read access through an ACL; only on a
+   file system with no ACLs does systemd chown the copy to that user instead, and that copy stays 0400. So only
+   a **root-owned** copy with an ACL shows group bits: `ls -l` and `stat` show the ACL **mask** in the group
+   bits, so the copy looks like **mode 0440**, but that is 0400 plus an ACL for the service user: the owning
+   group has no access and no group member can read it. **This version accepts that mode for the credential**
+   (group read only, and only on a file root owns; group write, group execute and any bit for others are still
+   refused, and so is group read on a file that anyone else owns). The looser rule applies to anything started
+   with `CREDENTIALS_DIRECTORY` set, not only to systemd. Two limits remain: the server does not look up the
+   ACL, so a root-owned file that really is group-readable, with no ACL, is still accepted; and when the server
+   runs as root the owner check adds nothing. **Versions before this one refuse the 0440 copy** and the unit
    goes into a restart loop, so on an older version use the flag (way 1) instead. The flag's file keeps the
    strict rule below.
    `LoadCredentialEncrypted=` works too, with a file made by `systemd-creds encrypt`; such a file is tied to the
@@ -1253,8 +1258,9 @@ provider key, the server does log one warning at start for each such add-on, wha
 
 **The server refuses to start** when the key file can be read or written by group or others (any of the mode bits
 `0077`), when it is not a regular file, or when it does not hold a key (it must be exactly 64 hex characters, with a
-newline allowed). For a **systemd credential** the mode rule is narrower: group read is allowed, and the server
-refuses when group can write it or others have any access to it (the bits `0027`). The message names the problem and the fix and never prints the path or what the file holds.
+newline allowed). For a **systemd credential** the mode rule is narrower: group read is allowed, on a file root
+owns, and the server refuses when group can write or execute it or others have any access to it (the bits `0037`),
+and when group can read it and root does not own it. The message names the problem and the fix and never prints the path or what the file holds.
 Fix the mode (`chmod 0600`) and start again. A file that is **named and does not exist** does not stop the
 server: it starts, logs one warning, and any add-on that holds a provider key stays off (below). The check
 reads the mode from the open file. It is skipped on Windows, which has no such bits.

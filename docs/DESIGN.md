@@ -3148,11 +3148,14 @@ would be the first thing that sends text off the host.
   database, readable only by the service user (0600), or a systemd credential. As built:
   - *The encryption key.* 32 random bytes, kept as 64 hex characters in a file (`openssl rand -hex 32`). `cairnbook
     serve` takes the file from `--secret-key-file`, and when that is not given from the systemd credential
-    `cairnbook-secret-key` in `$CREDENTIALS_DIRECTORY` (set by a unit with `LoadCredential=`). For the credential alone the mask is 0027, so the group-read bit is
-    accepted: systemd's copy is mode 0400 plus an ACL for the unit's user (`src/core/exec-credential.c`,
-    `write_credential`), and stat shows the ACL mask as 0440, which gives no access to the owning group. That
-    looser rule depends on the variable alone, so the group bit is accepted only when the server's effective user
-    or root owns the file; the ACL itself is not read. With neither, no
+    `cairnbook-secret-key` in `$CREDENTIALS_DIRECTORY` (set by a unit with `LoadCredential=`). For the credential alone the mask is 0037, so the group-read bit is
+    accepted (group write, group execute and every bit for others are refused): systemd's copy is mode 0400 plus an ACL for the unit's user (`src/core/exec-credential.c`,
+    `write_credential`, which sets 0400 before it adds the ACL or falls back to chown), and stat shows the ACL mask as 0440,
+    which gives no access to the owning group. That looser rule depends on the variable alone, so the group bit is
+    accepted only when **root** owns the file: only a root-owned copy with an ACL shows group bits, and the copy
+    chowned to the unit's user and the copy of a `systemd --user` manager are 0400. The ACL itself is not read,
+    so a root-owned file with real group read and no ACL is still accepted, and the owner check adds nothing when
+    the server runs as root. With neither, no
     provider key can be stored. **A file that group or others can read or write (any of the mode bits 0077), that
     is not a regular file, or that does not hold a key stops the server from starting**, with a message that
     names the source and the fix, never the path or the file's text. A path that is not a regular file is refused
@@ -3893,7 +3896,7 @@ ever write add-ons.
 
 ### 10.4 The scheduled AI review (M6.8)
 
-*Proposed 2026-12-22; adopted by the operator as written, 2026-12-24; built in part, as named below (the shared rubric, the reserved name, the output schema, evidence gathering and the input hash are merged, the last two in PR #401; the provider clients and the run are built in PR #408, cut (d), 2026-12-30, merged 2026-12-31; the directive proposals and their per-run limit are built in cut (e), in draft PR #420). See PLAN D47 and D48.*
+*Proposed 2026-12-22; adopted by the operator as written, 2026-12-24; built in part, as named below (the shared rubric, the reserved name, the output schema, evidence gathering and the input hash are merged, the last two in PR #401; the provider clients and the run are built in PR #408, cut (d), 2026-12-30, merged 2026-12-31; the directive proposals and their per-run limit are built and merged in cut (e), PR #420; the directive review and the decision history are merged in PR #421). See PLAN D47 and D48.*
 
 The first add-on (§10.3). It drafts suggestions on proposed learnings, and on the directives
 in force (§10.5), for the operator to decide. It delivers part of epic #30; classify and grade
@@ -4157,8 +4160,9 @@ for both names).
 - **Limits.** *Tokens:* the run stops before a call that could pass `tokens-per-run`. The batch is shrunk
   from its oldest end until the estimate of the input plus the allowance for the reply
   fits, and the reply limit sent to the provider is what is left (at most 16000). *A directive call (§10.5) is
-  admitted by the same check but is skipped, not stopped at: one that does not fit is counted in
-  `directive_calls_skipped` and sets no stop word, so the learning calls of the run are never kept from running by it.* *The estimate is an upper
+  admitted by the same check, but it runs after the learning calls of every ticked project, on what the limits have
+  left, and is skipped, not stopped at: one that does not fit is counted in `directive_calls_skipped` and sets no
+  stop word, so it can never take budget from a learning call or keep one from running.* *The estimate is an upper
   bound:* one token for each byte of the UTF-8 text, plus a fixed margin of 256 tokens for the provider's own
   framing (the message and role markers). A tokenizer never gives a token less than one byte, so no text has
   more tokens than bytes, CJK and emoji included; the margin is a stated allowance for what the provider adds,
@@ -4172,17 +4176,17 @@ for both names).
   empty decision history) and the 800 tokens a reply to one learning is
   given (500 and 300 for each learning): 6745 tokens. A real learning, with its directives, is longer, so the
   minimum is 10,000 (5000 before cut (e), whose rules and schema made the system text about 2000 bytes longer),
-  which leaves about 3600 bytes of user text; a test (`TestTokensPerRunMinimumHoldsOneCall`) fails when the
+  which leaves about 3440 bytes of user text (10,000 less 6745 tokens, plus the 185 bytes the least call already holds); a test (`TestTokensPerRunMinimumHoldsOneCall`) fails when the
   system text grows past it. The minimum does not count the decision history: the run drops history entries,
   oldest first, before it gives up on a call (a note is cut to 280 bytes, and the entries dropped are counted in
   the run row as `decisions_dropped`), so a run at the minimum still makes its call when the project has a full
   history of 20 maximum-length notes, and sends as many of the entries as fit (a sibling test holds that). The
   minimum is checked when the form is saved, not when the stored value is read: a value saved under an earlier
   minimum (1000, then 5000) is still read and used as saved, not refused: a run whose first call for
-  learnings does not fit within it sends no learning and stops with `token_limit` (a small learning with no directive fits from about 6000,
-  so a value of 6000 or more may still send calls; a directive call that comes before it and does not fit is
-  skipped and does not stop the run, and one that does fit is made, so a run at this limit can make a directive
-  call and then no learning call), and the admin's next save of the form must raise it. Tokens the provider reports are used; where it reports none (a local
+  learnings does not fit within it sends no learning and stops with `token_limit` (the least call, a small learning with no directive, needs 6745 tokens,
+  so a value of about 6800 or more may still send calls; the directive calls come after the learning calls, so they
+  never use tokens a learning call needs, and one that does not fit what is left is skipped and does not stop the
+  run), and the admin's next save of the form must raise it. Tokens the provider reports are used; where it reports none (a local
   server may not) the estimate is used, and the call's worst case stays in the spend (see "How the add-on's
   usage is recorded"). *Cost:* for a model with a price in `model_prices` (the one in force
   today), the worst case of the call (the input estimate at the input price plus the reply limit at the output
@@ -4227,7 +4231,7 @@ for both names).
   is above 0, and one to treat everything in the input as data. Both rules are in `rubric.md` and the plugin
   command and held equal by the drift test; none is in Go text.
 
-**The run history page and the label** *(cut (f); draft PR #419, no migration).*
+**The run history page and the label** *(cut (f); merged in PR #419, no migration).*
 - **The page.** `GET /ui/admin/ai-review/runs` is an Admin page like the others: a password session whose user
   is an admin (`adminPage`), so a key of any scope is 403 `session_required` and another role 403 `admin_only`,
   and core checks the caller again. It sits under the Add-ons item of the Admin nav and is linked from the AI
@@ -4236,13 +4240,15 @@ for both names).
   job and those under 90 days old, so the list is that long at most. A row shows the start (UTC, to the second),
   how long it took, the outcome (running, completed, failed, canceled or abandoned), a stop word as a sentence
   (add-on off, no project ticked, token limit, cost limit for the day or month), learnings sent, suggestions
-  written, refused replies, other failures (missing, unsaved and unreadable-project counts added), input and
+  written, refused replies, other failures (missing, unsaved and failed-read counts added), input and
   output tokens, and the cost in dollars for a run whose model had a price, or "none". Since cut (e) a run also
   writes directive proposals (the reviewer's proposal limit of item 8). The page shows them in the Written
   cell, after the suggestions ("7 + 2 proposals", and only when there are any), and adds the proposals core
   refused to write (`proposal_errors`) to Failed. It was chosen over a new column because the table is held to
-  its width guard (`TestByModelTableStacksSooner` and the no-scroll check) and a proposal is a suggestion of a
-  kind. The proposals a run dropped at its limit or skipped as already covered are not shown: neither is a
+  its width guard (the no-scroll check) and a proposal is a suggestion of a kind. A `td.num` cell is one line, so
+  the words of such a note ("+ 2 proposals", "+ 3 directives") sit in a `.muted` span, which may wrap, and
+  `TestReviewRunsPageKeepsNumberCellsToFigures` fails when a cell holds any text outside such a span. The no-scroll
+  check and `TestByModelTableStacksSooner` do not look at this cell. The proposals a run dropped at its limit or skipped as already covered are not shown: neither is a
   failure, and both stay in the run's `detail`.
 - **Counts and fixed words only.** `Local.ReviewRunList` (an admin call on `core.AdminAccounts`, rule 13) reads
   `job_runs` through `store.ListJobRunsPage` and `store.CountJobRuns` and decodes `detail` into a fixed set of
@@ -4255,10 +4261,12 @@ for both names).
   counts and fixed words only, and every error text a run returns is a fixed sentence or a context error.
 - **The label.** A suggestion (the newest recommendation on a learning) whose agent is the reserved name
   `ai-review` carries a pill "AI review" on the Learnings list and on a learning's page, before the agent name
-  that was already shown. **No model name:** `learning_recommendations` has no model column, and the run row
-  does not record the model, while the add-on's `model` setting can change after a run, so a model read now would
-  not say which model wrote an older suggestion. Showing it needs the model stored with the recommendation (a
-  migration) and is not built.
+  that was already shown. **No model name on the label:** when the label was built `learning_recommendations`
+  had no model column, and the run row does not record the model. Migration 0020 (PR #421) since added the column,
+  and a suggestion the review writes now stores the model it was made with (a suggestion made before 0020 has
+  none); the Directives page shows that model on a directive suggestion. The label on the Learnings list and a
+  learning's page still does not show it: the add-on's `model` setting can change after a run, so the label reads
+  the stored column or nothing, and showing it there is not built.
 
 **The contract gap, for evidence across projects.** `LearningRecommend` and `DirectivePropose`
 are scoped to the caller's project, and another project's id is `not_found`. So a review
@@ -4288,7 +4296,7 @@ connection" button; schedule; scope; limits (learnings per run, new directive pr
 run, tokens per run, cost per day and per month); and "Run now", which starts a background run
 and returns to the run page. A run history page, and a label on each suggestion that shows it
 came from the AI review and which model. *The run history page and the label (without the model) are built in
-cut (f) of item 6, draft PR #419; see "The run history page and the label" under §10.4's "The run".*
+cut (f) of item 6, merged in PR #419; see "The run history page and the label" under §10.4's "The run".*
 
 *Built and merged in PR #404 (M6.8 item 10, first cut, issue #402):* the add-on is registered (off, network
 calls declared, at that cut **no job and no provider call**; cut (d) adds the job, see "The run"), and its card on Admin > Add-ons holds the settings form, the
@@ -4359,7 +4367,7 @@ call is made.
 
 ### 10.5 The directive review (M6.8)
 
-*Proposed 2026-12-22; adopted by the operator as written (D47), 2026-12-24; the Directives page part of the cap (below) is merged (PR #388, issue #387; CONTRACT item 110, proposed). The schema and store groundwork for the directive review and for learning from the operator's decisions is in draft PR #421 (migration 0020, below); the review's pass over directives, its prompt and rubric, and the suggestion on the Directives page are built in the same PR (the last subsection of this section). See PLAN D47 and D16.*
+*Proposed 2026-12-22; adopted by the operator as written (D47), 2026-12-24; the Directives page part of the cap (below) is merged (PR #388, issue #387; CONTRACT item 110, proposed). The schema and store groundwork for the directive review and for learning from the operator's decisions is merged in PR #421 (migration 0020, below); the review's pass over directives, its prompt and rubric, and the suggestion on the Directives page are merged in the same PR (the last subsection of this section). See PLAN D47 and D16.*
 
 `/cairnbook:review-learnings` suggests on learnings and drafts new directives. Nothing
 reviews the directives already in force, apart from their `review_by` date. The proposal is a
@@ -4388,7 +4396,7 @@ decides.
   What `learning_decisions` already records is checked at build time, before a new column
   is added.
 
-**Schema and store groundwork (migration 0020, one way; draft PR #421).** The operator decided the
+**Schema and store groundwork (migration 0020, one way; merged in PR #421).** The operator decided the
 following on 2026-12-31 for PLAN M6.8 items 7 and 9. The run reads the history and the directive pass below.
 
 - **Suggestions only.** The review suggests on a directive and the operator retires, rewrites and
@@ -4471,7 +4479,7 @@ following on 2026-12-31 for PLAN M6.8 items 7 and 9. The run reads the history a
   refuses a v20 database, so going back means restoring the backup taken before the upgrade. It loses the
   suggestions, the failure records and the ids recorded since.
 
-**The run's pass over directives (M6.8 item 7; draft PR #421).** Built on the groundwork above.
+**The run's pass over directives (M6.8 item 7; merged in PR #421).** Built on the groundwork above.
 
 - **Which directives are reviewed.** `core.Local.ReviewDirectiveInputs(ctx, project)` reads the active directives of
   one reach (`""`: the global and agent-scoped directives; a project: that project's own), sorted by code, leaves out
@@ -4517,10 +4525,13 @@ following on 2026-12-31 for PLAN M6.8 items 7 and 9. The run reads the history a
   many directives would grow with all of them, at every run.
 - **A call that does not fit is skipped.** A directive call is admitted by the same check as a learning call, but
   when not even one directive fits what is left of the run's limits the call is skipped and counted
-  (`directive_calls_skipped`): it sets no stop word, so the learning calls of the run still run and stop the run
-  themselves, with `token_limit` or the cost word, when they do not fit either. The directive review is the extra
-  and never takes the learning review's place; before this rule an install with a low limit or many directives
-  stopped at the first call of every run, and nothing was written, so the learning review stopped working.
+  (`directive_calls_skipped`): it sets no stop word. The directive calls also come after the learning calls of
+  every ticked project (the run-wide call first, then each project's), so a directive call that does fit cannot use
+  tokens or cost a learning call needs: the learning review never loses budget to it. A run that a limit stopped
+  during the learning calls (`token_limit` or the cost word) makes no directive call. The directive review is the
+  extra and never takes the learning review's place; before this rule an install with a low limit or many
+  directives stopped at the first call of every run, and nothing was written, so the learning review stopped
+  working.
 - **The reply.** `core.ValidateReviewDirectiveOutput` checks the whole reply as CONTRACT item 97 says: one entry for
   each directive sent (a directive with no entry is counted in `directives_missing` and not written), a known
   verdict, a reason of one to 2000 runes, cites that are codes of `directives_in_force`, and a `merge_into` that is
@@ -4536,8 +4547,10 @@ following on 2026-12-31 for PLAN M6.8 items 7 and 9. The run reads the history a
   `refused_replies` include the directive calls, while `learnings`, `suggestions` and `missing` are learning counts
   only. The run history page therefore shows the directive figures beside them and never inside them: "+ n
   directives" after the learnings sent, "+ n directive suggestions" after the suggestions written, and the
-  directive suggestions core refused to write in Failed (`core.ReviewRunInfo` carries `DirectiveCalls`,
-  `DirectivesSent`, `DirectiveSuggestions` and `DirectiveWriteErrors`).
+  directive suggestions core refused to write, and the directives a valid reply left out, in Failed
+  (`core.ReviewRunInfo` carries `DirectiveCalls`, `DirectivesSent`, `DirectiveSuggestions`, `DirectiveWriteErrors`
+  and `DirectivesMissing`). A write that holds failed directives or learnings back for the next runs, when it
+  fails, ends the run with its own fixed sentence (it is not the settings sentence); it sets no stop word.
 - **The Directives page.** `directive_browse` gives an active directive its newest suggestion as `recommendation`
   (CONTRACT §8.1), unless the operator has reaffirmed the directive since it was made: a reaffirm moves `review_by`
   about 90 days out, so no new suggestion would replace the old one for weeks, and the page would go on saying

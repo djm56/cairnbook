@@ -42,8 +42,8 @@ var reviewResultText = map[string]struct{ Word, Class string }{
 // written on them; Directives and DirectiveSuggestions are the same for the directive review, and each is shown
 // after its learning figure, so no total mixes the two. Proposals is the directive proposals the run wrote, shown in
 // the Written cell after the suggestions. Refused counts the replies turned down, learning and directive calls
-// together. Failures is the sum of the missing learnings, the suggestions and the proposals core refused to write and
-// the projects that could not be read. Cost is "none" for a model with no price.
+// together. Failures is the sum of the missing learnings and directives (a valid reply left them out), the suggestions
+// and the proposals core refused to write and the reads that failed. Cost is "none" for a model with no price.
 type reviewRunRow struct {
 	ID                     int64
 	Started, Ended, Took   string
@@ -103,7 +103,7 @@ func reviewRunRowOf(r core.ReviewRunInfo) reviewRunRow {
 		Stopped: reviewStopText[r.Stopped], Learnings: r.Learnings, Suggestions: r.Suggestions,
 		Directives: r.DirectivesSent, DirectiveSuggestions: r.DirectiveSuggestions,
 		Proposals: r.ProposalsWritten, Refused: r.RefusedReplies,
-		Failures: r.Missing + r.WriteErrors + r.ReadErrors + r.ProposalErrors + r.DirectiveWriteErrors,
+		Failures: r.Missing + r.WriteErrors + r.ReadErrors + r.ProposalErrors + r.DirectiveWriteErrors + r.DirectivesMissing,
 		Tokens:   strconv.FormatInt(r.InputTokens, 10) + " in, " + strconv.FormatInt(r.OutputTokens, 10) + " out", Cost: "none",
 	}
 	if r.FinishedAt != nil {

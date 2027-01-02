@@ -336,8 +336,11 @@ var (
 
 const (
 	// timingRounds is how many times each case is timed. The cases are interleaved, round by
-	// round and in a rotating order, so a slow stretch of the machine falls on all of them.
-	timingRounds = 11
+	// round and in a rotating order, so a slow stretch of the machine falls on all of them. Each
+	// verification takes about 7 ms, so a median of 11 samples can be moved by one busy stretch
+	// of a loaded machine (the full suite runs packages side by side); 31 samples make the
+	// medians steadier while the bounds below, and so the claim the test checks, stay as they were.
+	timingRounds = 31
 	// timingLow and timingHigh bound a case's median as a multiple of the wrong password's
 	// median. A refusal that skipped its hash is a fraction of it, far under timingLow; the
 	// margin is generous because a busy runner moves a median, and this is a coarse check.

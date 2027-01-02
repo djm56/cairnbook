@@ -69,11 +69,12 @@ type ReviewRunInfo struct {
 	// The directive review's own counts (M6.8 item 7), so the totals above can be read as what they are: Calls and
 	// RefusedReplies include the directive calls, while Learnings, Suggestions and Missing are learning counts
 	// only. DirectiveCalls is how many of Calls reviewed directives, DirectivesSent the directives they sent,
-	// DirectiveSuggestions the suggestions written on directives and DirectiveWriteErrors those core refused.
-	DirectiveCalls, DirectivesSent, DirectiveSuggestions, DirectiveWriteErrors int
-	InputTokens, OutputTokens                                                  int64
-	Priced                                                                     bool
-	CostNano                                                                   int64
+	// DirectiveSuggestions the suggestions written on directives, DirectiveWriteErrors those core refused and
+	// DirectivesMissing the directives sent that a valid reply left out (the directive counterpart of Missing).
+	DirectiveCalls, DirectivesSent, DirectiveSuggestions, DirectiveWriteErrors, DirectivesMissing int
+	InputTokens, OutputTokens                                                                     int64
+	Priced                                                                                        bool
+	CostNano                                                                                      int64
 }
 
 // ReviewRunPage is one page of the history, newest first. Page is the page that was read (1 or more), PerPage is
@@ -107,6 +108,7 @@ type reviewRunDetail struct {
 	DirectivesSent       int    `json:"directives_sent"`
 	DirectiveSuggestions int    `json:"directive_suggestions"`
 	DirectiveWriteErrors int    `json:"directive_write_errors"`
+	DirectivesMissing    int    `json:"directives_missing"`
 	InputTokens          int64  `json:"input_tokens"`
 	OutputTokens         int64  `json:"output_tokens"`
 	CostNano             int64  `json:"cost_nano_usd"`
@@ -184,6 +186,7 @@ func DecodeReviewRunDetail(detail string) ReviewRunInfo {
 	info.ProposalsWritten, info.ProposalErrors = max(d.ProposalsWritten, 0), max(d.ProposalErrors, 0)
 	info.DirectiveCalls, info.DirectivesSent = max(d.DirectiveCalls, 0), max(d.DirectivesSent, 0)
 	info.DirectiveSuggestions, info.DirectiveWriteErrors = max(d.DirectiveSuggestions, 0), max(d.DirectiveWriteErrors, 0)
+	info.DirectivesMissing = max(d.DirectivesMissing, 0)
 	info.InputTokens, info.OutputTokens = max(d.InputTokens, 0), max(d.OutputTokens, 0)
 	if d.CostLimits == "priced" {
 		info.Priced, info.CostNano = true, max(d.CostNano, 0)

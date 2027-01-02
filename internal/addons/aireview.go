@@ -51,8 +51,8 @@ func AIReview() Addon {
 		Name: "AI review",
 		Job: &Job{
 			Name: "Review run",
-			Description: "On the schedule you set (every N hours, or once a day at a time), reads the proposed learnings of the projects you ticked and " +
-				"drafts a suggestion for each, within the limits below. It changes no status.",
+			Description: "On the schedule you set (every N hours, or once a day at a time), reads the proposed learnings of the projects you ticked, and the directives in force that are due for review, and " +
+				"drafts a suggestion for each, within the limits below. It changes no status and no directive.",
 		},
 		Description: "Reads proposed learnings, and the directives in force, in the projects you choose, and drafts " +
 			"suggestions for you to decide. It never decides a learning or ratifies a directive. It sends text to the " +
@@ -83,7 +83,7 @@ func AIReview() Addon {
 			{Key: SettingLearningsPerRun, Label: "Learnings per run", Kind: SettingInt, Min: 1, Max: 500, Default: "50"},
 			{Key: SettingProposalsPerRun, Label: "New directive proposals per run", Kind: SettingInt, Min: 0, Max: 20, Default: "3"},
 			{Key: SettingTokensPerRun, Label: "Tokens per run", Kind: SettingInt, Min: 10000, Max: 10000000, Default: "200000",
-				Help: "The most tokens one run may use, counting each call at its worst case before it is sent (a token for every byte of text, a margin of 256, and the reply limit). One call with one small learning and no directives needs about 6000, and the project's directives, similar learnings and close records add to that. A call that reviews directives is sized in the same way and is skipped, without stopping the run, when it does not fit. A run whose first call for learnings does not fit sends nothing more and stops with token_limit."},
+				Help: "The most tokens one run may use, counting each call at its worst case before it is sent (a token for every byte of text, a margin of 256, and the reply limit). One call with one small learning and no directives needs about 6800, and the project's directives, similar learnings and close records add to that. The learning calls come first; a call that reviews directives is sized in the same way, takes what is left, and is skipped, without stopping the run, when it does not fit. A run whose first call for learnings does not fit sends nothing more and stops with token_limit."},
 			{Key: SettingCostDayCents, Label: "Cost per day (US cents)", Kind: SettingInt, Min: 1, Max: 1000000, Default: "100",
 				Help: "100 cents is $1."},
 			{Key: SettingCostMonthCents, Label: "Cost per month (US cents)", Kind: SettingInt, Min: 1, Max: 10000000, Default: "1000",

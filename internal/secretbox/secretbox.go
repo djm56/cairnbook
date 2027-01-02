@@ -123,10 +123,11 @@ func (b *Box) Open(sealed, purpose []byte) ([]byte, error) {
 // are wrapped errors the caller may treat as "no key yet". Anything else is a mistake in the setup and is
 // returned for the server to refuse to start on: a file that is not a regular file, one that group or others
 // can read or write (any of the 0077 bits; the check is skipped on Windows, which has no such bits; for the
-// systemd credential only the 0027 bits count, so the 0440 that stat shows for systemd's copy, which is mode
-// 0400 plus an ACL for the unit's user, is accepted, but only when the effective user or root owns the file),
-// one that cannot be read, and one that is not 64 hex characters. The error names the source, never a path, and never
-// repeats anything read from the file.
+// systemd credential only the 0037 bits count, so the 0440 that stat shows for systemd's copy, which is mode
+// 0400 plus an ACL for the unit's user, is accepted, but only when root owns the file: group read on a file
+// that anyone else owns is refused, as is group write or group execute on any), one that cannot be read, and
+// one that is not 64 hex characters. The error names the source, never a path, and never repeats anything read
+// from the file.
 //
 // A pre-check refuses a non-regular path before any open, so a device, a socket or a FIFO is never opened. The
 // open's own fstat is what counts: the file is opened with O_NONBLOCK, which keeps a FIFO swapped in after the
@@ -144,15 +145,15 @@ func Load(keyFile, credentialsDir string) (*Box, error) {
 	case credentialsDir != "":
 		path, source = filepath.Join(credentialsDir, CredentialName), "the "+CredentialName+" credential"
 		// A credential in $CREDENTIALS_DIRECTORY is the copy systemd makes for the unit (LoadCredential=). Per
-		// systemd's source (src/core/exec-credential.c, write_credential), the copy is set to mode 0400, and the
-		// unit's user is then given read access through an ACL entry (fd_add_uid_acl_permission); only when the
-		// file system has no ACLs does systemd chown the copy to that user instead. On a file with an ACL the
-		// group bits that stat shows are the ACL mask (r--), not the owning group's own rights, which stay none.
-		// So a mode of 0440 on this file is 0400 plus an ACL for the service user, and no group member can read
-		// it. That is why group read is accepted here. The ACL is not looked up: no portable way to read it
-		// without cgo was used, so the file's owner stands in for it (see below). Group write and every bit
-		// for others are still refused (mask 0027).
-		forbidden = 0o027
+		// systemd's source (src/core/exec-credential.c, write_credential), the copy is set to mode 0400 first, and
+		// then the unit's user is given read access through an ACL entry (fd_add_uid_acl_permission); only when
+		// the file system has no ACLs does systemd chown the copy to that user instead, and that copy stays 0400.
+		// So only a root-owned copy with an ACL shows group bits, and they are the ACL mask (r--), not the
+		// owning group's own rights, which stay none: a mode of 0440 on a root-owned credential is 0400 plus an
+		// ACL for the service user, and no group member can read it. That is why group read is accepted here,
+		// for a root-owned file only (see below). Group write, group execute and every bit for others are
+		// refused (mask 0037).
+		forbidden = 0o037
 	default:
 		return nil, ErrNotConfigured
 	}
@@ -172,21 +173,24 @@ func Load(keyFile, credentialsDir string) (*Box, error) {
 	}
 	if runtime.GOOS != "windows" && info.Mode().Perm()&forbidden != 0 {
 		if keyFile == "" {
-			return nil, fmt.Errorf("%s is writable by group or readable or writable by others (mode %04o): "+
-				"a credential that group can write or others can reach is refused; "+
-				"for systemd's own copy, the group bits show an ACL mask (systemd sets mode 0400 and gives the unit's user an ACL)",
+			return nil, fmt.Errorf("%s is writable or executable by group, or readable, writable or executable by others (mode %04o): "+
+				"a credential may show group read only (systemd's own copy is mode 0400 plus an ACL for the unit's user, "+
+				"and the group bits show the ACL mask); any other group bit, and every bit for others, is refused",
 				source, info.Mode().Perm())
 		}
 		return nil, fmt.Errorf("%s is readable or writable by group or others (mode %04o): "+
 			"set it to 0600 or 0400 and make the service user its owner", source, info.Mode().Perm())
 	}
-	// Group read on the credential is accepted only for a file the server's own user or root owns: that is
-	// what systemd's copy is (root with an ACL, or the unit's user after the chown fallback). Without this, any
+	// Group read on the credential is accepted only for a file root owns: systemd sets mode 0400 before it adds
+	// the ACL or falls back to chown, so the only copy that shows group bits is root's, with an ACL. The copy
+	// chowned to the unit's user, and the copy of a `systemd --user` manager, are 0400. Without this rule, any
 	// start with CREDENTIALS_DIRECTORY set (by hand, in a container, under another supervisor) would take a
-	// group-readable file that someone else owns.
-	if keyFile == "" && runtime.GOOS != "windows" && info.Mode().Perm()&0o050 != 0 && !ownedByUserOrRoot(info) {
-		return nil, fmt.Errorf("%s is readable by group and is not owned by the service user or root: "+
-			"a group-readable credential is accepted only when one of them owns it", source)
+	// group-readable file that someone else owns. Two limits remain, and the check does not close them: a
+	// root-owned file with real group read and no ACL is still accepted (the ACL is not read: there is no
+	// portable way to do it without cgo), and the rule adds nothing when the server itself runs as root.
+	if keyFile == "" && runtime.GOOS != "windows" && info.Mode().Perm()&0o070 != 0 && !ownedByRoot(info) {
+		return nil, fmt.Errorf("%s is readable by group and is not owned by root: "+
+			"a group-readable credential is accepted only when root owns it, as systemd's copy with an ACL is", source)
 	}
 	raw, err := io.ReadAll(io.LimitReader(f, maxKeyFileLen+1))
 	// The bytes of the file are the key in text form: clear them as soon as the key is parsed (or the read

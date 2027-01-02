@@ -117,10 +117,10 @@ func (r *Runner) fitDirectives(st *state, s core.ReviewSettings, price core.Revi
 // the rest that fit. With nothing due it makes no call. A failed read is counted (ReadErrors) and skips this call
 // only. It does not count the project in Detail.Projects, which counts the projects whose learnings were read.
 //
-// A call that does not fit what is left of the run's limits is skipped, not the run: it is counted in
-// DirectiveCallsSkipped and sets no stop word, so the learning calls that come after it still run (and stop the run
-// themselves at the same limit if they do not fit either). The directive review is the extra, and must not take the
-// learning review's place.
+// The directive review runs after the learning review of every ticked project (Runner.run), on what the run's
+// token and cost limits have left, so it can never take budget from a learning call. A call that does not fit what
+// is left is skipped, not the run: it is counted in DirectiveCallsSkipped and sets no stop word. The directive
+// review is the extra, and must not take the learning review's place.
 //
 // The whole-response rule holds as on the learning path: a reply core refuses writes nothing and is counted
 // (RefusedReplies, Faults). The directives such a reply covered, a directive a valid reply left out and a
@@ -148,12 +148,16 @@ func (r *Runner) reviewDirectives(ctx context.Context, st *state, s core.ReviewS
 	}
 	p, stop := r.fitDirectives(st, s, price, priced, in, n)
 	if stop != "" {
+		// No directive fits: the call is skipped, and every directive it would have sent is left for the next run.
 		st.d.DirectiveCallsSkipped++
+		st.d.DirectivesLeftOutByFit += n
 		return nil
 	}
 	if p.n == 0 {
 		return nil
 	}
+	// The directives fitting dropped from the end of the call (the least overdue) are left for the next run.
+	st.d.DirectivesLeftOutByFit += n - p.n
 	ctxDocs := directiveContext(in, p.n)
 	st.d.DirectiveContextLeftOut += len(in.InForce) - len(ctxDocs)
 	// The add-on is asked again right before the call, as for a learning call (CONTRACT item 94).
@@ -239,7 +243,7 @@ func (r *Runner) failDirectives(ctx context.Context, codes []string) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		return errSettings
+		return errRecordFailure
 	}
 	return nil
 }

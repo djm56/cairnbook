@@ -2,6 +2,7 @@ package ui
 
 import (
 	"net/http"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -29,7 +30,7 @@ func reviewRunsFixture() *core.ReviewRunPage {
 				ID: 1, StartedAt: start, FinishedAt: &end, Duration: &took, Result: "ok", Stopped: "token_limit",
 				Learnings: 9, Suggestions: 7, RefusedReplies: 1, Missing: 1, WriteErrors: 2, ReadErrors: 3,
 				ProposalsWritten: 2, ProposalErrors: 1,
-				DirectiveCalls: 2, DirectivesSent: 3, DirectiveSuggestions: 2, DirectiveWriteErrors: 1,
+				DirectiveCalls: 2, DirectivesSent: 3, DirectiveSuggestions: 2, DirectiveWriteErrors: 1, DirectivesMissing: 2,
 				InputTokens: 1200, OutputTokens: 340, Priced: true, CostNano: 12_345_000,
 			},
 		},
@@ -42,7 +43,7 @@ func reviewRunsFixture() *core.ReviewRunPage {
 // shows them after its suggestions ("7 + 2 proposals") and counts the proposals core refused in Failed; a run
 // with none shows the suggestions alone. The directive review's figures are shown beside the learning ones and
 // never added into them: "9 + 3 directives" sent, "7 + 2 directive suggestions" written, and the directive
-// suggestions core refused to write in Failed.
+// suggestions core refused to write, and the directives a valid reply left out, in Failed.
 func TestReviewRunsPageShowsCountsAndNoText(t *testing.T) {
 	hr, fa := adminHarness(t)
 	admin := adminSession(hr)
@@ -55,9 +56,9 @@ func TestReviewRunsPageShowsCountsAndNoText(t *testing.T) {
 	for _, want := range []string{
 		"<h1>AI review runs</h1>", `<a href="/ui/admin/addons" aria-current="page">Add-ons</a>`, "3 runs",
 		"2026-12-30", "1m35s", `<span class="pill pill-on">completed</span>`, "stopped at the tokens-per-run limit",
-		`data-label="Learnings sent">9 + 3 directives<`, `data-label="Learnings sent">4 + 1 directive<`,
-		`data-label="Suggestions written">7 + 2 directive suggestions + 2 proposals<`, `data-label="Suggestions written">0<`, `data-label="Refused replies">1<`,
-		`data-label="Other failures">8<`, "1200 in, 340 out", "$0.0123", `<span class="pill pill-blocked">failed</span>`,
+		`data-label="Learnings sent">9<span class="muted"> + 3 directives</span><`, `data-label="Learnings sent">4<span class="muted"> + 1 directive</span><`,
+		`data-label="Suggestions written">7<span class="muted"> + 2 directive suggestions</span><span class="muted"> + 2 proposals</span><`, `data-label="Suggestions written">0<`, `data-label="Refused replies">1<`,
+		`data-label="Other failures">10<`, "1200 in, 340 out", "$0.0123", `<span class="pill pill-blocked">failed</span>`,
 		`data-label="Cost">none<`, `<span class="pill pill-off">running</span>`,
 	} {
 		if !strings.Contains(b, want) {
@@ -71,6 +72,32 @@ func TestReviewRunsPageShowsCountsAndNoText(t *testing.T) {
 	fa.addonList = &core.AddonListResult{Addons: []core.AddonInfo{reviewAddon(true, true, core.KeySet, "1234"), {Key: "plain", Name: "Plain add-on"}}}
 	if b := hr.do(http.MethodGet, pathAdminAddons, "", admin, nil).body.String(); strings.Count(b, `href="/ui/admin/ai-review/runs"`) != 1 {
 		t.Error("the AI review's card does not link to the run history exactly once, or another card does")
+	}
+}
+
+// TestReviewRunsPageKeepsNumberCellsToFigures: a td.num cell is one line (td.num is nowrap), so any words in it must
+// sit in a .muted span, which is allowed to wrap; outside the spans the cell holds only its figure. Without this a
+// long "+ n directive suggestions + n proposals" would overflow the cell at 320 px.
+func TestReviewRunsPageKeepsNumberCellsToFigures(t *testing.T) {
+	hr, fa := adminHarness(t)
+	fa.reviewRuns = reviewRunsFixture()
+	b := hr.do(http.MethodGet, pathAdminReviewRuns, "", adminSession(hr), nil).body.String()
+	cells := regexp.MustCompile(`<td class="num"[^>]*>(.*?)</td>`).FindAllStringSubmatch(b, -1)
+	if len(cells) == 0 {
+		t.Fatal("the page has no td.num cell; the test reads nothing")
+	}
+	spans := regexp.MustCompile(`<span class="muted">[^<]*</span>`)
+	sawWords := false
+	for _, c := range cells {
+		if spans.MatchString(c[1]) {
+			sawWords = true
+		}
+		if rest := spans.ReplaceAllString(c[1], ""); strings.Trim(rest, "0123456789") != "" {
+			t.Errorf("a td.num cell holds text outside a .muted span: %q", c[1])
+		}
+	}
+	if !sawWords {
+		t.Error("no td.num cell holds a .muted note; the fixture no longer shows the directive and proposal text")
 	}
 }
 

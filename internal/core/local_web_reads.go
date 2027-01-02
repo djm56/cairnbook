@@ -193,9 +193,13 @@ func (l *Local) TaskBrowse(ctx context.Context, req TaskBrowseRequest) (*TaskBro
 }
 
 // DirectiveBrowse returns every directive of req.State, active by default (CONTRACT
-// §8.1). Nothing is capped and nothing is left out: an active directive past its
+// §8.1). No directive is capped or left out of the list: an active directive past its
 // review_by is listed with Expired set. Active directives are ordered by review_by
 // ascending, then code; retired ones by retired_at descending, then code.
+//
+// An active directive carries its newest AI review suggestion as Recommendation, except that a suggestion made
+// strictly before the operator's newest reaffirmation of the directive is left out (a suggestion made at the same
+// instant is carried). A retired directive carries none.
 func (l *Local) DirectiveBrowse(ctx context.Context, req DirectiveBrowseRequest) (*DirectiveBrowse, error) {
 	if _, err := readerFor(ctx); err != nil {
 		return nil, err
