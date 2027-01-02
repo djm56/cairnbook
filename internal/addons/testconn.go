@@ -28,6 +28,10 @@ const (
 	// does not know, but a 400 is also sent for other reasons (an account with too little credit, a parameter a
 	// model does not take), so the sentence names the likely causes and does not claim one.
 	ConnNotFound = "not_found"
+	// ConnMissingHeader: the provider answered 400 and its error names a missing required header (OpenCode Go's
+	// MissingSessionID). It is a 400 like ConnNotFound, told apart by a fixed token in the body, which is read
+	// and not kept.
+	ConnMissingHeader = "missing_header"
 	// ConnRateLimited: the provider answered 429 or 503.
 	ConnRateLimited = "rate_limited"
 	// ConnAddress: the outbound client refused the address (a range that is not allowed, or http to a public host).
@@ -72,6 +76,8 @@ func (r ConnectionResult) Text() string {
 		return "Unauthorised: the provider refused the key (HTTP 401 or 403)."
 	case ConnNotFound:
 		return "Not found or bad model: the provider rejected the address, the model name or the request (HTTP 400, 404 or 422). Check the base URL and the model name first; a 400 can also mean a problem with the provider account, such as too little credit."
+	case ConnMissingHeader:
+		return "The provider refused the call because a required header is missing. For OpenCode Go, turn on the OpenCode session header setting, with the openai-compatible provider type, and save."
 	case ConnRateLimited:
 		if r.RetryAfter > 0 {
 			return fmt.Sprintf("Rate limited or unavailable: the provider asked for a wait of about %d seconds.", int64((r.RetryAfter+time.Second-1)/time.Second))

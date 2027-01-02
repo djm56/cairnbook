@@ -222,15 +222,17 @@ func CountLearnings(ctx context.Context, q Querier, f LearningFilter) (int, erro
 
 // InsertLearningDecision appends one row to a learning's decision history and returns its id
 // (#320). Nothing updates or deletes such a row, and the database refuses it. LearningDecide calls
-// it in the transaction that changes the learning, so the two cannot differ.
+// it in the transaction that changes the learning, so the two cannot differ. RecommendationID, when
+// set, names the suggestion the decision answered (migration 0020); it must be a row of
+// learning_recommendations.
 //
 // Write function: call it through WithTx.
 func InsertLearningDecision(ctx context.Context, q Querier, d LearningDecisionRow) (int64, error) {
 	res, err := q.ExecContext(ctx, `INSERT INTO learning_decisions
-		(learning_id, status, note, superseded_by, deferred_until, decided_by, decided_at, backfilled)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		(learning_id, status, note, superseded_by, deferred_until, decided_by, decided_at, backfilled, recommendation_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		d.LearningID, d.Status, textOrNil(d.Note), d.SupersededBy, timeOrNil(d.DeferredUntil),
-		d.DecidedBy, formatTime(d.DecidedAt), d.Backfilled)
+		d.DecidedBy, formatTime(d.DecidedAt), d.Backfilled, d.RecommendationID)
 	if err != nil {
 		return 0, fmt.Errorf("store: insert decision of learning %d: %w", d.LearningID, err)
 	}
@@ -247,7 +249,7 @@ func InsertLearningDecision(ctx context.Context, q Querier, d LearningDecisionRo
 // Read function: call it on s, or inside a transaction.
 func ListLearningDecisions(ctx context.Context, q Querier, learningID int64) ([]LearningDecisionRow, error) {
 	rows, err := q.QueryContext(ctx, `SELECT id, learning_id, status, note, superseded_by,
-		deferred_until, decided_by, decided_at, backfilled, inferred FROM learning_decisions
+		deferred_until, decided_by, decided_at, backfilled, inferred, recommendation_id FROM learning_decisions
 		WHERE learning_id = ? ORDER BY id`, learningID)
 	if err != nil {
 		return nil, fmt.Errorf("store: decisions of learning %d: %w", learningID, err)
@@ -257,16 +259,20 @@ func ListLearningDecisions(ctx context.Context, q Querier, learningID int64) ([]
 	for rows.Next() {
 		var d LearningDecisionRow
 		var note, deferredUntil sql.NullString
-		var supersededBy sql.NullInt64
+		var supersededBy, recommendationID sql.NullInt64
 		var decidedAt string
 		if err := rows.Scan(&d.ID, &d.LearningID, &d.Status, &note, &supersededBy, &deferredUntil,
-			&d.DecidedBy, &decidedAt, &d.Backfilled, &d.Inferred); err != nil {
+			&d.DecidedBy, &decidedAt, &d.Backfilled, &d.Inferred, &recommendationID); err != nil {
 			return nil, fmt.Errorf("store: decisions of learning %d: %w", learningID, err)
 		}
 		d.Note = nullString(note)
 		if supersededBy.Valid {
 			v := supersededBy.Int64
 			d.SupersededBy = &v
+		}
+		if recommendationID.Valid {
+			v := recommendationID.Int64
+			d.RecommendationID = &v
 		}
 		if d.DeferredUntil, err = nullTime(deferredUntil); err != nil {
 			return nil, fmt.Errorf("store: decision %d deferred_until: %w", d.ID, err)
@@ -361,14 +367,15 @@ func ListLearnings(ctx context.Context, q Querier, f LearningFilter) ([]Learning
 }
 
 // InsertRecommendation writes an agent's recommendation on a learning and returns its id
-// (#305). The newest row is the learning's recommendation; older rows are kept.
+// (#305). The newest row is the learning's recommendation; older rows are kept. Model, when not empty,
+// is stored as the model that wrote it (migration 0020); an agent's suggestion leaves it empty.
 //
 // Write function: call it through WithTx.
 func InsertRecommendation(ctx context.Context, q Querier, r RecommendationRow) (int64, error) {
 	res, err := q.ExecContext(ctx, `INSERT INTO learning_recommendations
-		(learning_id, agent, verdict, superseded_by, reason, cites, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		r.LearningID, r.Agent, r.Verdict, r.SupersededBy, r.Reason, r.Cites, formatTime(r.CreatedAt))
+		(learning_id, agent, verdict, superseded_by, reason, cites, model, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		r.LearningID, r.Agent, r.Verdict, r.SupersededBy, r.Reason, r.Cites, textOrNil(r.Model), formatTime(r.CreatedAt))
 	if err != nil {
 		return 0, fmt.Errorf("store: insert recommendation: %w", err)
 	}
@@ -393,7 +400,7 @@ func LatestRecommendations(ctx context.Context, q Querier, ids []int64) (map[int
 		args[i] = id
 	}
 	rows, err := q.QueryContext(ctx, `SELECT r.id, r.learning_id, r.agent, r.verdict, r.superseded_by,
-		r.reason, r.cites, r.created_at FROM learning_recommendations r
+		r.reason, r.cites, r.model, r.created_at FROM learning_recommendations r
 		WHERE r.learning_id IN (`+placeholders(len(ids))+`)
 		AND r.id = (SELECT MAX(id) FROM learning_recommendations WHERE learning_id = r.learning_id)`, args...)
 	if err != nil {
@@ -403,10 +410,12 @@ func LatestRecommendations(ctx context.Context, q Querier, ids []int64) (map[int
 	for rows.Next() {
 		var r RecommendationRow
 		var supersededBy sql.NullInt64
+		var model sql.NullString
 		var created string
-		if err := rows.Scan(&r.ID, &r.LearningID, &r.Agent, &r.Verdict, &supersededBy, &r.Reason, &r.Cites, &created); err != nil {
+		if err := rows.Scan(&r.ID, &r.LearningID, &r.Agent, &r.Verdict, &supersededBy, &r.Reason, &r.Cites, &model, &created); err != nil {
 			return nil, fmt.Errorf("store: latest recommendations: %w", err)
 		}
+		r.Model = nullString(model)
 		if supersededBy.Valid {
 			v := supersededBy.Int64
 			r.SupersededBy = &v

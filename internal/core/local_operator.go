@@ -117,6 +117,7 @@ func (l *Local) LearningDecide(ctx context.Context, req LearningDecideRequest) (
 			}
 		}
 		now := l.now()
+		wasProposed := row.Status == string(LearningProposed)
 		row.Status = string(req.Status)
 		row.SupersededBy = req.SupersededBy
 		row.DecidedBy = c.Agent
@@ -127,7 +128,7 @@ func (l *Local) LearningDecide(ctx context.Context, req LearningDecideRequest) (
 		if err := store.UpdateLearning(ctx, q, row); err != nil {
 			return err
 		}
-		if err := appendDecision(ctx, q, row, req.Status); err != nil {
+		if err := appendDecision(ctx, q, row, req.Status, wasProposed); err != nil {
 			return err
 		}
 		out = learningFromRow(row)
@@ -186,7 +187,7 @@ func (l *Local) learningDefer(ctx context.Context, c Caller, req LearningDecideR
 		if err := store.UpdateLearning(ctx, q, row); err != nil {
 			return err
 		}
-		if err := appendDecision(ctx, q, row, LearningDeferred); err != nil {
+		if err := appendDecision(ctx, q, row, LearningDeferred, true); err != nil {
 			return err
 		}
 		out = learningFromRow(row)
@@ -203,13 +204,29 @@ func (l *Local) learningDefer(ctx context.Context, c Caller, req LearningDecideR
 // an ordinary decision, or deferred, which leaves the learning proposed. The decision fields
 // are read from row, so the history and the row cannot disagree.
 //
+// answers says whether the decision answers a suggestion: true when the learning was proposed
+// before it (its first decision, or a deferral), because only a proposed learning takes a
+// recommendation, so the suggestions it has were not answered by an earlier decision. The row then
+// records the newest recommendation of the learning, whoever made it, as the one it answered
+// (migration 0020), or none when there is no recommendation. A re-decision records none.
+//
 // Write function: call it inside the transaction that wrote row.
-func appendDecision(ctx context.Context, q store.Querier, row store.LearningRow, status LearningStatus) error {
-	_, err := store.InsertLearningDecision(ctx, q, store.LearningDecisionRow{
+func appendDecision(ctx context.Context, q store.Querier, row store.LearningRow, status LearningStatus, answers bool) error {
+	d := store.LearningDecisionRow{
 		LearningID: row.ID, Status: string(status), Note: row.DecisionNote,
 		SupersededBy: row.SupersededBy, DeferredUntil: row.DeferredUntil,
 		DecidedBy: row.DecidedBy, DecidedAt: *row.DecidedAt,
-	})
+	}
+	if answers {
+		recs, err := store.LatestRecommendations(ctx, q, []int64{row.ID})
+		if err != nil {
+			return err
+		}
+		if rec, ok := recs[row.ID]; ok {
+			d.RecommendationID = &rec.ID
+		}
+	}
+	_, err := store.InsertLearningDecision(ctx, q, d)
 	return err
 }
 

@@ -431,6 +431,25 @@ type DirectiveProposal struct {
 type BrowsedDirective struct {
 	Directive
 	Expired bool `json:"expired,omitempty"`
+	// Recommendation is the newest decision the AI review suggested on an active directive, when it made one
+	// (PLAN M6.8 item 7), unless the operator has reaffirmed the directive since: a suggestion made before the
+	// directive's newest reaffirmation is not carried. It changes nothing about the directive: only the operator's
+	// calls do.
+	Recommendation *DirectiveRecommendation `json:"recommendation,omitempty"`
+}
+
+// DirectiveRecommendation is the newest suggested decision on a directive, as directive_browse carries it
+// (DESIGN §10.5). Verdict is one of DirectiveSuggestions. MergeInto is the code of the directive that takes over,
+// set for the verdict merge only. Model is the model name the suggestion was made with, when one was stored. It
+// never changes the directive's status.
+type DirectiveRecommendation struct {
+	Verdict   DirectiveSuggestion `json:"verdict"`
+	MergeInto string              `json:"merge_into,omitempty"`
+	Reason    string              `json:"reason"`
+	Cites     Cites               `json:"cites"`
+	Agent     string              `json:"agent"`
+	Model     string              `json:"model,omitempty"`
+	At        time.Time           `json:"at"`
 }
 
 // ClosePolicy is what task_close requires (DESIGN.md §3.7). Each field turns

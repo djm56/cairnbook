@@ -58,7 +58,7 @@ func TestReviewRecommendWritesAsTheReviewAndChangesNoStatus(t *testing.T) {
 
 	before := must(store.GetProject(context.Background(), st, projA))(t)
 	time.Sleep(2 * time.Millisecond) // so a moved last_seen_at would differ
-	if err := s.ReviewRecommend(context.Background(), projA, reviewEntry(fresh.ID), freshIn.Hash); err != nil {
+	if err := s.ReviewRecommend(context.Background(), projA, reviewEntry(fresh.ID), freshIn.Hash, ""); err != nil {
 		t.Fatalf("ReviewRecommend: %v", err)
 	}
 	got := learningNow(t, s, fresh.ID)
@@ -76,7 +76,7 @@ func TestReviewRecommendWritesAsTheReviewAndChangesNoStatus(t *testing.T) {
 	}
 
 	// A suggestion on the backed-off learning clears its failure row.
-	if err := s.ReviewRecommend(context.Background(), projA, reviewEntry(l.ID), strings.Repeat("a", 64)); err != nil {
+	if err := s.ReviewRecommend(context.Background(), projA, reviewEntry(l.ID), strings.Repeat("a", 64), ""); err != nil {
 		t.Fatal(err)
 	}
 	if rows := must(store.ReviewFailures(context.Background(), st, []int64{l.ID}))(t); len(rows) != 0 {
@@ -123,7 +123,7 @@ func TestReviewRecommendHoldsTheSuggestionToTheSameRules(t *testing.T) {
 		{"a project that is not a name", "Not A Name", reviewEntry(proposed.ID), "", core.KindInvalid},
 	}
 	for _, c := range cases {
-		if err := s.ReviewRecommend(ctx, c.project, c.entry, c.hash); core.KindOf(err) != c.kind {
+		if err := s.ReviewRecommend(ctx, c.project, c.entry, c.hash, ""); core.KindOf(err) != c.kind {
 			t.Errorf("%s: error %v, want kind %v", c.name, err, c.kind)
 		}
 	}
@@ -374,7 +374,7 @@ func TestReviewEntryRoundTripsThroughValidation(t *testing.T) {
 	if !res.OK() || len(res.Entries) != 1 {
 		t.Fatalf("result = %+v, want one accepted entry", res)
 	}
-	if err := s.ReviewRecommend(ctx, projA, res.Entries[0], in.Hash); err != nil {
+	if err := s.ReviewRecommend(ctx, projA, res.Entries[0], in.Hash, ""); err != nil {
 		t.Fatal(err)
 	}
 	got := learningNow(t, s, a.ID)

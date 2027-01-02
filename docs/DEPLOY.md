@@ -1005,13 +1005,18 @@ of 8 tokens and, when a key is stored, the key in its auth header, and no learni
    the provider with the saved provider type, base URL, model and stored key, and the card shows **ok** with the
    model name and the time it took, or one of these, in the server's own words: **unauthorised** (the provider
    answered 401 or 403), **not found or bad model** (400, 404 or 422: usually a wrong base URL or model name, but a
-   400 can also mean a problem with the provider account, such as too little credit), **rate limited or unavailable** (429 or
+   400 can also mean a problem with the provider account, such as too little credit), **a required header is missing** (a
+   400 whose error names a missing header: for OpenCode Go, turn on the OpenCode session header setting, with
+   the openai-compatible provider type, see the OpenCode Go paragraph below step 6), **rate limited or unavailable** (429 or
    503, with the wait the provider asked for when it sent one), **address refused** (the outbound rules did not
    let the server call that address: check the base URL and the allowed ranges), **no answer** (no connection,
    a timeout or a redirect), **bad reply**, or **the provider answered HTTP nnn**. With no key stored it makes no
    call and says so, unless the base URL is a local server (the same rule the run uses). It sends a fixed one-line
    prompt and asks for a reply of 8 tokens. Apart from the stored key in its auth header, the only saved setting that
-   goes in the call is the model name: **no learning, project data or other setting leaves the server**. The
+   goes in the call is the model name: **no learning, project data or other setting leaves the server**. The call
+   also sends two headers of the server's own: `User-Agent: cairnbook/<version>` and, only when the OpenCode
+   session header setting is on with the openai-compatible provider type, `x-opencode-session` with a random id
+   made for the test (see the OpenCode Go paragraph below step 6). The
    test is not added to the run's cost figures (it is a few tokens), and it is held to one at a time with about
    ten seconds between tests. The test gives up after 15 seconds, well inside the server's 30 second limit for a
    page, so a **no answer** result can still be shown. The answer is the page itself: if you reload it, the
@@ -1023,9 +1028,39 @@ of 8 tokens and, when a key is stored, the key in its auth header, and no learni
    **Select all projects and save** ticks every project that is not archived and saves the form. Read the notice on
    the page first. When a project is opted in, the review would send that project's **learnings** (title, body,
    target, rationale and example) and the **close records** of its tasks, with the directives in force and similar
-   learnings it finds, to the provider you set. It never sends the provider key. A learning that looks as if it
+   learnings it finds, to the provider you set. **The run also sends the text of the directives that are due for
+   review** (its title, the rule, when it applies, the rationale, the reviewer check, the example, the scope, the
+   agent name of an agent directive and the review date). Each call also sends, as context to merge into, up to 12
+   directives in force in all (the ones under review first, then the others by their review date, soonest first),
+   in the same fields: for the global and agent directives, the other global and agent directives; for a project's
+   call, **the project's own directives and also every global and every agent directive**, whichever project they
+   are for, because a project's directive may merge into one of those. There is one call for the global and agent
+   directives, and one call for each ticked project's own directives, even a project with no learning to
+   send. A directive is due when its review date has passed or is within 14 days, and one whose text, or whose
+   neighbours' text, has not changed since its last suggestion is not sent again. A directive that looks as if it holds a
+   secret is held back like a learning. It never sends the provider key. A learning that looks as if it
    holds a secret is held back (M6.8 item 5), but that check misses secrets with no fixed shape. A project for work
    needs your employer's approval first, or a local model through an `openai-compatible` address.
+
+**OpenCode Go.** OpenCode Go (opencode.ai) is an OpenAI-compatible service, so the AI review can use it. Steps 1 to 6
+above apply; these are the values. (Cairnbook's calls to it were tried against one operator's account; its terms,
+limits and prices are yours to check with OpenCode.)
+
+- **Provider type:** `openai-compatible`.
+- **Base URL:** `https://opencode.ai/inference/go/openai/v1`. (`https://opencode.ai/inference/go/v1` also routes.)
+- **Model:** the model id shown on the API tab of the OpenCode Console, for example `deepseek-v4.1-flash`.
+- **Provider key:** the key from the OpenCode Console, stored in step 3. It is sent as `Authorization: Bearer <key>`.
+- **OpenCode session header:** turn this setting **on** and save. OpenCode Go refuses a call with no
+  `x-opencode-session` header (HTTP 400, `MissingSessionID`), and **Test connection** then says "a required header is
+  missing". With the setting on, every call of a run, and the test, sends `x-opencode-session: cairnbook-<16 random hex
+  characters>`: a new random id for each run and for each test, the same for every call inside one. It holds no host,
+  user or project name and no key material. Saving this setting does **not** remove the stored key (only a changed base
+  URL does). Every provider call, for either provider type, also sends `User-Agent: cairnbook/<version>`.
+- **A price** on **/ui/prices** for the model, so the cost limits work; without one only the token limit applies.
+- **Schedule outside the double-price hours.** OpenCode Go doubles the price of some models during certain UTC
+  weekday hours (for the model above, on Monday to Friday between 01:00 and 04:00 and between 06:00 and 10:00 UTC, at
+  the time of writing). Cairnbook does not know this, so choose a schedule that runs outside them, and check OpenCode's
+  current list. Because the cost limits use the price you entered, a doubled price can spend the day's limit faster.
 
 Each change is a row in the audit trail: `addon.settings` names the settings changed and never a value (so
 the project list and the key are not in it), `addon.key_set` and `addon.key_clear` name the add-on only. **The
@@ -1037,13 +1072,31 @@ Saving the same URL, or any other setting, keeps the key.
 
 **The AI review's run history.** The AI review card has a **Run history** link, to `/ui/admin/ai-review/runs`
 (an admin signed in with a password; an API key cannot open it). It lists the add-on's runs, newest first, 20 to a
-page, with the start and length of each run, how it ended, and counts: learnings sent, suggestions written (followed
-by "+ n proposals" when the run also saved proposed directive changes), refused replies, other failures (including
-proposals that could not be saved), tokens and, for a model with a price, the cost. It shows counts only: no error text, no
+page, with the start and length of each run, how it ended, and counts: learnings sent (followed by "+ n directives"
+when the run also sent directives for review), suggestions written (followed by "+ n directive suggestions" for those
+written on directives, and by "+ n proposals" when the run also saved proposed directive changes), refused replies
+(learning and directive replies together), other failures (including suggestions and proposals that could not be
+saved), tokens and, for a model with a price, the cost. It shows counts only: no error text, no
 learning text and nothing the model wrote. The server keeps the newest 100 runs of the job and those under 90 days
 old, so older runs drop off the list. A suggestion written by the review carries an "AI review" label on the
 Learnings page and on a learning's page; the label does not name the model, since the suggestion does not record it. No
 migration: a binary swap is enough.
+
+**The AI review also suggests on directives (M6.8 item 7).** Each run reviews the directives in force that are due:
+the global and agent directives once for the run, and each ticked project's own directives in a call of their own. It
+writes at most 5 such suggestions a run, the most overdue first, and only as suggestions: a suggestion is `reaffirm`,
+`retire`, `merge` (into another directive it names) or `reword` (with what is wrong in the reason), and it changes
+no directive. The newest suggestion is on the **Directives** page, in the row and in the directive's own view, read
+only for every reader and labelled "AI review", with the model it was made with. You reaffirm or retire with the
+forms that were already there, and reword by hand. These calls count in the same token limit and cost limits as the
+learning calls, and a run with no project ticked still makes no call. **A directive call that does not fit what is left
+of the run's limits is skipped, and never stops the run**, so the learning review goes on whatever the directives
+need; the run's stored detail counts the skipped calls (`directive_calls_skipped`). A directive whose reply the
+model got wrong (refused, cut off, or left out) is left out of the next runs for a while, two run intervals after the
+first failure and then longer, up to 14 days, as a failing learning is, so the same directives are not sent every
+run. A suggestion on the Directives page is no longer shown once you have reaffirmed that directive. The run
+history shows the directive figures beside the learning ones. The suggestions need the tables of migration 0020
+(`directive_recommendations` and `directive_review_failures`, both empty), which is in the same release.
 
 **The server now runs a job scheduler, with nothing scheduled.** `cairnbook serve` starts one background
 scheduler, which wakes every 30 seconds, looks for an active add-on that has a job, and starts it when it is
@@ -1178,7 +1231,18 @@ user, so the file is not open to others in the moment between the second and the
    LoadCredential=cairnbook-secret-key:/etc/cairnbook/secret-key
    ```
 
-   systemd reads the source file as root and gives the service a copy that only the service user can read.
+   systemd reads the source file as root and gives the service its own copy in `$CREDENTIALS_DIRECTORY`, in a
+   directory only the unit can reach. Per systemd's source (`src/core/exec-credential.c`, `write_credential`),
+   the copy is set to mode 0400 and the unit's user is given read access through an ACL; only on a file system
+   with no ACLs does systemd chown the copy to that user instead. On a file with an ACL, `ls -l` and `stat` show
+   the ACL **mask** in the group bits, so the copy looks like **mode 0440**, but that is 0400 plus an ACL for
+   the service user: the owning group has no access and no group member can read it. **This version accepts
+   that mode for the credential** (group read only; any group write or any bit for others is still refused).
+   The looser rule applies to anything started with `CREDENTIALS_DIRECTORY` set, not only to systemd, and only
+   to a file that the server's own user or root owns: a group-readable credential owned by anyone else is
+   refused. The server does not look up the ACL. **Versions before this one refuse the 0440 copy** and the unit
+   goes into a restart loop, so on an older version use the flag (way 1) instead. The flag's file keeps the
+   strict rule below.
    `LoadCredentialEncrypted=` works too, with a file made by `systemd-creds encrypt`; such a file is tied to the
    host, so on a new host it is made again from the key you kept (below).
 
@@ -1189,7 +1253,8 @@ provider key, the server does log one warning at start for each such add-on, wha
 
 **The server refuses to start** when the key file can be read or written by group or others (any of the mode bits
 `0077`), when it is not a regular file, or when it does not hold a key (it must be exactly 64 hex characters, with a
-newline allowed). The message names the problem and the fix and never prints the path or what the file holds.
+newline allowed). For a **systemd credential** the mode rule is narrower: group read is allowed, and the server
+refuses when group can write it or others have any access to it (the bits `0027`). The message names the problem and the fix and never prints the path or what the file holds.
 Fix the mode (`chmod 0600`) and start again. A file that is **named and does not exist** does not stop the
 server: it starts, logs one warning, and any add-on that holds a provider key stays off (below). The check
 reads the mode from the open file. It is skipped on Windows, which has no such bits.

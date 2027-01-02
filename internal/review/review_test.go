@@ -219,6 +219,25 @@ func TestRubricNamesOnlySchemaFields(t *testing.T) {
 	}
 }
 
+// TestNewDirectiveRequestIsFramedForDirectives checks that a directive request carries the directive rubric, the
+// directive schema and the flag, that its system text names directives and not learnings and holds both the rubric
+// and the schema, and that a learning request is framed as before (PLAN M6.8 item 7).
+func TestNewDirectiveRequestIsFramedForDirectives(t *testing.T) {
+	r := NewDirectiveRequest("input")
+	if !r.Directives || r.Rubric != DirectiveRubric || r.Schema != DirectiveOutputSchema || r.Input != "input" {
+		t.Errorf("request %+v does not carry the directive rubric, schema and flag", r)
+	}
+	system, user := Prompt(r)
+	if user != "input" || !strings.Contains(system, DirectiveRubric) || !strings.Contains(system, DirectiveOutputSchema) ||
+		!strings.Contains(system, "directives in force") || strings.Contains(system, "proposed learnings") {
+		t.Errorf("the directive system text is wrong: %.120s", system)
+	}
+	learning, _ := Prompt(NewRequest("input"))
+	if !strings.Contains(learning, "proposed learnings") || strings.Contains(learning, "directives in force of") {
+		t.Errorf("the learning system text changed: %.120s", learning)
+	}
+}
+
 // TestNewRequestCarriesTheRubricAndSchema checks that a request holds the embedded rubric and
 // schema and the caller's input, which is what a provider is given.
 func TestNewRequestCarriesTheRubricAndSchema(t *testing.T) {

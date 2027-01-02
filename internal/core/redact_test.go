@@ -86,6 +86,12 @@ func (r *siRig) rdSeed(table string) {
 	case "learning_recommendations":
 		r.rdExec(`INSERT INTO learning_recommendations (learning_id, agent, verdict, reason, created_at)
 			VALUES (1, 'main', 'accept', ?, ?)`, rdWrap(), rdStamp)
+	case "directive_recommendations":
+		// A project directive, so the match names project p1 as the other tables' do.
+		r.rdExec(`INSERT INTO directives (code, scope, project, title, rule, status, review_by)
+			VALUES ('D-0001', 'project', 'p1', 'plain words', 'plain words', 'active', '2099-01-01T00:00:00.000000000Z')`)
+		r.rdExec(`INSERT INTO directive_recommendations (directive_id, agent, verdict, reason, created_at)
+			VALUES (1, 'ai-review', 'retire', ?, ?)`, rdWrap(), rdStamp)
 	case "directive_proposals":
 		r.rdExec(`INSERT INTO directive_proposals (project, agent, scope, title, applies_when, rule, rationale,
 			reviewer_check, example, decision_note, created_at) VALUES ('p1', 'main', 'global', ?, ?, ?, ?, ?, ?, ?, ?)`,

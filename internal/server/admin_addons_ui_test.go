@@ -343,6 +343,10 @@ func TestAIReviewSettingsOverTheRealServer(t *testing.T) {
 	if addonRows(t, e.st) != 0 {
 		t.Fatal("reading the page wrote a row")
 	}
+	// The OpenCode session header setting is drawn, as a switch, with help that names OpenCode Go.
+	if !strings.Contains(body, `name="set-opencode-session"`) || !strings.Contains(body, "OpenCode session header") || !strings.Contains(body, "OpenCode Go") {
+		t.Error("the page does not draw the OpenCode session header setting with its help")
+	}
 
 	// The write-only key form.
 	resp, body = e.post(nil, path+"key", url.Values{"secret": {"short"}})

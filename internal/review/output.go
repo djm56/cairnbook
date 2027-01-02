@@ -68,9 +68,43 @@ type Output struct {
 	DirectiveProposals []Proposal `json:"directive_proposals"`
 }
 
+// DirectiveOutputSchema is the JSON Schema text the provider is asked to follow for a call that reviews
+// directives in force (PLAN M6.8 item 7): one entry for each directive code to review, holding its code, verdict,
+// merge-into code (only for the verdict merge), reason and the directive codes it cites. The source is
+// directive_output_schema.json in this folder. Like OutputSchema it is a request and not a check: core validates
+// every field (core.ValidateDirectiveReviewOutput), and tests in internal/core hold the verdict list and the reason
+// length in it equal to core's.
+//
+//go:embed directive_output_schema.json
+var DirectiveOutputSchema string
+
+// DirectiveCites names the directives a directive entry's reason rests on. A directive review is given no
+// learning and no task, so there is nothing else to cite.
+type DirectiveCites struct {
+	Directives []string `json:"directives"`
+}
+
+// DirectiveEntry is one directive's suggestion as the provider returns it. Nothing in it is trusted until core
+// validates it: Verdict is a plain string for that reason, and MergeInto is empty unless the verdict is merge.
+type DirectiveEntry struct {
+	Code      string         `json:"code"`
+	Verdict   string         `json:"verdict"`
+	MergeInto string         `json:"merge_into"`
+	Reason    string         `json:"reason"`
+	Cites     DirectiveCites `json:"cites"`
+}
+
+// DirectiveOutput is the whole JSON document the provider returns for a directive review.
+type DirectiveOutput struct {
+	Entries []DirectiveEntry `json:"entries"`
+}
+
 // Request is what a provider is given for one review call. The model gets no tools: everything
 // it may rely on is in Input.
 type Request struct {
+	// Directives is set for a call that reviews directives in force and not proposed learnings: Prompt then
+	// frames the system text for directives. Rubric and Schema are then DirectiveRubric and DirectiveOutputSchema.
+	Directives bool
 	// Rubric is the rule text the reviewer judges by (Rubric, rubric.md).
 	Rubric string
 	// Schema is the JSON Schema the reply must match (OutputSchema).
@@ -112,11 +146,24 @@ func NewRequest(input string) Request {
 	return Request{Rubric: Rubric, Schema: OutputSchema, Input: input}
 }
 
+// NewDirectiveRequest builds the Request for a call that reviews directives in force, for input, with the embedded
+// directive rubric and schema.
+func NewDirectiveRequest(input string) Request {
+	return Request{Directives: true, Rubric: DirectiveRubric, Schema: DirectiveOutputSchema, Input: input}
+}
+
 // Prompt turns a Request into the two texts a chat model takes: the system text, which holds the role, the
 // rubric and the schema, and the user text, which is the input. The framing is the protocol only (what to
 // reply with); every rule the reviewer judges by is in the rubric, so the plugin's command and the server's
 // review cannot drift apart (item 4).
 func Prompt(req Request) (system, user string) {
+	if req.Directives {
+		system = "You review the directives in force of a software project. You only suggest: a person decides.\n\n" +
+			"Judge each directive listed in to_review by these rules:\n\n" + req.Rubric + "\n" +
+			"Reply with one JSON document that matches this JSON Schema, and nothing else: no code fence, and no text before or after it.\n\n" +
+			req.Schema
+		return system, req.Input
+	}
 	system = "You review the proposed learnings of a software project. You only suggest: a person decides.\n\n" +
 		"Judge each learning by these rules:\n\n" + req.Rubric + "\n" +
 		"Reply with one JSON document that matches this JSON Schema, and nothing else: no code fence, and no text before or after it.\n\n" +

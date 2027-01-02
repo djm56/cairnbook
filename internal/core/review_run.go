@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"time"
+	"unicode/utf8"
 
 	"github.com/djm56/cairnbook/internal/addons"
 	"github.com/djm56/cairnbook/internal/store"
@@ -20,6 +21,9 @@ import (
 //   - ReviewProviderKey is the one door to the clear provider key, for the one add-on that holds it;
 //   - ReviewRecommend writes a suggestion as the reserved agent ReviewAgent, through the checks of
 //     LearningRecommend, and changes no status;
+//   - ReviewDirectiveRecommend writes a suggestion on a directive the same way (review_directives.go), and
+//     changes no directive; ReviewDecisionHistory reads the operator's recent rejections and overrides of the
+//     review's suggestions (item 9);
 //   - ReviewPropose writes a directive proposal as ReviewAgent through the checks of DirectivePropose, and
 //     skips a group a waiting proposal already covers; it ratifies nothing;
 //   - ReviewRecordFailures, ReviewSpendTotals, ReviewSpendReserve, ReviewSpendSettle and ReviewModelPrice read and write the run's own
@@ -32,6 +36,9 @@ import (
 type ReviewSettings struct {
 	// Provider is addons.ProviderAnthropic or addons.ProviderOpenAICompatible; BaseURL and Model are as typed.
 	Provider, BaseURL, Model string
+	// OpenCodeSession is the OpenCode session header setting: when true, an openai-compatible client sends
+	// x-opencode-session (review.WithSession).
+	OpenCodeSession bool
 	// EveryHours is the stored Run every setting, in hours. It is read by the job only when the schedule is
 	// every-hours: Every and Daily hold the schedule as the job reads it.
 	EveryHours int
@@ -77,6 +84,7 @@ func (l *Local) ReviewSettings(ctx context.Context) (ReviewSettings, error) {
 	out := ReviewSettings{
 		Provider: text[addons.SettingProvider], BaseURL: text[addons.SettingBaseURL], Model: text[addons.SettingModel],
 		Projects: addons.ProjectNames(text[addons.SettingProjectsOptedIn]), AllowedRanges: text[addons.SettingAllowedRanges],
+		OpenCodeSession: text[addons.SettingOpenCodeSession] == "true",
 	}
 	for key, dst := range map[string]*int{
 		addons.SettingEveryHours: &out.EveryHours, addons.SettingLearningsPerRun: &out.LearningsPerRun,
@@ -141,18 +149,34 @@ func (l *Local) ReviewProviderKey(ctx context.Context) (string, bool, error) {
 // transaction, and any failure record of the learning is removed, so the next run skips the learning while its
 // input is unchanged. It does not count as the project being seen. It checks no caller; the run is the only
 // caller. entry must come from ValidateReviewOutput: this does not re-check that its cites are in the evidence.
-func (l *Local) ReviewRecommend(ctx context.Context, project string, entry ReviewEntry, inputHash string) error {
+// model is the model setting the call was made with, stored on the recommendation (migration 0020): "" stores none,
+// and a name over maxModelRunes characters is invalid.
+func (l *Local) ReviewRecommend(ctx context.Context, project string, entry ReviewEntry, inputHash, model string) error {
 	if blank(project) || !ValidProjectName(project) {
 		return Invalid("a project is required")
 	}
 	if inputHash != "" && !reviewHashPattern.MatchString(inputHash) {
 		return Invalid("an input hash is 64 lower-case hex characters")
 	}
+	if err := checkReviewModel(model); err != nil {
+		return err
+	}
 	c := Caller{Project: project, Agent: ReviewAgent}
 	_, err := l.recommend(ctx, c, LearningRecommendRequest{
 		ID: entry.LearningID, Verdict: entry.Verdict, SupersededBy: entry.SupersededBy, Reason: entry.Reason, Cites: entry.Cites,
-	}, inputHash, false)
+	}, inputHash, model, false)
 	return err
+}
+
+// maxModelRunes is the longest model name the review stores on a suggestion.
+const maxModelRunes = 200
+
+// checkReviewModel returns invalid for a model name over maxModelRunes characters, and nil for "" or any other.
+func checkReviewModel(model string) error {
+	if n := utf8.RuneCountInString(model); n > maxModelRunes {
+		return Invalid("the model name is %d characters: keep it to %d", n, maxModelRunes)
+	}
+	return nil
 }
 
 // ReviewPropose writes the AI review's directive proposal for project as the reserved agent ReviewAgent, through

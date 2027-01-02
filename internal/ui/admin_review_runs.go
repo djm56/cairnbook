@@ -12,8 +12,8 @@ import (
 
 // The AI review's run history page, GET /ui/admin/ai-review/runs (PLAN M6.8 item 6 cut (f), DESIGN §10.4). It lists
 // the runs the scheduler recorded for the add-on, newest first, 20 to a page, with the counts each run reported:
-// learnings sent, suggestions written (with the directive proposals, when there are any), replies refused, other failures, tokens and, for a model with a price, the
-// cost. It shows counts and fixed words only. The error text of a run row and any text a run's detail could hold
+// learnings sent, suggestions written (with the directive proposals, when there are any), the directives sent and the
+// suggestions written on them, replies refused, other failures, tokens and, for a model with a price, the cost. It shows counts and fixed words only. The error text of a run row and any text a run's detail could hold
 // are not read by core (core.ReviewRunList), so nothing an agent, a provider or a setting wrote reaches the page.
 // Like the other /ui/admin pages it is for an admin's password session only (adminPage: a key of any scope is 403
 // session_required, another role 403 admin_only), and core checks the caller again.
@@ -38,15 +38,20 @@ var reviewResultText = map[string]struct{ Word, Class string }{
 }
 
 // reviewRunRow is one run as the page shows it. Every field is text or a number: Ended and Took are "" for a run
-// still under way. Stopped is a sentence or "". Proposals is the directive proposals the run wrote, shown in the
-// Written cell after the suggestions. Failures is the sum of the missing learnings, the suggestions and the
-// proposals core refused to write and the projects that could not be read. Cost is "none" for a model with no price.
+// still under way. Stopped is a sentence or "". Learnings and Suggestions are the learnings sent and the suggestions
+// written on them; Directives and DirectiveSuggestions are the same for the directive review, and each is shown
+// after its learning figure, so no total mixes the two. Proposals is the directive proposals the run wrote, shown in
+// the Written cell after the suggestions. Refused counts the replies turned down, learning and directive calls
+// together. Failures is the sum of the missing learnings, the suggestions and the proposals core refused to write and
+// the projects that could not be read. Cost is "none" for a model with no price.
 type reviewRunRow struct {
 	ID                     int64
 	Started, Ended, Took   string
 	Result, ResultClass    string
 	Stopped                string
 	Learnings, Suggestions int
+	Directives             int
+	DirectiveSuggestions   int
 	Proposals              int
 	Refused, Failures      int
 	Tokens, Cost           string
@@ -96,8 +101,9 @@ func reviewRunRowOf(r core.ReviewRunInfo) reviewRunRow {
 	row := reviewRunRow{
 		ID: r.ID, Started: stampSeconds(r.StartedAt), Result: res.Word, ResultClass: res.Class,
 		Stopped: reviewStopText[r.Stopped], Learnings: r.Learnings, Suggestions: r.Suggestions,
+		Directives: r.DirectivesSent, DirectiveSuggestions: r.DirectiveSuggestions,
 		Proposals: r.ProposalsWritten, Refused: r.RefusedReplies,
-		Failures: r.Missing + r.WriteErrors + r.ReadErrors + r.ProposalErrors,
+		Failures: r.Missing + r.WriteErrors + r.ReadErrors + r.ProposalErrors + r.DirectiveWriteErrors,
 		Tokens:   strconv.FormatInt(r.InputTokens, 10) + " in, " + strconv.FormatInt(r.OutputTokens, 10) + " out", Cost: "none",
 	}
 	if r.FinishedAt != nil {

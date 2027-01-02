@@ -7,10 +7,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/djm56/cairnbook/internal/addons"
 	"github.com/djm56/cairnbook/internal/core"
@@ -34,6 +36,14 @@ type proposed struct {
 	p       core.ReviewProposal
 }
 
+// recordedDirective is one suggestion on a directive the fake Core was asked to write.
+type recordedDirective struct {
+	project string
+	entry   core.ReviewDirectiveEntry
+	hash    string
+	model   string
+}
+
 // fakeCore is a Core held in memory. The fields are what the test sets; the slices are what the run did.
 type fakeCore struct {
 	mu sync.Mutex
@@ -49,6 +59,11 @@ type fakeCore struct {
 	inputs map[string][]core.ReviewInput
 	// capOmitted is the directive-cap count every project reports.
 	capOmitted int
+	// history holds each project's decision history; histErr, when set, fails every read of it.
+	history map[string][]core.ReviewDecision
+	histErr error
+	// histReads lists the projects ReviewDecisionHistory was asked for.
+	histReads  []string
 	day, month core.ReviewSpend
 	price      core.ReviewPrice
 	priced     bool
@@ -56,9 +71,22 @@ type fakeCore struct {
 	// refuseProposal and coveredProposal name, by title, the proposals ReviewPropose refuses and reports covered.
 	refuseProposal, coveredProposal map[string]bool
 
+	// dirInputs holds the directive inputs of each reach ("" is the global and agent one); a reach not in it has
+	// none due. dirErr, when set, fails every read of them. dirReads lists the reaches asked for, dirRecs the
+	// directive suggestions written and dirFailWrite the codes ReviewDirectiveRecommend refuses.
+	dirInputs    map[string]*core.ReviewDirectiveInputs
+	dirErr       error
+	dirReads     []string
+	dirRecs      []recordedDirective
+	dirFailWrite map[string]bool
+	// dirFailures lists the codes of each ReviewDirectiveRecordFailures call; dirFailuresErr, when set, fails it.
+	dirFailures    [][]string
+	dirFailuresErr error
+
 	read     []string   // the projects ReviewInputsFor was asked for
 	limits   []int      // the limit of each ReviewInputsFor
 	recs     []recorded // suggestions written
+	models   []string   // the model each suggestion was written with, in the order of recs
 	props    []proposed // directive proposals written
 	failures [][]int64  // each ReviewRecordFailures call
 	// ledger is the spend as the database would hold it: every reservation, adjusted by every settle. A later
@@ -114,15 +142,61 @@ func (f *fakeCore) ReviewInputsFor(_ context.Context, project string, limit int)
 	return &core.ReviewInputs{Inputs: append([]core.ReviewInput(nil), all...), DirectiveCapOmitted: f.capOmitted}, nil
 }
 
+// ReviewDecisionHistory returns the project's history, and records the call.
+func (f *fakeCore) ReviewDecisionHistory(_ context.Context, project string) ([]core.ReviewDecision, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.histReads = append(f.histReads, project)
+	return f.history[project], f.histErr
+}
+
 // ReviewRecommend records the suggestion, or refuses it when the test says so.
-func (f *fakeCore) ReviewRecommend(_ context.Context, project string, e core.ReviewEntry, hash string) error {
+func (f *fakeCore) ReviewRecommend(_ context.Context, project string, e core.ReviewEntry, hash, model string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.failWrite[e.LearningID] {
 		return core.Refused("the test refuses learning %d", e.LearningID)
 	}
+	f.models = append(f.models, model)
 	f.recs = append(f.recs, recorded{project, e, hash})
 	return nil
+}
+
+// ReviewDirectiveInputs returns the reach's directive inputs (a copy, so the run cannot change the test's), and
+// records the call.
+func (f *fakeCore) ReviewDirectiveInputs(_ context.Context, project string) (*core.ReviewDirectiveInputs, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.dirReads = append(f.dirReads, project)
+	if f.dirErr != nil {
+		return nil, f.dirErr
+	}
+	in, ok := f.dirInputs[project]
+	if !ok {
+		return &core.ReviewDirectiveInputs{InForce: []core.ReviewDirectiveDoc{}}, nil
+	}
+	cp := *in
+	cp.Due = append([]core.ReviewDirectiveDue(nil), in.Due...)
+	return &cp, nil
+}
+
+// ReviewDirectiveRecommend records the suggestion, or refuses it when the test says so.
+func (f *fakeCore) ReviewDirectiveRecommend(_ context.Context, project string, e core.ReviewDirectiveEntry, hash, model string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.dirFailWrite[e.Code] {
+		return core.Refused("the test refuses directive %s", e.Code)
+	}
+	f.dirRecs = append(f.dirRecs, recordedDirective{project, e, hash, model})
+	return nil
+}
+
+// ReviewDirectiveRecordFailures records the call, or fails it when the test says so.
+func (f *fakeCore) ReviewDirectiveRecordFailures(_ context.Context, codes []string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.dirFailures = append(f.dirFailures, append([]string(nil), codes...))
+	return f.dirFailuresErr
 }
 
 // ReviewPropose records the proposal, or says it is covered or refuses it when the test says so. The covered and
@@ -341,6 +415,15 @@ func TestRunGivesEveryLearningOfEveryTickedProjectOneSuggestion(t *testing.T) {
 	if len(r.fc.failures) != 0 {
 		t.Errorf("failures recorded for a good run: %v", r.fc.failures)
 	}
+	// Each suggestion carries the model setting the call was made with.
+	if len(r.fc.models) != 6 {
+		t.Fatalf("%d models recorded, want 6", len(r.fc.models))
+	}
+	for _, m := range r.fc.models {
+		if m != "a-model" {
+			t.Errorf("a suggestion was written with the model %q, want the setting's a-model", m)
+		}
+	}
 }
 
 // TestRunReadsOnlyTheProjectsTicked: a project that is not in the settings is never asked for, so its
@@ -522,7 +605,7 @@ func TestRunStopsBeforeTheTokenLimit(t *testing.T) {
 	})
 	t.Run("a batch is cut to fit", func(t *testing.T) {
 		s := goodSettings("alpha")
-		s.TokensPerRun = 7000
+		s.TokensPerRun = 7800 // a rule for the decision history took some 750 bytes of the system text: it was 7000
 		in := inputsFor(1, 2, 3, 4, 5, 6)
 		for i := range in {
 			in[i].Learning.Body = strings.Repeat("some text ", 100)
@@ -553,7 +636,7 @@ func TestTokensPerRunMinimumHoldsOneCall(t *testing.T) {
 	} {
 		in := &core.ReviewInputs{Inputs: inputsFor(1)}
 		mutate(&in.Inputs[0])
-		p, stop := (&Runner{}).fit(&state{tokensLeft: 1 << 40}, goodSettings("alpha"), core.ReviewPrice{}, false, in)
+		p, stop := (&Runner{}).fit(&state{tokensLeft: 1 << 40}, goodSettings("alpha"), core.ReviewPrice{}, false, in, nil)
 		if stop != "" || p.n != 1 {
 			t.Fatalf("%s: fit stopped (%q) or sent %d learnings", name, stop, p.n)
 		}
@@ -577,10 +660,10 @@ func TestTokensPerRunMinimumHoldsOneCall(t *testing.T) {
 
 // fitByEncodingEach is the first form of fit, kept as the reference: it encodes the first n inputs afresh for
 // each n from the top down, so it is exact and O(n squared) in bytes. fit must choose what this chooses.
-func fitByEncodingEach(r *Runner, st *state, s core.ReviewSettings, price core.ReviewPrice, priced bool, in *core.ReviewInputs) (plan, string) {
+func fitByEncodingEach(r *Runner, st *state, s core.ReviewSettings, price core.ReviewPrice, priced bool, in *core.ReviewInputs, hist []promptDecision) (plan, string) {
 	var refusedBy string
 	for n := len(in.Inputs); n >= 1; n-- {
-		text, err := buildInput(in, n)
+		text, err := buildInput(in, n, hist)
 		if err != nil {
 			return plan{}, stopTokens
 		}
@@ -604,7 +687,7 @@ func fitByEncodingEach(r *Runner, st *state, s core.ReviewSettings, price core.R
 				continue
 			}
 		}
-		return plan{n: n, input: text, maxReply: maxReply, estimate: est, worstNano: worst}, ""
+		return plan{n: n, keep: len(hist), input: text, maxReply: maxReply, estimate: est, worstNano: worst}, ""
 	}
 	return plan{}, refusedBy
 }
@@ -626,12 +709,14 @@ func TestFitChoosesWhatEncodingEachBatchChoosesAndEncodesLess(t *testing.T) {
 		}
 		in.Inputs = append(in.Inputs, x)
 	}
-	lens, err := inputLengths(in)
+	// A history with a note that needs escaping is part of every length.
+	hist := historyOf([]core.ReviewDecision{{LearningID: 7, Verdict: core.SuggestAccept, Decision: core.LearningRejected, Rejected: true, Overridden: true, Note: "too \"narrow\" <b> & more", At: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)}})
+	lens, err := inputLengths(in, hist)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for n := 1; n <= len(in.Inputs); n++ {
-		text, err := buildInput(in, n)
+		text, err := buildInput(in, n, hist)
 		if err != nil || lens[n] != len(text) {
 			t.Fatalf("n=%d: length %d, buildInput gives %d (%v)", n, lens[n], len(text), err)
 		}
@@ -658,8 +743,8 @@ func TestFitChoosesWhatEncodingEachBatchChoosesAndEncodesLess(t *testing.T) {
 			s := goodSettings("alpha")
 			s.CostDayCents, s.CostMonthCents = c.day, 100000
 			st := &state{tokensLeft: c.left}
-			got, gotStop := r.fit(st, s, c.price, c.priced, in)
-			want, wantStop := fitByEncodingEach(r, st, s, c.price, c.priced, in)
+			got, gotStop := r.fit(st, s, c.price, c.priced, in, hist)
+			want, wantStop := fitByEncodingEach(r, st, s, c.price, c.priced, in, hist)
 			if got != want || gotStop != wantStop {
 				t.Errorf("fit chose n=%d (stop %q), the reference n=%d (stop %q); the plans differ: %+v vs %+v", got.n, gotStop, want.n, wantStop, got, want)
 			}
@@ -1235,6 +1320,245 @@ func TestRunGivesTheReviewerTheCapCountAndTheDirectivesOnce(t *testing.T) {
 	}
 	if !strings.Contains(r.prov.reqs[0].Rubric, "the 12-directive cap leaves out") || r.prov.reqs[0].Schema != review.OutputSchema {
 		t.Error("the request does not carry the rubric with its rule on the cap, and the schema")
+	}
+}
+
+// historyFor makes a core.ReviewDecision for the tests of the history document.
+func historyFor(learning int64, verdict core.Suggestion, decided core.LearningStatus, note string, day int) core.ReviewDecision {
+	return core.ReviewDecision{
+		DecisionID: learning + 1000, LearningID: learning, RecommendationID: learning + 2000, Decision: decided, Verdict: verdict,
+		Rejected: decided == core.LearningRejected, Overridden: true, Note: note, At: time.Date(2026, 12, day, 9, 30, 0, 0, time.UTC),
+	}
+}
+
+// TestRunSendsTheDecisionHistoryOnceAProjectAsADocumentOfItsOwn: the history of a project is read once for its run
+// and reaches the provider request as its own key of the user text, beside the learnings and in none of them; what
+// an entry says is the learning id, the suggestion, the decision, the two flags, the note and the UTC date, and no
+// database id; a project with no history gets an empty list; the run row holds the count and no text.
+func TestRunSendsTheDecisionHistoryOnceAProjectAsADocumentOfItsOwn(t *testing.T) {
+	const noteMarker = "OPERATORNOTEMARKER"
+	r := newRig(t, goodSettings("alpha", "beta"), map[string][]core.ReviewInput{"alpha": inputsFor(1, 2), "beta": inputsFor(3)}, nil)
+	r.fc.history = map[string][]core.ReviewDecision{"alpha": {
+		historyFor(41, core.SuggestAccept, core.LearningRejected, noteMarker+" too narrow", 20),
+		historyFor(40, core.SuggestReject, core.LearningAccepted, "", 5),
+	}}
+	var logs strings.Builder
+	r.run.Log = newTextLogger(&logs)
+	err, d := r.do()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(r.fc.histReads, []string{"alpha", "beta"}) {
+		t.Errorf("the history was read for %v, want once for each project, in order", r.fc.histReads)
+	}
+	if len(r.prov.reqs) != 2 {
+		t.Fatalf("%d calls, want 2", len(r.prov.reqs))
+	}
+	var doc promptDoc
+	if err := json.Unmarshal([]byte(r.prov.reqs[0].Input), &doc); err != nil {
+		t.Fatal(err)
+	}
+	want := []promptDecision{
+		{LearningID: 41, Suggested: "accept", Decided: "rejected", Rejected: true, Overridden: true, Note: noteMarker + " too narrow", Date: "2026-12-20"},
+		{LearningID: 40, Suggested: "reject", Decided: "accepted", Overridden: true, Date: "2026-12-05"},
+	}
+	if !slices.Equal(doc.DecisionHistory, want) {
+		t.Errorf("history in the request = %+v, want %+v", doc.DecisionHistory, want)
+	}
+	// It is a key of the document's own, and not inside any learning.
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(r.prov.reqs[0].Input), &raw); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := raw["decision_history"]; !ok || len(doc.Learnings) != 2 {
+		t.Errorf("keys of the user text = %v, want decision_history beside learnings", raw)
+	}
+	if strings.Contains(string(raw["learnings"]), "decision_history") || strings.Contains(string(raw["learnings"]), noteMarker) {
+		t.Errorf("the history is inside a learning: %s", raw["learnings"])
+	}
+	if strings.Count(r.prov.reqs[0].Input, noteMarker) != 1 {
+		t.Errorf("the note is not in the text once: %s", r.prov.reqs[0].Input)
+	}
+	for _, id := range []string{"1040", "1041", "2040", "2041"} { // the decision and suggestion ids of the fixture
+		if strings.Contains(r.prov.reqs[0].Input, id) {
+			t.Errorf("the database id %s is in the text: %s", id, r.prov.reqs[0].Input)
+		}
+	}
+	// A project with no history: an empty list, not a missing field and not null.
+	if !strings.Contains(r.prov.reqs[1].Input, `"decision_history":[]`) {
+		t.Errorf("the request of a project with no history has no empty list: %s", r.prov.reqs[1].Input)
+	}
+	// The row and the log hold the count and none of the text.
+	b, _ := json.Marshal(d)
+	if d.Decisions != 2 || strings.Contains(string(b), noteMarker) || strings.Contains(logs.String(), noteMarker) {
+		t.Errorf("detail %s, log %q: want a count of 2 and no note", b, logs.String())
+	}
+	// The hashes the suggestions were written with are the learnings' own: the history is in none of them.
+	for _, rec := range r.fc.recs {
+		if rec.hash != hashOf(rec.entry.LearningID) {
+			t.Errorf("suggestion on %d written with hash %s, want the learning's own", rec.entry.LearningID, rec.hash)
+		}
+	}
+}
+
+// TestRunReadsNoHistoryWhenThereIsNothingToSend: a project with no learning to send costs no history read, and a
+// history that cannot be read skips its project (counted as a read error) with no call and no error text.
+func TestRunReadsNoHistoryWhenThereIsNothingToSend(t *testing.T) {
+	r := newRig(t, goodSettings("alpha", "beta"), map[string][]core.ReviewInput{"beta": inputsFor(3)}, nil)
+	if err, _ := r.do(); err != nil || !slices.Equal(r.fc.histReads, []string{"beta"}) {
+		t.Errorf("err %v, history read for %v; want no error and beta only", err, r.fc.histReads)
+	}
+
+	r = newRig(t, goodSettings("alpha"), map[string][]core.ReviewInput{"alpha": inputsFor(1)}, nil)
+	r.fc.histErr = errors.New("database said SECRETDBTEXT")
+	err, d := r.do()
+	if err != nil || d.ReadErrors != 1 || r.prov.calls != 0 || d.Decisions != 0 {
+		t.Errorf("a failing history read: err %v, detail %+v, %d calls; want a read error, no call", err, d, r.prov.calls)
+	}
+}
+
+// TestRunCountsTheHistoryInTheTokenLimitAndTheReservation: the estimate of a call, its reservation and so the cost
+// limits include the history's bytes, and a call that fits without the history is refused by the token limit
+// with it.
+func TestRunCountsTheHistoryInTheTokenLimitAndTheReservation(t *testing.T) {
+	hist := []core.ReviewDecision{historyFor(9, core.SuggestAccept, core.LearningRejected, strings.Repeat("a long reason. ", 40), 3)}
+	inputs := map[string][]core.ReviewInput{"alpha": inputsFor(1)}
+
+	plain := newRig(t, goodSettings("alpha"), inputs, nil)
+	if err, _ := plain.do(); err != nil {
+		t.Fatal(err)
+	}
+	with := newRig(t, goodSettings("alpha"), inputs, nil)
+	with.fc.history = map[string][]core.ReviewDecision{"alpha": hist}
+	if err, _ := with.do(); err != nil {
+		t.Fatal(err)
+	}
+	extra := int64(len(with.prov.reqs[0].Input) - len(plain.prov.reqs[0].Input))
+	if extra < maxNoteBytes { // the note of 600 bytes is cut to maxNoteBytes
+		t.Fatalf("the history adds %d bytes to the request, want its cut note at least", extra)
+	}
+	if got := with.fc.reserves[0].InputTokens - plain.fc.reserves[0].InputTokens; got != extra {
+		t.Errorf("the reserved input tokens grew by %d, want the %d bytes of the history", got, extra)
+	}
+
+	// A limit that holds the call without the history and not with it.
+	tight := goodSettings("alpha")
+	tight.TokensPerRun = int(plain.fc.reserves[0].InputTokens + replyNeed(1))
+	r := newRig(t, tight, inputs, nil)
+	if err, d := r.do(); err != nil || r.prov.calls != 1 || d.Stopped != "" {
+		t.Fatalf("at the exact limit with no history: err %v, %d calls, stopped %q; want the call made", err, r.prov.calls, d.Stopped)
+	}
+	// With the history the call does not fit, and the history is dropped to make it fit: it is never the reason a
+	// run stops.
+	r = newRig(t, tight, inputs, nil)
+	r.fc.history = map[string][]core.ReviewDecision{"alpha": hist}
+	if err, d := r.do(); err != nil || r.prov.calls != 1 || d.Stopped != "" || d.Decisions != 0 || d.DecisionsDropped != 1 {
+		t.Errorf("at the same limit with the history: err %v, %d calls, detail %+v; want the call made with the history dropped", err, r.prov.calls, d)
+	}
+	if strings.Contains(r.prov.reqs[0].Input, "a long reason") {
+		t.Errorf("the dropped history is in the request: %s", r.prov.reqs[0].Input)
+	}
+	// With nothing that fits even without the history, the stop is still the token limit.
+	none := goodSettings("alpha")
+	none.TokensPerRun = int(plain.fc.reserves[0].InputTokens) // less than the reply room needs
+	r = newRig(t, none, inputs, nil)
+	r.fc.history = map[string][]core.ReviewDecision{"alpha": hist}
+	if err, d := r.do(); err != nil || r.prov.calls != 0 || d.Stopped != stopTokens {
+		t.Errorf("a limit that holds no call: err %v, %d calls, stopped %q; want no call and %s", err, r.prov.calls, d.Stopped, stopTokens)
+	}
+}
+
+// TestCapNoteCutsOnACharacterBoundary: a note of at most maxNoteBytes is sent as it is, and a longer one is cut
+// at a character boundary at or before maxNoteBytes with the marker after it, whatever the characters' width.
+func TestCapNoteCutsOnACharacterBoundary(t *testing.T) {
+	short := strings.Repeat("a", maxNoteBytes)
+	if got := capNote(short); got != short {
+		t.Errorf("a note of %d bytes was changed to %d bytes", len(short), len(got))
+	}
+	for name, unit := range map[string]string{"ascii": "a", "two-byte": "é", "three-byte": "語", "four-byte": "😀"} {
+		note := strings.Repeat(unit, maxNoteBytes+1) // longer than the cap for every width
+		got := capNote(note)
+		body, ok := strings.CutSuffix(got, noteCutMarker)
+		if !ok || len(body) > maxNoteBytes || len(body) < maxNoteBytes-len(unit) || !utf8.ValidString(got) || !strings.HasPrefix(note, body) {
+			t.Errorf("%s: cut to %d bytes (%q ...), want a valid prefix of up to %d bytes and the marker", name, len(got), got[:min(len(got), 12)], maxNoteBytes)
+		}
+	}
+	if got := capNote(short + "b"); got != short+noteCutMarker {
+		t.Errorf("a note one byte over the cap = %d bytes, want the cap and the marker", len(got))
+	}
+}
+
+// fullHistory is a history of core.ReviewDecisionLimit entries, each with a note of more than maxNoteBytes of
+// characters that JSON escapes at six bytes each (the worst case of an entry), newest first.
+func fullHistory() []core.ReviewDecision {
+	note := strings.Repeat("<", 2*maxNoteBytes)
+	out := make([]core.ReviewDecision, 0, core.ReviewDecisionLimit)
+	for i := 0; i < core.ReviewDecisionLimit; i++ {
+		out = append(out, historyFor(int64(100+i), core.SuggestAccept, core.LearningRejected, note, 20-i%15))
+	}
+	return out
+}
+
+// TestFullHistoryDoesNotStopARunAtTheMinimum: a project with a full history of 20 entries with notes of the
+// greatest length sent never stops a run at the setting's Min: fit drops the oldest entries until the call fits,
+// and the run makes its call, counting the entries dropped; it is the same through fit, with the plan's keep
+// below the length of the history.
+func TestFullHistoryDoesNotStopARunAtTheMinimum(t *testing.T) {
+	var floor int64
+	for _, s := range addons.AIReview().Settings {
+		if s.Key == addons.SettingTokensPerRun {
+			floor = int64(s.Min)
+		}
+	}
+	hist := historyOf(fullHistory())
+	if len(hist) != core.ReviewDecisionLimit {
+		t.Fatalf("history of %d entries, want %d", len(hist), core.ReviewDecisionLimit)
+	}
+	for _, h := range hist {
+		if !strings.HasSuffix(h.Note, noteCutMarker) || len(h.Note) > maxNoteBytes+len(noteCutMarker) {
+			t.Fatalf("a note of %d bytes in the history: %q ...", len(h.Note), h.Note[:10])
+		}
+	}
+
+	// The whole history is bigger than the room at the Min, so fit has to drop entries.
+	in := &core.ReviewInputs{Inputs: inputsFor(1)}
+	in.Inputs[0].Directives = nil
+	p, stop := (&Runner{}).fit(&state{tokensLeft: floor}, goodSettings("alpha"), core.ReviewPrice{}, false, in, hist)
+	if stop != "" || p.n != 1 || p.keep >= len(hist) {
+		t.Fatalf("fit at the Min with a full history: stop %q, n %d, keep %d of %d; want one learning and fewer entries", stop, p.n, p.keep, len(hist))
+	}
+	var doc promptDoc
+	if err := json.Unmarshal([]byte(p.input), &doc); err != nil || len(doc.DecisionHistory) != p.keep {
+		t.Fatalf("the text has %d history entries, %v; want keep %d", len(doc.DecisionHistory), err, p.keep)
+	}
+	// The entries kept are the newest: the oldest were dropped.
+	if !slices.Equal(doc.DecisionHistory, hist[:p.keep]) {
+		t.Error("the history kept is not the newest entries in order")
+	}
+	// One more entry would not have fitted.
+	if p.keep < len(hist) {
+		if more, _ := (&Runner{}).fit(&state{tokensLeft: floor}, goodSettings("alpha"), core.ReviewPrice{}, false, in, hist[:p.keep+1]); more.keep != p.keep {
+			t.Errorf("with %d entries offered fit kept %d, want %d (the most that fit)", p.keep+1, more.keep, p.keep)
+		}
+	}
+
+	// The run itself, at the Min.
+	s := goodSettings("alpha")
+	s.TokensPerRun = int(floor)
+	ins := inputsFor(1)
+	ins[0].Directives = nil
+	r := newRig(t, s, map[string][]core.ReviewInput{"alpha": ins}, nil)
+	r.fc.history = map[string][]core.ReviewDecision{"alpha": fullHistory()}
+	err, d := r.do()
+	if err != nil || r.prov.calls != 1 || d.Stopped != "" {
+		t.Fatalf("a run at the Min with a full history: err %v, calls %d, detail %+v; want one call and no stop", err, r.prov.calls, d)
+	}
+	if d.Decisions+d.DecisionsDropped != core.ReviewDecisionLimit || d.DecisionsDropped < 1 {
+		t.Errorf("detail %+v: want the entries sent and dropped to add up to %d, with some dropped", d, core.ReviewDecisionLimit)
+	}
+	b, _ := json.Marshal(d)
+	if strings.Contains(string(b), "cut") {
+		t.Errorf("the run row holds text: %s", b)
 	}
 }
 

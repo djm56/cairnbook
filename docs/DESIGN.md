@@ -282,6 +282,18 @@ learning_decisions                (schema 10, #320; CONTRACT §9 item 62)
   id, learning_id (references learnings), status (accepted | rejected | applied |
   retired | superseded | deferred), note, superseded_by, deferred_until,
   decided_by, decided_at, backfilled, inferred   append-only: one row per decision
+  recommendation_id (schema 20; nullable, references learning_recommendations): the
+  suggestion the decision answered (§10.5)
+
+directive_recommendations         (schema 20, M6.8 item 7; §10.5)
+  id, directive_id (references directives), agent,
+  verdict   TEXT NOT NULL   reaffirm | retire | merge | reword
+  merge_into INTEGER        the directive that takes over; set for merge only, never the directive itself
+  reason, cites (JSON, as a learning suggestion's), model, input_hash (SHA-256, 64 hex), created_at
+
+directive_review_failures         (schema 20, M6.8 item 7; §10.5)
+  directive_id (primary key, references directives), failures (at least 1), last_failed_at, retry_after
+  the directive is left out of the AI review's calls before retry_after; ids, a count and times only
 
 directives
   id, code TEXT UNIQUE      D-0001
@@ -3136,7 +3148,11 @@ would be the first thing that sends text off the host.
   database, readable only by the service user (0600), or a systemd credential. As built:
   - *The encryption key.* 32 random bytes, kept as 64 hex characters in a file (`openssl rand -hex 32`). `cairnbook
     serve` takes the file from `--secret-key-file`, and when that is not given from the systemd credential
-    `cairnbook-secret-key` in `$CREDENTIALS_DIRECTORY` (set by a unit with `LoadCredential=`); with neither, no
+    `cairnbook-secret-key` in `$CREDENTIALS_DIRECTORY` (set by a unit with `LoadCredential=`). For the credential alone the mask is 0027, so the group-read bit is
+    accepted: systemd's copy is mode 0400 plus an ACL for the unit's user (`src/core/exec-credential.c`,
+    `write_credential`), and stat shows the ACL mask as 0440, which gives no access to the owning group. That
+    looser rule depends on the variable alone, so the group bit is accepted only when the server's effective user
+    or root owns the file; the ACL itself is not read. With neither, no
     provider key can be stored. **A file that group or others can read or write (any of the mode bits 0077), that
     is not a regular file, or that does not hold a key stops the server from starting**, with a message that
     names the source and the fix, never the path or the file's text. A path that is not a regular file is refused
@@ -3529,6 +3545,7 @@ trigger, the index option and the rebuild; migration 0014 the `archived_at` colu
   `tasks`, `events`, `learnings` (including `decision_note`), `notes`, `directives`,
   `task_lessons`, `task_mistakes` (all search-indexed), and `steps`, `task_criteria`,
   `task_files` (its `path` and `note`), `learning_recommendations` (migration 0008),
+  `directive_recommendations` (0020, its `reason`; the model's name and the input digest are not free text),
   `directive_proposals` (0009) and `reviews` (its `summary`), which are not, and
   `learning_decisions` (next point). The
   search is a literal, case-sensitive substring of at least 4 characters (SQLite `instr`, never
@@ -3995,7 +4012,7 @@ token counts the provider reported (0 when it reports none, as a local server ma
 `review.NewProvider(completer, model, maxTokens)` adapts the one to the other (part 2). The `Provider`'s
 `Response` now carries the token counts too, and its `Request` a reply limit (`MaxReplyTokens`); the adapter
 returns the counts together with an error, so a run can count the spend of a reply it cannot use.
-`review.Prompt` builds the two texts: the system text is the rubric and the schema, the user text is the input. `review.NewCompleter(provider, baseURL, key, doer)` builds the client for the
+`review.Prompt` builds the two texts: the system text is the rubric and the schema, the user text is the input. `review.NewCompleter(provider, baseURL, key, doer, opts ...Option)` builds the client for the
 add-on's `provider` setting.
 - **What is sent, and where.** The system text, the user text, the model name and the token limit, and
   nothing else: no tools, no project or user name, no Cairnbook key. The user text is what part 2 builds from
@@ -4004,6 +4021,19 @@ add-on's `provider` setting.
   `system` and one `user` message. `openai-compatible`: `POST {base}/v1/chat/completions`, header
   `Authorization: Bearer <key>`, body `model`, `max_tokens` and a `system` and a `user` message. The key is
   sent in that one header only. With no key stored (a local server that needs none) no auth header is sent.
+  **Two headers are added by the client.** Every request, for both providers, carries `User-Agent:
+  cairnbook/<version>` (the build version, set at server start by `review.SetClientVersion`; a version with a
+  character outside letters, digits and `. _ + -` is sent as `dev`). An `openai-compatible` client made with
+  `review.WithSession` also sends `x-opencode-session: <id>`, which OpenCode Go requires (without it Go answers HTTP
+  400, `MissingSessionID`). The id is `review.NewSessionID()`: `cairnbook-` and 16 random hex characters, made once
+  for a run (`newProvider`) or for one connection test and used for every call in it. It is random, so it holds no host,
+  user, project or key material, and it is never stored or logged. `WithSession` is used only when the
+  `opencode-session` setting is on and the type is `openai-compatible`.
+- **A 400 that names a missing header.** On a 400 the client searches the first 4096 bytes of the body for one of
+  two fixed tokens (`MissingSessionID`, `x-opencode-session`) and sets `StatusError.MissingHeader`, a boolean. No
+  text of the body is kept, echoed or logged. Test connection turns it into the class `missing_header` and a fixed
+  sentence ("a required header is missing ... turn on the OpenCode session header setting"); the run's
+  `jobError` into a fixed sentence too. Any other 400 keeps `not_found`.
 - **The path.** The setting is a base URL and the client adds the path: trailing slashes are dropped from the
   base, and if its path then ends in `/v1` only `messages` or `chat/completions` is added, otherwise `/v1/`
   and that. So `https://api.anthropic.com` (the setting's default), `https://api.anthropic.com/`,
@@ -4051,8 +4081,10 @@ for both names).
   with the stop word `add_on_off` and nothing read or sent. No project ticked ends the same way
   (`no_projects_ticked`). A missing model name is an error. The key rule below. Then, for each ticked
   project in name order, until the learnings-per-run setting is used up: ask core for that project's
-  inputs (`ReviewInputsFor`, so a project that is not ticked is never read), fit the batch to the
-  budget, check `AddonActive` again, make one provider call, and write. `AddonActive` is checked
+  inputs (`ReviewInputsFor`, so a project that is not ticked is never read), read the project's decision
+  history once (`ReviewDecisionHistory`, skipped for a project with nothing to send; a read that fails skips the
+  project and counts a read error, so it is never sent without the operator's corrections), fit the batch to the
+  budget (the history is counted in it), check `AddonActive` again, make one provider call, and write. `AddonActive` is checked
   before every provider call, so an add-on switched off mid-run makes no further call. The
   learnings-per-run setting is a total over the run, not per project.
 - **The no-key rule.** The anthropic provider accepts an empty key, and an empty key is the right thing
@@ -4081,6 +4113,8 @@ for both names).
   transaction. It changes no status, does not touch the project's `last_seen_at`, and goes through the
   same checks as `LearningRecommend` (the learning must be proposed, the verdict, reason and cites valid).
   Directive proposals, from cut (e), are written after the suggestions of a valid reply: see the next item.
+  The call also stores the run's model setting on the suggestion (`learning_recommendations.model`,
+  migration 0020, §10.5), so the run history can say which model wrote it.
 - **Directive proposals and their per-run limit** *(cut (e)).* The output schema has an optional
   `directive_proposals` list beside `entries`: for a group of two or more learnings, or close lessons of
   different tasks, that say one thing, the model drafts a proposal with the fields of `DirectivePropose`
@@ -4122,7 +4156,9 @@ for both names).
   read the warning `DirectivePropose` returns for text that looks like one.
 - **Limits.** *Tokens:* the run stops before a call that could pass `tokens-per-run`. The batch is shrunk
   from its oldest end until the estimate of the input plus the allowance for the reply
-  fits, and the reply limit sent to the provider is what is left (at most 16000). *The estimate is an upper
+  fits, and the reply limit sent to the provider is what is left (at most 16000). *A directive call (§10.5) is
+  admitted by the same check but is skipped, not stopped at: one that does not fit is counted in
+  `directive_calls_skipped` and sets no stop word, so the learning calls of the run are never kept from running by it.* *The estimate is an upper
   bound:* one token for each byte of the UTF-8 text, plus a fixed margin of 256 tokens for the provider's own
   framing (the message and role markers). A tokenizer never gives a token less than one byte, so no text has
   more tokens than bytes, CJK and emoji included; the margin is a stated allowance for what the provider adds,
@@ -4130,17 +4166,23 @@ for both names).
   than late: a run sends fewer learnings in a call than the real count would allow. The output side is bounded
   by the reply limit, which the provider enforces as `max_tokens`. If not even one learning
   fits, the run stops (`token_limit`). *The setting's range is 10,000 to 10,000,000 (default 200,000).* The least
-  worst-case reservation of one call with one learning is the system text (4684 bytes at the time of writing,
-  the rubric and the schema with its directive-proposal part included), the 256-token margin, a minimal user text
-  (163 bytes, a learning with no directive and no similar learning) and the 800 tokens a reply to one learning is
-  given (500 and 300 for each learning): 5903 tokens. A real learning, with its directives, is longer, so the
+  worst-case reservation of one call with one learning is the system text (5504 bytes at the time of writing,
+  the rubric and the schema with its directive-proposal part and the rule for the decision history included), the
+  256-token margin, a minimal user text (185 bytes, a learning with no directive and no similar learning, and an
+  empty decision history) and the 800 tokens a reply to one learning is
+  given (500 and 300 for each learning): 6745 tokens. A real learning, with its directives, is longer, so the
   minimum is 10,000 (5000 before cut (e), whose rules and schema made the system text about 2000 bytes longer),
-  which leaves about 4000 bytes of user text; a test (`TestTokensPerRunMinimumHoldsOneCall`) fails when the
-  system text grows past it. The
+  which leaves about 3600 bytes of user text; a test (`TestTokensPerRunMinimumHoldsOneCall`) fails when the
+  system text grows past it. The minimum does not count the decision history: the run drops history entries,
+  oldest first, before it gives up on a call (a note is cut to 280 bytes, and the entries dropped are counted in
+  the run row as `decisions_dropped`), so a run at the minimum still makes its call when the project has a full
+  history of 20 maximum-length notes, and sends as many of the entries as fit (a sibling test holds that). The
   minimum is checked when the form is saved, not when the stored value is read: a value saved under an earlier
-  minimum (1000, then 5000) is still read and used as saved, not refused: a run whose first call does not fit
-  within it sends nothing and stops with `token_limit` (a small learning with no directive fits from about 6000,
-  so a value of 6000 or more may still send calls), and the admin's next save of the form must raise it. Tokens the provider reports are used; where it reports none (a local
+  minimum (1000, then 5000) is still read and used as saved, not refused: a run whose first call for
+  learnings does not fit within it sends no learning and stops with `token_limit` (a small learning with no directive fits from about 6000,
+  so a value of 6000 or more may still send calls; a directive call that comes before it and does not fit is
+  skipped and does not stop the run, and one that does fit is made, so a run at this limit can make a directive
+  call and then no learning call), and the admin's next save of the form must raise it. Tokens the provider reports are used; where it reports none (a local
   server may not) the estimate is used, and the call's worst case stays in the spend (see "How the add-on's
   usage is recorded"). *Cost:* for a model with a price in `model_prices` (the one in force
   today), the worst case of the call (the input estimate at the input price plus the reply limit at the output
@@ -4254,7 +4296,7 @@ write-only key form and the Active display. Settings (keys in the stored JSON): 
 `openai-compatible`), `base-url` (https, or http to localhost, a loopback address, or a literal private address inside the
 `allowed-ranges` saved in the same request, which is the outbound client's own rule for clear text, §8.1; a
 private host given by name is refused over http, because a name is not looked up at save time; no user name,
-query or fragment), `model`, `schedule` (`every-hours`, the default, or `daily`; PR #411), `every-hours` (1 to 720, default 24), `daily-time` (`HH:MM`, default `03:00`) and `time-zone` (default `UTC`; the last two are read only when the schedule is `daily`, §10.3), `projects` (the opted-in set; a new project is not in it),
+query or fragment), `model`, `opencode-session` (a switch, off by default: send `x-opencode-session` on `openai-compatible` calls, for OpenCode Go; changing it does not delete the stored key, only `base-url` does), `schedule` (`every-hours`, the default, or `daily`; PR #411), `every-hours` (1 to 720, default 24), `daily-time` (`HH:MM`, default `03:00`) and `time-zone` (default `UTC`; the last two are read only when the schedule is `daily`, §10.3), `projects` (the opted-in set; a new project is not in it),
 `learnings-per-run` (default 50), `proposals-per-run` (default 3), `tokens-per-run` (default 200000),
 `cost-per-day-cents` (default 100) and `cost-per-month-cents` (default 1000), and `allowed-ranges` (empty; each
 entry inside the private blocks, read by `outbound.ParseAllowPrivate`). Core checks every value, checks the
@@ -4317,7 +4359,7 @@ call is made.
 
 ### 10.5 The directive review (M6.8)
 
-*Proposed 2026-12-22; adopted by the operator as written (D47), 2026-12-24; the Directives page part of the cap (below) is merged (PR #388, issue #387; CONTRACT item 110, proposed), the rest is not built. See PLAN D47 and D16.*
+*Proposed 2026-12-22; adopted by the operator as written (D47), 2026-12-24; the Directives page part of the cap (below) is merged (PR #388, issue #387; CONTRACT item 110, proposed). The schema and store groundwork for the directive review and for learning from the operator's decisions is in draft PR #421 (migration 0020, below); the review's pass over directives, its prompt and rubric, and the suggestion on the Directives page are built in the same PR (the last subsection of this section). See PLAN D47 and D16.*
 
 `/cairnbook:review-learnings` suggests on learnings and drafts new directives. Nothing
 reviews the directives already in force, apart from their `review_by` date. The proposal is a
@@ -4345,6 +4387,167 @@ decides.
   what was refused. Agree or override is recorded for each suggestion from the first run.
   What `learning_decisions` already records is checked at build time, before a new column
   is added.
+
+**Schema and store groundwork (migration 0020, one way; draft PR #421).** The operator decided the
+following on 2026-12-31 for PLAN M6.8 items 7 and 9. The run reads the history and the directive pass below.
+
+- **Suggestions only.** The review suggests on a directive and the operator retires, rewrites and
+  ratifies by hand. No path in the run reaches `DirectiveRetire`, `DirectiveReaffirm` or `DirectiveRatify`
+  (CONTRACT item 95).
+- **The record: `directive_recommendations`.** One row for each suggestion, mirroring
+  `learning_recommendations`: `directive_id`, `agent`, `verdict`, `merge_into`, `reason`, `cites`, `model`,
+  `input_hash` and `created_at`. A newer row replaces an older one as the directive's suggestion and the older
+  rows are kept. The verdicts are the four of this section's list, `reaffirm`, `retire`, `merge` and `reword`
+  (a learning's verdicts, accept, reject, defer and supersede, do not fit a directive that is already in
+  force). `merge_into` names the directive that takes over, is set for `merge` and only then, and may not be
+  the directive itself; a `reword` carries its wording in the reason and not in a column, so the row holds no
+  proposed text of a directive. `cites` has the shape of a learning suggestion's. `input_hash` is the digest
+  of the input the suggestion was made from, kept on the row because the directive's newest suggestion is the
+  one the hash belongs to (a learning keeps its hash in `review_inputs`, since a learning has no row that is
+  replaced); the run will skip a directive whose input hashes to the stored value, and write at most 5
+  directive suggestions in a run.
+- **Which directives, and how the calls go.** Expired directives and those within 14 days of `review_by`
+  will be reviewed: one call for each project, even a project with no learnings, and one run-wide call for the
+  global and agent directives. `core.Local.ReviewDirectiveRecommend(ctx, project, entry, inputHash, model)` takes the
+  project, or `""` for the run-wide call, and refuses (not_found) a directive outside that reach, and
+  (refused) a directive that is retired, as `ReviewRecommend` refuses a learning that is not proposed. It is a
+  server-internal write: no route, no caller check.
+- **The decision records the suggestion it answered.** `learning_decisions.recommendation_id` is nullable and
+  references `learning_recommendations`. `LearningDecide` sets it to the learning's newest suggestion, whoever
+  wrote it, when the learning was proposed before the decision: the first decision, or a deferral, or the
+  decision after a deferral. It stays null for a learning with no suggestion, for a re-decision of a decided
+  learning (only a proposed learning takes a suggestion, so its earlier decision answered it). A ratification
+  that applies a learning is a decision too: the applied row of a proposed learning carries the id by the same
+  rule, and the applied row of an already accepted learning stays null. Whose suggestion it was is read through the recommendation's agent
+  and not copied. No row of `learning_decisions` that exists before 0020 changes, the backfilled ones
+  included, and none gets an id.
+- **What the review reads back.** `core.Local.ReviewDecisionHistory(ctx, project)` returns the decisions on
+  `ai-review` suggestions only, made in the last 90 days, at most 20 for a project, newest first, that overrode
+  the suggestion: a status other than the one the verdict names (accept is agreed by `accepted` or `applied`,
+  reject by `rejected`, defer by `deferred`, supersede by `superseded`). Three rules decide what counts.
+  - *Only a learning's final decision.* A deferral is not a decision for the history, and when a learning has
+    a decision after an earlier one, only the latest counts, whether or not the later row carries a
+    `recommendation_id` (a re-decision of a decided learning stores none, so the id cannot link it to the
+    suggestion). So a learning is at most one entry and uses one of the 20 places, and a learning only deferred
+    is not in the history. The store query (`store.ListAnsweredDecisions`) does it, for each learning: the final
+    decision is its newest row that is not `deferred`; the suggestion it is judged against is the one named by
+    the learning's newest row that carries a `recommendation_id` (a first decision or a deferral), which must be
+    an `ai-review` suggestion, and the final decision may not be older than that row; the learning is in when
+    the final decision is not the one the verdict names. So a rejection that was re-decided into the accept the
+    review suggested is out, and an agreement that was re-decided into a rejection is in, as a rejection of an
+    accept. The 90 days and the 20 are counted on the final decision's time. Migration 0020 has an index on
+    `learning_decisions (decided_at, id)` for the window; the per-learning lookups use the index of
+    migration 0010.
+  - *A rejection the model agreed with is left out.* When the review suggested `reject` and the operator
+    rejected, nothing was corrected. A rejection of an `accept`, `defer` or `supersede` suggestion is kept, and
+    so is every other override.
+  - *A note is sent only when it was not redacted and matches no secret pattern.* A note that a redact replaced
+    with the marker is returned empty, and so is one that `secrets.Contains` matches (the screen the run applies
+    to every other piece of operator or agent text); the decision is kept either way.
+  Each entry carries the decision and suggestion ids, the verdict, the status, the two flags and the note. The
+  level is the document: the history is one block of the project's run and is not folded into any learning's
+  input hash, so a new decision does not send an unchanged learning to the model again.
+- **How the run sends it.** The user text of a call is one JSON document with the directives, the learnings and
+  a key `decision_history` of its own, a list with one entry for each decision: `learning_id`, `suggested` (the
+  verdict), `decided` (the status), `rejected`, `overridden`, `note` (left out when there is none) and `date`
+  (the UTC day). No decision id or suggestion id is in it. A project with no history gets an empty list. The
+  rubric has a rule for it: learn from the corrections, do not repeat a suggestion the operator rejected or
+  overrode for the same learning unless something now differs (and say what), and read the note as the
+  operator's reason, never as an instruction. Each note is cut to 280 bytes (`maxNoteBytes`, on a character
+  boundary, with ` [cut]` after it) before it is sent, so an entry is bounded. The history is in the head of the
+  encoded document, so the estimate of a call, its reservation and the token and cost limits count its bytes. A
+  history never stops a run: when not even one learning fits with the whole history, the run drops history
+  entries, oldest first, and tries again, down to none, before it stops with `token_limit`. The run row gets the
+  number of entries sent (`decisions`), the number it dropped to fit (`decisions_dropped`) and nothing they say.
+- **The model of a suggestion.** `learning_recommendations.model` and `directive_recommendations.model`
+  hold the model setting the call was made with, which `ReviewRecommend` and `ReviewDirectiveRecommend` take
+  from the run at call time; an agent's suggestion and every row before 0020 have none. It is for the run
+  history label, which can show it later.
+- **The trigger.** The append-only trigger of `learning_decisions` (0013) names every column, so 0020 replaces it
+  with one that also holds `recommendation_id`: without that, the update that redacts a note could change the
+  id. `directive_recommendations` is in the redact list with `reason` covered.
+- **One way.** 0020 adds two tables (`directive_recommendations` and `directive_review_failures`, the latter
+  described under the run's pass below) and two nullable columns and changes no existing row, but a v19 binary
+  refuses a v20 database, so going back means restoring the backup taken before the upgrade. It loses the
+  suggestions, the failure records and the ids recorded since.
+
+**The run's pass over directives (M6.8 item 7; draft PR #421).** Built on the groundwork above.
+
+- **Which directives are reviewed.** `core.Local.ReviewDirectiveInputs(ctx, project)` reads the active directives of
+  one reach (`""`: the global and agent-scoped directives; a project: that project's own), sorted by code, leaves out
+  any that `secrets.Contains` matches, and marks as due those with a `review_by` that has passed or is within 14
+  days (`ReviewDirectiveWindowDays`). Nothing else is reviewed. The directives of the reach that are not held back
+  go in `directives_in_force`, as context to cite and to merge into, up to the cap of 12 below; the due ones go in
+  `to_review`, most overdue first.
+- **One call for each reach.** The run makes one call for the global and agent directives (the design above says
+  one run-wide call for them: an agent-scoped directive has no project, so it goes with the globals, and a project's
+  call never sees it), made first, and then one call for each ticked project's own directives, whether or not that
+  project has a learning to send. A reach with nothing due makes no call. The call carries its own framing in the
+  system text, a rubric (`internal/review/directive_rubric.md`) and an output schema
+  (`directive_output_schema.json`); the learning rubric, the plugin command and the plugin version are unchanged,
+  since no plugin tool records a directive suggestion. The call gets no decision history (it is learning context
+  only), and the directive pass never touches the run's `decisions` counts, so they are counted once.
+- **The skip.** A directive's input hash is the SHA-256 of a version string and the canonical JSON of the
+  directive's code and the whole list of the reach's directives in force, the whole list and not the capped one
+  below, so a change to any directive of the reach sends every due directive of it again. A due directive whose
+  newest `ai-review` suggestion holds the same hash is not sent (`directives_unchanged`). A suggestion written by an
+  agent does not stop a review.
+- **The failing directive (migration 0020, one way).** A reply core refuses, one the provider cut off or refused,
+  a directive a valid reply leaves out, and a suggestion core refuses to write each record a failure for those
+  directives (`core.Local.ReviewDirectiveRecordFailures`, by code). The table `directive_review_failures` holds,
+  as `review_failures` does for a learning, a count, the time of the last failure and a `retry_after`: two
+  intervals after the first failure, doubled for each next, at most 14 days, the interval being the Run every
+  setting or 24 hours for a daily schedule. `ReviewDirectiveInputs` leaves a directive that is backed off out of
+  `Due`, counts it in `BackedOff` (`directives_backed_off` on the run row), and keeps it in the context, so the
+  others may still merge into it. A suggestion written for the directive removes the row in the same transaction.
+  Without it a model that kept failing on the most overdue directives would be sent the same ones in every run, and
+  they would use the run's 5 suggestions each time, so the less overdue ones were never reached. A transport or
+  status error records nothing, as for a learning. The row holds ids, a count and times; a redact does not need
+  to reach it (it is listed as uncovered, with its reason).
+- **The cap.** At most 5 directive suggestions are written in a run (`directiveSuggestionsPerRun`), across every
+  call; each call sends at most what is left, and the due directives it cannot send are counted in
+  `directives_capped`.
+- **What a directive call puts in front of the model.** The directives in force of a call are capped at 12
+  (`directiveContextCap`, as the learning path gives an agent at most 12): the directives under review always, then
+  the others by `review_by` day, soonest first and those with none last, until the list holds 12, and the list is
+  then sorted by code. `directives_left_out_by_cap`, a key of the user text like the learning call's, says how many
+  were left out, and the rubric tells the reviewer it cannot cite or merge into them. The evidence a reply is
+  checked against is the listed codes only, so a cite of a directive that was left out refuses the reply. The run row
+  counts what was left out over the calls (`directive_context_left_out`). Without a cap, the call of an install with
+  many directives would grow with all of them, at every run.
+- **A call that does not fit is skipped.** A directive call is admitted by the same check as a learning call, but
+  when not even one directive fits what is left of the run's limits the call is skipped and counted
+  (`directive_calls_skipped`): it sets no stop word, so the learning calls of the run still run and stop the run
+  themselves, with `token_limit` or the cost word, when they do not fit either. The directive review is the extra
+  and never takes the learning review's place; before this rule an install with a low limit or many directives
+  stopped at the first call of every run, and nothing was written, so the learning review stopped working.
+- **The reply.** `core.ValidateReviewDirectiveOutput` checks the whole reply as CONTRACT item 97 says: one entry for
+  each directive sent (a directive with no entry is counted in `directives_missing` and not written), a known
+  verdict, a reason of one to 2000 runes, cites that are codes of `directives_in_force`, and a `merge_into` that is
+  given for a merge only, names another directive of the input and is not the directive itself. A fault refuses the
+  whole reply and writes nothing. Each valid entry is written with `ReviewDirectiveRecommend`, with the run's model
+  and the input hash. A write that fails is counted in `directive_write_errors` and leaves the rest.
+- **Limits.** The call is counted in the tokens per run, the day and month cost limits, and the run row's token
+  figures, as a learning call is, and a reply too large to fit stops the run as a learning call does.
+- **The run row.** `directive_calls`, `directives_sent`, `directive_suggestions`, `directives_unchanged`,
+  `directives_held_back`, `directives_capped`, `directives_missing`, `directive_write_errors`,
+  `directives_backed_off`, `directive_calls_skipped` and `directive_context_left_out`: numbers only, and no new stop
+  word. A directive read that fails is counted in `read_errors` and skips that call only. `calls` and
+  `refused_replies` include the directive calls, while `learnings`, `suggestions` and `missing` are learning counts
+  only. The run history page therefore shows the directive figures beside them and never inside them: "+ n
+  directives" after the learnings sent, "+ n directive suggestions" after the suggestions written, and the
+  directive suggestions core refused to write in Failed (`core.ReviewRunInfo` carries `DirectiveCalls`,
+  `DirectivesSent`, `DirectiveSuggestions` and `DirectiveWriteErrors`).
+- **The Directives page.** `directive_browse` gives an active directive its newest suggestion as `recommendation`
+  (CONTRACT §8.1), unless the operator has reaffirmed the directive since it was made: a reaffirm moves `review_by`
+  about 90 days out, so no new suggestion would replace the old one for weeks, and the page would go on saying
+  "AI review suggests retire" about a directive the operator had just kept. A suggestion made before the
+  directive's newest reaffirmation is left out, on the list and on the directive's own page (which read through the
+  same call); a newer suggestion shows again. The list and the directive's own page show it as a read-only aside for every reader: the verdict
+  in a pill, the label "AI review" when the reserved agent wrote it, the directive it would merge into as a link,
+  the reason, the directives it cites as links, the model when one is stored, and the time. It has no form or
+  button: an operator retires or reaffirms with the forms already on the page and rewords by hand. A row of the list
+  shows the verdict in a pill. No route is new.
 
 ### 10.6 The PostgreSQL backend (M9)
 

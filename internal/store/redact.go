@@ -82,7 +82,7 @@ var redactKeys = map[string][]string{
 	"task_lessons": {"task_id", "ord"}, "task_mistakes": {"task_id", "ord"}, "steps": {"id"},
 	"task_criteria": {"task_id", "ord"}, "task_files": {"task_id", "role", "ord"},
 	"learning_recommendations": {"id"}, "directive_proposals": {"id"}, "learning_decisions": {"id"},
-	"reviews": {"id"},
+	"reviews": {"id"}, "directive_recommendations": {"id"},
 }
 
 // Reasons shared by many skipped columns.
@@ -181,7 +181,21 @@ var redactTables = []redactTable{
 		Columns: []string{"reason"},
 		Skipped: map[string]string{
 			"agent": skipIdentifier + " (an agent name)", "verdict": skipIdentifier, "cites": skipJSONIDs,
-			"created_at": skipTime,
+			"model": skipIdentifier + " (the model's name, from an add-on setting)", "created_at": skipTime,
+		},
+	},
+	{
+		// The AI review's suggestion on a directive (migration 0020), classified as learning_recommendations
+		// is: the reason is the model's own text about the directive and may quote it, so it is covered; the
+		// other text columns are names, ids and a digest. A global or agent directive has no project, so the
+		// project is the empty string there, as in the directives entry.
+		Table: "directive_recommendations", Ref: "CAST(t.id AS TEXT)", Project: "COALESCE(p.project, '')",
+		Join:    "JOIN directives p ON p.id = t.directive_id",
+		Columns: []string{"reason"},
+		Skipped: map[string]string{
+			"agent": skipIdentifier + " (an agent name)", "verdict": skipIdentifier, "cites": skipJSONIDs,
+			"model":      skipIdentifier + " (the model's name, from an add-on setting)",
+			"input_hash": "a SHA-256 digest of the review's input: the text cannot be read back from it", "created_at": skipTime,
 		},
 	},
 	{
@@ -220,24 +234,25 @@ var redactTables = []redactTable{
 // redactUncoveredTables names every ordinary table that a redact does not reach, with the reason.
 // TestRedactColumnsCoverEveryTextColumn fails when a table is in neither this map nor redactTables.
 var redactUncoveredTables = map[string]string{
-	"projects":                 "not in CONTRACT item 106; display_name and settings are operator choices",
-	"sessions":                 "client and agent are identifiers",
-	"api_keys":                 "a key's name, hash and scopes; no free text of an agent",
-	"ui_sessions":              "token hashes and times",
-	"directive_reaffirmations": "agent names and times",
-	"model_prices":             "model names and prices",
-	"task_price_locks":         "prices",
-	"token_usage":              "model names and counts",
-	"users":                    "account data, not agent text",
-	"account_events":           "the audit trail: append-only, and it never holds the redacted text (item 105)",
-	"addons":                   "an add-on's switch and its non-secret settings, chosen by an admin; no free text of an agent, and no secret is kept in it (M6.8 item 3)",
-	"addon_secrets":            "an add-on's provider key, sealed with a key held outside the database, and the last four characters of it in clear; no text of an agent, and a redact could not find the key in it (M6.8 item 3)",
-	"jobs":                     "a job's schedule, lock and the outcome of its last run; the error text is the scheduler's own, with Cairnbook keys and Bearer tokens removed and cut to 500 bytes, and holds no agent text by the rule on addons.Job.Run (the scheduler cannot check it)",
-	"job_runs":                 "one row for each run of a job: times, result and the scheduler's error text, as for jobs; the detail object of an AI review run holds only counts and the fixed stop words and cost-limit words (reviewrun.Detail, M6.8 item 6), and every error text that run returns is a fixed sentence or a context error (jobError and the err variables of reviewrun), so neither holds agent text; a job that reports more must be classified again here",
-	"review_inputs":            "one SHA-256 digest of the AI review's input for each learning, and ids and a time; no text of an agent, and the text cannot be read back from a digest (M6.8 item 6, cut (b))",
-	"review_failures":          "a learning id, a failure count and two times, for each learning the AI review failed to answer; no text of an agent, a prompt or a reply (M6.8 item 6, cut (d))",
-	"review_spend":             "the AI review's tokens and cost for each UTC day: counts and a day, no text, no key and no model name (M6.8 item 6, cut (d))",
-	"schema_migrations":        "the schema version",
+	"projects":                  "not in CONTRACT item 106; display_name and settings are operator choices",
+	"sessions":                  "client and agent are identifiers",
+	"api_keys":                  "a key's name, hash and scopes; no free text of an agent",
+	"ui_sessions":               "token hashes and times",
+	"directive_reaffirmations":  "agent names and times",
+	"model_prices":              "model names and prices",
+	"task_price_locks":          "prices",
+	"token_usage":               "model names and counts",
+	"users":                     "account data, not agent text",
+	"account_events":            "the audit trail: append-only, and it never holds the redacted text (item 105)",
+	"addons":                    "an add-on's switch and its non-secret settings, chosen by an admin; no free text of an agent, and no secret is kept in it (M6.8 item 3)",
+	"addon_secrets":             "an add-on's provider key, sealed with a key held outside the database, and the last four characters of it in clear; no text of an agent, and a redact could not find the key in it (M6.8 item 3)",
+	"jobs":                      "a job's schedule, lock and the outcome of its last run; the error text is the scheduler's own, with Cairnbook keys and Bearer tokens removed and cut to 500 bytes, and holds no agent text by the rule on addons.Job.Run (the scheduler cannot check it)",
+	"job_runs":                  "one row for each run of a job: times, result and the scheduler's error text, as for jobs; the detail object of an AI review run holds only counts and the fixed stop words and cost-limit words (reviewrun.Detail, M6.8 item 6), and every error text that run returns is a fixed sentence or a context error (jobError and the err variables of reviewrun), so neither holds agent text; a job that reports more must be classified again here",
+	"review_inputs":             "one SHA-256 digest of the AI review's input for each learning, and ids and a time; no text of an agent, and the text cannot be read back from a digest (M6.8 item 6, cut (b))",
+	"review_failures":           "a learning id, a failure count and two times, for each learning the AI review failed to answer; no text of an agent, a prompt or a reply (M6.8 item 6, cut (d))",
+	"directive_review_failures": "a directive id, a failure count and two times, for each directive the AI review failed to answer; no text of an agent, a prompt or a reply (M6.8 item 7)",
+	"review_spend":              "the AI review's tokens and cost for each UTC day: counts and a day, no text, no key and no model name (M6.8 item 6, cut (d))",
+	"schema_migrations":         "the schema version",
 }
 
 // RedactField names one text field of one row: a table of redactTables, the row's reference as

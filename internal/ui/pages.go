@@ -1630,6 +1630,44 @@ type directiveRow struct {
 	Actions    bool
 	ReaffirmBy string
 	CSRF       string
+	// Suggestion is the newest suggested decision on the directive, or nil when it has none (M6.8 item 7). It is
+	// read-only and the same for every reader: the forms above are the operator's way to act on it.
+	Suggestion *directiveSuggestionView
+}
+
+// directiveSuggestionView is the AI review's suggested decision on a directive, as the page shows it. Verdict is
+// reaffirm, retire, merge or reword. MergeInto is the directive that takes over, for a merge, and MergeHref its
+// page ("" when the code is not of the form D-0001). Model is "" when none was stored. AIReview is set for a
+// suggestion written by the reserved agent ai-review, and the page then labels it. It carries no form: the operator
+// acts with the reaffirm and retire forms, and a reword is done by hand.
+type directiveSuggestionView struct {
+	Verdict, Agent, Model, At, Reason string
+	MergeInto, MergeHref              string
+	Cites                             []citeLink
+	AIReview                          bool
+}
+
+// directiveSuggestionOf converts a directive's newest suggestion to its view, or nil when it has none. Each cited
+// directive links to its page when the code is well formed.
+func directiveSuggestionOf(r *core.DirectiveRecommendation) *directiveSuggestionView {
+	if r == nil {
+		return nil
+	}
+	v := &directiveSuggestionView{
+		Verdict: string(r.Verdict), Agent: r.Agent, Model: r.Model, At: stamp(r.At), Reason: r.Reason,
+		MergeInto: r.MergeInto, AIReview: r.Agent == core.ReviewAgent,
+	}
+	if core.ValidDirectiveCode(r.MergeInto) {
+		v.MergeHref = directivePageHref(r.MergeInto)
+	}
+	for _, c := range r.Cites.Directives {
+		href := ""
+		if core.ValidDirectiveCode(c) {
+			href = directivePageHref(c)
+		}
+		v.Cites = append(v.Cites, citeLink{Label: c, Href: href})
+	}
+	return v
 }
 
 // directivesPage is the directives across projects, of one state, with the head figures.
@@ -2022,6 +2060,7 @@ func directiveRowOf(b core.BrowsedDirective) directiveRow {
 		AppliesWhen: d.AppliesWhen, Rule: d.Rule, Rationale: d.Rationale,
 		ReviewerCheck: d.ReviewerCheck, Example: d.Example,
 		RatifiedBy: d.RatifiedBy, RatifiedAt: stamp(d.RatifiedAt), RetiredAt: stampPtr(d.RetiredAt),
+		Suggestion: directiveSuggestionOf(b.Recommendation),
 	}
 	switch d.Scope {
 	case core.ScopeProject:

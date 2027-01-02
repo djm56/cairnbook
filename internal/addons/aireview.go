@@ -19,6 +19,7 @@ const (
 	SettingProvider        = "provider"
 	SettingBaseURL         = "base-url"
 	SettingModel           = "model"
+	SettingOpenCodeSession = "opencode-session"
 	SettingSchedule        = "schedule"
 	SettingEveryHours      = "every-hours"
 	SettingDailyTime       = "daily-time"
@@ -66,6 +67,8 @@ func AIReview() Addon {
 				Help: "https only, except to this machine (localhost, 127.0.0.1 or ::1) or to an address written as numbers that is inside the allowed ranges below. No user name, query or fragment. Changing it clears the stored key."},
 			{Key: SettingModel, Label: "Model", Kind: SettingText, MaxLen: 100,
 				Help: "The model name the provider expects. Left empty until you choose one."},
+			{Key: SettingOpenCodeSession, Label: "OpenCode session header", Kind: SettingBool,
+				Help: "Off by default. Turn it on for OpenCode Go (opencode.ai), which refuses a call that has no x-opencode-session header. Used only with the openai-compatible provider type. The value is a random id made for each run or test, and holds no host, user, project or key. Changing it does not clear the stored key."},
 			{Key: SettingSchedule, Label: "Schedule", Kind: SettingChoice,
 				Options: []string{ScheduleEveryHours, ScheduleDaily},
 				Help:    "every-hours runs the review the number of hours below after the last run ended. daily runs it once a day at the time and in the time zone below. A change that makes the next run sooner applies within a minute; one that makes it later applies after the run already due."},
@@ -80,7 +83,7 @@ func AIReview() Addon {
 			{Key: SettingLearningsPerRun, Label: "Learnings per run", Kind: SettingInt, Min: 1, Max: 500, Default: "50"},
 			{Key: SettingProposalsPerRun, Label: "New directive proposals per run", Kind: SettingInt, Min: 0, Max: 20, Default: "3"},
 			{Key: SettingTokensPerRun, Label: "Tokens per run", Kind: SettingInt, Min: 10000, Max: 10000000, Default: "200000",
-				Help: "The most tokens one run may use, counting each call at its worst case before it is sent (a token for every byte of text, a margin of 256, and the reply limit). One call with one small learning and no directives needs about 6000, and the project's directives, similar learnings and close records add to that. A run whose first call does not fit sends nothing and stops with token_limit."},
+				Help: "The most tokens one run may use, counting each call at its worst case before it is sent (a token for every byte of text, a margin of 256, and the reply limit). One call with one small learning and no directives needs about 6000, and the project's directives, similar learnings and close records add to that. A call that reviews directives is sized in the same way and is skipped, without stopping the run, when it does not fit. A run whose first call for learnings does not fit sends nothing more and stops with token_limit."},
 			{Key: SettingCostDayCents, Label: "Cost per day (US cents)", Kind: SettingInt, Min: 1, Max: 1000000, Default: "100",
 				Help: "100 cents is $1."},
 			{Key: SettingCostMonthCents, Label: "Cost per month (US cents)", Kind: SettingInt, Min: 1, Max: 10000000, Default: "1000",

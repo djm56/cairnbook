@@ -679,6 +679,36 @@ func TestSchedulerSharesTheUnreadableStateAcrossAnAddonOnAndOff(t *testing.T) {
 	}
 }
 
+// TestSchedulerLogsNothingWhenTheReadFailsBecauseTheServerIsStopping: with the add-on off, a schedule read that
+// fails because the tick's context was cancelled part way (as at shutdown) is not an unreadable schedule: it
+// logs no Warn and leaves the job row as it was. The same failure with a live context still warns (the test
+// above), so the warning stays a real signal.
+func TestSchedulerLogsNothingWhenTheReadFailsBecauseTheServerIsStopping(t *testing.T) {
+	r := newSchedRig(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	r.reg = addons.NewRegistry()
+	if err := r.reg.Register(addons.Addon{
+		Key: "fake", Name: "Fake", Description: "A test add-on whose schedule read is cut off by a shutdown.", Network: true,
+		Job: &addons.Job{Name: "fake", Description: "Counts its calls.", Every: time.Hour, Run: r.job.Run,
+			Schedule: func(context.Context) (time.Duration, *addons.DailyAt, error) {
+				cancel() // the server stops while the settings are being read
+				return 0, nil, context.Canceled
+			}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	r.local.SetAddons(r.reg, false)
+	s := r.scheduler("a", nil)
+	r.setAddon(false)
+
+	s.tick(ctx)
+	s.wg.Wait()
+	if strings.Contains(r.log.String(), "level=WARN") || strings.Contains(r.log.String(), "could not be read") {
+		t.Fatalf("a read cut off by shutdown logged a warning:\n%s", r.log.String())
+	}
+}
+
 // TestSchedulerKeepsTheStartScheduleWhenAnAddonIsTurnedOffAndTheReadFails: the run-end rule holds on the add-on-off
 // branch too: a run cancelled by the turn-off, with the read failing at its end, is due 720 hours on.
 func TestSchedulerKeepsTheStartScheduleWhenAnAddonIsTurnedOffAndTheReadFails(t *testing.T) {

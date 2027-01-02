@@ -163,7 +163,12 @@ func (t *Tester) test(ctx context.Context) addons.ConnectionResult {
 	if err != nil {
 		return setup
 	}
-	c, err := review.NewCompleter(s.Provider, s.BaseURL, key, doer)
+	// The session id is made once for this test and is the same for its one call.
+	opts, err := completerOptions(s)
+	if err != nil {
+		return setup
+	}
+	c, err := review.NewCompleter(s.Provider, s.BaseURL, key, doer, opts...)
 	if err != nil {
 		return setup
 	}
@@ -190,6 +195,9 @@ func classify(err error) addons.ConnectionResult {
 			res.Class = addons.ConnUnauthorised
 		case http.StatusBadRequest, http.StatusNotFound, http.StatusUnprocessableEntity:
 			res.Class = addons.ConnNotFound
+			if status.MissingHeader {
+				res.Class = addons.ConnMissingHeader
+			}
 		case http.StatusTooManyRequests, http.StatusServiceUnavailable:
 			res.Class = addons.ConnRateLimited
 			var wait *addons.RetryAfterError

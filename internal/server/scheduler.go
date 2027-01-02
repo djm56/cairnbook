@@ -357,7 +357,8 @@ func (s *Scheduler) tick(ctx context.Context) {
 // When the job has a Schedule and it could not be read at this tick (Cadence.Unread), nothing is written: the
 // declaration that would stand in says nothing about what the admin set, and a due time written from it, 24 hours
 // on for the AI review, could be sooner than a long schedule and would not be corrected later. The row stays due
-// and the next tick with a good read defers it. The add-on is off, so nothing runs in the meantime. If the
+// and the next tick with a good read defers it. A read that fails because ctx was cancelled (the server is
+// stopping) is not logged and writes nothing. The add-on is off, so nothing runs in the meantime. If the
 // add-on is turned on before such a tick, the row is still due: start does nothing until a read succeeds, and
 // then claims the row at once, as for an add-on turned off and on between two ticks.
 func (s *Scheduler) deferIdle(ctx context.Context, a addons.Addon) {
@@ -365,6 +366,11 @@ func (s *Scheduler) deferIdle(ctx context.Context, a addons.Addon) {
 	// Read before the transaction: the schedule is read from the add-on's settings, and a read does not belong
 	// inside a write transaction.
 	c := a.Job.CadenceNow(ctx)
+	// A read that failed because the server is stopping (ctx cancelled part way through the tick) says nothing
+	// about the add-on's settings: log nothing and write nothing. The next tick of the next start reads again.
+	if ctx.Err() != nil {
+		return
+	}
 	s.noteSchedule(a.Key, c.Unread, "a tick with the add-on off")
 	if c.Unread {
 		return

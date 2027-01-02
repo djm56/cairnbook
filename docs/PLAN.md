@@ -807,7 +807,7 @@ and grade stay in Later.
     (a test).
   - In a live run on `cairnbook-test`, the operator works through one night's
     suggestions and records how many they agreed with.
-- **Next action.** Items 2(c), 6(b), 6(d) and 10 first cut (#403, #401, #408 and #404) are merged, with the follow-up to 6(d) (#415). Item 6 cut (e) is merged in #420; cut (f), the run history page and the label, is built in draft PR #419. Build items 7 and 9 and the rest of item 10 (its daily schedule is built and merged, PR #411; "Test connection" is built and merged in PR #418; the run history is built in draft PR #419; "Run now" is not),
+- **Next action.** Items 2(c), 6(b), 6(d) and 10 first cut (#403, #401, #408 and #404) are merged, with the follow-up to 6(d) (#415). Item 6 cut (e) is merged in #420; cut (f), the run history page and the label, is built in draft PR #419. Build items 7 and 9 and the rest of item 10 (its daily schedule is built and merged, PR #411; "Test connection" is built and merged in PR #418; the run history is built in draft PR #419; "Run now" is not; item 7's run, rubric and Directives page are built in draft PR #421),
   and last item 11. The questions that blocked them are answered
   (outside provider: yes, opt-in per project; key location: a file outside the database,
   0600, or a systemd credential; budget: $1 a day and $10 a month to start).
@@ -1084,7 +1084,25 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
    suggestion record for directives today (the tables are `learning_recommendations`,
    `directive_proposals`, `directive_reaffirmations` and `learning_decisions`), so
    this needs a new table, a core call, a CONTRACT item and a place on the
-   Directives page.
+   Directives page. *In progress (draft PR #421): the operator's scope decisions of 2026-12-31 are suggestions only
+   (the operator retires and ratifies by hand), a table `directive_recommendations` that mirrors
+   `learning_recommendations`, a review of expired directives and those within 14 days of `review_by` (one call for
+   each project, even with no learnings, and one run-wide call for the global directives), directives skipped when
+   their input hash is unchanged, and at most 5 directive suggestions a run. The first step is built: migration 0020
+   (one way) with the table, `core.Local.ReviewDirectiveRecommend` and the store calls, described in DESIGN §10.5. The
+   run's pass over directives is now built in the same PR: a call for the global and agent directives once for the run
+   and a call for each ticked project's own directives (`core.Local.ReviewDirectiveInputs` picks the due ones and
+   hashes their input), a prompt, rubric and output schema of their own (`internal/review/directive_rubric.md` and
+   `directive_output_schema.json`, server only: the plugin has no tool that records a directive suggestion, so the
+   plugin command is unchanged), an output check (`core.ValidateReviewDirectiveOutput`, CONTRACT item 97), and the
+   newest suggestion as a read-only aside on the Directives list and the directive page (`directive_browse` carries it
+   as `recommendation`, and leaves out one made before the directive's newest reaffirmation). A directive call that
+   does not fit the run's limits is skipped and never stops the learning review, the directives in force in a call
+   are capped at 12, a directive whose reply failed is held back as a failing learning is (a second table in
+   migration 0020, `directive_review_failures`), and the run history page shows the directive counts beside the
+   learning ones. Not built: the reviewer's reading of newer accepted learnings and close records against a
+   directive (the directive call is given the directives in force only). No CONTRACT number is added:
+   `directive_browse` (§8.1) and items 95 and 97 now name the suggestion and its check.*
 8. **The 12-directive cap.** Calls return at most 12 directives, ranked agent,
    then project, then global, newest first (`internal/core/local_directives.go:78-95,
    137-140`; D16). The count of omitted directives already exists
@@ -1105,7 +1123,17 @@ checks every piece of agent-written text it gathers with `secrets.Contains` or
    not repeat refused suggestions. Record agree or override for each suggestion from
    the first run; the build checks what `learning_decisions` already records. It should
    cover declined directive proposals as well as learning decisions, so a group the
-   operator declined is not drafted again (DESIGN §10.4 records the limitation).
+   operator declined is not drafted again (DESIGN §10.4 records the limitation). *In progress (draft PR #421): the
+   operator's scope decisions of 2026-12-31 are that a decision stores the exact suggestion it answered
+   (`learning_decisions.recommendation_id`), that only decisions on `ai-review` suggestions are used, from the last
+   90 days and at most 20 for a project, that only rejections and overrides count, that the level is the document
+   (no change to any learning's input hash), and that a redacted note is dropped and the decision kept. The first
+   step is built: migration 0020 (one way), the id written by `LearningDecide`, `core.Local.ReviewDecisionHistory` and
+   the model stored on an AI review suggestion (DESIGN §10.5). The learning-decision history is now read: the run
+   sends it to the model as a document of its own, with a rule in the rubric, counted in the token and cost limits.
+   Three further rules of 2027-01-01 hold: only the final decision on a suggestion counts (a deferral is not one),
+   a rejection of a suggestion to reject is left out, and a note is sent only when it was not redacted and matches
+   no secret pattern. The declined directive proposals are not built.*
 10. **Settings, limits and cost.** The add-on's settings in Admin > Add-ons > AI
     review: enabled (off by default); provider type (`anthropic` Messages API or
     `openai-compatible` Chat Completions, which also covers gateways and local
