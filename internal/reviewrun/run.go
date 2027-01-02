@@ -218,6 +218,12 @@ type Detail struct {
 	// skipped call would have sent, and those fitting dropped from the end of a call that was made. They are put to
 	// the review again in a later run. A number only.
 	DirectivesLeftOutByFit int `json:"directives_left_out_by_fit"`
+	// DirectiveCallsNotReached is 1 when a token or cost limit stopped the run in the learning calls, so the
+	// directive review was never reached: no directive call was made, and the directives were not even read, so
+	// they are not counted, only the phase. It is 0 for a run that reached the directive review and for one the
+	// add-on's own switch stopped. Any project's learning call that does not fit causes it, not only the first.
+	// A number only.
+	DirectiveCallsNotReached int `json:"directive_calls_not_reached"`
 }
 
 // state is a run's working figures.
@@ -318,8 +324,13 @@ func (r *Runner) run(ctx context.Context, st *state) error {
 		}
 	}
 	// A run that stopped (a limit reached, or the add-on switched off) makes no directive call: the limit that
-	// stopped it would refuse one too, and an add-on that is off must not be called at all.
+	// stopped it would refuse one too, and an add-on that is off must not be called at all. A limit stop is made
+	// visible (directive_calls_not_reached), since otherwise a learning backlog that keeps hitting the limit would
+	// starve the directive review with nothing on the run row to show it. The switch being off is no starvation.
 	if st.d.Stopped != "" {
+		if st.d.Stopped != stopOff {
+			st.d.DirectiveCallsNotReached = 1
+		}
 		return nil
 	}
 

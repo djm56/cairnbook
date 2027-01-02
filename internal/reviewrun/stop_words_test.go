@@ -68,11 +68,12 @@ func TestStopWordsAreTheOnesTheRunHistoryReads(t *testing.T) {
 
 // TestRunHistoryReadsEveryCountOfDetail: a Detail with every count non-zero (each a distinct value), marshaled as
 // the run reports it, comes out of core's decoder with each count the history shows: the learning counts, the
-// tokens and cost, the directive proposals written and refused, and five counts of the directive review (its calls,
-// the directives sent, the suggestions written, the writes core refused and the directives a valid reply left out),
-// which the history shows beside the learning figures so that no total mixes the two. The counts the history does
-// not show (Faults, Unchanged, HeldBack, BackedOff, Decisions, DecisionsDropped, ProposalsLimit, ProposalsProposed,
-// ProposalsDropped and ProposalsCovered, and the other seven counts of the directive review) are filled in too and
+// tokens and cost, the directive proposals written and refused, and six counts of the directive review (its calls,
+// the directives sent, the suggestions written, the writes core refused, the directives a valid reply left out and
+// the not-reached flag), which the history shows beside the learning figures so that no total mixes the two. The
+// counts the history does not show (Faults, Unchanged, HeldBack, BackedOff, Decisions, DecisionsDropped,
+// ProposalsLimit, ProposalsProposed, ProposalsDropped and ProposalsCovered, and the other seven counts of the
+// directive review) are filled in too and
 // must not leak into any field. A JSON tag changed on
 // one side only would give a zero here instead of a silently blank column on the page.
 func TestRunHistoryReadsEveryCountOfDetail(t *testing.T) {
@@ -86,7 +87,9 @@ func TestRunHistoryReadsEveryCountOfDetail(t *testing.T) {
 		DirectiveCalls: 23, DirectivesSent: 24, DirectiveSuggestions: 25, DirectivesUnchanged: 26, DirectivesHeldBack: 27,
 		DirectivesCapped: 28, DirectivesMissing: 29, DirectiveWriteErrors: 30,
 		DirectivesBackedOff: 31, DirectiveCallsSkipped: 32, DirectiveContextLeftOut: 33, DirectivesLeftOutByFit: 36,
-		Decisions: 34, DecisionsDropped: 35,
+		// A flag, 0 or 1: core clamps it to 1, so it cannot take a distinct value like the others.
+		DirectiveCallsNotReached: 1,
+		Decisions:                34, DecisionsDropped: 35,
 	}
 	b, err := json.Marshal(d)
 	if err != nil {
@@ -98,7 +101,8 @@ func TestRunHistoryReadsEveryCountOfDetail(t *testing.T) {
 		RefusedReplies: 6, Missing: 8, WriteErrors: 9, ReadErrors: 10,
 		ProposalsWritten: 19, ProposalErrors: 22,
 		DirectiveCalls: 23, DirectivesSent: 24, DirectiveSuggestions: 25, DirectiveWriteErrors: 30, DirectivesMissing: 29,
-		InputTokens: 14, OutputTokens: 15, Priced: true, CostNano: 16,
+		DirectiveCallsNotReached: 1,
+		InputTokens:              14, OutputTokens: 15, Priced: true, CostNano: 16,
 	}
 	if got != want {
 		t.Errorf("the history decoded %+v from a full Detail, want %+v", got, want)

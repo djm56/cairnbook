@@ -52,6 +52,7 @@ type reviewRunRow struct {
 	Learnings, Suggestions int
 	Directives             int
 	DirectiveSuggestions   int
+	DirectivesNotReached   bool // a limit stopped the learning calls, so no directive call was made
 	Proposals              int
 	Refused, Failures      int
 	Tokens, Cost           string
@@ -101,7 +102,7 @@ func reviewRunRowOf(r core.ReviewRunInfo) reviewRunRow {
 	row := reviewRunRow{
 		ID: r.ID, Started: stampSeconds(r.StartedAt), Result: res.Word, ResultClass: res.Class,
 		Stopped: reviewStopText[r.Stopped], Learnings: r.Learnings, Suggestions: r.Suggestions,
-		Directives: r.DirectivesSent, DirectiveSuggestions: r.DirectiveSuggestions,
+		Directives: r.DirectivesSent, DirectiveSuggestions: r.DirectiveSuggestions, DirectivesNotReached: r.DirectiveCallsNotReached > 0,
 		Proposals: r.ProposalsWritten, Refused: r.RefusedReplies,
 		Failures: r.Missing + r.WriteErrors + r.ReadErrors + r.ProposalErrors + r.DirectiveWriteErrors + r.DirectivesMissing,
 		Tokens:   strconv.FormatInt(r.InputTokens, 10) + " in, " + strconv.FormatInt(r.OutputTokens, 10) + " out", Cost: "none",

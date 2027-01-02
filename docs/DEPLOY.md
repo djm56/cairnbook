@@ -1074,13 +1074,13 @@ Saving the same URL, or any other setting, keeps the key.
 **The AI review's run history.** The AI review card has a **Run history** link, to `/ui/admin/ai-review/runs`
 (an admin signed in with a password; an API key cannot open it). It lists the add-on's runs, newest first, 20 to a
 page, with the start and length of each run, how it ended, and counts: learnings sent (followed by "+ n directives"
-when the run also sent directives for review), suggestions written (followed by "+ n directive suggestions" for those
+when the run also sent directives for review, or by "+ no directive review" when a limit stopped its learning calls), suggestions written (followed by "+ n directive suggestions" for those
 written on directives, and by "+ n proposals" when the run also saved proposed directive changes), refused replies
 (learning and directive replies together), other failures (including directives a valid reply left out, and suggestions and proposals that could not be
 saved), tokens and, for a model with a price, the cost. It shows counts only: no error text, no
 learning text and nothing the model wrote. The server keeps the newest 100 runs of the job and those under 90 days
 old, so older runs drop off the list. A suggestion written by the review carries an "AI review" label on the
-Learnings page and on a learning's page; the label does not name the model, since the suggestion does not record it. No
+Learnings page and on a learning's page; the suggestion records the model (the column `learning_recommendations.model`, since migration 0020), but the label does not show it. No
 migration: a binary swap is enough.
 
 **The AI review also suggests on directives (M6.8 item 7).** Each run reviews the directives in force that are due:
@@ -1094,7 +1094,10 @@ learning calls, and a run with no project ticked still makes no call. **The lear
 project, and the directive calls take what the run's limits have left**, so a directive call never takes tokens or
 cost from a learning call. A directive call that does not fit what is left is skipped and does not stop the run; the
 run's stored detail counts the skipped calls (`directive_calls_skipped`). A run that a limit already stopped during the
-learning calls makes no directive call. A directive whose reply the
+learning calls makes no directive call, and this holds for any learning call of the run, not only the first: a later
+project's learning call that does not fit stops the run too, and no directive call follows. The run's detail then
+holds `directive_calls_not_reached` as 1 and the history shows "+ no directive review". If directive suggestions never
+appear, raise Tokens per run or lower Learnings per run. A directive whose reply the
 model got wrong (refused, cut off, or left out) is left out of the next runs for a while, two run intervals after the
 first failure and then longer, up to 14 days, as a failing learning is, so the same directives are not sent every
 run. A suggestion on the Directives page is no longer shown once you have reaffirmed that directive. The run

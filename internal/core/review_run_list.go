@@ -72,9 +72,12 @@ type ReviewRunInfo struct {
 	// DirectiveSuggestions the suggestions written on directives, DirectiveWriteErrors those core refused and
 	// DirectivesMissing the directives sent that a valid reply left out (the directive counterpart of Missing).
 	DirectiveCalls, DirectivesSent, DirectiveSuggestions, DirectiveWriteErrors, DirectivesMissing int
-	InputTokens, OutputTokens                                                                     int64
-	Priced                                                                                        bool
-	CostNano                                                                                      int64
+	// DirectiveCallsNotReached is 1 when a limit stopped the run in the learning calls, so that no directive call
+	// was made (the directive review was starved, not switched off), and 0 otherwise.
+	DirectiveCallsNotReached  int
+	InputTokens, OutputTokens int64
+	Priced                    bool
+	CostNano                  int64
 }
 
 // ReviewRunPage is one page of the history, newest first. Page is the page that was read (1 or more), PerPage is
@@ -113,6 +116,8 @@ type reviewRunDetail struct {
 	OutputTokens         int64  `json:"output_tokens"`
 	CostNano             int64  `json:"cost_nano_usd"`
 	CostLimits           string `json:"cost_limits"`
+	// DirectiveCallsNotReached is read as zero for a run recorded before it existed.
+	DirectiveCallsNotReached int `json:"directive_calls_not_reached"`
 }
 
 // ReviewRunList returns one page of the AI review's runs, newest first, ReviewRunsPerPage to a page (admin call,
@@ -187,6 +192,7 @@ func DecodeReviewRunDetail(detail string) ReviewRunInfo {
 	info.DirectiveCalls, info.DirectivesSent = max(d.DirectiveCalls, 0), max(d.DirectivesSent, 0)
 	info.DirectiveSuggestions, info.DirectiveWriteErrors = max(d.DirectiveSuggestions, 0), max(d.DirectiveWriteErrors, 0)
 	info.DirectivesMissing = max(d.DirectivesMissing, 0)
+	info.DirectiveCallsNotReached = min(max(d.DirectiveCallsNotReached, 0), 1)
 	info.InputTokens, info.OutputTokens = max(d.InputTokens, 0), max(d.OutputTokens, 0)
 	if d.CostLimits == "priced" {
 		info.Priced, info.CostNano = true, max(d.CostNano, 0)

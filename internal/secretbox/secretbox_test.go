@@ -198,9 +198,9 @@ func TestLoadCredentialModes(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows has no group and other mode bits")
 	}
-	if os.Geteuid() == 0 {
-		t.Skip("a file made by root is root's, and group read is accepted for it")
-	}
+	// A file made by root is root's, and group read is accepted for it, so only the owner-dependent group-read
+	// cases below are left out under root; the bit cases and the flag path still run.
+	isRoot := os.Geteuid() == 0
 	credAt := func(mode os.FileMode) string {
 		dir := t.TempDir()
 		p := filepath.Join(dir, CredentialName)
@@ -219,6 +219,9 @@ func TestLoadCredentialModes(t *testing.T) {
 	}
 	// Group read on a file the test user owns: refused for its owner, not for its bits.
 	for _, mode := range []os.FileMode{0o440, 0o640} {
+		if isRoot {
+			break
+		}
 		_, err := Load("", credAt(mode))
 		if err == nil || !strings.Contains(err.Error(), "not owned by root") || strings.Contains(err.Error(), "1111") {
 			t.Errorf("credential mode %04o owned by the test user: err = %v, want the refusal that names root as the owner", mode, err)

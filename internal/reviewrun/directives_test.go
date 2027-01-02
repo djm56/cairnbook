@@ -474,7 +474,7 @@ func TestDirectiveCallThatDoesNotFitNeverStopsTheLearningReview(t *testing.T) {
 	r := newRig(t, s, map[string][]core.ReviewInput{"alpha": inputsFor(1)}, routed(dirAnswers("reaffirm", nil)))
 	r.fc.dirInputs = map[string]*core.ReviewDirectiveInputs{"": big, "alpha": big}
 	err, d := r.do()
-	if err != nil || d.Stopped != "" || d.DirectiveCallsSkipped != 2 || d.DirectiveCalls != 0 || d.Suggestions != 1 || d.Calls != 1 || d.DirectivesLeftOutByFit != 2 {
+	if err != nil || d.Stopped != "" || d.DirectiveCallsSkipped != 2 || d.DirectiveCalls != 0 || d.Suggestions != 1 || d.Calls != 1 || d.DirectivesLeftOutByFit != 2 || d.DirectiveCallsNotReached != 0 {
 		t.Fatalf("err %v, detail %+v; want both directive calls skipped (2 directives left out by fit), the learning call made, one suggestion and no stop word", err, d)
 	}
 	if len(r.fc.recs) != 1 || len(r.fc.dirRecs) != 0 {
@@ -562,7 +562,9 @@ func TestLearningCallsAreNotCrowdedOutByDirectiveCalls(t *testing.T) {
 }
 
 // TestARunThatStoppedMakesNoDirectiveCall: a run that a limit stopped in the learning calls reads and sends no
-// directive.
+// directive, and the run row says the directive review was not reached (directive_calls_not_reached, 1), so a
+// learning backlog that keeps hitting the limit cannot starve the directive review unseen. A run that reached the
+// directive review, even one that skipped its calls, reports 0.
 func TestARunThatStoppedMakesNoDirectiveCall(t *testing.T) {
 	s := goodSettings("alpha")
 	s.TokensPerRun = 1000 // below the setting's Min, as an earlier saved value may be: no learning call fits
@@ -573,6 +575,9 @@ func TestARunThatStoppedMakesNoDirectiveCall(t *testing.T) {
 	err, d := r.do()
 	if err != nil || d.Stopped != stopTokens || r.prov.calls != 0 || len(r.fc.dirReads) != 0 {
 		t.Errorf("err %v, %d calls, reads %v, detail %+v; want the stop %s, no call and no directive read", err, r.prov.calls, r.fc.dirReads, d, stopTokens)
+	}
+	if d.DirectiveCallsNotReached != 1 || d.DirectiveCallsSkipped != 0 || d.DirectivesLeftOutByFit != 0 {
+		t.Errorf("detail %+v; want directive_calls_not_reached 1 and no other directive count", d)
 	}
 }
 

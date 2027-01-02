@@ -4514,7 +4514,8 @@ following on 2026-12-31 for PLAN M6.8 items 7 and 9. The run reads the history a
   to reach it (it is listed as uncovered, with its reason).
 - **The cap.** At most 5 directive suggestions are written in a run (`directiveSuggestionsPerRun`), across every
   call; each call sends at most what is left, and the due directives it cannot send are counted in
-  `directives_capped`.
+  `directives_capped`. Due directives that a skipped call would have sent, and those fitting drops from the end of a
+  call that is made, are counted in `directives_left_out_by_fit`.
 - **What a directive call puts in front of the model.** The directives in force of a call are capped at 12
   (`directiveContextCap`, as the learning path gives an agent at most 12): the directives under review always, then
   the others by `review_by` day, soonest first and those with none last, until the list holds 12, and the list is
@@ -4528,7 +4529,13 @@ following on 2026-12-31 for PLAN M6.8 items 7 and 9. The run reads the history a
   (`directive_calls_skipped`): it sets no stop word. The directive calls also come after the learning calls of
   every ticked project (the run-wide call first, then each project's), so a directive call that does fit cannot use
   tokens or cost a learning call needs: the learning review never loses budget to it. A run that a limit stopped
-  during the learning calls (`token_limit` or the cost word) makes no directive call. The directive review is the
+  during the learning calls (`token_limit` or the cost word) makes no directive call. **This holds for any
+  learning call of the run, not only the first:** a later project's learning call that does not fit stops the run
+  too, and every directive call is then cancelled, unread. While the learning backlog keeps reaching Tokens per
+  run or a cost limit, the directives are never reviewed. The run row says so with `directive_calls_not_reached`
+  (1 for such a run, 0 otherwise; the directives are not read, so they are not counted), the history shows "+ no
+  directive review", and the settings help tells the operator to raise Tokens per run or lower Learnings per run
+  if directive suggestions never appear. The learning-first order is kept on purpose. The directive review is the
   extra and never takes the learning review's place; before this rule an install with a low limit or many
   directives stopped at the first call of every run, and nothing was written, so the learning review stopped
   working.
@@ -4542,14 +4549,14 @@ following on 2026-12-31 for PLAN M6.8 items 7 and 9. The run reads the history a
   figures, as a learning call is, and a reply too large to fit stops the run as a learning call does.
 - **The run row.** `directive_calls`, `directives_sent`, `directive_suggestions`, `directives_unchanged`,
   `directives_held_back`, `directives_capped`, `directives_missing`, `directive_write_errors`,
-  `directives_backed_off`, `directive_calls_skipped` and `directive_context_left_out`: numbers only, and no new stop
-  word. A directive read that fails is counted in `read_errors` and skips that call only. `calls` and
+  `directives_backed_off`, `directive_calls_skipped`, `directive_context_left_out`, `directives_left_out_by_fit`
+  and `directive_calls_not_reached`: numbers only, and no new stop word. A directive read that fails is counted in `read_errors` and skips that call only. `calls` and
   `refused_replies` include the directive calls, while `learnings`, `suggestions` and `missing` are learning counts
   only. The run history page therefore shows the directive figures beside them and never inside them: "+ n
-  directives" after the learnings sent, "+ n directive suggestions" after the suggestions written, and the
-  directive suggestions core refused to write, and the directives a valid reply left out, in Failed
-  (`core.ReviewRunInfo` carries `DirectiveCalls`, `DirectivesSent`, `DirectiveSuggestions`, `DirectiveWriteErrors`
-  and `DirectivesMissing`). A write that holds failed directives or learnings back for the next runs, when it
+  directives" (or "+ no directive review") after the learnings sent, "+ n directive suggestions" after the
+  suggestions written, and the directive suggestions core refused to write, and the directives a valid reply left
+  out, in Failed (`core.ReviewRunInfo` carries `DirectiveCalls`, `DirectivesSent`, `DirectiveSuggestions`,
+  `DirectiveWriteErrors`, `DirectivesMissing` and `DirectiveCallsNotReached`). A write that holds failed directives or learnings back for the next runs, when it
   fails, ends the run with its own fixed sentence (it is not the settings sentence); it sets no stop word.
 - **The Directives page.** `directive_browse` gives an active directive its newest suggestion as `recommendation`
   (CONTRACT §8.1), unless the operator has reaffirmed the directive since it was made: a reaffirm moves `review_by`

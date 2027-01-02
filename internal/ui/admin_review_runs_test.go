@@ -75,6 +75,24 @@ func TestReviewRunsPageShowsCountsAndNoText(t *testing.T) {
 	}
 }
 
+// TestReviewRunsPageShowsDirectiveReviewNotReached: a run that a limit stopped in its learning calls shows "+ no
+// directive review" in its Sent cell, in a .muted span; a run that reached the directive review does not.
+func TestReviewRunsPageShowsDirectiveReviewNotReached(t *testing.T) {
+	hr, fa := adminHarness(t)
+	start := time.Date(2026, 12, 30, 3, 0, 0, 0, time.UTC)
+	fa.reviewRuns = &core.ReviewRunPage{Page: 1, PerPage: core.ReviewRunsPerPage, Total: 2, Runs: []core.ReviewRunInfo{
+		{ID: 2, StartedAt: start.Add(time.Hour), Result: "ok", Stopped: "token_limit", Learnings: 3, DirectiveCallsNotReached: 1},
+		{ID: 1, StartedAt: start, Result: "ok", Learnings: 3, DirectivesSent: 1},
+	}}
+	b := hr.do(http.MethodGet, pathAdminReviewRuns, "", adminSession(hr), nil).body.String()
+	if !strings.Contains(b, `data-label="Learnings sent">3<span class="muted"> + no directive review</span><`) {
+		t.Error("the run that never reached the directive review does not say so")
+	}
+	if strings.Count(b, "+ no directive review</span>") != 1 {
+		t.Error("the note is shown for a run that reached the directive review, or more than once")
+	}
+}
+
 // TestReviewRunsPageKeepsNumberCellsToFigures: a td.num cell is one line (td.num is nowrap), so any words in it must
 // sit in a .muted span, which is allowed to wrap; outside the spans the cell holds only its figure. Without this a
 // long "+ n directive suggestions + n proposals" would overflow the cell at 320 px.
